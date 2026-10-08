@@ -13,3 +13,4 @@ coverage/
 ~$*
 *.log
 apps/api/src/generated/
+graphify-out/cache/
