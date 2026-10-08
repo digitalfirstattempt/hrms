@@ -1,0 +1,128 @@
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+/**
+ * Data scope (T-103, D-009). Each builder returns the Prisma `where` that limits a model
+ * to what the caller may see. Rules: `docs/data-model.md` → Data scope.
+ *
+ * - Compose with the caller's own filters: `where: { AND: [clientScope(user), { archivedAt: null }, filters] }`.
+ *   The builders never filter `archivedAt`.
+ * - A role with no access gets `NOTHING` (`{ id: { in: [] } }`), which matches no row, so
+ *   reads fail closed. A role added to `Role` without a case here breaks the typecheck.
+ * - A record outside the scope is a 404, not a 403 (`apps/api/CLAUDE.md` → Errors).
+ */
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+/** Matches no row. Every model has a string `id`. */
+const NOTHING = { id: { in: [] } } satisfies { id: { in: string[] } };
+
+/** The caller and their direct reports (a TL's team, one level down `users.reportsToId`). */
+function team(user: Caller): Prisma.UserWhereInput {
+  return { OR: [{ id: user.id }, { reportsToId: user.id }] };
+}
+
+function unknownRole(role: never): never {
+  throw new Error(`No data scope for role ${String(role)}.`);
+}
+
+/** Requirements: Manager via client; TL and Recruiter via assignment. */
+export function requirementScope(user: Caller): Prisma.RequirementWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return { client: { managerId: user.id } };
+    case 'TL':
+      return { assignments: { some: { user: team(user) } } };
+    case 'RECRUITER':
+      return { assignments: { some: { userId: user.id } } };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * Clients: Manager by `managerId`; Accounts sees all (read-only: write routes leave
+ * `ACCOUNTS` out of `@Roles`). TL and Recruiter see the clients of requirements they can see.
+ */
+export function clientScope(user: Caller): Prisma.ClientWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return {};
+    case 'MANAGER':
+      return { managerId: user.id };
+    case 'TL':
+    case 'RECRUITER':
+      return { requirements: { some: requirementScope(user) } };
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Submissions: Manager via requirement → client; TL and Recruiter by `ownerId`. */
+export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return { requirement: { client: { managerId: user.id } } };
+    case 'TL':
+      return { owner: team(user) };
+    case 'RECRUITER':
+      return { ownerId: user.id };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * Candidates: visible when the caller can see the owner or any of the candidate's
+ * submissions. "Can see the owner": self (any role) or, for a TL, a direct report.
+ */
+export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+    case 'RECRUITER':
+      return {
+        OR: [
+          { ownerId: user.id },
+          { submissions: { some: submissionScope(user) } },
+        ],
+      };
+    case 'TL':
+      return {
+        OR: [
+          { owner: team(user) },
+          { submissions: { some: submissionScope(user) } },
+        ],
+      };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Interviews follow their submission. */
+export function interviewScope(user: Caller): Prisma.InterviewWhereInput {
+  return { submission: submissionScope(user) };
+}
+
+/** Joinings follow their submission. */
+export function joiningScope(user: Caller): Prisma.JoiningWhereInput {
+  return { submission: submissionScope(user) };
+}
+
+/** Stage-change log rows follow their submission. */
+export function stageChangeScope(
+  user: Caller,
+): Prisma.SubmissionStageChangeWhereInput {
+  return { submission: submissionScope(user) };
+}

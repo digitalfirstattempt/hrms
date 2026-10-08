@@ -1,0 +1,112 @@
+import type { Role } from '@fa/shared';
+import {
+  candidateScope,
+  clientScope,
+  interviewScope,
+  joiningScope,
+  requirementScope,
+  stageChangeScope,
+  submissionScope,
+} from './data-scope.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const as = (role: Role) => ({ id: ME, role });
+const NOTHING = { id: { in: [] } };
+const TEAM = { OR: [{ id: ME }, { reportsToId: ME }] };
+
+describe('data scope', () => {
+  describe('requirementScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['MANAGER', { client: { managerId: ME } }],
+      ['TL', { assignments: { some: { user: TEAM } } }],
+      ['RECRUITER', { assignments: { some: { userId: ME } } }],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(requirementScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('clientScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', { managerId: ME }],
+      [
+        'TL',
+        { requirements: { some: { assignments: { some: { user: TEAM } } } } },
+      ],
+      [
+        'RECRUITER',
+        { requirements: { some: { assignments: { some: { userId: ME } } } } },
+      ],
+    ])('%s', (role, where) => {
+      expect(clientScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('submissionScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['MANAGER', { requirement: { client: { managerId: ME } } }],
+      ['TL', { owner: TEAM }],
+      ['RECRUITER', { ownerId: ME }],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(submissionScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('candidateScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      [
+        'MANAGER',
+        {
+          OR: [
+            { ownerId: ME },
+            {
+              submissions: {
+                some: { requirement: { client: { managerId: ME } } },
+              },
+            },
+          ],
+        },
+      ],
+      [
+        'TL',
+        { OR: [{ owner: TEAM }, { submissions: { some: { owner: TEAM } } }] },
+      ],
+      [
+        'RECRUITER',
+        {
+          OR: [{ ownerId: ME }, { submissions: { some: { ownerId: ME } } }],
+        },
+      ],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(candidateScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe.each([
+    ['interviewScope', interviewScope],
+    ['joiningScope', joiningScope],
+    ['stageChangeScope', stageChangeScope],
+  ] as const)('%s follows the submission', (_name, scope) => {
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s',
+      (role) => {
+        expect(scope(as(role))).toEqual({
+          submission: submissionScope(as(role)),
+        });
+      },
+    );
+  });
+
+  it('fails closed for a role it does not know', () => {
+    const stranger = { id: ME, role: 'VENDOR' as unknown as Role };
+    expect(() => submissionScope(stranger)).toThrow();
+    expect(() => clientScope(stranger)).toThrow();
+  });
+});
