@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { ROLES, ROLE_LABEL, type NavItem, type NavSection, type Role } from "@fa/shared";
-import { ChevronsUpDown, Eye, LogOut, UserRound } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ROLE_LABEL, type NavItem, type NavSection } from "@fa/shared";
+import { ChevronsUpDown, LogOut, UserRound } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Logo } from "@/components/shell/logo";
-import { PREVIEW_ROLE_COOKIE } from "@/lib/preview-role";
 import { useCurrentUser, useLogout } from "@/lib/session";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
-  DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -38,16 +36,11 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
-export function AppSidebar({ role, sections, footer }: { role: Role; sections: NavSection[]; footer: NavItem[] }) {
+export function AppSidebar({ sections, footer }: { sections: NavSection[]; footer: NavItem[] }) {
   const pathname = usePathname();
-  const router = useRouter();
   const user = useCurrentUser();
   const logout = useLogout();
   const { isMobile } = useSidebar();
-  const switchRole = (next: string) => {
-    document.cookie = `${PREVIEW_ROLE_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
-    router.refresh();
-  };
   const isActive = (slug: string) => pathname === `/${slug}` || pathname.startsWith(`/${slug}/`);
 
   return (
@@ -103,17 +96,6 @@ export function AppSidebar({ role, sections, footer }: { role: Role; sections: N
                   <span className="truncate font-medium">{user.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{user.email}</span>
                 </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-                  <Eye className="size-3.5" /> Preview as role
-                </DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={role} onValueChange={switchRole}>
-                  {ROLES.map((r) => (
-                    <DropdownMenuRadioItem key={r} value={r}>
-                      {ROLE_LABEL[r]}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                   <Link href="/settings"><UserRound /> Profile & settings</Link>
