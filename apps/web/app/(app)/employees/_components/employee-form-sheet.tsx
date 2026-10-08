@@ -71,6 +71,9 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
   const [paymentFrequency, setPaymentFrequency] = useState<PaymentFrequency>(employee?.paymentFrequency ?? "MONTHLY");
   const managers = managerOptions(tree, me, role, employee?.id);
   const needsManager = REPORTS_TO[role] !== null;
+  // With a single possible manager there is nothing to choose, so pick them.
+  const managerId = reportsToId || (managers.length === 1 ? (managers[0]?.id ?? "") : "");
+  const managerLabel = ROLE_LABEL[REPORTS_TO[role] ?? role].toLowerCase();
 
   const onRoleChange = (value: string) => {
     const next = roles.find((r) => r === value);
@@ -87,7 +90,7 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
       name: text("name"),
       email: text("email"),
       role,
-      reportsToId: needsManager ? reportsToId || null : null,
+      reportsToId: needsManager ? managerId || null : null,
       joiningDate: text("joiningDate") || null,
       department: text("department") || null,
       designation: text("designation") || null,
@@ -132,9 +135,9 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
         </Field>
         {needsManager && (
           <Field id="reportsTo" label="Reports to" required>
-            <Select value={reportsToId} onValueChange={setReportsToId}>
+            <Select value={managerId} onValueChange={setReportsToId}>
               <SelectTrigger id="reportsTo" className="w-full">
-                <SelectValue placeholder={managers.length ? `Choose a ${ROLE_LABEL[REPORTS_TO[role] ?? role]}` : "No one available"} />
+                <SelectValue placeholder={managers.length ? `Choose ${/^[aeiou]/.test(managerLabel) ? "an" : "a"} ${managerLabel}` : "No one available"} />
               </SelectTrigger>
               <SelectContent>
                 {managers.map((m) => (
