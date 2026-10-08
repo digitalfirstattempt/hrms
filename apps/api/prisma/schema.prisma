@@ -8,6 +8,10 @@ datasource db {
   provider = "postgresql"
 }
 
+// Relations and scope columns are explained in docs/data-model.md.
+
+// Enums mirror lists in @fa/shared; src/prisma/enums.spec.ts checks they match.
+
 enum Role {
   BOSS
   MANAGER
@@ -16,13 +20,233 @@ enum Role {
   ACCOUNTS
 }
 
-model User {
-  id        String   @id @default(uuid())
-  name      String
-  email     String   @unique
-  role      Role
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+enum Stage {
+  INTERESTED
+  CV_SUBMITTED
+  SCREENING
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  SELECTED
+  JOINED
+  DROPPED
+}
 
+enum ClientStatus {
+  ACTIVE
+  ON_HOLD
+  CLOSED
+}
+
+enum RequirementStatus {
+  OPEN
+  ON_HOLD
+  CLOSED
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+}
+
+model User {
+  id          String    @id @default(uuid())
+  name        String
+  email       String    @unique
+  role        Role
+  /// Reporting line. A TL's team is the users whose reportsToId is that TL.
+  reportsToId String?
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  reportsTo User?  @relation("UserReportsTo", fields: [reportsToId], references: [id])
+  reports   User[] @relation("UserReportsTo")
+
+  managedClients         Client[]                @relation("ClientManager")
+  createdClients         Client[]                @relation("ClientCreatedBy")
+  createdRequirements    Requirement[]           @relation("RequirementCreatedBy")
+  requirementAssignments RequirementAssignment[] @relation("AssignmentUser")
+  assignmentsMade        RequirementAssignment[] @relation("AssignmentAssignedBy")
+  ownedCandidates        Candidate[]             @relation("CandidateOwner")
+  ownedSubmissions       Submission[]            @relation("SubmissionOwner")
+  stageChanges           SubmissionStageChange[] @relation("StageChangeBy")
+  createdInterviews      Interview[]             @relation("InterviewCreatedBy")
+  createdJoinings        Joining[]               @relation("JoiningCreatedBy")
+
+  @@index([reportsToId])
   @@map("users")
+}
+
+/// A company First Attempt hires for, under an agreement.
+model Client {
+  id          String       @id @default(uuid())
+  /// Human code, shown as CLI-0001.
+  code        Int          @unique @default(autoincrement())
+  name        String
+  status      ClientStatus @default(ACTIVE)
+  /// The Manager who runs this client. Manager data scope filters on it.
+  managerId   String
+  createdById String
+  archivedAt  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  manager      User          @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy    User          @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  requirements Requirement[]
+
+  @@index([managerId])
+  @@index([createdById])
+  @@index([status])
+  @@map("clients")
+}
+
+/// A job opening for a client.
+model Requirement {
+  id          String            @id @default(uuid())
+  /// Human code, shown as REQ-0001.
+  code        Int               @unique @default(autoincrement())
+  clientId    String
+  title       String
+  openings    Int               @default(1)
+  status      RequirementStatus @default(OPEN)
+  createdById String
+  archivedAt  DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  client      Client                  @relation(fields: [clientId], references: [id])
+  createdBy   User                    @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  assignments RequirementAssignment[]
+  submissions Submission[]
+
+  @@index([clientId])
+  @@index([createdById])
+  @@index([status])
+  @@map("requirements")
+}
+
+/// A TL or recruiter assigned to work on a requirement.
+model RequirementAssignment {
+  id            String   @id @default(uuid())
+  requirementId String
+  userId        String
+  assignedById  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  user        User        @relation("AssignmentUser", fields: [userId], references: [id])
+  assignedBy  User        @relation("AssignmentAssignedBy", fields: [assignedById], references: [id])
+
+  @@unique([requirementId, userId])
+  @@index([userId])
+  @@index([assignedById])
+  @@map("requirement_assignments")
+}
+
+/// One record per person. Phone and email are unique so duplicates are rejected.
+model Candidate {
+  id         String    @id @default(uuid())
+  /// Human code, shown as CAND-0001.
+  code       Int       @unique @default(autoincrement())
+  name       String
+  phone      String    @unique
+  email      String?   @unique
+  /// Recruiter in charge. Recruiter data scope filters on it.
+  ownerId    String
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  owner       User         @relation("CandidateOwner", fields: [ownerId], references: [id])
+  submissions Submission[]
+
+  @@index([ownerId])
+  @@map("candidates")
+}
+
+/// A candidate put forward for one requirement. Holds the pipeline stage.
+model Submission {
+  id            String    @id @default(uuid())
+  candidateId   String
+  requirementId String
+  /// Recruiter working this submission. Recruiter data scope filters on it.
+  ownerId       String
+  stage         Stage     @default(INTERESTED)
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  candidate    Candidate               @relation(fields: [candidateId], references: [id])
+  requirement  Requirement             @relation(fields: [requirementId], references: [id])
+  owner        User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
+  stageChanges SubmissionStageChange[]
+  interviews   Interview[]
+  joining      Joining?
+
+  @@unique([candidateId, requirementId])
+  @@index([requirementId])
+  @@index([ownerId])
+  @@index([stage])
+  @@map("submissions")
+}
+
+/// Audit log: one row per stage move.
+model SubmissionStageChange {
+  id           String   @id @default(uuid())
+  submissionId String
+  /// Null for the first stage, when the submission is created.
+  fromStage    Stage?
+  toStage      Stage
+  changedById  String
+  note         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+  changedBy  User       @relation("StageChangeBy", fields: [changedById], references: [id])
+
+  @@index([submissionId])
+  @@index([changedById])
+  @@map("submission_stage_changes")
+}
+
+model Interview {
+  id           String          @id @default(uuid())
+  submissionId String
+  round        Int             @default(1)
+  scheduledAt  DateTime
+  status       InterviewStatus @default(SCHEDULED)
+  createdById  String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+  createdBy  User       @relation("InterviewCreatedBy", fields: [createdById], references: [id])
+
+  @@index([submissionId])
+  @@index([scheduledAt])
+  @@index([status])
+  @@index([createdById])
+  @@map("interviews")
+}
+
+/// Joining for a selected submission. Whether the candidate joined is the submission stage.
+model Joining {
+  id           String   @id @default(uuid())
+  submissionId String   @unique
+  joiningDate  DateTime @db.Date
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+  createdBy  User       @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+
+  @@index([joiningDate])
+  @@index([createdById])
+  @@map("joinings")
 }
