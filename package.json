@@ -13,6 +13,7 @@
     "db:up": "docker compose up -d db",
     "db:migrate": "pnpm --filter @fa/api db:migrate",
     "db:generate": "pnpm --filter @fa/api db:generate",
+    "db:seed": "turbo run build --filter=@fa/api && pnpm --filter @fa/api db:seed",
     "api:generate": "pnpm --filter @fa/api openapi && pnpm --filter @fa/web api:generate"
   },
   "devDependencies": {
