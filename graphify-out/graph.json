@@ -313,7 +313,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1",
       "id": "code",
-      "community": 2
+      "community": 1
     },
     {
       "label": "LOG()",
@@ -321,7 +321,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L6",
       "id": "code_log",
-      "community": 2
+      "community": 1
     },
     {
       "label": "mkAL()",
@@ -329,7 +329,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L9",
       "id": "code_mkal",
-      "community": 2
+      "community": 3
     },
     {
       "label": "P()",
@@ -337,7 +337,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L13",
       "id": "code_p",
-      "community": 1
+      "community": 7
     },
     {
       "label": "T()",
@@ -345,7 +345,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L19",
       "id": "code_t",
-      "community": 1
+      "community": 4
     },
     {
       "label": "AL()",
@@ -353,7 +353,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L26",
       "id": "code_al",
-      "community": 1
+      "community": 3
     },
     {
       "label": "add()",
@@ -361,7 +361,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L47",
       "id": "code_add",
-      "community": 3
+      "community": 4
     },
     {
       "label": "recolor()",
@@ -369,7 +369,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L53",
       "id": "code_recolor",
-      "community": 3
+      "community": 5
     },
     {
       "label": "icon()",
@@ -377,7 +377,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L57",
       "id": "code_icon",
-      "community": 11
+      "community": 4
     },
     {
       "label": "getSet()",
@@ -385,7 +385,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L61",
       "id": "code_getset",
-      "community": 2
+      "community": 1
     },
     {
       "label": "pk()",
@@ -393,7 +393,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L62",
       "id": "code_pk",
-      "community": 2
+      "community": 1
     },
     {
       "label": "V()",
@@ -401,7 +401,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L63",
       "id": "code_v",
-      "community": 2
+      "community": 1
     },
     {
       "label": "BTN()",
@@ -409,7 +409,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L71",
       "id": "code_btn",
-      "community": 3
+      "community": 1
     },
     {
       "label": "BADGE()",
@@ -417,7 +417,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L74",
       "id": "code_badge",
-      "community": 5
+      "community": 1
     },
     {
       "label": "STAGE()",
@@ -425,7 +425,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L75",
       "id": "code_stage",
-      "community": 2
+      "community": 1
     },
     {
       "label": "STAT()",
@@ -433,7 +433,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L77",
       "id": "code_stat",
-      "community": 3
+      "community": 5
     },
     {
       "label": "FIELD()",
@@ -441,7 +441,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L82",
       "id": "code_field",
-      "community": 2
+      "community": 1
     },
     {
       "label": "TASK()",
@@ -449,7 +449,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L83",
       "id": "code_task",
-      "community": 2
+      "community": 1
     },
     {
       "label": "TAB()",
@@ -457,7 +457,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L84",
       "id": "code_tab",
-      "community": 2
+      "community": 1
     },
     {
       "label": "AVATAR()",
@@ -465,7 +465,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L85",
       "id": "code_avatar",
-      "community": 5
+      "community": 3
     },
     {
       "label": "PAGER()",
@@ -473,7 +473,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L87",
       "id": "code_pager",
-      "community": 3
+      "community": 5
     },
     {
       "label": "ini()",
@@ -481,7 +481,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L88",
       "id": "code_ini",
-      "community": 5
+      "community": 3
     },
     {
       "label": "PERSON()",
@@ -489,7 +489,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L89",
       "id": "code_person",
-      "community": 5
+      "community": 3
     },
     {
       "label": "BAR()",
@@ -497,7 +497,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L91",
       "id": "code_bar",
-      "community": 1
+      "community": 7
     },
     {
       "label": "CARD()",
@@ -505,7 +505,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L92",
       "id": "code_card",
-      "community": 3
+      "community": 5
     },
     {
       "label": "cell()",
@@ -513,7 +513,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L104",
       "id": "code_cell",
-      "community": 2
+      "community": 3
     },
     {
       "label": "TABLE()",
@@ -521,7 +521,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L109",
       "id": "code_table",
-      "community": 3
+      "community": 5
     },
     {
       "label": "ROW()",
@@ -529,7 +529,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L124",
       "id": "code_row",
-      "community": 3
+      "community": 5
     },
     {
       "label": "ALERT()",
@@ -537,7 +537,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L125",
       "id": "code_alert",
-      "community": 3
+      "community": 4
     },
     {
       "label": "LINECHART()",
@@ -545,7 +545,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L126",
       "id": "code_linechart",
-      "community": 2
+      "community": 7
     },
     {
       "label": "DONUT()",
@@ -553,7 +553,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L142",
       "id": "code_donut",
-      "community": 1
+      "community": 7
     },
     {
       "label": "LEGEND()",
@@ -561,7 +561,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L152",
       "id": "code_legend",
-      "community": 1
+      "community": 4
     },
     {
       "label": "GREET()",
@@ -569,7 +569,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L163",
       "id": "code_greet",
-      "community": 1
+      "community": 4
     },
     {
       "label": "CHIP()",
@@ -577,7 +577,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L165",
       "id": "code_chip",
-      "community": 11
+      "community": 4
     },
     {
       "label": "SEARCH()",
@@ -585,7 +585,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L168",
       "id": "code_search",
-      "community": 11
+      "community": 5
     },
     {
       "label": "PH()",
@@ -593,7 +593,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L169",
       "id": "code_ph",
-      "community": 3
+      "community": 5
     },
     {
       "label": "SCREEN()",
@@ -601,7 +601,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L175",
       "id": "code_screen",
-      "community": 3
+      "community": 5
     },
     {
       "label": "PLACE()",
@@ -609,7 +609,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L186",
       "id": "code_place",
-      "community": 2
+      "community": 1
     },
     {
       "label": "SHEET()",
@@ -617,7 +617,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L199",
       "id": "code_sheet",
-      "community": 1
+      "community": 4
     },
     {
       "label": "FORMGRID()",
@@ -625,7 +625,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L200",
       "id": "code_formgrid",
-      "community": 2
+      "community": 1
     },
     {
       "label": "BARCHART()",
@@ -633,7 +633,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L209",
       "id": "code_barchart",
-      "community": 1
+      "community": 7
     },
     {
       "label": "TIMELINE()",
@@ -641,7 +641,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L216",
       "id": "code_timeline",
-      "community": 1
+      "community": 4
     },
     {
       "label": "SKEL()",
@@ -649,7 +649,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L239",
       "id": "code_skel",
-      "community": 3
+      "community": 4
     },
     {
       "label": "POP()",
@@ -657,7 +657,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L247",
       "id": "code_pop",
-      "community": 2
+      "community": 3
     },
     {
       "label": "MODAL()",
@@ -665,7 +665,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L249",
       "id": "code_modal",
-      "community": 1
+      "community": 4
     },
     {
       "label": "PILLS()",
@@ -673,7 +673,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L251",
       "id": "code_pills",
-      "community": 3
+      "community": 5
     },
     {
       "label": "TABS()",
@@ -689,7 +689,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L260",
       "id": "code_kv",
-      "community": 1
+      "community": 4
     },
     {
       "label": "FILTERS()",
@@ -697,7 +697,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L268",
       "id": "code_filters",
-      "community": 11
+      "community": 5
     },
     {
       "label": "EMPTY()",
@@ -705,7 +705,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L272",
       "id": "code_empty",
-      "community": 11
+      "community": 4
     },
     {
       "label": "ICHIP()",
@@ -713,7 +713,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L275",
       "id": "code_ichip",
-      "community": 5
+      "community": 3
     },
     {
       "label": "CHECK()",
@@ -721,7 +721,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L277",
       "id": "code_check",
-      "community": 11
+      "community": 1
     },
     {
       "label": "TOGGLE()",
@@ -729,7 +729,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L278",
       "id": "code_toggle",
-      "community": 1
+      "community": 7
     },
     {
       "label": "AREA()",
@@ -737,7 +737,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L282",
       "id": "code_area",
-      "community": 2
+      "community": 1
     },
     {
       "label": "AUTH()",
@@ -745,7 +745,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L285",
       "id": "code_auth",
-      "community": 2
+      "community": 1
     },
     {
       "label": "grp()",
@@ -753,7 +753,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L401",
       "id": "code_grp",
-      "community": 11
+      "community": 4
     },
     {
       "label": "C03_LIST()",
@@ -761,7 +761,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L490",
       "id": "code_c03_list",
-      "community": 3
+      "community": 5
     },
     {
       "label": "C03_HEAD()",
@@ -769,7 +769,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L505",
       "id": "code_c03_head",
-      "community": 5
+      "community": 1
     },
     {
       "label": "C04_AVS()",
@@ -777,7 +777,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L601",
       "id": "code_c04_avs",
-      "community": 5
+      "community": 3
     },
     {
       "label": "C04_LIST()",
@@ -785,7 +785,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L603",
       "id": "code_c04_list",
-      "community": 3
+      "community": 5
     },
     {
       "label": "C05_HEAD()",
@@ -793,7 +793,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L752",
       "id": "code_c05_head",
-      "community": 3
+      "community": 1
     },
     {
       "label": "I06_TWO()",
@@ -801,7 +801,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L940",
       "id": "code_i06_two",
-      "community": 1
+      "community": 3
     },
     {
       "label": "I06_ACTS()",
@@ -809,7 +809,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L941",
       "id": "code_i06_acts",
-      "community": 11
+      "community": 4
     },
     {
       "label": "I06_CAL()",
@@ -817,7 +817,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L943",
       "id": "code_i06_cal",
-      "community": 3
+      "community": 4
     },
     {
       "label": "docs()",
@@ -825,7 +825,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1093",
       "id": "code_docs",
-      "community": 1
+      "community": 7
     },
     {
       "label": "I07_TWO()",
@@ -833,7 +833,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1183",
       "id": "code_i07_two",
-      "community": 1
+      "community": 3
     },
     {
       "label": "I07_VLIST()",
@@ -841,7 +841,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1185",
       "id": "code_i07_vlist",
-      "community": 3
+      "community": 5
     },
     {
       "label": "rank()",
@@ -849,7 +849,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1320",
       "id": "code_rank",
-      "community": 1
+      "community": 3
     },
     {
       "label": "I08_TWO()",
@@ -857,7 +857,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1405",
       "id": "code_i08_two",
-      "community": 1
+      "community": 3
     },
     {
       "label": "I08_INVOICES()",
@@ -865,7 +865,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1407",
       "id": "code_i08_invoices",
-      "community": 3
+      "community": 5
     },
     {
       "label": "H09_DOT()",
@@ -873,7 +873,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1587",
       "id": "code_h09_dot",
-      "community": 1
+      "community": 7
     },
     {
       "label": "H09_HEAD()",
@@ -881,7 +881,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1590",
       "id": "code_h09_head",
-      "community": 3
+      "community": 1
     },
     {
       "label": "H09_NODE()",
@@ -889,7 +889,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1592",
       "id": "code_h09_node",
-      "community": 5
+      "community": 3
     },
     {
       "label": "H09_VLINE()",
@@ -897,7 +897,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1594",
       "id": "code_h09_vline",
-      "community": 2
+      "community": 7
     },
     {
       "label": "H09_HLINE()",
@@ -905,7 +905,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1595",
       "id": "code_h09_hline",
-      "community": 2
+      "community": 7
     },
     {
       "label": "H10_DOT()",
@@ -913,7 +913,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L1891",
       "id": "code_h10_dot",
-      "community": 1
+      "community": 7
     },
     {
       "label": "H11_BUBBLE()",
@@ -921,7 +921,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2055",
       "id": "code_h11_bubble",
-      "community": 5
+      "community": 3
     },
     {
       "label": "post()",
@@ -929,7 +929,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2309",
       "id": "code_post",
-      "community": 5
+      "community": 3
     },
     {
       "label": "sec()",
@@ -937,7 +937,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2364",
       "id": "code_sec",
-      "community": 1
+      "community": 4
     },
     {
       "label": "P12_STAT_ROW()",
@@ -945,7 +945,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2468",
       "id": "code_p12_stat_row",
-      "community": 3
+      "community": 5
     },
     {
       "label": "P12_PCT()",
@@ -953,7 +953,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2470",
       "id": "code_p12_pct",
-      "community": 1
+      "community": 7
     },
     {
       "label": "P12_ACTIONS()",
@@ -961,7 +961,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2471",
       "id": "code_p12_actions",
-      "community": 2
+      "community": 1
     },
     {
       "label": "badgesCell()",
@@ -969,7 +969,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2614",
       "id": "code_badgescell",
-      "community": 5
+      "community": 3
     },
     {
       "label": "act()",
@@ -977,7 +977,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2647",
       "id": "code_act",
-      "community": 2
+      "community": 1
     },
     {
       "label": "P13_BTNS()",
@@ -985,7 +985,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2729",
       "id": "code_p13_btns",
-      "community": 2
+      "community": 3
     },
     {
       "label": "P13_MSG()",
@@ -993,7 +993,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2731",
       "id": "code_p13_msg",
-      "community": 5
+      "community": 3
     },
     {
       "label": "P14_NAV()",
@@ -1001,7 +1001,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2985",
       "id": "code_p14_nav",
-      "community": 3
+      "community": 4
     },
     {
       "label": "P14_PAGE()",
@@ -1009,7 +1009,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2992",
       "id": "code_p14_page",
-      "community": 3
+      "community": 4
     },
     {
       "label": "P14_CHECKED()",
@@ -1017,7 +1017,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L2993",
       "id": "code_p14_checked",
-      "community": 11
+      "community": 1
     },
     {
       "label": "cb()",
@@ -1025,7 +1025,7 @@
       "source_file": "docs/design/figma-plugin/code.js",
       "source_location": "L3041",
       "id": "code_cb",
-      "community": 2
+      "community": 1
     },
     {
       "label": "registry.js",
@@ -1049,7 +1049,7 @@
       "source_file": "docs/design/figma-plugin/src/run.js",
       "source_location": "L1",
       "id": "run",
-      "community": 40
+      "community": 41
     },
     {
       "label": "mkAL()",
@@ -1361,7 +1361,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L1",
       "id": "14_settings",
-      "community": 19
+      "community": 18
     },
     {
       "label": "P14_NAV()",
@@ -1369,7 +1369,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L3",
       "id": "14_settings_p14_nav",
-      "community": 19
+      "community": 18
     },
     {
       "label": "P14_PAGE()",
@@ -1377,7 +1377,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L4",
       "id": "14_settings_p14_page",
-      "community": 19
+      "community": 18
     },
     {
       "label": "P14_CHECKED()",
@@ -1385,7 +1385,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L5",
       "id": "14_settings_p14_checked",
-      "community": 19
+      "community": 18
     },
     {
       "label": "cb()",
@@ -1393,7 +1393,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L32",
       "id": "14_settings_cb",
-      "community": 19
+      "community": 18
     },
     {
       "label": "03-clients.js",
@@ -1465,7 +1465,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L1",
       "id": "06_interviews",
-      "community": 20
+      "community": 19
     },
     {
       "label": "I06_TWO()",
@@ -1473,7 +1473,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L4",
       "id": "06_interviews_i06_two",
-      "community": 20
+      "community": 19
     },
     {
       "label": "I06_ACTS()",
@@ -1481,7 +1481,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L5",
       "id": "06_interviews_i06_acts",
-      "community": 20
+      "community": 19
     },
     {
       "label": "I06_CAL()",
@@ -1489,7 +1489,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L7",
       "id": "06_interviews_i06_cal",
-      "community": 20
+      "community": 19
     },
     {
       "label": "docs()",
@@ -1497,7 +1497,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L56",
       "id": "06_interviews_docs",
-      "community": 20
+      "community": 19
     },
     {
       "label": "09-team-hr.js",
@@ -1564,12 +1564,20 @@
       "community": 34
     },
     {
+      "label": "pagination.ts",
+      "file_type": "code",
+      "source_file": "packages/shared/src/pagination.ts",
+      "source_location": "L1",
+      "id": "pagination",
+      "community": 42
+    },
+    {
       "label": "nav.ts",
       "file_type": "code",
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L1",
       "id": "nav",
-      "community": 21
+      "community": 20
     },
     {
       "label": "forRole()",
@@ -1577,7 +1585,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L99",
       "id": "nav_forrole",
-      "community": 21
+      "community": 20
     },
     {
       "label": "findNavItem()",
@@ -1585,7 +1593,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L105",
       "id": "nav_findnavitem",
-      "community": 21
+      "community": 20
     },
     {
       "label": "canAccess()",
@@ -1593,7 +1601,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L110",
       "id": "nav_canaccess",
-      "community": 21
+      "community": 20
     },
     {
       "label": "navForRole()",
@@ -1601,7 +1609,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L115",
       "id": "nav_navforrole",
-      "community": 21
+      "community": 20
     },
     {
       "label": "stages.ts",
@@ -1609,7 +1617,7 @@
       "source_file": "packages/shared/src/stages.ts",
       "source_location": "L1",
       "id": "stages",
-      "community": 41
+      "community": 43
     },
     {
       "label": "roles.ts",
@@ -1633,7 +1641,7 @@
       "source_file": "packages/shared/src/index.ts",
       "source_location": "L1",
       "id": "index",
-      "community": 42
+      "community": 44
     },
     {
       "label": "next-env.d.ts",
@@ -1641,7 +1649,7 @@
       "source_file": "apps/web/next-env.d.ts",
       "source_location": "L1",
       "id": "next_env_d",
-      "community": 43
+      "community": 45
     },
     {
       "label": "next.config.ts",
@@ -1649,7 +1657,7 @@
       "source_file": "apps/web/next.config.ts",
       "source_location": "L1",
       "id": "next_config",
-      "community": 44
+      "community": 46
     },
     {
       "label": "layout.tsx",
@@ -1657,7 +1665,7 @@
       "source_file": "apps/web/app/(app)/layout.tsx",
       "source_location": "L1",
       "id": "layout",
-      "community": 17
+      "community": 6
     },
     {
       "label": "RootLayout()",
@@ -1665,7 +1673,7 @@
       "source_file": "apps/web/app/layout.tsx",
       "source_location": "L16",
       "id": "layout_rootlayout",
-      "community": 17
+      "community": 6
     },
     {
       "label": "page.tsx",
@@ -1673,7 +1681,7 @@
       "source_file": "apps/web/app/(auth)/login/page.tsx",
       "source_location": "L1",
       "id": "page",
-      "community": 4
+      "community": 2
     },
     {
       "label": "Home()",
@@ -1681,7 +1689,7 @@
       "source_file": "apps/web/app/page.tsx",
       "source_location": "L3",
       "id": "page_home",
-      "community": 4
+      "community": 2
     },
     {
       "label": "AppLayout()",
@@ -1689,7 +1697,7 @@
       "source_file": "apps/web/app/(app)/layout.tsx",
       "source_location": "L8",
       "id": "layout_applayout",
-      "community": 17
+      "community": 6
     },
     {
       "label": "Page()",
@@ -1697,7 +1705,7 @@
       "source_file": "apps/web/app/(app)/employees/page.tsx",
       "source_location": "L5",
       "id": "page_page",
-      "community": 4
+      "community": 2
     },
     {
       "label": "Section()",
@@ -1705,7 +1713,7 @@
       "source_file": "apps/web/app/(app)/design/page.tsx",
       "source_location": "L36",
       "id": "page_section",
-      "community": 4
+      "community": 2
     },
     {
       "label": "DashboardPage()",
@@ -1713,7 +1721,7 @@
       "source_file": "apps/web/app/(app)/dashboard/page.tsx",
       "source_location": "L10",
       "id": "page_dashboardpage",
-      "community": 4
+      "community": 2
     },
     {
       "label": "LoginPage()",
@@ -1721,7 +1729,7 @@
       "source_file": "apps/web/app/(auth)/login/page.tsx",
       "source_location": "L12",
       "id": "page_loginpage",
-      "community": 4
+      "community": 2
     },
     {
       "label": "nav-icons.ts",
@@ -1729,7 +1737,7 @@
       "source_file": "apps/web/components/nav-icons.ts",
       "source_location": "L1",
       "id": "nav_icons",
-      "community": 6
+      "community": 11
     },
     {
       "label": "tabs.tsx",
@@ -1737,7 +1745,7 @@
       "source_file": "apps/web/components/ui/tabs.tsx",
       "source_location": "L1",
       "id": "tabs",
-      "community": 4
+      "community": 2
     },
     {
       "label": "cn()",
@@ -1745,7 +1753,7 @@
       "source_file": "apps/web/components/ui/tabs.tsx",
       "source_location": "L64",
       "id": "tabs_cn",
-      "community": 4
+      "community": 2
     },
     {
       "label": "card.tsx",
@@ -1753,7 +1761,7 @@
       "source_file": "apps/web/components/ui/card.tsx",
       "source_location": "L1",
       "id": "card",
-      "community": 4
+      "community": 2
     },
     {
       "label": "cn()",
@@ -1761,7 +1769,7 @@
       "source_file": "apps/web/components/ui/card.tsx",
       "source_location": "L13",
       "id": "card_cn",
-      "community": 4
+      "community": 2
     },
     {
       "label": "CardAction()",
@@ -1769,7 +1777,7 @@
       "source_file": "apps/web/components/ui/card.tsx",
       "source_location": "L58",
       "id": "card_cardaction",
-      "community": 4
+      "community": 2
     },
     {
       "label": "input-group.tsx",
@@ -1857,7 +1865,7 @@
       "source_file": "apps/web/components/ui/label.tsx",
       "source_location": "L1",
       "id": "label",
-      "community": 4
+      "community": 2
     },
     {
       "label": "Label()",
@@ -1865,7 +1873,7 @@
       "source_file": "apps/web/components/ui/label.tsx",
       "source_location": "L7",
       "id": "label_label",
-      "community": 4
+      "community": 2
     },
     {
       "label": "sonner.tsx",
@@ -1873,7 +1881,7 @@
       "source_file": "apps/web/components/ui/sonner.tsx",
       "source_location": "L1",
       "id": "sonner",
-      "community": 17
+      "community": 6
     },
     {
       "label": "tooltip.tsx",
@@ -1881,7 +1889,7 @@
       "source_file": "apps/web/components/ui/tooltip.tsx",
       "source_location": "L1",
       "id": "tooltip",
-      "community": 17
+      "community": 6
     },
     {
       "label": "TooltipContent()",
@@ -1889,7 +1897,7 @@
       "source_file": "apps/web/components/ui/tooltip.tsx",
       "source_location": "L32",
       "id": "tooltip_tooltipcontent",
-      "community": 17
+      "community": 6
     },
     {
       "label": "breadcrumb.tsx",
@@ -1897,7 +1905,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L1",
       "id": "breadcrumb",
-      "community": 6
+      "community": 21
     },
     {
       "label": "Breadcrumb()",
@@ -1905,7 +1913,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L6",
       "id": "breadcrumb_breadcrumb",
-      "community": 6
+      "community": 21
     },
     {
       "label": "cn()",
@@ -1913,7 +1921,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L21",
       "id": "breadcrumb_cn",
-      "community": 6
+      "community": 21
     },
     {
       "label": "BreadcrumbLink()",
@@ -1921,7 +1929,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L40",
       "id": "breadcrumb_breadcrumblink",
-      "community": 6
+      "community": 21
     },
     {
       "label": "BreadcrumbPage()",
@@ -1929,7 +1937,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L58",
       "id": "breadcrumb_breadcrumbpage",
-      "community": 6
+      "community": 21
     },
     {
       "label": "command.tsx",
@@ -1937,7 +1945,7 @@
       "source_file": "apps/web/components/ui/command.tsx",
       "source_location": "L1",
       "id": "command",
-      "community": 9
+      "community": 10
     },
     {
       "label": "cn()",
@@ -1945,7 +1953,7 @@
       "source_file": "apps/web/components/ui/command.tsx",
       "source_location": "L27",
       "id": "command_cn",
-      "community": 9
+      "community": 10
     },
     {
       "label": "CommandGroup()",
@@ -1953,7 +1961,7 @@
       "source_file": "apps/web/components/ui/command.tsx",
       "source_location": "L120",
       "id": "command_commandgroup",
-      "community": 9
+      "community": 10
     },
     {
       "label": "CommandItem()",
@@ -1961,7 +1969,7 @@
       "source_file": "apps/web/components/ui/command.tsx",
       "source_location": "L149",
       "id": "command_commanditem",
-      "community": 9
+      "community": 10
     },
     {
       "label": "avatar.tsx",
@@ -1993,7 +2001,7 @@
       "source_file": "apps/web/components/ui/dialog.tsx",
       "source_location": "L1",
       "id": "dialog",
-      "community": 9
+      "community": 10
     },
     {
       "label": "Dialog()",
@@ -2001,7 +2009,7 @@
       "source_file": "apps/web/components/ui/dialog.tsx",
       "source_location": "L10",
       "id": "dialog_dialog",
-      "community": 9
+      "community": 10
     },
     {
       "label": "DialogTrigger()",
@@ -2009,7 +2017,7 @@
       "source_file": "apps/web/components/ui/dialog.tsx",
       "source_location": "L16",
       "id": "dialog_dialogtrigger",
-      "community": 9
+      "community": 10
     },
     {
       "label": "DialogPortal()",
@@ -2017,7 +2025,7 @@
       "source_file": "apps/web/components/ui/dialog.tsx",
       "source_location": "L22",
       "id": "dialog_dialogportal",
-      "community": 9
+      "community": 10
     },
     {
       "label": "DialogClose()",
@@ -2025,7 +2033,7 @@
       "source_file": "apps/web/components/ui/dialog.tsx",
       "source_location": "L28",
       "id": "dialog_dialogclose",
-      "community": 9
+      "community": 10
     },
     {
       "label": "cn()",
@@ -2033,7 +2041,7 @@
       "source_file": "apps/web/components/ui/dialog.tsx",
       "source_location": "L63",
       "id": "dialog_cn",
-      "community": 9
+      "community": 10
     },
     {
       "label": "badge.tsx",
@@ -2041,7 +2049,7 @@
       "source_file": "apps/web/components/ui/badge.tsx",
       "source_location": "L1",
       "id": "badge",
-      "community": 4
+      "community": 2
     },
     {
       "label": "Badge()",
@@ -2049,7 +2057,7 @@
       "source_file": "apps/web/components/ui/badge.tsx",
       "source_location": "L29",
       "id": "badge_badge",
-      "community": 4
+      "community": 2
     },
     {
       "label": "sidebar.tsx",
@@ -2057,7 +2065,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L1",
       "id": "sidebar",
-      "community": 7
+      "community": 6
     },
     {
       "label": "useSidebar()",
@@ -2065,7 +2073,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L46",
       "id": "sidebar_usesidebar",
-      "community": 7
+      "community": 6
     },
     {
       "label": "handleKeyDown()",
@@ -2073,7 +2081,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L97",
       "id": "sidebar_handlekeydown",
-      "community": 7
+      "community": 6
     },
     {
       "label": "cn()",
@@ -2081,7 +2089,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L139",
       "id": "sidebar_cn",
-      "community": 7
+      "community": 6
     },
     {
       "label": "SidebarMenu()",
@@ -2089,7 +2097,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L446",
       "id": "sidebar_sidebarmenu",
-      "community": 7
+      "community": 6
     },
     {
       "label": "SidebarMenuItem()",
@@ -2097,7 +2105,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L457",
       "id": "sidebar_sidebarmenuitem",
-      "community": 7
+      "community": 6
     },
     {
       "label": "SidebarMenuButton()",
@@ -2105,7 +2113,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L490",
       "id": "sidebar_sidebarmenubutton",
-      "community": 7
+      "community": 6
     },
     {
       "label": "table.tsx",
@@ -2153,7 +2161,7 @@
       "source_file": "apps/web/components/ui/separator.tsx",
       "source_location": "L1",
       "id": "separator",
-      "community": 7
+      "community": 11
     },
     {
       "label": "Separator()",
@@ -2161,7 +2169,7 @@
       "source_file": "apps/web/components/ui/separator.tsx",
       "source_location": "L7",
       "id": "separator_separator",
-      "community": 7
+      "community": 11
     },
     {
       "label": "button.tsx",
@@ -2169,7 +2177,7 @@
       "source_file": "apps/web/components/ui/button.tsx",
       "source_location": "L1",
       "id": "button",
-      "community": 6
+      "community": 11
     },
     {
       "label": "cn()",
@@ -2177,7 +2185,7 @@
       "source_file": "apps/web/components/ui/button.tsx",
       "source_location": "L60",
       "id": "button_cn",
-      "community": 6
+      "community": 11
     },
     {
       "label": "dropdown-menu.tsx",
@@ -2209,7 +2217,7 @@
       "source_file": "apps/web/components/ui/select.tsx",
       "source_location": "L1",
       "id": "select",
-      "community": 18
+      "community": 17
     },
     {
       "label": "Select()",
@@ -2217,7 +2225,7 @@
       "source_file": "apps/web/components/ui/select.tsx",
       "source_location": "L8",
       "id": "select_select",
-      "community": 18
+      "community": 17
     },
     {
       "label": "SelectGroup()",
@@ -2225,7 +2233,7 @@
       "source_file": "apps/web/components/ui/select.tsx",
       "source_location": "L14",
       "id": "select_selectgroup",
-      "community": 18
+      "community": 17
     },
     {
       "label": "SelectValue()",
@@ -2233,7 +2241,7 @@
       "source_file": "apps/web/components/ui/select.tsx",
       "source_location": "L27",
       "id": "select_selectvalue",
-      "community": 18
+      "community": 17
     },
     {
       "label": "SelectTrigger()",
@@ -2241,7 +2249,7 @@
       "source_file": "apps/web/components/ui/select.tsx",
       "source_location": "L33",
       "id": "select_selecttrigger",
-      "community": 18
+      "community": 17
     },
     {
       "label": "SelectContent()",
@@ -2249,7 +2257,7 @@
       "source_file": "apps/web/components/ui/select.tsx",
       "source_location": "L59",
       "id": "select_selectcontent",
-      "community": 18
+      "community": 17
     },
     {
       "label": "textarea.tsx",
@@ -2289,7 +2297,7 @@
       "source_file": "apps/web/components/ui/skeleton.tsx",
       "source_location": "L1",
       "id": "skeleton",
-      "community": 4
+      "community": 2
     },
     {
       "label": "Skeleton()",
@@ -2297,7 +2305,7 @@
       "source_file": "apps/web/components/ui/skeleton.tsx",
       "source_location": "L3",
       "id": "skeleton_skeleton",
-      "community": 4
+      "community": 2
     },
     {
       "label": "module-placeholder.tsx",
@@ -2305,7 +2313,7 @@
       "source_file": "apps/web/components/patterns/module-placeholder.tsx",
       "source_location": "L1",
       "id": "module_placeholder",
-      "community": 10
+      "community": 9
     },
     {
       "label": "moduleMetadata()",
@@ -2313,7 +2321,7 @@
       "source_file": "apps/web/components/patterns/module-placeholder.tsx",
       "source_location": "L10",
       "id": "module_placeholder_modulemetadata",
-      "community": 10
+      "community": 9
     },
     {
       "label": "ModulePlaceholder()",
@@ -2321,7 +2329,7 @@
       "source_file": "apps/web/components/patterns/module-placeholder.tsx",
       "source_location": "L15",
       "id": "module_placeholder_moduleplaceholder",
-      "community": 10
+      "community": 9
     },
     {
       "label": "empty-state.tsx",
@@ -2329,7 +2337,7 @@
       "source_file": "apps/web/components/patterns/empty-state.tsx",
       "source_location": "L1",
       "id": "empty_state",
-      "community": 10
+      "community": 9
     },
     {
       "label": "EmptyState()",
@@ -2337,7 +2345,7 @@
       "source_file": "apps/web/components/patterns/empty-state.tsx",
       "source_location": "L4",
       "id": "empty_state_emptystate",
-      "community": 10
+      "community": 9
     },
     {
       "label": "status-badge.tsx",
@@ -2345,7 +2353,7 @@
       "source_file": "apps/web/components/patterns/status-badge.tsx",
       "source_location": "L1",
       "id": "status_badge",
-      "community": 4
+      "community": 2
     },
     {
       "label": "StatusBadge()",
@@ -2353,7 +2361,7 @@
       "source_file": "apps/web/components/patterns/status-badge.tsx",
       "source_location": "L26",
       "id": "status_badge_statusbadge",
-      "community": 4
+      "community": 2
     },
     {
       "label": "StageBadge()",
@@ -2361,7 +2369,7 @@
       "source_file": "apps/web/components/patterns/status-badge.tsx",
       "source_location": "L32",
       "id": "status_badge_stagebadge",
-      "community": 4
+      "community": 2
     },
     {
       "label": "page-header.tsx",
@@ -2369,7 +2377,7 @@
       "source_file": "apps/web/components/patterns/page-header.tsx",
       "source_location": "L1",
       "id": "page_header",
-      "community": 10
+      "community": 9
     },
     {
       "label": "PageHeader()",
@@ -2377,7 +2385,7 @@
       "source_file": "apps/web/components/patterns/page-header.tsx",
       "source_location": "L3",
       "id": "page_header_pageheader",
-      "community": 10
+      "community": 9
     },
     {
       "label": "stat-card.tsx",
@@ -2385,7 +2393,7 @@
       "source_file": "apps/web/components/patterns/stat-card.tsx",
       "source_location": "L1",
       "id": "stat_card",
-      "community": 4
+      "community": 2
     },
     {
       "label": "topbar.tsx",
@@ -2393,7 +2401,7 @@
       "source_file": "apps/web/components/shell/topbar.tsx",
       "source_location": "L1",
       "id": "topbar",
-      "community": 6
+      "community": 11
     },
     {
       "label": "app-sidebar.tsx",
@@ -2441,7 +2449,7 @@
       "source_file": "apps/web/components/shell/command-menu.tsx",
       "source_location": "L1",
       "id": "command_menu",
-      "community": 6
+      "community": 11
     },
     {
       "label": "onKey()",
@@ -2449,7 +2457,7 @@
       "source_file": "apps/web/components/shell/command-menu.tsx",
       "source_location": "L18",
       "id": "command_menu_onkey",
-      "community": 6
+      "community": 11
     },
     {
       "label": "theme-toggle.tsx",
@@ -2457,7 +2465,7 @@
       "source_file": "apps/web/components/shell/theme-toggle.tsx",
       "source_location": "L1",
       "id": "theme_toggle",
-      "community": 6
+      "community": 11
     },
     {
       "label": "use-mobile.ts",
@@ -2465,7 +2473,7 @@
       "source_file": "apps/web/hooks/use-mobile.ts",
       "source_location": "L1",
       "id": "use_mobile",
-      "community": 7
+      "community": 6
     },
     {
       "label": "subscribe()",
@@ -2473,7 +2481,7 @@
       "source_file": "apps/web/hooks/use-mobile.ts",
       "source_location": "L6",
       "id": "use_mobile_subscribe",
-      "community": 7
+      "community": 6
     },
     {
       "label": "useIsMobile()",
@@ -2481,7 +2489,7 @@
       "source_file": "apps/web/hooks/use-mobile.ts",
       "source_location": "L12",
       "id": "use_mobile_useismobile",
-      "community": 7
+      "community": 6
     },
     {
       "label": "preview-role.ts",
@@ -2489,7 +2497,7 @@
       "source_file": "apps/web/lib/preview-role.ts",
       "source_location": "L1",
       "id": "preview_role",
-      "community": 10
+      "community": 9
     },
     {
       "label": "utils.ts",
@@ -2497,7 +2505,7 @@
       "source_file": "apps/web/lib/utils.ts",
       "source_location": "L1",
       "id": "utils",
-      "community": 4
+      "community": 2
     },
     {
       "label": "role.server.ts",
@@ -2505,7 +2513,7 @@
       "source_file": "apps/web/lib/role.server.ts",
       "source_location": "L1",
       "id": "role_server",
-      "community": 10
+      "community": 9
     },
     {
       "label": "getRole()",
@@ -2513,7 +2521,7 @@
       "source_file": "apps/web/lib/role.server.ts",
       "source_location": "L5",
       "id": "role_server_getrole",
-      "community": 10
+      "community": 9
     },
     {
       "label": "prisma.config.ts",
@@ -2521,7 +2529,7 @@
       "source_file": "apps/api/prisma.config.ts",
       "source_location": "L1",
       "id": "prisma_config",
-      "community": 45
+      "community": 47
     },
     {
       "label": "vitest.config.ts",
@@ -2529,7 +2537,7 @@
       "source_file": "apps/api/vitest.config.ts",
       "source_location": "L1",
       "id": "vitest_config",
-      "community": 46
+      "community": 48
     },
     {
       "label": "vitest.config.e2e.ts",
@@ -2537,7 +2545,7 @@
       "source_file": "apps/api/vitest.config.e2e.ts",
       "source_location": "L1",
       "id": "vitest_config_e2e",
-      "community": 47
+      "community": 49
     },
     {
       "label": "health.e2e-spec.ts",
@@ -2545,7 +2553,7 @@
       "source_file": "apps/api/test/health.e2e-spec.ts",
       "source_location": "L1",
       "id": "health_e2e_spec",
-      "community": 48
+      "community": 50
     },
     {
       "label": "main.ts",
@@ -2580,12 +2588,28 @@
       "community": 37
     },
     {
+      "label": "app.setup.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/app.setup.ts",
+      "source_location": "L1",
+      "id": "app_setup",
+      "community": 38
+    },
+    {
+      "label": "configureApp()",
+      "file_type": "code",
+      "source_file": "apps/api/src/app.setup.ts",
+      "source_location": "L4",
+      "id": "app_setup_configureapp",
+      "community": 38
+    },
+    {
       "label": "browser.ts",
       "file_type": "code",
       "source_file": "apps/api/src/generated/prisma/browser.ts",
       "source_location": "L1",
       "id": "browser",
-      "community": 49
+      "community": 51
     },
     {
       "label": "client.ts",
@@ -2601,7 +2625,7 @@
       "source_file": "apps/api/src/generated/prisma/models.ts",
       "source_location": "L1",
       "id": "models",
-      "community": 50
+      "community": 52
     },
     {
       "label": "commonInputTypes.ts",
@@ -2617,7 +2641,7 @@
       "source_file": "apps/api/src/generated/prisma/enums.ts",
       "source_location": "L1",
       "id": "enums",
-      "community": 51
+      "community": 53
     },
     {
       "label": "class.ts",
@@ -2657,7 +2681,7 @@
       "source_file": "apps/api/src/generated/prisma/internal/prismaNamespaceBrowser.ts",
       "source_location": "L1",
       "id": "prismanamespacebrowser",
-      "community": 52
+      "community": 54
     },
     {
       "label": "User.ts",
@@ -2673,7 +2697,7 @@
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L1",
       "id": "health_module",
-      "community": 38
+      "community": 39
     },
     {
       "label": "HealthModule",
@@ -2681,7 +2705,7 @@
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L5",
       "id": "health_module_healthmodule",
-      "community": 38
+      "community": 39
     },
     {
       "label": "health.controller.ts",
@@ -2753,7 +2777,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L1",
       "id": "prisma_module",
-      "community": 39
+      "community": 40
     },
     {
       "label": "PrismaModule",
@@ -2761,7 +2785,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L9",
       "id": "prisma_module_prismamodule",
-      "community": 39
+      "community": 40
     }
   ],
   "links": [
@@ -11247,6 +11271,18 @@
       "_tgt": "app_module_appmodule",
       "source": "app_module",
       "target": "app_module_appmodule",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/app.setup.ts",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_src": "app_setup",
+      "_tgt": "app_setup_configureapp",
+      "source": "app_setup",
+      "target": "app_setup_configureapp",
       "confidence_score": 1.0
     },
     {
