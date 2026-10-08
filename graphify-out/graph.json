@@ -1033,7 +1033,7 @@
       "source_file": "docs/design/figma-plugin/src/registry.js",
       "source_location": "L1",
       "id": "registry",
-      "community": 31
+      "community": 35
     },
     {
       "label": "AREA()",
@@ -1041,7 +1041,7 @@
       "source_file": "docs/design/figma-plugin/src/registry.js",
       "source_location": "L4",
       "id": "registry_area",
-      "community": 31
+      "community": 35
     },
     {
       "label": "run.js",
@@ -1049,7 +1049,7 @@
       "source_file": "docs/design/figma-plugin/src/run.js",
       "source_location": "L1",
       "id": "run",
-      "community": 41
+      "community": 49
     },
     {
       "label": "mkAL()",
@@ -1169,7 +1169,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/13-reports-ai.js",
       "source_location": "L1",
       "id": "13_reports_ai",
-      "community": 20
+      "community": 21
     },
     {
       "label": "P13_BTNS()",
@@ -1177,7 +1177,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/13-reports-ai.js",
       "source_location": "L3",
       "id": "13_reports_ai_p13_btns",
-      "community": 20
+      "community": 21
     },
     {
       "label": "P13_MSG()",
@@ -1185,7 +1185,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/13-reports-ai.js",
       "source_location": "L4",
       "id": "13_reports_ai_p13_msg",
-      "community": 20
+      "community": 21
     },
     {
       "label": "sec()",
@@ -1193,7 +1193,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/13-reports-ai.js",
       "source_location": "L89",
       "id": "13_reports_ai_sec",
-      "community": 20
+      "community": 21
     },
     {
       "label": "08-finance.js",
@@ -1201,7 +1201,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/08-finance.js",
       "source_location": "L1",
       "id": "08_finance",
-      "community": 25
+      "community": 29
     },
     {
       "label": "I08_TWO()",
@@ -1209,7 +1209,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/08-finance.js",
       "source_location": "L3",
       "id": "08_finance_i08_two",
-      "community": 25
+      "community": 29
     },
     {
       "label": "I08_INVOICES()",
@@ -1217,7 +1217,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/08-finance.js",
       "source_location": "L5",
       "id": "08_finance_i08_invoices",
-      "community": 25
+      "community": 29
     },
     {
       "label": "12-performance.js",
@@ -1273,7 +1273,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/01-shell.js",
       "source_location": "L1",
       "id": "01_shell",
-      "community": 26
+      "community": 30
     },
     {
       "label": "AUTH()",
@@ -1281,7 +1281,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/01-shell.js",
       "source_location": "L3",
       "id": "01_shell_auth",
-      "community": 26
+      "community": 30
     },
     {
       "label": "grp()",
@@ -1289,7 +1289,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/01-shell.js",
       "source_location": "L34",
       "id": "01_shell_grp",
-      "community": 26
+      "community": 30
     },
     {
       "label": "11-tasks-comms.js",
@@ -1297,7 +1297,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/11-tasks-comms.js",
       "source_location": "L1",
       "id": "11_tasks_comms",
-      "community": 21
+      "community": 22
     },
     {
       "label": "H11_BUBBLE()",
@@ -1305,7 +1305,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/11-tasks-comms.js",
       "source_location": "L5",
       "id": "11_tasks_comms_h11_bubble",
-      "community": 21
+      "community": 22
     },
     {
       "label": "post()",
@@ -1313,7 +1313,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/11-tasks-comms.js",
       "source_location": "L82",
       "id": "11_tasks_comms_post",
-      "community": 21
+      "community": 22
     },
     {
       "label": "sec()",
@@ -1321,7 +1321,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/11-tasks-comms.js",
       "source_location": "L96",
       "id": "11_tasks_comms_sec",
-      "community": 21
+      "community": 22
     },
     {
       "label": "07-leads-vendors.js",
@@ -1329,7 +1329,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/07-leads-vendors.js",
       "source_location": "L1",
       "id": "07_leads_vendors",
-      "community": 22
+      "community": 23
     },
     {
       "label": "I07_TWO()",
@@ -1337,7 +1337,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/07-leads-vendors.js",
       "source_location": "L3",
       "id": "07_leads_vendors_i07_two",
-      "community": 22
+      "community": 23
     },
     {
       "label": "I07_VLIST()",
@@ -1345,7 +1345,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/07-leads-vendors.js",
       "source_location": "L5",
       "id": "07_leads_vendors_i07_vlist",
-      "community": 22
+      "community": 23
     },
     {
       "label": "rank()",
@@ -1353,7 +1353,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/07-leads-vendors.js",
       "source_location": "L74",
       "id": "07_leads_vendors_rank",
-      "community": 22
+      "community": 23
     },
     {
       "label": "14-settings.js",
@@ -1361,7 +1361,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L1",
       "id": "14_settings",
-      "community": 15
+      "community": 17
     },
     {
       "label": "P14_NAV()",
@@ -1369,7 +1369,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L3",
       "id": "14_settings_p14_nav",
-      "community": 15
+      "community": 17
     },
     {
       "label": "P14_PAGE()",
@@ -1377,7 +1377,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L4",
       "id": "14_settings_p14_page",
-      "community": 15
+      "community": 17
     },
     {
       "label": "P14_CHECKED()",
@@ -1385,7 +1385,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L5",
       "id": "14_settings_p14_checked",
-      "community": 15
+      "community": 17
     },
     {
       "label": "cb()",
@@ -1393,7 +1393,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L32",
       "id": "14_settings_cb",
-      "community": 15
+      "community": 17
     },
     {
       "label": "03-clients.js",
@@ -1401,7 +1401,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/03-clients.js",
       "source_location": "L1",
       "id": "03_clients",
-      "community": 27
+      "community": 31
     },
     {
       "label": "C03_LIST()",
@@ -1409,7 +1409,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/03-clients.js",
       "source_location": "L10",
       "id": "03_clients_c03_list",
-      "community": 27
+      "community": 31
     },
     {
       "label": "C03_HEAD()",
@@ -1417,7 +1417,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/03-clients.js",
       "source_location": "L21",
       "id": "03_clients_c03_head",
-      "community": 27
+      "community": 31
     },
     {
       "label": "04-requirements.js",
@@ -1425,7 +1425,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/04-requirements.js",
       "source_location": "L1",
       "id": "04_requirements",
-      "community": 28
+      "community": 32
     },
     {
       "label": "C04_AVS()",
@@ -1433,7 +1433,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/04-requirements.js",
       "source_location": "L3",
       "id": "04_requirements_c04_avs",
-      "community": 28
+      "community": 32
     },
     {
       "label": "C04_LIST()",
@@ -1441,7 +1441,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/04-requirements.js",
       "source_location": "L4",
       "id": "04_requirements_c04_list",
-      "community": 28
+      "community": 32
     },
     {
       "label": "10-attendance.js",
@@ -1449,7 +1449,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/10-attendance.js",
       "source_location": "L1",
       "id": "10_attendance",
-      "community": 32
+      "community": 36
     },
     {
       "label": "H10_DOT()",
@@ -1457,7 +1457,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/10-attendance.js",
       "source_location": "L6",
       "id": "10_attendance_h10_dot",
-      "community": 32
+      "community": 36
     },
     {
       "label": "06-interviews.js",
@@ -1465,7 +1465,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L1",
       "id": "06_interviews",
-      "community": 16
+      "community": 18
     },
     {
       "label": "I06_TWO()",
@@ -1473,7 +1473,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L4",
       "id": "06_interviews_i06_two",
-      "community": 16
+      "community": 18
     },
     {
       "label": "I06_ACTS()",
@@ -1481,7 +1481,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L5",
       "id": "06_interviews_i06_acts",
-      "community": 16
+      "community": 18
     },
     {
       "label": "I06_CAL()",
@@ -1489,7 +1489,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L7",
       "id": "06_interviews_i06_cal",
-      "community": 16
+      "community": 18
     },
     {
       "label": "docs()",
@@ -1497,7 +1497,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L56",
       "id": "06_interviews_docs",
-      "community": 16
+      "community": 18
     },
     {
       "label": "09-team-hr.js",
@@ -1553,7 +1553,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/05-candidates.js",
       "source_location": "L1",
       "id": "05_candidates",
-      "community": 33
+      "community": 37
     },
     {
       "label": "C05_HEAD()",
@@ -1561,7 +1561,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/05-candidates.js",
       "source_location": "L4",
       "id": "05_candidates_c05_head",
-      "community": 33
+      "community": 37
     },
     {
       "label": "interviews.ts",
@@ -1569,7 +1569,7 @@
       "source_file": "packages/shared/src/interviews.ts",
       "source_location": "L1",
       "id": "interviews",
-      "community": 42
+      "community": 50
     },
     {
       "label": "pagination.ts",
@@ -1577,7 +1577,7 @@
       "source_file": "packages/shared/src/pagination.ts",
       "source_location": "L1",
       "id": "pagination",
-      "community": 43
+      "community": 51
     },
     {
       "label": "nav.ts",
@@ -1585,7 +1585,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L1",
       "id": "nav",
-      "community": 17
+      "community": 19
     },
     {
       "label": "forRole()",
@@ -1593,7 +1593,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L99",
       "id": "nav_forrole",
-      "community": 17
+      "community": 19
     },
     {
       "label": "findNavItem()",
@@ -1601,7 +1601,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L105",
       "id": "nav_findnavitem",
-      "community": 17
+      "community": 19
     },
     {
       "label": "canAccess()",
@@ -1609,7 +1609,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L110",
       "id": "nav_canaccess",
-      "community": 17
+      "community": 19
     },
     {
       "label": "navForRole()",
@@ -1617,7 +1617,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L115",
       "id": "nav_navforrole",
-      "community": 17
+      "community": 19
     },
     {
       "label": "clients.ts",
@@ -1625,7 +1625,7 @@
       "source_file": "packages/shared/src/clients.ts",
       "source_location": "L1",
       "id": "clients",
-      "community": 44
+      "community": 52
     },
     {
       "label": "requirements.ts",
@@ -1633,7 +1633,7 @@
       "source_file": "packages/shared/src/requirements.ts",
       "source_location": "L1",
       "id": "requirements",
-      "community": 45
+      "community": 53
     },
     {
       "label": "stages.ts",
@@ -1641,7 +1641,7 @@
       "source_file": "packages/shared/src/stages.ts",
       "source_location": "L1",
       "id": "stages",
-      "community": 46
+      "community": 54
     },
     {
       "label": "roles.ts",
@@ -1649,7 +1649,7 @@
       "source_file": "packages/shared/src/roles.ts",
       "source_location": "L1",
       "id": "roles",
-      "community": 34
+      "community": 38
     },
     {
       "label": "isRole()",
@@ -1657,7 +1657,7 @@
       "source_file": "packages/shared/src/roles.ts",
       "source_location": "L21",
       "id": "roles_isrole",
-      "community": 34
+      "community": 38
     },
     {
       "label": "index.ts",
@@ -1665,7 +1665,7 @@
       "source_file": "packages/shared/src/index.ts",
       "source_location": "L1",
       "id": "index",
-      "community": 47
+      "community": 55
     },
     {
       "label": "next-env.d.ts",
@@ -1673,7 +1673,7 @@
       "source_file": "apps/web/next-env.d.ts",
       "source_location": "L1",
       "id": "next_env_d",
-      "community": 48
+      "community": 56
     },
     {
       "label": "next.config.ts",
@@ -1681,7 +1681,7 @@
       "source_file": "apps/web/next.config.ts",
       "source_location": "L1",
       "id": "next_config",
-      "community": 49
+      "community": 57
     },
     {
       "label": "layout.tsx",
@@ -1689,7 +1689,7 @@
       "source_file": "apps/web/app/(app)/layout.tsx",
       "source_location": "L1",
       "id": "layout",
-      "community": 3
+      "community": 15
     },
     {
       "label": "RootLayout()",
@@ -1697,7 +1697,7 @@
       "source_file": "apps/web/app/layout.tsx",
       "source_location": "L17",
       "id": "layout_rootlayout",
-      "community": 3
+      "community": 15
     },
     {
       "label": "page.tsx",
@@ -1721,7 +1721,7 @@
       "source_file": "apps/web/app/(app)/layout.tsx",
       "source_location": "L8",
       "id": "layout_applayout",
-      "community": 3
+      "community": 15
     },
     {
       "label": "Page()",
@@ -1761,7 +1761,7 @@
       "source_file": "apps/web/components/nav-icons.ts",
       "source_location": "L1",
       "id": "nav_icons",
-      "community": 9
+      "community": 4
     },
     {
       "label": "tabs.tsx",
@@ -1809,7 +1809,7 @@
       "source_file": "apps/web/components/ui/input-group.tsx",
       "source_location": "L1",
       "id": "input_group",
-      "community": 11
+      "community": 10
     },
     {
       "label": "cn()",
@@ -1817,7 +1817,7 @@
       "source_file": "apps/web/components/ui/input-group.tsx",
       "source_location": "L16",
       "id": "input_group_cn",
-      "community": 11
+      "community": 10
     },
     {
       "label": "InputGroupText()",
@@ -1825,7 +1825,7 @@
       "source_file": "apps/web/components/ui/input-group.tsx",
       "source_location": "L105",
       "id": "input_group_inputgrouptext",
-      "community": 11
+      "community": 10
     },
     {
       "label": "sheet.tsx",
@@ -1833,7 +1833,7 @@
       "source_file": "apps/web/components/ui/sheet.tsx",
       "source_location": "L1",
       "id": "sheet",
-      "community": 10
+      "community": 11
     },
     {
       "label": "Sheet()",
@@ -1841,7 +1841,7 @@
       "source_file": "apps/web/components/ui/sheet.tsx",
       "source_location": "L10",
       "id": "sheet_sheet",
-      "community": 10
+      "community": 11
     },
     {
       "label": "SheetTrigger()",
@@ -1849,7 +1849,7 @@
       "source_file": "apps/web/components/ui/sheet.tsx",
       "source_location": "L14",
       "id": "sheet_sheettrigger",
-      "community": 10
+      "community": 11
     },
     {
       "label": "SheetClose()",
@@ -1857,7 +1857,7 @@
       "source_file": "apps/web/components/ui/sheet.tsx",
       "source_location": "L20",
       "id": "sheet_sheetclose",
-      "community": 10
+      "community": 11
     },
     {
       "label": "SheetPortal()",
@@ -1865,7 +1865,7 @@
       "source_file": "apps/web/components/ui/sheet.tsx",
       "source_location": "L26",
       "id": "sheet_sheetportal",
-      "community": 10
+      "community": 11
     },
     {
       "label": "cn()",
@@ -1873,7 +1873,7 @@
       "source_file": "apps/web/components/ui/sheet.tsx",
       "source_location": "L64",
       "id": "sheet_cn",
-      "community": 10
+      "community": 11
     },
     {
       "label": "SheetDescription()",
@@ -1881,7 +1881,7 @@
       "source_file": "apps/web/components/ui/sheet.tsx",
       "source_location": "L125",
       "id": "sheet_sheetdescription",
-      "community": 10
+      "community": 11
     },
     {
       "label": "label.tsx",
@@ -1905,7 +1905,7 @@
       "source_file": "apps/web/components/ui/sonner.tsx",
       "source_location": "L1",
       "id": "sonner",
-      "community": 3
+      "community": 15
     },
     {
       "label": "tooltip.tsx",
@@ -1913,7 +1913,7 @@
       "source_file": "apps/web/components/ui/tooltip.tsx",
       "source_location": "L1",
       "id": "tooltip",
-      "community": 3
+      "community": 15
     },
     {
       "label": "TooltipContent()",
@@ -1921,7 +1921,7 @@
       "source_file": "apps/web/components/ui/tooltip.tsx",
       "source_location": "L32",
       "id": "tooltip_tooltipcontent",
-      "community": 3
+      "community": 15
     },
     {
       "label": "breadcrumb.tsx",
@@ -1929,7 +1929,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L1",
       "id": "breadcrumb",
-      "community": 18
+      "community": 4
     },
     {
       "label": "Breadcrumb()",
@@ -1937,7 +1937,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L6",
       "id": "breadcrumb_breadcrumb",
-      "community": 18
+      "community": 4
     },
     {
       "label": "cn()",
@@ -1945,7 +1945,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L21",
       "id": "breadcrumb_cn",
-      "community": 18
+      "community": 4
     },
     {
       "label": "BreadcrumbLink()",
@@ -1953,7 +1953,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L40",
       "id": "breadcrumb_breadcrumblink",
-      "community": 18
+      "community": 4
     },
     {
       "label": "BreadcrumbPage()",
@@ -1961,7 +1961,7 @@
       "source_file": "apps/web/components/ui/breadcrumb.tsx",
       "source_location": "L58",
       "id": "breadcrumb_breadcrumbpage",
-      "community": 18
+      "community": 4
     },
     {
       "label": "command.tsx",
@@ -2001,7 +2001,7 @@
       "source_file": "apps/web/components/ui/avatar.tsx",
       "source_location": "L1",
       "id": "avatar",
-      "community": 5
+      "community": 6
     },
     {
       "label": "cn()",
@@ -2009,7 +2009,7 @@
       "source_file": "apps/web/components/ui/avatar.tsx",
       "source_location": "L34",
       "id": "avatar_cn",
-      "community": 5
+      "community": 6
     },
     {
       "label": "AvatarBadge()",
@@ -2017,7 +2017,7 @@
       "source_file": "apps/web/components/ui/avatar.tsx",
       "source_location": "L59",
       "id": "avatar_avatarbadge",
-      "community": 5
+      "community": 6
     },
     {
       "label": "dialog.tsx",
@@ -2089,7 +2089,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L1",
       "id": "sidebar",
-      "community": 3
+      "community": 5
     },
     {
       "label": "useSidebar()",
@@ -2097,7 +2097,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L46",
       "id": "sidebar_usesidebar",
-      "community": 3
+      "community": 5
     },
     {
       "label": "handleKeyDown()",
@@ -2105,7 +2105,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L97",
       "id": "sidebar_handlekeydown",
-      "community": 3
+      "community": 5
     },
     {
       "label": "cn()",
@@ -2113,7 +2113,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L139",
       "id": "sidebar_cn",
-      "community": 3
+      "community": 5
     },
     {
       "label": "SidebarMenu()",
@@ -2121,7 +2121,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L446",
       "id": "sidebar_sidebarmenu",
-      "community": 3
+      "community": 5
     },
     {
       "label": "SidebarMenuItem()",
@@ -2129,7 +2129,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L457",
       "id": "sidebar_sidebarmenuitem",
-      "community": 3
+      "community": 5
     },
     {
       "label": "SidebarMenuButton()",
@@ -2137,7 +2137,7 @@
       "source_file": "apps/web/components/ui/sidebar.tsx",
       "source_location": "L490",
       "id": "sidebar_sidebarmenubutton",
-      "community": 3
+      "community": 5
     },
     {
       "label": "table.tsx",
@@ -2145,7 +2145,7 @@
       "source_file": "apps/web/components/ui/table.tsx",
       "source_location": "L1",
       "id": "table",
-      "community": 19
+      "community": 2
     },
     {
       "label": "Table()",
@@ -2153,7 +2153,7 @@
       "source_file": "apps/web/components/ui/table.tsx",
       "source_location": "L6",
       "id": "table_table",
-      "community": 19
+      "community": 2
     },
     {
       "label": "TableHeader()",
@@ -2161,7 +2161,7 @@
       "source_file": "apps/web/components/ui/table.tsx",
       "source_location": "L21",
       "id": "table_tableheader",
-      "community": 19
+      "community": 2
     },
     {
       "label": "TableBody()",
@@ -2169,7 +2169,7 @@
       "source_file": "apps/web/components/ui/table.tsx",
       "source_location": "L31",
       "id": "table_tablebody",
-      "community": 19
+      "community": 2
     },
     {
       "label": "cn()",
@@ -2177,7 +2177,7 @@
       "source_file": "apps/web/components/ui/table.tsx",
       "source_location": "L45",
       "id": "table_cn",
-      "community": 19
+      "community": 2
     },
     {
       "label": "separator.tsx",
@@ -2185,7 +2185,7 @@
       "source_file": "apps/web/components/ui/separator.tsx",
       "source_location": "L1",
       "id": "separator",
-      "community": 9
+      "community": 5
     },
     {
       "label": "Separator()",
@@ -2193,7 +2193,7 @@
       "source_file": "apps/web/components/ui/separator.tsx",
       "source_location": "L7",
       "id": "separator_separator",
-      "community": 9
+      "community": 5
     },
     {
       "label": "button.tsx",
@@ -2201,7 +2201,7 @@
       "source_file": "apps/web/components/ui/button.tsx",
       "source_location": "L1",
       "id": "button",
-      "community": 9
+      "community": 4
     },
     {
       "label": "cn()",
@@ -2209,7 +2209,7 @@
       "source_file": "apps/web/components/ui/button.tsx",
       "source_location": "L60",
       "id": "button_cn",
-      "community": 9
+      "community": 4
     },
     {
       "label": "dropdown-menu.tsx",
@@ -2217,7 +2217,7 @@
       "source_file": "apps/web/components/ui/dropdown-menu.tsx",
       "source_location": "L1",
       "id": "dropdown_menu",
-      "community": 5
+      "community": 6
     },
     {
       "label": "DropdownMenu()",
@@ -2225,7 +2225,7 @@
       "source_file": "apps/web/components/ui/dropdown-menu.tsx",
       "source_location": "L8",
       "id": "dropdown_menu_dropdownmenu",
-      "community": 5
+      "community": 6
     },
     {
       "label": "cn()",
@@ -2233,7 +2233,7 @@
       "source_file": "apps/web/components/ui/dropdown-menu.tsx",
       "source_location": "L96",
       "id": "dropdown_menu_cn",
-      "community": 5
+      "community": 6
     },
     {
       "label": "select.tsx",
@@ -2289,7 +2289,7 @@
       "source_file": "apps/web/components/ui/textarea.tsx",
       "source_location": "L1",
       "id": "textarea",
-      "community": 11
+      "community": 10
     },
     {
       "label": "cn()",
@@ -2297,7 +2297,7 @@
       "source_file": "apps/web/components/ui/textarea.tsx",
       "source_location": "L8",
       "id": "textarea_cn",
-      "community": 11
+      "community": 10
     },
     {
       "label": "input.tsx",
@@ -2305,7 +2305,7 @@
       "source_file": "apps/web/components/ui/input.tsx",
       "source_location": "L1",
       "id": "input",
-      "community": 11
+      "community": 10
     },
     {
       "label": "Input()",
@@ -2313,7 +2313,7 @@
       "source_file": "apps/web/components/ui/input.tsx",
       "source_location": "L4",
       "id": "input_input",
-      "community": 11
+      "community": 10
     },
     {
       "label": "skeleton.tsx",
@@ -2337,7 +2337,7 @@
       "source_file": "apps/web/components/patterns/module-placeholder.tsx",
       "source_location": "L1",
       "id": "module_placeholder",
-      "community": 6
+      "community": 8
     },
     {
       "label": "moduleMetadata()",
@@ -2345,7 +2345,7 @@
       "source_file": "apps/web/components/patterns/module-placeholder.tsx",
       "source_location": "L10",
       "id": "module_placeholder_modulemetadata",
-      "community": 6
+      "community": 8
     },
     {
       "label": "ModulePlaceholder()",
@@ -2353,7 +2353,7 @@
       "source_file": "apps/web/components/patterns/module-placeholder.tsx",
       "source_location": "L15",
       "id": "module_placeholder_moduleplaceholder",
-      "community": 6
+      "community": 8
     },
     {
       "label": "empty-state.tsx",
@@ -2361,7 +2361,7 @@
       "source_file": "apps/web/components/patterns/empty-state.tsx",
       "source_location": "L1",
       "id": "empty_state",
-      "community": 6
+      "community": 8
     },
     {
       "label": "EmptyState()",
@@ -2369,7 +2369,7 @@
       "source_file": "apps/web/components/patterns/empty-state.tsx",
       "source_location": "L4",
       "id": "empty_state_emptystate",
-      "community": 6
+      "community": 8
     },
     {
       "label": "status-badge.tsx",
@@ -2401,7 +2401,7 @@
       "source_file": "apps/web/components/patterns/page-header.tsx",
       "source_location": "L1",
       "id": "page_header",
-      "community": 6
+      "community": 8
     },
     {
       "label": "PageHeader()",
@@ -2409,7 +2409,7 @@
       "source_file": "apps/web/components/patterns/page-header.tsx",
       "source_location": "L3",
       "id": "page_header_pageheader",
-      "community": 6
+      "community": 8
     },
     {
       "label": "stat-card.tsx",
@@ -2425,7 +2425,7 @@
       "source_file": "apps/web/components/shell/topbar.tsx",
       "source_location": "L1",
       "id": "topbar",
-      "community": 9
+      "community": 4
     },
     {
       "label": "app-sidebar.tsx",
@@ -2433,7 +2433,7 @@
       "source_file": "apps/web/components/shell/app-sidebar.tsx",
       "source_location": "L1",
       "id": "app_sidebar",
-      "community": 5
+      "community": 6
     },
     {
       "label": "NavLink()",
@@ -2441,7 +2441,7 @@
       "source_file": "apps/web/components/shell/app-sidebar.tsx",
       "source_location": "L20",
       "id": "app_sidebar_navlink",
-      "community": 5
+      "community": 6
     },
     {
       "label": "switchRole()",
@@ -2449,7 +2449,7 @@
       "source_file": "apps/web/components/shell/app-sidebar.tsx",
       "source_location": "L43",
       "id": "app_sidebar_switchrole",
-      "community": 5
+      "community": 6
     },
     {
       "label": "isActive()",
@@ -2457,7 +2457,7 @@
       "source_file": "apps/web/components/shell/app-sidebar.tsx",
       "source_location": "L47",
       "id": "app_sidebar_isactive",
-      "community": 5
+      "community": 6
     },
     {
       "label": "logo.tsx",
@@ -2465,7 +2465,7 @@
       "source_file": "apps/web/components/shell/logo.tsx",
       "source_location": "L1",
       "id": "logo",
-      "community": 5
+      "community": 6
     },
     {
       "label": "command-menu.tsx",
@@ -2473,7 +2473,7 @@
       "source_file": "apps/web/components/shell/command-menu.tsx",
       "source_location": "L1",
       "id": "command_menu",
-      "community": 9
+      "community": 4
     },
     {
       "label": "onKey()",
@@ -2481,7 +2481,7 @@
       "source_file": "apps/web/components/shell/command-menu.tsx",
       "source_location": "L18",
       "id": "command_menu_onkey",
-      "community": 9
+      "community": 4
     },
     {
       "label": "theme-toggle.tsx",
@@ -2489,7 +2489,7 @@
       "source_file": "apps/web/components/shell/theme-toggle.tsx",
       "source_location": "L1",
       "id": "theme_toggle",
-      "community": 9
+      "community": 4
     },
     {
       "label": "query-provider.tsx",
@@ -2497,7 +2497,7 @@
       "source_file": "apps/web/components/providers/query-provider.tsx",
       "source_location": "L1",
       "id": "query_provider",
-      "community": 8
+      "community": 9
     },
     {
       "label": "shouldRetry()",
@@ -2505,7 +2505,7 @@
       "source_file": "apps/web/components/providers/query-provider.tsx",
       "source_location": "L8",
       "id": "query_provider_shouldretry",
-      "community": 8
+      "community": 9
     },
     {
       "label": "QueryProvider()",
@@ -2513,7 +2513,7 @@
       "source_file": "apps/web/components/providers/query-provider.tsx",
       "source_location": "L13",
       "id": "query_provider_queryprovider",
-      "community": 8
+      "community": 9
     },
     {
       "label": "use-mobile.ts",
@@ -2521,7 +2521,7 @@
       "source_file": "apps/web/hooks/use-mobile.ts",
       "source_location": "L1",
       "id": "use_mobile",
-      "community": 3
+      "community": 5
     },
     {
       "label": "subscribe()",
@@ -2529,7 +2529,7 @@
       "source_file": "apps/web/hooks/use-mobile.ts",
       "source_location": "L6",
       "id": "use_mobile_subscribe",
-      "community": 3
+      "community": 5
     },
     {
       "label": "useIsMobile()",
@@ -2537,7 +2537,7 @@
       "source_file": "apps/web/hooks/use-mobile.ts",
       "source_location": "L12",
       "id": "use_mobile_useismobile",
-      "community": 3
+      "community": 5
     },
     {
       "label": "preview-role.ts",
@@ -2545,7 +2545,7 @@
       "source_file": "apps/web/lib/preview-role.ts",
       "source_location": "L1",
       "id": "preview_role",
-      "community": 6
+      "community": 8
     },
     {
       "label": "utils.ts",
@@ -2561,7 +2561,7 @@
       "source_file": "apps/web/lib/role.server.ts",
       "source_location": "L1",
       "id": "role_server",
-      "community": 6
+      "community": 8
     },
     {
       "label": "getRole()",
@@ -2569,7 +2569,7 @@
       "source_file": "apps/web/lib/role.server.ts",
       "source_location": "L5",
       "id": "role_server_getrole",
-      "community": 6
+      "community": 8
     },
     {
       "label": "schema.ts",
@@ -2577,7 +2577,7 @@
       "source_file": "apps/web/lib/api/schema.ts",
       "source_location": "L1",
       "id": "schema",
-      "community": 4
+      "community": 3
     },
     {
       "label": "errors.ts",
@@ -2585,7 +2585,7 @@
       "source_file": "apps/web/lib/api/errors.ts",
       "source_location": "L1",
       "id": "errors",
-      "community": 8
+      "community": 9
     },
     {
       "label": "ApiError",
@@ -2593,7 +2593,7 @@
       "source_file": "apps/web/lib/api/errors.ts",
       "source_location": "L5",
       "id": "errors_apierror",
-      "community": 8
+      "community": 9
     },
     {
       "label": ".constructor()",
@@ -2601,7 +2601,7 @@
       "source_file": "apps/web/lib/api/errors.ts",
       "source_location": "L6",
       "id": "errors_apierror_constructor",
-      "community": 8
+      "community": 9
     },
     {
       "label": "messagesFrom()",
@@ -2609,7 +2609,7 @@
       "source_file": "apps/web/lib/api/errors.ts",
       "source_location": "L16",
       "id": "errors_messagesfrom",
-      "community": 8
+      "community": 9
     },
     {
       "label": "unwrap()",
@@ -2617,7 +2617,7 @@
       "source_file": "apps/web/lib/api/errors.ts",
       "source_location": "L27",
       "id": "errors_unwrap",
-      "community": 8
+      "community": 9
     },
     {
       "label": "errorMessage()",
@@ -2625,7 +2625,7 @@
       "source_file": "apps/web/lib/api/errors.ts",
       "source_location": "L34",
       "id": "errors_errormessage",
-      "community": 8
+      "community": 9
     },
     {
       "label": "Client.ts",
@@ -2633,7 +2633,7 @@
       "source_file": "apps/api/src/generated/prisma/models/Client.ts",
       "source_location": "L1",
       "id": "client",
-      "community": 4
+      "community": 3
     },
     {
       "label": "prisma.config.ts",
@@ -2641,7 +2641,7 @@
       "source_file": "apps/api/prisma.config.ts",
       "source_location": "L1",
       "id": "prisma_config",
-      "community": 50
+      "community": 58
     },
     {
       "label": "vitest.config.ts",
@@ -2649,7 +2649,7 @@
       "source_file": "apps/api/vitest.config.ts",
       "source_location": "L1",
       "id": "vitest_config",
-      "community": 51
+      "community": 59
     },
     {
       "label": "vitest.config.e2e.ts",
@@ -2657,7 +2657,7 @@
       "source_file": "apps/api/vitest.config.e2e.ts",
       "source_location": "L1",
       "id": "vitest_config_e2e",
-      "community": 52
+      "community": 60
     },
     {
       "label": "health.e2e-spec.ts",
@@ -2665,7 +2665,39 @@
       "source_file": "apps/api/test/health.e2e-spec.ts",
       "source_location": "L1",
       "id": "health_e2e_spec",
-      "community": 53
+      "community": 61
+    },
+    {
+      "label": "auth.e2e-spec.ts",
+      "file_type": "code",
+      "source_file": "apps/api/test/auth.e2e-spec.ts",
+      "source_location": "L1",
+      "id": "auth_e2e_spec",
+      "community": 24
+    },
+    {
+      "label": "sessionCookie()",
+      "file_type": "code",
+      "source_file": "apps/api/test/auth.e2e-spec.ts",
+      "source_location": "L13",
+      "id": "auth_e2e_spec_sessioncookie",
+      "community": 24
+    },
+    {
+      "label": "createDeepa()",
+      "file_type": "code",
+      "source_file": "apps/api/test/auth.e2e-spec.ts",
+      "source_location": "L23",
+      "id": "auth_e2e_spec_createdeepa",
+      "community": 24
+    },
+    {
+      "label": "login()",
+      "file_type": "code",
+      "source_file": "apps/api/test/auth.e2e-spec.ts",
+      "source_location": "L43",
+      "id": "auth_e2e_spec_login",
+      "community": 24
     },
     {
       "label": "requested-with.e2e-spec.ts",
@@ -2673,7 +2705,7 @@
       "source_file": "apps/api/test/requested-with.e2e-spec.ts",
       "source_location": "L1",
       "id": "requested_with_e2e_spec",
-      "community": 54
+      "community": 62
     },
     {
       "label": "main.ts",
@@ -2681,7 +2713,7 @@
       "source_file": "apps/api/src/main.ts",
       "source_location": "L1",
       "id": "main",
-      "community": 35
+      "community": 39
     },
     {
       "label": "bootstrap()",
@@ -2689,7 +2721,7 @@
       "source_file": "apps/api/src/main.ts",
       "source_location": "L6",
       "id": "main_bootstrap",
-      "community": 35
+      "community": 39
     },
     {
       "label": "openapi.spec.ts",
@@ -2697,7 +2729,7 @@
       "source_file": "apps/api/src/openapi.spec.ts",
       "source_location": "L1",
       "id": "openapi_spec",
-      "community": 55
+      "community": 63
     },
     {
       "label": "app.module.ts",
@@ -2705,23 +2737,23 @@
       "source_file": "apps/api/src/app.module.ts",
       "source_location": "L1",
       "id": "app_module",
-      "community": 29
+      "community": 33
     },
     {
       "label": "AppModule",
       "file_type": "code",
       "source_file": "apps/api/src/app.module.ts",
-      "source_location": "L17",
+      "source_location": "L19",
       "id": "app_module_appmodule",
-      "community": 29
+      "community": 33
     },
     {
       "label": ".configure()",
       "file_type": "code",
       "source_file": "apps/api/src/app.module.ts",
-      "source_location": "L18",
+      "source_location": "L20",
       "id": "app_module_appmodule_configure",
-      "community": 29
+      "community": 33
     },
     {
       "label": "app.setup.ts",
@@ -2729,15 +2761,15 @@
       "source_file": "apps/api/src/app.setup.ts",
       "source_location": "L1",
       "id": "app_setup",
-      "community": 36
+      "community": 40
     },
     {
       "label": "configureApp()",
       "file_type": "code",
       "source_file": "apps/api/src/app.setup.ts",
-      "source_location": "L4",
+      "source_location": "L5",
       "id": "app_setup_configureapp",
-      "community": 36
+      "community": 40
     },
     {
       "label": "openapi.ts",
@@ -2745,7 +2777,7 @@
       "source_file": "apps/api/src/openapi.ts",
       "source_location": "L1",
       "id": "openapi",
-      "community": 37
+      "community": 41
     },
     {
       "label": "createOpenApiDocument()",
@@ -2753,7 +2785,7 @@
       "source_file": "apps/api/src/openapi.ts",
       "source_location": "L8",
       "id": "openapi_createopenapidocument",
-      "community": 37
+      "community": 41
     },
     {
       "label": "browser.ts",
@@ -2761,7 +2793,7 @@
       "source_file": "apps/api/src/generated/prisma/browser.ts",
       "source_location": "L1",
       "id": "browser",
-      "community": 56
+      "community": 64
     },
     {
       "label": "models.ts",
@@ -2769,7 +2801,7 @@
       "source_file": "apps/api/src/generated/prisma/models.ts",
       "source_location": "L1",
       "id": "models",
-      "community": 57
+      "community": 65
     },
     {
       "label": "commonInputTypes.ts",
@@ -2777,7 +2809,7 @@
       "source_file": "apps/api/src/generated/prisma/commonInputTypes.ts",
       "source_location": "L1",
       "id": "commoninputtypes",
-      "community": 4
+      "community": 3
     },
     {
       "label": "enums.ts",
@@ -2785,7 +2817,7 @@
       "source_file": "apps/api/src/generated/prisma/enums.ts",
       "source_location": "L1",
       "id": "enums",
-      "community": 58
+      "community": 66
     },
     {
       "label": "class.ts",
@@ -2793,7 +2825,7 @@
       "source_file": "apps/api/src/generated/prisma/internal/class.ts",
       "source_location": "L1",
       "id": "class",
-      "community": 4
+      "community": 3
     },
     {
       "label": "decodeBase64AsWasm()",
@@ -2801,7 +2833,7 @@
       "source_file": "apps/api/src/generated/prisma/internal/class.ts",
       "source_location": "L45",
       "id": "class_decodebase64aswasm",
-      "community": 4
+      "community": 3
     },
     {
       "label": "getPrismaClientClass()",
@@ -2809,7 +2841,7 @@
       "source_file": "apps/api/src/generated/prisma/internal/class.ts",
       "source_location": "L347",
       "id": "class_getprismaclientclass",
-      "community": 4
+      "community": 3
     },
     {
       "label": "prismaNamespace.ts",
@@ -2817,7 +2849,7 @@
       "source_file": "apps/api/src/generated/prisma/internal/prismaNamespace.ts",
       "source_location": "L1",
       "id": "prismanamespace",
-      "community": 4
+      "community": 3
     },
     {
       "label": "prismaNamespaceBrowser.ts",
@@ -2825,7 +2857,7 @@
       "source_file": "apps/api/src/generated/prisma/internal/prismaNamespaceBrowser.ts",
       "source_location": "L1",
       "id": "prismanamespacebrowser",
-      "community": 59
+      "community": 67
     },
     {
       "label": "Candidate.ts",
@@ -2833,7 +2865,7 @@
       "source_file": "apps/api/src/generated/prisma/models/Candidate.ts",
       "source_location": "L1",
       "id": "candidate",
-      "community": 4
+      "community": 3
     },
     {
       "label": "Joining.ts",
@@ -2841,7 +2873,7 @@
       "source_file": "apps/api/src/generated/prisma/models/Joining.ts",
       "source_location": "L1",
       "id": "joining",
-      "community": 4
+      "community": 3
     },
     {
       "label": "RequirementAssignment.ts",
@@ -2849,7 +2881,7 @@
       "source_file": "apps/api/src/generated/prisma/models/RequirementAssignment.ts",
       "source_location": "L1",
       "id": "requirementassignment",
-      "community": 4
+      "community": 3
     },
     {
       "label": "SubmissionStageChange.ts",
@@ -2857,7 +2889,7 @@
       "source_file": "apps/api/src/generated/prisma/models/SubmissionStageChange.ts",
       "source_location": "L1",
       "id": "submissionstagechange",
-      "community": 4
+      "community": 3
     },
     {
       "label": "Submission.ts",
@@ -2865,7 +2897,7 @@
       "source_file": "apps/api/src/generated/prisma/models/Submission.ts",
       "source_location": "L1",
       "id": "submission",
-      "community": 4
+      "community": 3
     },
     {
       "label": "Interview.ts",
@@ -2873,7 +2905,7 @@
       "source_file": "apps/api/src/generated/prisma/models/Interview.ts",
       "source_location": "L1",
       "id": "interview",
-      "community": 4
+      "community": 3
     },
     {
       "label": "Requirement.ts",
@@ -2881,7 +2913,7 @@
       "source_file": "apps/api/src/generated/prisma/models/Requirement.ts",
       "source_location": "L1",
       "id": "requirement",
-      "community": 4
+      "community": 3
     },
     {
       "label": "User.ts",
@@ -2889,7 +2921,239 @@
       "source_file": "apps/api/src/generated/prisma/models/User.ts",
       "source_location": "L1",
       "id": "user",
-      "community": 4
+      "community": 3
+    },
+    {
+      "label": "current-user.decorator.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/current-user.decorator.ts",
+      "source_location": "L1",
+      "id": "current_user_decorator",
+      "community": 68
+    },
+    {
+      "label": "auth.controller.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L1",
+      "id": "auth_controller",
+      "community": 16
+    },
+    {
+      "label": "AuthController",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L21",
+      "id": "auth_controller_authcontroller",
+      "community": 16
+    },
+    {
+      "label": ".constructor()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L22",
+      "id": "auth_controller_authcontroller_constructor",
+      "community": 16
+    },
+    {
+      "label": ".login()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L33",
+      "id": "auth_controller_authcontroller_login",
+      "community": 16
+    },
+    {
+      "label": ".logout()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L50",
+      "id": "auth_controller_authcontroller_logout",
+      "community": 16
+    },
+    {
+      "label": ".me()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L57",
+      "id": "auth_controller_authcontroller_me",
+      "community": 16
+    },
+    {
+      "label": "auth.service.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L1",
+      "id": "auth_service",
+      "community": 20
+    },
+    {
+      "label": "AuthService",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L22",
+      "id": "auth_service_authservice",
+      "community": 20
+    },
+    {
+      "label": ".constructor()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L26",
+      "id": "auth_service_authservice_constructor",
+      "community": 20
+    },
+    {
+      "label": ".login()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L32",
+      "id": "auth_service_authservice_login",
+      "community": 20
+    },
+    {
+      "label": ".userFromToken()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L56",
+      "id": "auth_service_authservice_userfromtoken",
+      "community": 20
+    },
+    {
+      "label": "session.guard.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/session.guard.ts",
+      "source_location": "L1",
+      "id": "session_guard",
+      "community": 25
+    },
+    {
+      "label": "SessionGuard",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/session.guard.ts",
+      "source_location": "L21",
+      "id": "session_guard_sessionguard",
+      "community": 25
+    },
+    {
+      "label": ".constructor()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/session.guard.ts",
+      "source_location": "L22",
+      "id": "session_guard_sessionguard_constructor",
+      "community": 25
+    },
+    {
+      "label": ".canActivate()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/session.guard.ts",
+      "source_location": "L27",
+      "id": "session_guard_sessionguard_canactivate",
+      "community": 25
+    },
+    {
+      "label": "session.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/session.ts",
+      "source_location": "L1",
+      "id": "session",
+      "community": 26
+    },
+    {
+      "label": "jwtSecret()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/session.ts",
+      "source_location": "L8",
+      "id": "session_jwtsecret",
+      "community": 26
+    },
+    {
+      "label": "sessionTtlSeconds()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/session.ts",
+      "source_location": "L17",
+      "id": "session_sessionttlseconds",
+      "community": 26
+    },
+    {
+      "label": "sessionCookieOptions()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/session.ts",
+      "source_location": "L28",
+      "id": "session_sessioncookieoptions",
+      "community": 26
+    },
+    {
+      "label": "auth.service.spec.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.service.spec.ts",
+      "source_location": "L1",
+      "id": "auth_service_spec",
+      "community": 69
+    },
+    {
+      "label": "auth.module.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.module.ts",
+      "source_location": "L1",
+      "id": "auth_module",
+      "community": 42
+    },
+    {
+      "label": "AuthModule",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/auth.module.ts",
+      "source_location": "L27",
+      "id": "auth_module_authmodule",
+      "community": 42
+    },
+    {
+      "label": "public.decorator.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/public.decorator.ts",
+      "source_location": "L1",
+      "id": "public_decorator",
+      "community": 43
+    },
+    {
+      "label": "Public()",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/public.decorator.ts",
+      "source_location": "L6",
+      "id": "public_decorator_public",
+      "community": 43
+    },
+    {
+      "label": "login.dto.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/dto/login.dto.ts",
+      "source_location": "L1",
+      "id": "login_dto",
+      "community": 44
+    },
+    {
+      "label": "LoginDto",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/dto/login.dto.ts",
+      "source_location": "L4",
+      "id": "login_dto_logindto",
+      "community": 44
+    },
+    {
+      "label": "session-user.response.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/dto/session-user.response.ts",
+      "source_location": "L1",
+      "id": "session_user_response",
+      "community": 45
+    },
+    {
+      "label": "SessionUser",
+      "file_type": "code",
+      "source_file": "apps/api/src/auth/dto/session-user.response.ts",
+      "source_location": "L5",
+      "id": "session_user_response_sessionuser",
+      "community": 45
     },
     {
       "label": "health.module.ts",
@@ -2897,7 +3161,7 @@
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L1",
       "id": "health_module",
-      "community": 38
+      "community": 46
     },
     {
       "label": "HealthModule",
@@ -2905,7 +3169,7 @@
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L5",
       "id": "health_module_healthmodule",
-      "community": 38
+      "community": 46
     },
     {
       "label": "health.controller.ts",
@@ -2913,31 +3177,31 @@
       "source_file": "apps/api/src/health/health.controller.ts",
       "source_location": "L1",
       "id": "health_controller",
-      "community": 23
+      "community": 27
     },
     {
       "label": "HealthController",
       "file_type": "code",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L7",
+      "source_location": "L9",
       "id": "health_controller_healthcontroller",
-      "community": 23
+      "community": 27
     },
     {
       "label": ".constructor()",
       "file_type": "code",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L8",
+      "source_location": "L10",
       "id": "health_controller_healthcontroller_constructor",
-      "community": 23
+      "community": 27
     },
     {
       "label": ".check()",
       "file_type": "code",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L12",
+      "source_location": "L14",
       "id": "health_controller_healthcontroller_check",
-      "community": 23
+      "community": 27
     },
     {
       "label": "health.response.ts",
@@ -2945,7 +3209,7 @@
       "source_file": "apps/api/src/health/dto/health.response.ts",
       "source_location": "L1",
       "id": "health_response",
-      "community": 39
+      "community": 47
     },
     {
       "label": "HealthResponse",
@@ -2953,7 +3217,7 @@
       "source_file": "apps/api/src/health/dto/health.response.ts",
       "source_location": "L3",
       "id": "health_response_healthresponse",
-      "community": 39
+      "community": 47
     },
     {
       "label": "enums.spec.ts",
@@ -2961,7 +3225,7 @@
       "source_file": "apps/api/src/prisma/enums.spec.ts",
       "source_location": "L1",
       "id": "enums_spec",
-      "community": 60
+      "community": 70
     },
     {
       "label": "prisma.service.ts",
@@ -2969,7 +3233,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.ts",
       "source_location": "L1",
       "id": "prisma_service",
-      "community": 24
+      "community": 28
     },
     {
       "label": "PrismaService",
@@ -2977,7 +3241,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.ts",
       "source_location": "L7",
       "id": "prisma_service_prismaservice",
-      "community": 24
+      "community": 28
     },
     {
       "label": ".constructor()",
@@ -2985,7 +3249,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.ts",
       "source_location": "L8",
       "id": "prisma_service_prismaservice_constructor",
-      "community": 24
+      "community": 28
     },
     {
       "label": ".onModuleDestroy()",
@@ -2993,7 +3257,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.ts",
       "source_location": "L12",
       "id": "prisma_service_prismaservice_onmoduledestroy",
-      "community": 24
+      "community": 28
     },
     {
       "label": "prisma.module.ts",
@@ -3001,7 +3265,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L1",
       "id": "prisma_module",
-      "community": 40
+      "community": 48
     },
     {
       "label": "PrismaModule",
@@ -3009,7 +3273,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L9",
       "id": "prisma_module_prismamodule",
-      "community": 40
+      "community": 48
     },
     {
       "label": "requested-with.middleware.ts",
@@ -3017,7 +3281,7 @@
       "source_file": "apps/api/src/common/requested-with.middleware.ts",
       "source_location": "L1",
       "id": "requested_with_middleware",
-      "community": 30
+      "community": 34
     },
     {
       "label": "RequestedWithMiddleware",
@@ -3025,7 +3289,7 @@
       "source_file": "apps/api/src/common/requested-with.middleware.ts",
       "source_location": "L11",
       "id": "requested_with_middleware_requestedwithmiddleware",
-      "community": 30
+      "community": 34
     },
     {
       "label": ".use()",
@@ -3033,7 +3297,7 @@
       "source_file": "apps/api/src/common/requested-with.middleware.ts",
       "source_location": "L12",
       "id": "requested_with_middleware_requestedwithmiddleware_use",
-      "community": 30
+      "community": 34
     }
   ],
   "links": [
@@ -11776,6 +12040,42 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "apps/api/test/auth.e2e-spec.ts",
+      "source_location": "L13",
+      "weight": 1.0,
+      "_src": "auth_e2e_spec",
+      "_tgt": "auth_e2e_spec_sessioncookie",
+      "source": "auth_e2e_spec",
+      "target": "auth_e2e_spec_sessioncookie",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/test/auth.e2e-spec.ts",
+      "source_location": "L23",
+      "weight": 1.0,
+      "_src": "auth_e2e_spec",
+      "_tgt": "auth_e2e_spec_createdeepa",
+      "source": "auth_e2e_spec",
+      "target": "auth_e2e_spec_createdeepa",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/test/auth.e2e-spec.ts",
+      "source_location": "L43",
+      "weight": 1.0,
+      "_src": "auth_e2e_spec",
+      "_tgt": "auth_e2e_spec_login",
+      "source": "auth_e2e_spec",
+      "target": "auth_e2e_spec_login",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "apps/api/src/main.ts",
       "source_location": "L6",
       "weight": 1.0,
@@ -11789,7 +12089,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/app.module.ts",
-      "source_location": "L17",
+      "source_location": "L19",
       "weight": 1.0,
       "_src": "app_module",
       "_tgt": "app_module_appmodule",
@@ -11801,7 +12101,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/app.module.ts",
-      "source_location": "L18",
+      "source_location": "L20",
       "weight": 1.0,
       "_src": "app_module_appmodule",
       "_tgt": "app_module_appmodule_configure",
@@ -11813,7 +12113,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/app.setup.ts",
-      "source_location": "L4",
+      "source_location": "L5",
       "weight": 1.0,
       "_src": "app_setup",
       "_tgt": "app_setup_configureapp",
@@ -11860,6 +12160,234 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L21",
+      "weight": 1.0,
+      "_src": "auth_controller",
+      "_tgt": "auth_controller_authcontroller",
+      "source": "auth_controller",
+      "target": "auth_controller_authcontroller",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L22",
+      "weight": 1.0,
+      "_src": "auth_controller_authcontroller",
+      "_tgt": "auth_controller_authcontroller_constructor",
+      "source": "auth_controller_authcontroller",
+      "target": "auth_controller_authcontroller_constructor",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L33",
+      "weight": 1.0,
+      "_src": "auth_controller_authcontroller",
+      "_tgt": "auth_controller_authcontroller_login",
+      "source": "auth_controller_authcontroller",
+      "target": "auth_controller_authcontroller_login",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L50",
+      "weight": 1.0,
+      "_src": "auth_controller_authcontroller",
+      "_tgt": "auth_controller_authcontroller_logout",
+      "source": "auth_controller_authcontroller",
+      "target": "auth_controller_authcontroller_logout",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.controller.ts",
+      "source_location": "L57",
+      "weight": 1.0,
+      "_src": "auth_controller_authcontroller",
+      "_tgt": "auth_controller_authcontroller_me",
+      "source": "auth_controller_authcontroller",
+      "target": "auth_controller_authcontroller_me",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L22",
+      "weight": 1.0,
+      "_src": "auth_service",
+      "_tgt": "auth_service_authservice",
+      "source": "auth_service",
+      "target": "auth_service_authservice",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L26",
+      "weight": 1.0,
+      "_src": "auth_service_authservice",
+      "_tgt": "auth_service_authservice_constructor",
+      "source": "auth_service_authservice",
+      "target": "auth_service_authservice_constructor",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L32",
+      "weight": 1.0,
+      "_src": "auth_service_authservice",
+      "_tgt": "auth_service_authservice_login",
+      "source": "auth_service_authservice",
+      "target": "auth_service_authservice_login",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.service.ts",
+      "source_location": "L56",
+      "weight": 1.0,
+      "_src": "auth_service_authservice",
+      "_tgt": "auth_service_authservice_userfromtoken",
+      "source": "auth_service_authservice",
+      "target": "auth_service_authservice_userfromtoken",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/session.guard.ts",
+      "source_location": "L21",
+      "weight": 1.0,
+      "_src": "session_guard",
+      "_tgt": "session_guard_sessionguard",
+      "source": "session_guard",
+      "target": "session_guard_sessionguard",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/session.guard.ts",
+      "source_location": "L22",
+      "weight": 1.0,
+      "_src": "session_guard_sessionguard",
+      "_tgt": "session_guard_sessionguard_constructor",
+      "source": "session_guard_sessionguard",
+      "target": "session_guard_sessionguard_constructor",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/session.guard.ts",
+      "source_location": "L27",
+      "weight": 1.0,
+      "_src": "session_guard_sessionguard",
+      "_tgt": "session_guard_sessionguard_canactivate",
+      "source": "session_guard_sessionguard",
+      "target": "session_guard_sessionguard_canactivate",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/session.ts",
+      "source_location": "L8",
+      "weight": 1.0,
+      "_src": "session",
+      "_tgt": "session_jwtsecret",
+      "source": "session",
+      "target": "session_jwtsecret",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/session.ts",
+      "source_location": "L17",
+      "weight": 1.0,
+      "_src": "session",
+      "_tgt": "session_sessionttlseconds",
+      "source": "session",
+      "target": "session_sessionttlseconds",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/session.ts",
+      "source_location": "L28",
+      "weight": 1.0,
+      "_src": "session",
+      "_tgt": "session_sessioncookieoptions",
+      "source": "session",
+      "target": "session_sessioncookieoptions",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/auth.module.ts",
+      "source_location": "L27",
+      "weight": 1.0,
+      "_src": "auth_module",
+      "_tgt": "auth_module_authmodule",
+      "source": "auth_module",
+      "target": "auth_module_authmodule",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/public.decorator.ts",
+      "source_location": "L6",
+      "weight": 1.0,
+      "_src": "public_decorator",
+      "_tgt": "public_decorator_public",
+      "source": "public_decorator",
+      "target": "public_decorator_public",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/dto/login.dto.ts",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_src": "login_dto",
+      "_tgt": "login_dto_logindto",
+      "source": "login_dto",
+      "target": "login_dto_logindto",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/auth/dto/session-user.response.ts",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_src": "session_user_response",
+      "_tgt": "session_user_response_sessionuser",
+      "source": "session_user_response",
+      "target": "session_user_response_sessionuser",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L5",
       "weight": 1.0,
@@ -11873,7 +12401,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L7",
+      "source_location": "L9",
       "weight": 1.0,
       "_src": "health_controller",
       "_tgt": "health_controller_healthcontroller",
@@ -11885,7 +12413,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L8",
+      "source_location": "L10",
       "weight": 1.0,
       "_src": "health_controller_healthcontroller",
       "_tgt": "health_controller_healthcontroller_constructor",
@@ -11897,7 +12425,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L12",
+      "source_location": "L14",
       "weight": 1.0,
       "_src": "health_controller_healthcontroller",
       "_tgt": "health_controller_healthcontroller_check",
