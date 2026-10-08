@@ -1,0 +1,276 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Role } from '@fa/shared';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import {
+  buildOrgTree,
+  EmployeesService,
+  reportingLineError,
+  type LineManager,
+} from './employees.service.js';
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const manager = (role: Role, archived = false): LineManager => ({
+  id: id(9),
+  role,
+  archivedAt: archived ? new Date() : null,
+});
+
+describe('reportingLineError', () => {
+  it.each<[Role, Role]>([
+    ['MANAGER', 'BOSS'],
+    ['TL', 'MANAGER'],
+    ['RECRUITER', 'TL'],
+    ['ACCOUNTS', 'MANAGER'],
+  ])('a %s may report to a %s', (role, managerRole) => {
+    expect(reportingLineError({ role }, manager(managerRole), [])).toBeNull();
+  });
+
+  it('the Owner reports to no one', () => {
+    expect(reportingLineError({ role: 'BOSS' }, null, [])).toBeNull();
+    expect(reportingLineError({ role: 'BOSS' }, manager('BOSS'), [])).toBe(
+      'The Owner reports to no one.',
+    );
+  });
+
+  it('everyone else needs a manager of the role above them', () => {
+    expect(reportingLineError({ role: 'RECRUITER' }, null, [])).toBe(
+      'A Recruiter must report to a Team Lead.',
+    );
+    expect(
+      reportingLineError({ role: 'RECRUITER' }, manager('MANAGER'), []),
+    ).toBe('A Recruiter must report to a Team Lead.');
+    expect(reportingLineError({ role: 'TL' }, manager('TL'), [])).toBe(
+      'A Team Lead must report to a Manager.',
+    );
+  });
+
+  it('rejects an archived manager', () => {
+    expect(
+      reportingLineError({ role: 'RECRUITER' }, manager('TL', true), []),
+    ).toBe('That reporting manager has been archived. Choose someone active.');
+  });
+
+  it('rejects reporting to yourself or to someone below you', () => {
+    const loop =
+      "Someone can't report to themselves or to one of their own reports.";
+    expect(
+      reportingLineError({ id: id(9), role: 'TL' }, manager('MANAGER'), []),
+    ).toBe(loop);
+    expect(
+      reportingLineError({ id: id(1), role: 'TL' }, manager('MANAGER'), [
+        id(5),
+        id(1),
+      ]),
+    ).toBe(loop);
+  });
+});
+
+describe('buildOrgTree', () => {
+  const row = (
+    n: number,
+    name: string,
+    role: Role,
+    reportsTo: number | null,
+  ) => ({
+    id: id(n),
+    name,
+    role,
+    designation: null,
+    reportsToId: reportsTo === null ? null : id(reportsTo),
+  });
+
+  it('nests people under their manager, siblings by role then name', () => {
+    const tree = buildOrgTree([
+      row(4, 'Deepa R2', 'RECRUITER', 3),
+      row(2, 'Deepa M', 'MANAGER', 1),
+      row(5, 'Deepa Acc', 'ACCOUNTS', 2),
+      row(3, 'Deepa TL', 'TL', 2),
+      row(6, 'Deepa R1', 'RECRUITER', 3),
+      row(1, 'Deepa O', 'BOSS', null),
+    ]);
+    const shape = (nodes: ReturnType<typeof buildOrgTree>): unknown =>
+      nodes.map((n) => ({ [n.name]: shape(n.reports) }));
+    expect(shape(tree)).toEqual([
+      {
+        'Deepa O': [
+          {
+            'Deepa M': [
+              { 'Deepa TL': [{ 'Deepa R1': [] }, { 'Deepa R2': [] }] },
+              { 'Deepa Acc': [] },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('makes someone whose manager is not listed (archived) a root', () => {
+    const tree = buildOrgTree([
+      row(1, 'Deepa O', 'BOSS', null),
+      row(4, 'Deepa R', 'RECRUITER', 99),
+    ]);
+    expect(tree.map((n) => n.name)).toEqual(['Deepa O', 'Deepa R']);
+  });
+});
+
+describe('EmployeesService rules', () => {
+  const BOSS = { id: id(1), role: 'BOSS' as const };
+  const MANAGER = { id: id(2), role: 'MANAGER' as const };
+  let findFirst: ReturnType<typeof vi.fn>;
+  let create: ReturnType<typeof vi.fn>;
+  let update: ReturnType<typeof vi.fn>;
+  let service: EmployeesService;
+
+  const newRecruiter = {
+    name: 'Deepa',
+    email: 'deepa@example.test',
+    password: 'long-enough',
+    role: 'RECRUITER' as const,
+    reportsToId: id(3),
+    employeeType: 'FULL_TIME' as const,
+    paymentFrequency: 'MONTHLY' as const,
+  };
+
+  beforeEach(() => {
+    findFirst = vi.fn();
+    create = vi.fn().mockResolvedValue({
+      id: id(10),
+      joiningDate: null,
+      archivedAt: null,
+    });
+    update = vi.fn().mockResolvedValue({
+      id: id(10),
+      joiningDate: null,
+      archivedAt: null,
+    });
+    const prisma = {
+      user: { findFirst, create, update },
+    } as unknown as PrismaService;
+    service = new EmployeesService(prisma);
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
+    'a Manager cannot create a %s',
+    async (role) => {
+      await expect(
+        service.create(MANAGER, { ...newRecruiter, role }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects an email already in use', async () => {
+    findFirst.mockResolvedValueOnce({ id: id(7) });
+    await expect(service.create(BOSS, newRecruiter)).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it("looks up a Manager's chosen manager inside their own chain", async () => {
+    findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await expect(service.create(MANAGER, newRecruiter)).rejects.toThrow(
+      new BadRequestException(
+        'Choose yourself or one of your own team leads as the reporting manager.',
+      ),
+    );
+    expect(findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { id: id(3) },
+            {
+              OR: [
+                { id: MANAGER.id },
+                {
+                  role: { in: ['TL', 'RECRUITER'] },
+                  OR: [
+                    { reportsToId: MANAGER.id },
+                    { reportsTo: { reportsToId: MANAGER.id } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('creates with a hashed password, never the plain one', async () => {
+    findFirst
+      .mockResolvedValueOnce(null) // email free
+      .mockResolvedValueOnce({ ...manager('TL'), reportsToId: id(2) })
+      .mockResolvedValueOnce({ reportsToId: id(1) })
+      .mockResolvedValueOnce({ reportsToId: null });
+    await service.create(BOSS, newRecruiter);
+    const { data } = create.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(data).not.toHaveProperty('password');
+    expect(String(data.passwordHash)).toMatch(/^\$argon2id\$/);
+  });
+
+  it('an edit outside the scope is a 404', async () => {
+    findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.update(MANAGER, id(5), { name: 'Deepa' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('nobody changes their own role or reporting line', async () => {
+    findFirst.mockResolvedValueOnce({
+      id: BOSS.id,
+      role: 'BOSS',
+      reportsToId: null,
+      _count: { reports: 0 },
+    });
+    await expect(
+      service.update(BOSS, BOSS.id, { role: 'MANAGER' }),
+    ).rejects.toThrow(
+      new BadRequestException(
+        "You can't change your own role or reporting line.",
+      ),
+    );
+  });
+
+  it('a role change needs the person to have no active reports', async () => {
+    findFirst.mockResolvedValueOnce({
+      id: id(3),
+      role: 'TL',
+      reportsToId: id(2),
+      _count: { reports: 2 },
+    });
+    await expect(
+      service.update(BOSS, id(3), { role: 'RECRUITER' }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('cannot archive yourself or someone with reports', async () => {
+    findFirst.mockResolvedValueOnce({
+      id: BOSS.id,
+      role: 'BOSS',
+      reportsToId: null,
+      _count: { reports: 0 },
+    });
+    await expect(service.archive(BOSS, BOSS.id)).rejects.toThrow(
+      "You can't archive yourself.",
+    );
+    findFirst.mockResolvedValueOnce({
+      id: id(3),
+      role: 'TL',
+      reportsToId: id(2),
+      _count: { reports: 1 },
+    });
+    await expect(service.archive(BOSS, id(3))).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+});
