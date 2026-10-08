@@ -7,6 +7,7 @@ import {
   requirementScope,
   stageChangeScope,
   submissionScope,
+  userEditScope,
 } from './data-scope.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -89,6 +90,30 @@ describe('data scope', () => {
     });
   });
 
+  describe('userEditScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      [
+        'MANAGER',
+        {
+          role: { in: ['TL', 'RECRUITER'] },
+          OR: [{ reportsToId: ME }, { reportsTo: { reportsToId: ME } }],
+        },
+      ],
+      ['TL', NOTHING],
+      ['RECRUITER', NOTHING],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(userEditScope(as(role))).toEqual(where);
+    });
+
+    it('never lets a Manager edit themselves', () => {
+      const where = userEditScope(as('MANAGER'));
+      expect(where).not.toHaveProperty('id');
+      expect(where.OR).not.toContainEqual({ id: ME });
+    });
+  });
+
   describe.each([
     ['interviewScope', interviewScope],
     ['joiningScope', joiningScope],
@@ -108,5 +133,6 @@ describe('data scope', () => {
     const stranger = { id: ME, role: 'VENDOR' as unknown as Role };
     expect(() => submissionScope(stranger)).toThrow();
     expect(() => clientScope(stranger)).toThrow();
+    expect(() => userEditScope(stranger)).toThrow();
   });
 });

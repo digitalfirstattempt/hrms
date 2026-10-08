@@ -68,6 +68,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeesController_list"];
+        put?: never;
+        post: operations["EmployeesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/employees/org-tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeesController_orgTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/employees/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeesController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EmployeesController_update"];
+        trace?: never;
+    };
+    "/employees/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -93,6 +157,95 @@ export interface components {
             status: "ok" | "degraded";
             /** @enum {string} */
             db: "up" | "down";
+        };
+        ReportsToSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        EmployeeResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            reportsTo: components["schemas"]["ReportsToSummary"] | null;
+            /** Format: date */
+            joiningDate: string | null;
+            department: string | null;
+            designation: string | null;
+            /** @enum {string} */
+            employeeType: "FULL_TIME" | "INTERN";
+            /** @enum {string} */
+            paymentFrequency: "MONTHLY" | "WEEKLY";
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        EmployeePage: {
+            items: components["schemas"]["EmployeeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        OrgNode: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            designation: string | null;
+            reports: components["schemas"]["OrgNode"][];
+        };
+        CreateEmployeeDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example deepa@firstattempt.test */
+            email: string;
+            /** Format: password */
+            password: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            /** Format: uuid */
+            reportsToId?: string | null;
+            /**
+             * Format: date
+             * @example 2026-10-09
+             */
+            joiningDate?: string | null;
+            /** @example Recruitment */
+            department?: string | null;
+            /** @example Senior recruiter */
+            designation?: string | null;
+            /** @enum {string} */
+            employeeType: "FULL_TIME" | "INTERN";
+            /** @enum {string} */
+            paymentFrequency: "MONTHLY" | "WEEKLY";
+        };
+        UpdateEmployeeDto: {
+            /** @example Deepa */
+            name?: string;
+            /** @example deepa@firstattempt.test */
+            email?: string;
+            /** @enum {string} */
+            role?: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            /** Format: uuid */
+            reportsToId?: string | null;
+            /**
+             * Format: date
+             * @example 2026-10-09
+             */
+            joiningDate?: string | null;
+            /** @example Recruitment */
+            department?: string | null;
+            /** @example Senior recruiter */
+            designation?: string | null;
+            /** @enum {string} */
+            employeeType?: "FULL_TIME" | "INTERN";
+            /** @enum {string} */
+            paymentFrequency?: "MONTHLY" | "WEEKLY";
         };
     };
     responses: never;
@@ -192,6 +345,196 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
+            };
+        };
+    };
+    EmployeesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                role?: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeePage"];
+                };
+            };
+        };
+    };
+    EmployeesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEmployeeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
+                };
+            };
+            /** @description Invalid input or reporting line. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role may not be given out. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The email is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_orgTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgNode"][];
+                };
+            };
+        };
+    };
+    EmployeesController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
+                };
+            };
+            /** @description This person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmployeeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
+                };
+            };
+            /** @description Invalid input or reporting line. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
+                };
+            };
+            /** @description Self, or still has reports. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

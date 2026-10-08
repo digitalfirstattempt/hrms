@@ -110,6 +110,30 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
   }
 }
 
+/**
+ * Users the caller may edit, move or archive (T-401). Every signed-in user may *read* the
+ * directory and org tree, so reads need no builder. Owner: everyone. Manager: the team leads
+ * and recruiters in the reporting chain below them (their direct reports and their reports'
+ * reports); never themselves, other Managers, Accounts or the Owner. Others: nobody.
+ */
+export function userEditScope(user: Caller): Prisma.UserWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return {
+        role: { in: ['TL', 'RECRUITER'] },
+        OR: [{ reportsToId: user.id }, { reportsTo: { reportsToId: user.id } }],
+      };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** Interviews follow their submission. */
 export function interviewScope(user: Caller): Prisma.InterviewWhereInput {
   return { submission: submissionScope(user) };

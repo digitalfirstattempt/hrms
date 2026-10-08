@@ -1,0 +1,369 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import { REPORTS_TO, ROLE_LABEL, ROLES, type Role } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { hashPassword } from '../auth/password.js';
+import { userEditScope } from '../common/data-scope.js';
+import { pageArgs } from '../common/pagination.query.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
+import type {
+  EmployeePage,
+  EmployeeResponse,
+  OrgNode,
+} from './dto/employee.response.js';
+import type { ListEmployeesQuery } from './dto/list-employees.query.js';
+import type { UpdateEmployeeDto } from './dto/update-employee.dto.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+/** The fields of `EmployeeResponse`. Never add `passwordHash` here. */
+const EMPLOYEE_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  reportsTo: { select: { id: true, name: true, role: true } },
+  joiningDate: true,
+  department: true,
+  designation: true,
+  employeeType: true,
+  paymentFrequency: true,
+  archivedAt: true,
+} satisfies Prisma.UserSelect;
+
+type EmployeeRow = Prisma.UserGetPayload<{ select: typeof EMPLOYEE_SELECT }>;
+
+/**
+ * Upper bound on the org tree (D-012). The tree needs every active person in one query; the
+ * agency has tens of staff, so this is never reached in practice. If it is, the request fails
+ * loudly instead of drawing a partial tree, and the tree must move to per-branch loading.
+ */
+export const ORG_TREE_MAX = 2000;
+
+/** How far up a reporting chain the loop check walks. The role ladder is 4 levels deep. */
+const MAX_CHAIN_DEPTH = 10;
+
+/** Roles a Manager may create, edit or assign (T-401). */
+const MANAGER_ASSIGNABLE: readonly Role[] = ['TL', 'RECRUITER'];
+
+const HAS_REPORTS =
+  "Move this person's reports to someone else first, then try again.";
+
+export type LineManager = { id: string; role: Role; archivedAt: Date | null };
+
+/**
+ * Why a reporting line is invalid, as a sentence for the user, or `null` when it is valid.
+ * `person.id` is absent when creating. `managerChain` is the ids above `manager`
+ * (their manager, that person's manager, …).
+ */
+export function reportingLineError(
+  person: { id?: string; role: Role },
+  manager: LineManager | null,
+  managerChain: readonly string[],
+): string | null {
+  const expected = REPORTS_TO[person.role];
+  if (expected === null) {
+    return manager ? `The ${ROLE_LABEL[person.role]} reports to no one.` : null;
+  }
+  const mustReport = `A ${ROLE_LABEL[person.role]} must report to a ${ROLE_LABEL[expected]}.`;
+  if (!manager) return mustReport;
+  if (
+    person.id &&
+    (manager.id === person.id || managerChain.includes(person.id))
+  ) {
+    return "Someone can't report to themselves or to one of their own reports.";
+  }
+  if (manager.archivedAt) {
+    return 'That reporting manager has been archived. Choose someone active.';
+  }
+  if (manager.role !== expected) return mustReport;
+  return null;
+}
+
+/**
+ * Builds the org tree from a flat list of active people. Roots are people with no manager, or
+ * whose manager is not in the list (archived). Siblings sort by role (ladder order), then name.
+ */
+export function buildOrgTree(
+  rows: readonly {
+    id: string;
+    name: string;
+    role: Role;
+    designation: string | null;
+    reportsToId: string | null;
+  }[],
+): OrgNode[] {
+  const nodes = new Map<string, OrgNode>();
+  for (const row of rows) {
+    nodes.set(row.id, {
+      id: row.id,
+      name: row.name,
+      role: row.role,
+      designation: row.designation,
+      reports: [],
+    });
+  }
+  const roots: OrgNode[] = [];
+  for (const row of rows) {
+    const node = nodes.get(row.id);
+    if (!node) continue;
+    const parent = row.reportsToId ? nodes.get(row.reportsToId) : undefined;
+    if (parent) parent.reports.push(node);
+    else roots.push(node);
+  }
+  const order = (a: OrgNode, b: OrgNode) =>
+    ROLES.indexOf(a.role) - ROLES.indexOf(b.role) ||
+    a.name.localeCompare(b.name);
+  for (const node of nodes.values()) node.reports.sort(order);
+  return roots.sort(order);
+}
+
+function toResponse(row: EmployeeRow): EmployeeResponse {
+  return {
+    ...row,
+    joiningDate: row.joiningDate?.toISOString().slice(0, 10) ?? null,
+    archivedAt: row.archivedAt?.toISOString() ?? null,
+  };
+}
+
+/** `YYYY-MM-DD` as the `@db.Date` value Prisma expects; `null`/`undefined` pass through. */
+function toDbDate(value: string | null | undefined): Date | null | undefined {
+  if (value === null || value === undefined) return value;
+  return new Date(`${value}T00:00:00.000Z`);
+}
+
+/** A Manager may only give out the TL and Recruiter roles; the Owner any role. */
+function assertCanAssignRole(caller: Caller, role: Role) {
+  if (caller.role === 'BOSS') return;
+  if (caller.role === 'MANAGER' && MANAGER_ASSIGNABLE.includes(role)) return;
+  throw new ForbiddenException(
+    'Managers can only add or edit team leads and recruiters.',
+  );
+}
+
+@Injectable()
+export class EmployeesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** The directory: active people, everyone can read it. */
+  async list(query: ListEmployeesQuery): Promise<EmployeePage> {
+    const filters: Prisma.UserWhereInput[] = [{ archivedAt: null }];
+    if (query.role) filters.push({ role: query.role });
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        OR: [
+          { name: contains },
+          { email: contains },
+          { designation: contains },
+          { department: contains },
+        ],
+      });
+    }
+    const where: Prisma.UserWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        select: EMPLOYEE_SELECT,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  async findOne(id: string): Promise<EmployeeResponse> {
+    const row = await this.prisma.user.findFirst({
+      where: { id },
+      select: EMPLOYEE_SELECT,
+    });
+    if (!row) throw new NotFoundException('This person was not found.');
+    return toResponse(row);
+  }
+
+  /** Every active person, as a tree. The one full list in the API (D-012, `ORG_TREE_MAX`). */
+  async orgTree(): Promise<OrgNode[]> {
+    const rows = await this.prisma.user.findMany({
+      where: { archivedAt: null },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        designation: true,
+        reportsToId: true,
+      },
+      orderBy: { name: 'asc' },
+      take: ORG_TREE_MAX + 1,
+    });
+    if (rows.length > ORG_TREE_MAX) {
+      throw new InternalServerErrorException(
+        'The org tree is too large to show at once.',
+      );
+    }
+    return buildOrgTree(rows);
+  }
+
+  async create(
+    caller: Caller,
+    dto: CreateEmployeeDto,
+  ): Promise<EmployeeResponse> {
+    assertCanAssignRole(caller, dto.role);
+    await this.assertEmailFree(dto.email);
+    await this.assertValidLine(caller, { role: dto.role }, dto.reportsToId);
+    const { password, joiningDate, ...fields } = dto;
+    const row = await this.prisma.user.create({
+      data: {
+        ...fields,
+        reportsToId: dto.reportsToId ?? null,
+        joiningDate: toDbDate(joiningDate),
+        passwordHash: await hashPassword(password),
+      },
+      select: EMPLOYEE_SELECT,
+    });
+    return toResponse(row);
+  }
+
+  /** Edits a profile, role or reporting line (moving a recruiter is `{ reportsToId }`). */
+  async update(
+    caller: Caller,
+    id: string,
+    dto: UpdateEmployeeDto,
+  ): Promise<EmployeeResponse> {
+    const target = await this.editable(caller, id);
+    const role = dto.role ?? target.role;
+    const reportsToId =
+      dto.reportsToId === undefined ? target.reportsToId : dto.reportsToId;
+    const roleChanged = role !== target.role;
+    const lineChanged = roleChanged || reportsToId !== target.reportsToId;
+
+    if (dto.role !== undefined) assertCanAssignRole(caller, dto.role);
+    if (lineChanged && target.id === caller.id) {
+      throw new BadRequestException(
+        "You can't change your own role or reporting line.",
+      );
+    }
+    if (roleChanged && target.activeReports > 0) {
+      throw new BadRequestException(HAS_REPORTS);
+    }
+    if (lineChanged) {
+      await this.assertValidLine(caller, { id, role }, reportsToId);
+    }
+    if (dto.email !== undefined) await this.assertEmailFree(dto.email, id);
+
+    const { joiningDate, ...fields } = dto;
+    const row = await this.prisma.user.update({
+      where: { id },
+      data: { ...fields, joiningDate: toDbDate(joiningDate) },
+      select: EMPLOYEE_SELECT,
+    });
+    return toResponse(row);
+  }
+
+  /** Archives a person (never deletes). Their sessions stop working at once (D-007). */
+  async archive(caller: Caller, id: string): Promise<EmployeeResponse> {
+    const target = await this.editable(caller, id);
+    if (target.id === caller.id) {
+      throw new BadRequestException("You can't archive yourself.");
+    }
+    if (target.activeReports > 0) throw new BadRequestException(HAS_REPORTS);
+    const row = await this.prisma.user.update({
+      where: { id },
+      data: { archivedAt: new Date() },
+      select: EMPLOYEE_SELECT,
+    });
+    return toResponse(row);
+  }
+
+  /** An active person the caller may change, or 404 (out of scope looks like missing). */
+  private async editable(caller: Caller, id: string) {
+    const row = await this.prisma.user.findFirst({
+      where: { AND: [{ id }, { archivedAt: null }, userEditScope(caller)] },
+      select: {
+        id: true,
+        role: true,
+        reportsToId: true,
+        _count: { select: { reports: { where: { archivedAt: null } } } },
+      },
+    });
+    if (!row) throw new NotFoundException('This person was not found.');
+    return {
+      id: row.id,
+      role: row.role,
+      reportsToId: row.reportsToId,
+      activeReports: row._count.reports,
+    };
+  }
+
+  private async assertEmailFree(email: string, exceptId?: string) {
+    const taken = await this.prisma.user.findFirst({
+      where: { email, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new ConflictException('Someone with this email already exists.');
+    }
+  }
+
+  /**
+   * 400 unless `reportsToId` is a valid manager for this person. The manager must be someone the
+   * caller may place people under: the Owner may use anyone; a Manager, themselves or a person in
+   * their own chain (`userEditScope`). The role and loop rules are `reportingLineError`.
+   */
+  private async assertValidLine(
+    caller: Caller,
+    person: { id?: string; role: Role },
+    reportsToId: string | null | undefined,
+  ) {
+    let manager: (LineManager & { reportsToId: string | null }) | null = null;
+    if (reportsToId) {
+      // The Owner's scope is `{}`; Prisma treats `{}` inside `OR` as no match, so it skips the OR.
+      const assignable: Prisma.UserWhereInput =
+        caller.role === 'BOSS'
+          ? {}
+          : { OR: [{ id: caller.id }, userEditScope(caller)] };
+      manager = await this.prisma.user.findFirst({
+        where: { AND: [{ id: reportsToId }, assignable] },
+        select: { id: true, role: true, archivedAt: true, reportsToId: true },
+      });
+      if (!manager) {
+        throw new BadRequestException(
+          caller.role === 'BOSS'
+            ? 'That reporting manager was not found.'
+            : 'Choose yourself or one of your own team leads as the reporting manager.',
+        );
+      }
+    }
+    const chain = manager ? await this.chainAbove(manager.reportsToId) : [];
+    const error = reportingLineError(person, manager, chain);
+    if (error) throw new BadRequestException(error);
+  }
+
+  /** Ids up the reporting line from `startId`, bounded by `MAX_CHAIN_DEPTH`. */
+  private async chainAbove(startId: string | null): Promise<string[]> {
+    const chain: string[] = [];
+    let next = startId;
+    while (next && chain.length < MAX_CHAIN_DEPTH && !chain.includes(next)) {
+      chain.push(next);
+      const row = await this.prisma.user.findFirst({
+        where: { id: next },
+        select: { reportsToId: true },
+      });
+      next = row?.reportsToId ?? null;
+    }
+    return chain;
+  }
+}
