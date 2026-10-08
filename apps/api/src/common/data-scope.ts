@@ -62,6 +62,13 @@ export function clientScope(user: Caller): Prisma.ClientWhereInput {
   }
 }
 
+/** Client contacts follow their client (T-201). */
+export function clientContactScope(
+  user: Caller,
+): Prisma.ClientContactWhereInput {
+  return { client: clientScope(user) };
+}
+
 /** Submissions: Manager via requirement → client; TL and Recruiter by `ownerId`. */
 export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
   switch (user.role) {

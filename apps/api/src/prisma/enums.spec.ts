@@ -1,4 +1,5 @@
 import {
+  CLIENT_FEE_MODELS,
   CLIENT_STATUSES,
   INTERVIEW_STATUSES,
   REQUIREMENT_STATUSES,
@@ -6,6 +7,7 @@ import {
   STAGES,
 } from '@fa/shared';
 import {
+  ClientFeeModel,
   ClientStatus,
   InterviewStatus,
   RequirementStatus,
@@ -19,6 +21,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['Role', Role, ROLES],
     ['Stage', Stage, STAGES],
     ['ClientStatus', ClientStatus, CLIENT_STATUSES],
+    ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
     ['RequirementStatus', RequirementStatus, REQUIREMENT_STATUSES],
     ['InterviewStatus', InterviewStatus, INTERVIEW_STATUSES],
   ])('%s', (_name, prismaEnum, sharedList) => {
