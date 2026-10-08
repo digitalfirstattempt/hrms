@@ -1,0 +1,14 @@
+const DEFAULT_PATH = "/dashboard";
+const BASE = "http://same-origin.invalid";
+
+/**
+ * The page to open after sign-in, from the `?next=` value the session guard adds.
+ * Only a path on this site is allowed, so a crafted link cannot send the user elsewhere.
+ * The value is resolved the way the browser would (which drops tabs and newlines), then its origin is checked.
+ */
+export function safeNextPath(value: string | undefined): string {
+  if (!value?.startsWith("/")) return DEFAULT_PATH;
+  const url = new URL(value, BASE);
+  if (url.origin !== BASE || url.pathname === "/login") return DEFAULT_PATH;
+  return url.pathname + url.search + url.hash;
+}
