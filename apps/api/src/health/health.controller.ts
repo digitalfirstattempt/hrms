@@ -1,12 +1,15 @@
 import { Controller, Get } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { HealthResponse } from './dto/health.response.js';
 
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  async check() {
+  @ApiOkResponse({ type: HealthResponse })
+  async check(): Promise<HealthResponse> {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
       return { status: 'ok', db: 'up' };
