@@ -94,6 +94,34 @@ describe('Auth (e2e)', () => {
       .expect(401);
   });
 
+  it('login matches the email case-insensitively', async () => {
+    const deepa = await createDeepa();
+    const res = await login(deepa.email.toUpperCase(), PASSWORD).expect(200);
+    expect(res.body).toEqual(deepa);
+    expect(sessionCookie(res)).toBeDefined();
+  });
+
+  it('the database rejects a mixed-case email', async () => {
+    await expect(
+      prisma.user.create({
+        data: {
+          name: 'Deepa',
+          email: `Deepa+${randomUUID()}@example.test`,
+          passwordHash: await hashPassword(PASSWORD),
+          role: 'RECRUITER',
+        },
+      }),
+    ).rejects.toThrow(/users_email_lowercase/);
+  });
+
+  it('a non-string email gets 400', () => {
+    return request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email: 42, password: PASSWORD })
+      .expect(400);
+  });
+
   it('a wrong password gets 401 and no cookie', async () => {
     const deepa = await createDeepa();
     const res = await login(deepa.email, 'wrong-password').expect(401);
