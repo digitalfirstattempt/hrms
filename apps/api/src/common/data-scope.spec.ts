@@ -109,4 +109,19 @@ describe('data scope', () => {
     expect(() => submissionScope(stranger)).toThrow();
     expect(() => clientScope(stranger)).toThrow();
   });
+
+  it.each([
+    ['requirementScope', requirementScope],
+    ['clientScope', clientScope],
+    ['submissionScope', submissionScope],
+    ['candidateScope', candidateScope],
+    ['interviewScope', interviewScope],
+    ['joiningScope', joiningScope],
+    ['stageChangeScope', stageChangeScope],
+  ] as const)('%s names the unknown role when it throws', (_name, scope) => {
+    const stranger = { id: ME, role: 'VENDOR' as unknown as Role };
+    expect(() => scope(stranger)).toThrow(
+      new Error('No data scope for role VENDOR.'),
+    );
+  });
 });
