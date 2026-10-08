@@ -50,18 +50,36 @@ enum InterviewStatus {
   CANCELLED
 }
 
+enum EmployeeType {
+  FULL_TIME
+  INTERN
+}
+
+enum PaymentFrequency {
+  MONTHLY
+  WEEKLY
+}
+
 model User {
-  id           String    @id @default(uuid())
-  name         String
-  email        String    @unique
+  id               String           @id @default(uuid())
+  name             String
+  email            String           @unique
   /// argon2id hash (T-102). Never selected outside the auth service, never returned.
-  passwordHash String
-  role         Role
+  passwordHash     String
+  role             Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
-  reportsToId  String?
-  archivedAt   DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  reportsToId      String?
+  // Employee profile (T-401). Nullable or defaulted so users created before it stay valid.
+  joiningDate      DateTime?        @db.Date
+  /// Free text: the business has no fixed department list yet.
+  department       String?
+  /// Free text job title, e.g. "Senior recruiter". Access comes from `role`, not this.
+  designation      String?
+  employeeType     EmployeeType     @default(FULL_TIME)
+  paymentFrequency PaymentFrequency @default(MONTHLY)
+  archivedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   reportsTo User?  @relation("UserReportsTo", fields: [reportsToId], references: [id])
   reports   User[] @relation("UserReportsTo")
@@ -78,6 +96,8 @@ model User {
   createdJoinings        Joining[]               @relation("JoiningCreatedBy")
 
   @@index([reportsToId])
+  @@index([role])
+  @@index([name])
   @@map("users")
 }
 

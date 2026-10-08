@@ -1,13 +1,17 @@
 import {
   CLIENT_STATUSES,
+  EMPLOYEE_TYPES,
   INTERVIEW_STATUSES,
+  PAYMENT_FREQUENCIES,
   REQUIREMENT_STATUSES,
   ROLES,
   STAGES,
 } from '@fa/shared';
 import {
   ClientStatus,
+  EmployeeType,
   InterviewStatus,
+  PaymentFrequency,
   RequirementStatus,
   Role,
   Stage,
@@ -21,6 +25,8 @@ describe('Prisma enums match @fa/shared', () => {
     ['ClientStatus', ClientStatus, CLIENT_STATUSES],
     ['RequirementStatus', RequirementStatus, REQUIREMENT_STATUSES],
     ['InterviewStatus', InterviewStatus, INTERVIEW_STATUSES],
+    ['EmployeeType', EmployeeType, EMPLOYEE_TYPES],
+    ['PaymentFrequency', PaymentFrequency, PAYMENT_FREQUENCIES],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });
