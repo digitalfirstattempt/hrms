@@ -3,6 +3,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
+import { normalizeEmail } from './email.js';
 import { hashPassword, verifyPassword } from './password.js';
 
 /** The fields of a session user. Never add `passwordHash` here. */
@@ -34,7 +35,7 @@ export class AuthService {
     password: string,
   ): Promise<{ user: SessionUser; token: string }> {
     const found = await this.prisma.user.findFirst({
-      where: { email, archivedAt: null },
+      where: { email: normalizeEmail(email), archivedAt: null },
       select: { ...SESSION_USER_SELECT, passwordHash: true },
     });
     if (!found) {

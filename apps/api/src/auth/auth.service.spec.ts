@@ -54,6 +54,18 @@ describe('AuthService', () => {
       );
     });
 
+    it('looks up the email trimmed and in lower case', async () => {
+      findFirst.mockResolvedValue(null);
+      await expect(service.login('Deepa@Example.COM ', 'x')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { email: 'deepa@example.com', archivedAt: null },
+        }),
+      );
+    });
+
     it('rejects a wrong password with the same message as an unknown email', async () => {
       findFirst.mockResolvedValueOnce({
         ...deepa,

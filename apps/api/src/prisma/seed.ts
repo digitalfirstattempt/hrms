@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { normalizeEmail } from '../auth/email.js';
 import { hashPassword } from '../auth/password.js';
 import { PrismaClient, Role } from '../generated/prisma/client.js';
 
@@ -16,7 +17,7 @@ export const SEED_OWNER = {
 
 /** Creates the seed Owner, or resets it to the seed values. Safe to run again. */
 export async function seedOwner(prisma: PrismaClient) {
-  const email = SEED_OWNER.email.toLowerCase();
+  const email = normalizeEmail(SEED_OWNER.email);
   const data = {
     name: SEED_OWNER.name,
     role: Role.BOSS,
