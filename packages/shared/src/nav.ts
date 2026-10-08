@@ -25,7 +25,8 @@ export interface NavSection {
 }
 
 // Who can open which module. Matches the role sidebars in the Figma file (docs/design/figma-plugin/smoke.mjs MENUS),
-// except Attendance and Announcements, which every employee needs.
+// except Attendance and Announcements, which every employee needs, and Employees, which every signed-in user may
+// read (T-401, D-012; only BOSS and MANAGER edit, enforced by the API).
 const LEADERSHIP: Role[] = ["BOSS", "MANAGER"];
 const RECRUITING: Role[] = [...LEADERSHIP, "TL", "RECRUITER"];
 const LEADERSHIP_TL: Role[] = [...LEADERSHIP, "TL"];
@@ -57,7 +58,7 @@ export const NAV: NavSection[] = [
   {
     title: "People",
     items: [
-      { slug: "employees", title: "Employees", icon: "IdCard", purpose: "Your internal team: profiles, roles, reporting lines and documents.", roles: LEADERSHIP_TL, labels: { TL: "My team" } },
+      { slug: "employees", title: "Employees", icon: "IdCard", purpose: "Your internal team: profiles, roles and reporting lines.", labels: { TL: "My team" } },
       { slug: "attendance", title: "Attendance", icon: "CalendarClock", purpose: "Check-ins, shifts, leaves and attendance reports." },
       { slug: "tasks", title: "Tasks & meetings", icon: "ListChecks", purpose: "Assign daily tasks, schedule meetings and follow-ups.", roles: RECRUITING, labels: { RECRUITER: "Tasks" } },
       { slug: "performance", title: "Performance", icon: "Trophy", purpose: "Targets, leaderboards, incentives and rewards for the team.", roles: RECRUITING, labels: { RECRUITER: "My performance" } },
