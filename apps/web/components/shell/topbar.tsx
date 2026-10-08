@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { findNavItem } from "@fa/shared";
+import { findNavItem, type NavItem, type NavSection } from "@fa/shared";
 import { Bell } from "lucide-react";
 import { CommandMenu } from "@/components/shell/command-menu";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
-export function Topbar() {
+export function Topbar({ sections, footer }: { sections: NavSection[]; footer: NavItem[] }) {
   const slug = usePathname().split("/")[1] ?? "";
   const title = findNavItem(slug)?.title ?? (slug === "design" ? "Design system" : "");
 
@@ -26,7 +26,7 @@ export function Topbar() {
         </BreadcrumbList>
       </Breadcrumb>
       <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1">
-        <CommandMenu />
+        <CommandMenu sections={[...sections, { title: "General", items: footer }]} />
         <Button variant="ghost" size="icon" aria-label="Notifications">
           <Bell className="size-4" />
         </Button>

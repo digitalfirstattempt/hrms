@@ -1,3 +1,5 @@
+import type { Role } from "./roles.js";
+
 /** Icon names are lucide-react component names; apps/web maps them to components. */
 export type NavIcon =
   | "LayoutDashboard" | "Building2" | "ClipboardList" | "Users" | "KanbanSquare" | "Magnet" | "Handshake"
@@ -11,12 +13,20 @@ export interface NavItem {
   icon: NavIcon;
   /** One-line purpose, shown on the page header and empty state. */
   purpose: string;
+  /** Roles that can open this module. Omitted = every role. Row-level limits (own/team) are enforced by the API. */
+  roles?: Role[];
 }
 
 export interface NavSection {
   title: string;
   items: NavItem[];
 }
+
+// Who can open which module. Agreed split: see TODO.md T-105.
+const RECRUITING: Role[] = ["BOSS", "MANAGER", "TL", "RECRUITER"];
+const LEADERSHIP_TL_ACCOUNTS: Role[] = ["BOSS", "MANAGER", "TL", "ACCOUNTS"];
+const FINANCE: Role[] = ["BOSS", "MANAGER", "ACCOUNTS"];
+const ADMIN: Role[] = ["BOSS", "MANAGER"];
 
 export const NAV: NavSection[] = [
   {
@@ -28,30 +38,30 @@ export const NAV: NavSection[] = [
   {
     title: "Recruitment",
     items: [
-      { slug: "clients", title: "Clients", icon: "Building2", purpose: "Companies you hire for, their contacts, agreements and commercial terms." },
-      { slug: "requirements", title: "Requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters." },
-      { slug: "candidates", title: "Candidates", icon: "Users", purpose: "Searchable candidate database with resumes, notes and history." },
-      { slug: "pipeline", title: "Pipeline", icon: "KanbanSquare", purpose: "Track every candidate from submission to interview, offer and joining." },
-      { slug: "leads", title: "Leads & Sourcing", icon: "Magnet", purpose: "Raw leads from job portals and referrals, waiting to be screened." },
-      { slug: "vendors", title: "Vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts." },
+      { slug: "clients", title: "Clients", icon: "Building2", purpose: "Companies you hire for, their contacts, agreements and commercial terms.", roles: LEADERSHIP_TL_ACCOUNTS },
+      { slug: "requirements", title: "Requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters.", roles: RECRUITING },
+      { slug: "candidates", title: "Candidates", icon: "Users", purpose: "Searchable candidate database with resumes, notes and history.", roles: RECRUITING },
+      { slug: "pipeline", title: "Pipeline", icon: "KanbanSquare", purpose: "Track every candidate from submission to interview, offer and joining.", roles: RECRUITING },
+      { slug: "leads", title: "Leads & Sourcing", icon: "Magnet", purpose: "Raw leads from job portals and referrals, waiting to be screened.", roles: RECRUITING },
+      { slug: "vendors", title: "Vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts.", roles: LEADERSHIP_TL_ACCOUNTS },
     ],
   },
   {
     title: "People",
     items: [
-      { slug: "employees", title: "Employees", icon: "IdCard", purpose: "Your internal team: profiles, roles, reporting lines and documents." },
+      { slug: "employees", title: "Employees", icon: "IdCard", purpose: "Your internal team: profiles, roles, reporting lines and documents.", roles: LEADERSHIP_TL_ACCOUNTS },
       { slug: "attendance", title: "Attendance & Shifts", icon: "CalendarClock", purpose: "Check-ins, shifts, leaves and attendance reports." },
       { slug: "tasks", title: "Tasks & Meetings", icon: "ListChecks", purpose: "Assign daily tasks, schedule meetings and follow-ups." },
-      { slug: "performance", title: "Performance & Rewards", icon: "Trophy", purpose: "Targets, leaderboards, incentives and rewards for the team." },
+      { slug: "performance", title: "Performance & Rewards", icon: "Trophy", purpose: "Targets, leaderboards, incentives and rewards for the team.", roles: RECRUITING },
     ],
   },
   {
     title: "Finance",
     items: [
-      { slug: "invoices", title: "Invoices", icon: "FileText", purpose: "Raise invoices to clients for successful joinings." },
-      { slug: "payments", title: "Payments", icon: "Wallet", purpose: "Record client payments received and track outstanding amounts." },
-      { slug: "expenses", title: "Expenses", icon: "Receipt", purpose: "Log and approve business expenses." },
-      { slug: "payroll", title: "Payroll", icon: "Banknote", purpose: "Monthly salaries, incentives and payslips for employees." },
+      { slug: "invoices", title: "Invoices", icon: "FileText", purpose: "Raise invoices to clients for successful joinings.", roles: FINANCE },
+      { slug: "payments", title: "Payments", icon: "Wallet", purpose: "Record client payments received and track outstanding amounts.", roles: FINANCE },
+      { slug: "expenses", title: "Expenses", icon: "Receipt", purpose: "Log and approve business expenses.", roles: FINANCE },
+      { slug: "payroll", title: "Payroll", icon: "Banknote", purpose: "Monthly salaries, incentives and payslips for employees.", roles: FINANCE },
     ],
   },
   {
@@ -64,18 +74,30 @@ export const NAV: NavSection[] = [
   {
     title: "Insights",
     items: [
-      { slug: "reports", title: "Reports", icon: "BarChart3", purpose: "Recruitment, team and finance reports you can filter and export." },
-      { slug: "ai", title: "AI Assistant", icon: "Sparkles", purpose: "Ask questions about your data, match candidates and draft messages." },
+      { slug: "reports", title: "Reports", icon: "BarChart3", purpose: "Recruitment, team and finance reports you can filter and export.", roles: LEADERSHIP_TL_ACCOUNTS },
+      { slug: "ai", title: "AI Assistant", icon: "Sparkles", purpose: "Ask questions about your data, match candidates and draft messages.", roles: LEADERSHIP_TL_ACCOUNTS },
     ],
   },
 ];
 
 export const NAV_FOOTER: NavItem[] = [
-  { slug: "settings", title: "Settings", icon: "Settings", purpose: "Company profile, users, roles, shifts and preferences." },
+  { slug: "settings", title: "Settings", icon: "Settings", purpose: "Company profile, users, roles, shifts and preferences.", roles: ADMIN },
 ];
 
 export const ALL_NAV_ITEMS: NavItem[] = [...NAV.flatMap((s) => s.items), ...NAV_FOOTER];
 
 export function findNavItem(slug: string): NavItem | undefined {
   return ALL_NAV_ITEMS.find((i) => i.slug === slug);
+}
+
+export function canAccess(role: Role, item: NavItem): boolean {
+  return !item.roles || item.roles.includes(role);
+}
+
+/** Sidebar sections and footer items the role can open. Empty sections are dropped. */
+export function navForRole(role: Role): { sections: NavSection[]; footer: NavItem[] } {
+  return {
+    sections: NAV.map((s) => ({ ...s, items: s.items.filter((i) => canAccess(role, i)) })).filter((s) => s.items.length > 0),
+    footer: NAV_FOOTER.filter((i) => canAccess(role, i)),
+  };
 }

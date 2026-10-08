@@ -8,3 +8,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   RECRUITER: "Recruiter",
   ACCOUNTS: "Accounts",
 };
+
+export function isRole(value: unknown): value is Role {
+  return typeof value === "string" && (ROLES as readonly string[]).includes(value);
+}

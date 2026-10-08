@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { NAV, NAV_FOOTER } from "@fa/shared";
+import type { NavSection } from "@fa/shared";
 import { Search } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,7 @@ import {
   Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command";
 
-const SECTIONS = [...NAV, { title: "General", items: NAV_FOOTER }];
-
-export function CommandMenu() {
+export function CommandMenu({ sections }: { sections: NavSection[] }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -44,7 +42,7 @@ export function CommandMenu() {
           <CommandInput placeholder="Search modules…" />
           <CommandList>
             <CommandEmpty>No module found.</CommandEmpty>
-            {SECTIONS.map((section) => (
+            {sections.filter((s) => s.items.length > 0).map((section) => (
               <CommandGroup key={section.title} heading={section.title}>
                 {section.items.map((item) => {
                   const Icon = NAV_ICONS[item.icon];
