@@ -3,7 +3,8 @@ import { Inbox, Plus } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { StatCard } from "@/components/patterns/stat-card";
-import { STAGES, StageBadge, StatusBadge, type Stage, type Tone } from "@/components/patterns/status-badge";
+import { STAGES } from "@fa/shared";
+import { StageBadge, StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,14 +17,18 @@ export const metadata: Metadata = { title: "Design system" };
 
 const COLORS = [
   ["primary", "bg-primary"], ["primary-soft", "bg-primary-soft"], ["foreground", "bg-foreground"],
-  ["muted", "bg-muted"], ["border", "bg-border"], ["sidebar", "bg-sidebar"],
+  ["background", "bg-background"], ["muted", "bg-muted"], ["border", "bg-border"], ["sidebar", "bg-sidebar"],
+  ["sidebar-accent", "bg-sidebar-accent"],
   ["success", "bg-success"], ["warning", "bg-warning"], ["danger", "bg-danger"], ["info", "bg-info"],
+  ["role-owner", "bg-role-owner"], ["role-manager", "bg-role-manager"], ["role-tl", "bg-role-tl"],
+  ["role-recruiter", "bg-role-recruiter"], ["role-accounts", "bg-role-accounts"],
 ] as const;
 
 const TYPE = [
   ["text-3xl font-semibold", "30 · Display"], ["text-2xl font-semibold", "24 · Page title"],
   ["text-xl font-semibold", "20 · Section"], ["text-base font-semibold", "16 · Card title"],
   ["text-sm", "14 · Body (default)"], ["text-xs text-muted-foreground", "12 · Caption / label"],
+  ["text-overline uppercase text-muted-foreground", "11 · Overline"],
 ] as const;
 
 const TONES: Tone[] = ["neutral", "primary", "success", "warning", "danger", "info"];
@@ -83,7 +88,7 @@ export default function DesignPage() {
           <Badge variant="outline">Outline</Badge>
         </div>
         <div className="flex flex-wrap gap-2">
-          {(Object.keys(STAGES) as Stage[]).map((s) => <StageBadge key={s} stage={s} />)}
+          {STAGES.map((s) => <StageBadge key={s} stage={s} />)}
         </div>
       </Section>
 
@@ -121,7 +126,7 @@ export default function DesignPage() {
                   <TableRow><TableHead>ID</TableHead><TableHead>Candidate</TableHead><TableHead>Stage</TableHead><TableHead className="text-right">CTC (LPA)</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
-                  {([["CAND-0001", "Deepa", "interview", "6.5"], ["CAND-0002", "Deepa", "joined", "12.0"]] as const).map(([id, n, s, c]) => (
+                  {([["CAND-0001", "Deepa", "INTERVIEW_SCHEDULED", "6.5"], ["CAND-0002", "Deepa", "JOINED", "12.0"]] as const).map(([id, n, s, c]) => (
                     <TableRow key={id}>
                       <TableCell className="font-mono text-xs">{id}</TableCell>
                       <TableCell>{n}</TableCell>

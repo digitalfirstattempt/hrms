@@ -8,8 +8,8 @@ export function Logo({ className, withName = true }: { className?: string; withN
       </div>
       {withName && (
         <div className="grid leading-tight">
-          <span className="truncate text-sm font-semibold text-foreground">First Attempt</span>
-          <span className="truncate text-xs text-muted-foreground">HRMS</span>
+          <span className="truncate text-sm font-semibold">First Attempt</span>
+          <span className="truncate text-xs opacity-70">HRMS</span>
         </div>
       )}
     </div>

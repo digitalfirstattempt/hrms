@@ -22,7 +22,12 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   const { setOpenMobile } = useSidebar();
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={item.title}>
+      <SidebarMenuButton
+        asChild
+        isActive={active}
+        tooltip={item.title}
+        className="data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground"
+      >
         <Link href={`/${item.slug}`} onClick={() => setOpenMobile(false)}>
           <Icon />
           <span>{item.title}</span>
@@ -84,7 +89,7 @@ export function AppSidebar({ role, sections, footer }: { role: Role; sections: N
                   </Avatar>
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">Deepa</span>
-                    <span className="truncate text-xs text-muted-foreground">{ROLE_LABEL[role]}</span>
+                    <span className="truncate text-xs opacity-70">{ROLE_LABEL[role]}</span>
                   </div>
                   <ChevronsUpDown className="ml-auto size-4" />
                 </SidebarMenuButton>

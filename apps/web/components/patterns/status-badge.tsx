@@ -1,3 +1,4 @@
+import { STAGE_LABEL, type Stage } from "@fa/shared";
 import { cn } from "@/lib/utils";
 
 const TONES = {
@@ -9,18 +10,18 @@ const TONES = {
   info: "bg-info-soft text-info",
 } as const;
 
-export const STAGES = {
-  sourced: { label: "Sourced", dot: "bg-stage-sourced" },
-  screened: { label: "Screened", dot: "bg-stage-screened" },
-  submitted: { label: "Submitted", dot: "bg-stage-submitted" },
-  interview: { label: "Interview", dot: "bg-stage-interview" },
-  offered: { label: "Offered", dot: "bg-stage-offered" },
-  joined: { label: "Joined", dot: "bg-stage-joined" },
-  dropped: { label: "Dropped", dot: "bg-stage-dropped" },
-} as const;
+const STAGE_DOT: Record<Stage, string> = {
+  INTERESTED: "bg-stage-interested",
+  CV_SUBMITTED: "bg-stage-cv-submitted",
+  SCREENING: "bg-stage-screening",
+  INTERVIEW_SCHEDULED: "bg-stage-interview-scheduled",
+  INTERVIEW_COMPLETED: "bg-stage-interview-completed",
+  SELECTED: "bg-stage-selected",
+  JOINED: "bg-stage-joined",
+  DROPPED: "bg-stage-dropped",
+};
 
 export type Tone = keyof typeof TONES;
-export type Stage = keyof typeof STAGES;
 
 export function StatusBadge({ tone = "neutral", children }: { tone?: Tone; children: React.ReactNode }) {
   return (
@@ -29,11 +30,10 @@ export function StatusBadge({ tone = "neutral", children }: { tone?: Tone; child
 }
 
 export function StageBadge({ stage }: { stage: Stage }) {
-  const s = STAGES[stage];
   return (
     <span className="inline-flex h-5 items-center gap-1.5 rounded-full border px-2 text-xs font-medium">
-      <span className={cn("size-1.5 rounded-full", s.dot)} />
-      {s.label}
+      <span className={cn("size-1.5 rounded-full", STAGE_DOT[stage])} />
+      {STAGE_LABEL[stage]}
     </span>
   );
 }

@@ -19,13 +19,25 @@
   --color-danger-soft: var(--danger-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
-  --color-stage-sourced: var(--stage-sourced);
-  --color-stage-screened: var(--stage-screened);
-  --color-stage-submitted: var(--stage-submitted);
-  --color-stage-interview: var(--stage-interview);
-  --color-stage-offered: var(--stage-offered);
+  --color-stage-interested: var(--stage-interested);
+  --color-stage-cv-submitted: var(--stage-cv-submitted);
+  --color-stage-screening: var(--stage-screening);
+  --color-stage-interview-scheduled: var(--stage-interview-scheduled);
+  --color-stage-interview-completed: var(--stage-interview-completed);
+  --color-stage-selected: var(--stage-selected);
   --color-stage-joined: var(--stage-joined);
   --color-stage-dropped: var(--stage-dropped);
+  --color-role-owner: var(--role-owner);
+  --color-role-manager: var(--role-manager);
+  --color-role-tl: var(--role-tl);
+  --color-role-tl-soft: var(--role-tl-soft);
+  --color-role-recruiter: var(--role-recruiter);
+  --color-role-accounts: var(--role-accounts);
+  --text-overline: 11px;
+  --text-overline--line-height: 16px;
+  --text-overline--font-weight: 600;
+  --shadow-overlay: 0 8px 24px rgb(15 23 42 / 0.12);
+  --shadow-card-hover: 0 2px 8px rgb(15 23 42 / 0.06);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -67,10 +79,11 @@
 
 /*
  * First Attempt HRMS design tokens. See docs/design-system.md.
- * Neutrals: slate. Brand: indigo. Status: emerald / amber / rose / sky.
+ * Light values come from the Figma file x8PmZDwf67imUeBqtam0Z9; dark values are derived.
+ * Neutrals: slate. Brand: indigo. Sidebar: navy. Status: emerald / amber / rose / sky.
  */
 :root {
-  --background: #ffffff;
+  --background: #f7f8fc;
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -100,30 +113,39 @@
   --info: #0284c7;
   --info-soft: #f0f9ff;
 
-  /* Candidate pipeline stages */
-  --stage-sourced: #64748b;
-  --stage-screened: #0284c7;
-  --stage-submitted: #4f46e5;
-  --stage-interview: #7c3aed;
-  --stage-offered: #d97706;
+  /* Candidate pipeline stages (packages/shared/src/stages.ts) */
+  --stage-interested: #6366f1;
+  --stage-cv-submitted: #0ea5e9;
+  --stage-screening: #8b5cf6;
+  --stage-interview-scheduled: #f59e0b;
+  --stage-interview-completed: #f97316;
+  --stage-selected: #10b981;
   --stage-joined: #059669;
   --stage-dropped: #e11d48;
 
+  /* Role accents: avatars, role chips, the active sidebar item */
+  --role-owner: #0f172a;
+  --role-manager: #2563eb;
+  --role-tl: #7c3aed;
+  --role-tl-soft: #f5f3ff;
+  --role-recruiter: #16a34a;
+  --role-accounts: #0284c7;
+
   --chart-1: #4f46e5;
-  --chart-2: #0ea5e9;
-  --chart-3: #10b981;
-  --chart-4: #f59e0b;
-  --chart-5: #f43f5e;
+  --chart-2: #10b981;
+  --chart-3: #f59e0b;
+  --chart-4: #e11d48;
+  --chart-5: #0ea5e9;
 
-  --radius: 0.5rem;
+  --radius: 0.625rem;
 
-  --sidebar: #f8fafc;
-  --sidebar-foreground: #334155;
+  --sidebar: #0e1a3f;
+  --sidebar-foreground: #cbd5e1;
   --sidebar-primary: #4f46e5;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eef2ff;
-  --sidebar-accent-foreground: #3730a3;
-  --sidebar-border: #e2e8f0;
+  --sidebar-accent: #1b2a5c;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #22305f;
   --sidebar-ring: #6366f1;
 }
 
@@ -158,19 +180,27 @@
   --info: #38bdf8;
   --info-soft: #082f49;
 
-  --stage-sourced: #94a3b8;
-  --stage-screened: #38bdf8;
-  --stage-submitted: #818cf8;
-  --stage-interview: #a78bfa;
-  --stage-offered: #fbbf24;
-  --stage-joined: #34d399;
+  --stage-interested: #818cf8;
+  --stage-cv-submitted: #38bdf8;
+  --stage-screening: #a78bfa;
+  --stage-interview-scheduled: #fbbf24;
+  --stage-interview-completed: #fb923c;
+  --stage-selected: #34d399;
+  --stage-joined: #10b981;
   --stage-dropped: #fb7185;
 
+  --role-owner: #cbd5e1;
+  --role-manager: #60a5fa;
+  --role-tl: #a78bfa;
+  --role-tl-soft: #2e1065;
+  --role-recruiter: #4ade80;
+  --role-accounts: #38bdf8;
+
   --chart-1: #818cf8;
-  --chart-2: #38bdf8;
-  --chart-3: #34d399;
-  --chart-4: #fbbf24;
-  --chart-5: #fb7185;
+  --chart-2: #34d399;
+  --chart-3: #fbbf24;
+  --chart-4: #fb7185;
+  --chart-5: #38bdf8;
 
   --sidebar: #020617;
   --sidebar-foreground: #cbd5e1;
@@ -181,6 +211,12 @@
   --sidebar-border: #1e293b;
   --sidebar-ring: #818cf8;
 }
+
+/* The active sidebar item takes the role colour, as in Figma. Owner and Manager keep primary.
+ * :has() so the mobile sidebar (portalled out of the provider) is tinted too. */
+:root:has([data-role="TL"]) { --sidebar-primary: var(--role-tl); }
+:root:has([data-role="RECRUITER"]) { --sidebar-primary: var(--role-recruiter); }
+:root:has([data-role="ACCOUNTS"]) { --sidebar-primary: var(--role-accounts); }
 
 @layer base {
   * {

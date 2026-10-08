@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const role = await getRole();
   const nav = navForRole(role);
   return (
-    <SidebarProvider defaultOpen={defaultOpen}>
+    <SidebarProvider defaultOpen={defaultOpen} data-role={role}>
       <AppSidebar role={role} sections={nav.sections} footer={nav.footer} />
       <SidebarInset>
         <Topbar sections={nav.sections} footer={nav.footer} />

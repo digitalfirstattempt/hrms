@@ -13,9 +13,9 @@ export function moduleMetadata(slug: string): Metadata {
 
 /** Placeholder for modules not built yet. Replace with the real page when the module's TODO task starts. */
 export async function ModulePlaceholder({ slug }: { slug: string }) {
-  const item = findNavItem(slug);
-  if (!item) notFound();
   const role = await getRole();
+  const item = findNavItem(slug, role);
+  if (!item) notFound();
   if (!canAccess(role, item)) {
     return (
       <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[role]} can't open ${item.title}. Switch role from the user menu to preview it.`} />
