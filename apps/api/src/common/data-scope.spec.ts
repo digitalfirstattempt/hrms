@@ -1,6 +1,7 @@
 import type { Role } from '@fa/shared';
 import {
   candidateScope,
+  clientContactScope,
   clientScope,
   interviewScope,
   joiningScope,
@@ -99,6 +100,17 @@ describe('data scope', () => {
       (role) => {
         expect(scope(as(role))).toEqual({
           submission: submissionScope(as(role)),
+        });
+      },
+    );
+  });
+
+  describe('clientContactScope follows the client', () => {
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s',
+      (role) => {
+        expect(clientContactScope(as(role))).toEqual({
+          client: clientScope(as(role)),
         });
       },
     );

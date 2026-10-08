@@ -37,6 +37,11 @@ enum ClientStatus {
   CLOSED
 }
 
+enum ClientFeeModel {
+  PER_JOINING
+  PER_SELECTION
+}
+
 enum RequirementStatus {
   OPEN
   ON_HOLD
@@ -83,26 +88,67 @@ model User {
 
 /// A company First Attempt hires for, under an agreement.
 model Client {
-  id          String       @id @default(uuid())
+  id             String         @id @default(uuid())
   /// Human code, shown as CLI-0001.
-  code        Int          @unique @default(autoincrement())
-  name        String
-  status      ClientStatus @default(ACTIVE)
+  code           Int            @unique @default(autoincrement())
+  name           String
+  status         ClientStatus   @default(ACTIVE)
+  /// Free text, e.g. BFSI, BPO.
+  industry       String?
+  /// GST number as given (15 characters). The API DTO checks the format (T-202).
+  gstin          String?
+  /// Billing address. `city` is the location shown in the client list.
+  address        String?
+  city           String?
+  /// Decides intra-state (CGST + SGST) or inter-state (IGST) GST on invoices.
+  state          String?
+  /// Lock-in: days after joining before a placement is billable. Maturity date = joining date + billingDays.
+  billingDays    Int?
+  /// When the fee is earned (D-012). The amount is feePaise.
+  feeModel       ClientFeeModel @default(PER_JOINING)
+  /// Agreed fee per joining or per selection, in paise. Null until agreed.
+  feePaise       Int?
+  /// Joinings the client expects under the agreement, shown as joined / target.
+  targetJoinings Int?
+  /// Optional end date of the agreement.
+  closingDate    DateTime?      @db.Date
   /// The Manager who runs this client. Manager data scope filters on it.
-  managerId   String
-  createdById String
-  archivedAt  DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  managerId      String
+  createdById    String
+  archivedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
-  manager      User          @relation("ClientManager", fields: [managerId], references: [id])
-  createdBy    User          @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  manager      User            @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy    User            @relation("ClientCreatedBy", fields: [createdById], references: [id])
   requirements Requirement[]
+  contacts     ClientContact[]
 
   @@index([managerId])
   @@index([createdById])
   @@index([status])
   @@map("clients")
+}
+
+/// A person at a client that First Attempt deals with. Follows its client's data scope.
+model ClientContact {
+  id          String    @id @default(uuid())
+  clientId    String
+  name        String
+  designation String?
+  /// Stored as given: a contact is not a login, so it is not lower-cased like users.email.
+  email       String?
+  phone       String?
+  /// The client's main contact. The API keeps at most one per client (T-202, D-012).
+  isPrimary   Boolean   @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id])
+
+  @@index([clientId])
+  @@map("client_contacts")
 }
 
 /// A job opening for a client.
