@@ -1,0 +1,243 @@
+"use client";
+
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_STATUS_LABEL, CLIENT_STATUSES, ROLE_LABEL, type ClientFeeModel, type ClientStatus } from "@fa/shared";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
+import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { useCurrentUser } from "@/lib/session";
+import { Field, invalidProps } from "./field";
+import { useCreateClient, useManagerOptions, useUpdateClient, type Client } from "./queries";
+
+/** Add client (`client` null) or edit client, in a right-hand sheet. Owner and Managers only. */
+export function ClientFormSheet({
+  client,
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  client: Client | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved: (client: Client) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>{client ? "Edit client" : "Add client"}</SheetTitle>
+          <SheetDescription>{client ? client.name : "Only the name is required. Add contacts after you save."}</SheetDescription>
+        </SheetHeader>
+        {open && <ClientForm key={client?.id ?? "new"} client={client} onCancel={() => onOpenChange(false)} onSaved={onSaved} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** Whole number for a number input: empty is `null` (cleared). The input's min / max / step catch the rest. */
+function wholeOrNull(text: string) {
+  return text.trim() === "" ? null : Number(text);
+}
+
+function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCancel: () => void; onSaved: (client: Client) => void }) {
+  const me = useCurrentUser();
+  const isOwner = me.role === "BOSS";
+  const create = useCreateClient();
+  const update = useUpdateClient();
+  const save = client ? update : create;
+  const managers = useManagerOptions(isOwner);
+
+  const [status, setStatus] = useState<ClientStatus>(client?.status ?? "ACTIVE");
+  const [feeModel, setFeeModel] = useState<ClientFeeModel>(client?.feeModel ?? "PER_JOINING");
+  // D-016: the Owner runs a client they leave unassigned, so "Me" is the default.
+  const [managerId, setManagerId] = useState(client?.manager.id ?? me.id);
+  const [feeError, setFeeError] = useState<string | null>(null);
+
+  // The current manager stays choosable even when they are no longer an active Manager.
+  const managerOptions = managers.data?.items.map((m) => ({ id: m.id, name: m.name })) ?? [];
+  if (client && client.manager.id !== me.id && !managerOptions.some((m) => m.id === client.manager.id)) {
+    managerOptions.unshift(client.manager);
+  }
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const feePaise = rupeeInputToPaise(text("fee"));
+    if (feePaise === undefined) {
+      setFeeError("Enter the fee in rupees, like 25000 or 25000.50.");
+      return;
+    }
+    setFeeError(null);
+    const body = {
+      name: text("name"),
+      status,
+      feeModel,
+      // Only the Owner picks the manager; a Manager's clients are always their own (D-016).
+      ...(isOwner ? { managerId } : {}),
+      industry: text("industry") || null,
+      city: text("city") || null,
+      state: text("state") || null,
+      address: text("address") || null,
+      gstin: text("gstin") || null,
+      feePaise,
+      billingDays: wholeOrNull(text("billingDays")),
+      targetJoinings: wholeOrNull(text("targetJoinings")),
+      closingDate: text("closingDate") || null,
+    };
+    const onSuccess = (saved: Client) => {
+      toast.success(client ? `${saved.name} updated.` : `${saved.name} added.`);
+      onSaved(saved);
+    };
+    if (client) update.mutate({ id: client.id, body }, { onSuccess });
+    else create.mutate(body, { onSuccess });
+  };
+
+  return (
+    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+        <Field id="name" label="Client name" required>
+          <Input id="name" name="name" required maxLength={160} defaultValue={client?.name} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
+        </Field>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="status" label="Status">
+            <Select value={status} onValueChange={(v) => setStatus(CLIENT_STATUSES.find((s) => s === v) ?? "ACTIVE")}>
+              <SelectTrigger id="status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CLIENT_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {CLIENT_STATUS_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="industry" label="Industry">
+            <Input id="industry" name="industry" maxLength={80} defaultValue={client?.industry ?? ""} placeholder="BFSI" />
+          </Field>
+        </div>
+        {isOwner && (
+          <Field id="managerId" label="Manager" required>
+            <Select value={managerId} onValueChange={setManagerId}>
+              <SelectTrigger id="managerId" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={me.id}>Me ({ROLE_LABEL[me.role]})</SelectItem>
+                {managerOptions.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="city" label="City">
+            <Input id="city" name="city" maxLength={80} defaultValue={client?.city ?? ""} placeholder="Pune" />
+          </Field>
+          <Field id="state" label="State">
+            <Input id="state" name="state" maxLength={80} defaultValue={client?.state ?? ""} placeholder="Maharashtra" />
+          </Field>
+        </div>
+        <Field id="address" label="Address">
+          <Textarea id="address" name="address" maxLength={500} defaultValue={client?.address ?? ""} placeholder="Street, area, PIN" />
+        </Field>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="feeModel" label="Fee model">
+            <Select value={feeModel} onValueChange={(v) => setFeeModel(CLIENT_FEE_MODELS.find((m) => m === v) ?? "PER_JOINING")}>
+              <SelectTrigger id="feeModel" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CLIENT_FEE_MODELS.map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {CLIENT_FEE_MODEL_LABEL[m]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="fee" label="Fee (₹)" error={feeError}>
+            <Input
+              id="fee"
+              name="fee"
+              inputMode="decimal"
+              defaultValue={client?.feePaise == null ? "" : paiseToRupeeInput(client.feePaise)}
+              placeholder="25000"
+              autoComplete="off"
+              className="tabular"
+              {...invalidProps("fee", feeError)}
+            />
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="billingDays" label="Billing days">
+            <Input
+              id="billingDays"
+              name="billingDays"
+              type="number"
+              min={0}
+              max={3650}
+              step={1}
+              defaultValue={client?.billingDays ?? ""}
+              placeholder="45"
+              className="tabular"
+            />
+          </Field>
+          <Field id="targetJoinings" label="Target joinings">
+            <Input
+              id="targetJoinings"
+              name="targetJoinings"
+              type="number"
+              min={0}
+              max={100000}
+              step={1}
+              defaultValue={client?.targetJoinings ?? ""}
+              placeholder="20"
+              className="tabular"
+            />
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="closingDate" label="Closing date">
+            <Input id="closingDate" name="closingDate" type="date" defaultValue={client?.closingDate ?? ""} />
+          </Field>
+          <Field id="gstin" label="GSTIN">
+            <Input
+              id="gstin"
+              name="gstin"
+              maxLength={15}
+              defaultValue={client?.gstin ?? ""}
+              placeholder="27AAPFU0939F1ZV"
+              autoComplete="off"
+              autoCapitalize="characters"
+              className="font-mono uppercase"
+            />
+          </Field>
+        </div>
+        {save.isError && (
+          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+            {errorMessage(save.error)}
+          </p>
+        )}
+      </div>
+      <SheetFooter className="sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? "Saving…" : client ? "Save changes" : "Add client"}
+        </Button>
+      </SheetFooter>
+    </form>
+  );
+}
