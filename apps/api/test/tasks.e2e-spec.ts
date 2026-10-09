@@ -1,0 +1,440 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { ROLES, type Role } from '@fa/shared';
+import request from 'supertest';
+import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/app.setup.js';
+import { hashPassword } from './../src/auth/password.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+
+const PASSWORD = 'correct-horse-battery';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type TestUser = { id: string; email: string; role: Role };
+
+/** `YYYY-MM-DD`, `days` from now. Far enough from today that the Kolkata/UTC offset never matters. */
+const dateIn = (days: number) =>
+  new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+
+describe('Tasks, meetings and notifications (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const userIds: string[] = [];
+  const cookies = new Map<string, string>();
+
+  async function createDeepa(
+    role: Role,
+    reportsToId: string | null = null,
+  ): Promise<TestUser> {
+    const user = await prisma.user.create({
+      data: {
+        name: 'Deepa',
+        email: `deepa+${randomUUID()}@example.test`,
+        passwordHash: await hashPassword(PASSWORD),
+        role,
+        reportsToId,
+      },
+      select: { id: true, email: true, role: true },
+    });
+    userIds.push(user.id);
+    return user;
+  }
+
+  /** Signs in as this user and keeps the `fa_session=...` cookie for the request helpers. */
+  async function sessionFor(user: TestUser) {
+    const cached = cookies.get(user.id);
+    if (cached) return cached;
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email: user.email, password: PASSWORD })
+      .expect(200);
+    const header = res.headers['set-cookie'] as unknown as string[];
+    const cookie = header
+      .find((c) => c.startsWith('fa_session='))!
+      .split(';')[0];
+    cookies.set(user.id, cookie);
+    return cookie;
+  }
+
+  const http = () => request(app.getHttpServer());
+
+  /** The cookie of a user `branch()` already signed in. */
+  const cookieOf = (user: TestUser) => {
+    const cookie = cookies.get(user.id);
+    if (!cookie) throw new Error('Sign this user in with branch() first.');
+    return cookie;
+  };
+
+  const get = (user: TestUser, url: string) =>
+    http().get(`/api/v1${url}`).set('Cookie', cookieOf(user));
+
+  const post = (user: TestUser, url: string, body?: object) =>
+    http()
+      .post(`/api/v1${url}`)
+      .set('Cookie', cookieOf(user))
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+
+  const patch = (user: TestUser, url: string, body: object) =>
+    http()
+      .patch(`/api/v1${url}`)
+      .set('Cookie', cookieOf(user))
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+
+  /** A Manager with two TLs, each with one recruiter, under a fresh Owner, plus an Accounts user. */
+  async function branch() {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const tlA = await createDeepa('TL', manager.id);
+    const tlB = await createDeepa('TL', manager.id);
+    const recA = await createDeepa('RECRUITER', tlA.id);
+    const recB = await createDeepa('RECRUITER', tlB.id);
+    const accounts = await createDeepa('ACCOUNTS', manager.id);
+    const people = { boss, manager, tlA, tlB, recA, recB, accounts };
+    for (const user of Object.values(people)) await sessionFor(user);
+    return people;
+  }
+
+  /** A meeting body starting `days` from now, one hour long. */
+  function newMeeting(attendeeIds: string[], days = 1) {
+    const startsAt = new Date(Date.now() + days * DAY_MS);
+    return {
+      title: 'Weekly review',
+      startsAt: startsAt.toISOString(),
+      endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000).toISOString(),
+      location: 'Room 1',
+      attendeeIds,
+    };
+  }
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    configureApp(app);
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    const mine = { userId: { in: userIds } };
+    await prisma.notification.deleteMany({ where: mine });
+    await prisma.meetingAttendee.deleteMany({
+      where: { meeting: { organizerId: { in: userIds } } },
+    });
+    await prisma.meeting.deleteMany({
+      where: { organizerId: { in: userIds } },
+    });
+    await prisma.task.deleteMany({ where: { createdById: { in: userIds } } });
+    // Lowest rung first: reportsToId restricts deletes.
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  describe('assigning a task notifies the assignee (acceptance)', () => {
+    it('a TL gives their recruiter a task; the recruiter sees it in their notifications', async () => {
+      const { tlA, recA } = await branch();
+      const created = await post(tlA, '/tasks', {
+        title: 'Send three CVs to the client',
+        dueDate: dateIn(2),
+        assigneeId: recA.id,
+      });
+      expect(created.status).toBe(201);
+      expect(created.body).toMatchObject({
+        kind: 'TASK',
+        title: 'Send three CVs to the client',
+        status: 'TODO',
+        assignee: { id: recA.id, role: 'RECRUITER' },
+        createdBy: { id: tlA.id, role: 'TL' },
+      });
+
+      const count = await get(recA, '/notifications/unread-count').expect(200);
+      expect(count.body).toEqual({ count: 1 });
+      const list = await get(recA, '/notifications').expect(200);
+      expect(list.body.total).toBe(1);
+      expect(list.body.items[0]).toMatchObject({
+        kind: 'TASK_ASSIGNED',
+        message: 'Deepa gave you a task: Send three CVs to the client',
+        taskId: created.body.id,
+        meetingId: null,
+        readAt: null,
+      });
+
+      const read = await post(
+        recA,
+        `/notifications/${list.body.items[0].id}/read`,
+      ).expect(200);
+      expect(read.body.readAt).not.toBeNull();
+      expect((await get(recA, '/notifications/unread-count')).body).toEqual({
+        count: 0,
+      });
+      expect((await get(recA, '/notifications?unread=true')).body.total).toBe(
+        0,
+      );
+
+      // The creator gets no notification of their own.
+      expect((await get(tlA, '/notifications')).body.total).toBe(0);
+    });
+
+    it('a personal to-do notifies no one', async () => {
+      const { recA } = await branch();
+      const res = await post(recA, '/tasks', { title: 'Update my tracker' });
+      expect(res.status).toBe(201);
+      expect(res.body.assignee.id).toBe(recA.id);
+      expect((await get(recA, '/notifications')).body.total).toBe(0);
+    });
+
+    it('reassigning notifies the new assignee', async () => {
+      const { manager, tlA, tlB } = await branch();
+      const task = await post(manager, '/tasks', {
+        title: 'Plan the hiring drive',
+        assigneeId: tlA.id,
+      });
+      await patch(manager, `/tasks/${task.body.id}`, {
+        assigneeId: tlB.id,
+      }).expect(200);
+      const list = await get(tlB, '/notifications');
+      expect(list.body.items).toMatchObject([
+        { kind: 'TASK_ASSIGNED', taskId: task.body.id },
+      ]);
+    });
+  });
+
+  describe('POST /tasks', () => {
+    it('only to yourself or your team (400)', async () => {
+      const { tlA, recA, recB } = await branch();
+      const res = await post(tlA, '/tasks', {
+        title: 'Call the client',
+        assigneeId: recB.id,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        'You can give tasks only to yourself or someone in your team.',
+      );
+      // A recruiter can only give tasks to themselves.
+      await post(recA, '/tasks', {
+        title: 'Call the client',
+        assigneeId: tlA.id,
+      }).expect(400);
+    });
+
+    it('validates the body (400)', async () => {
+      const { tlA } = await branch();
+      const blank = await post(tlA, '/tasks', { title: '  ' });
+      expect(blank.status).toBe(400);
+      expect(blank.body.message).toContain('Enter what needs to be done.');
+      const followUp = await post(tlA, '/tasks', {
+        kind: 'FOLLOW_UP',
+        title: 'Call Deepa back',
+      });
+      expect(followUp.status).toBe(400);
+      expect(followUp.body.message).toBe('Choose when to follow up.');
+      const toLead = await post(tlA, '/tasks', {
+        kind: 'FOLLOW_UP',
+        title: 'Call Deepa back',
+        dueDate: dateIn(1),
+      });
+      expect(toLead.status).toBe(400);
+      expect(toLead.body.message).toBe('Follow-ups can only go to a recruiter.');
+      await post(tlA, '/tasks', {
+        title: 'x',
+        dueDate: '2026-02-30',
+      }).expect(400);
+      await post(tlA, '/tasks', { title: 'x', ownerId: tlA.id }).expect(400);
+    });
+
+    it('Accounts has no tasks (403)', async () => {
+      const { accounts } = await branch();
+      await get(accounts, '/tasks').expect(403);
+      await post(accounts, '/tasks', { title: 'x' }).expect(403);
+      await get(accounts, '/tasks/assignees').expect(403);
+    });
+  });
+
+  describe('GET /tasks', () => {
+    it('lists by scope, view and due window', async () => {
+      const { manager, tlA, recA, recB } = await branch();
+      const overdue = await post(recA, '/tasks', {
+        kind: 'FOLLOW_UP',
+        title: 'Call Deepa about the offer',
+        dueDate: dateIn(-3),
+      });
+      const later = await post(tlA, '/tasks', {
+        title: 'Weekly report',
+        dueDate: dateIn(5),
+        assigneeId: recA.id,
+      });
+
+      const followUps = await get(
+        recA,
+        '/tasks?kind=FOLLOW_UP&due=OVERDUE&view=MINE',
+      ).expect(200);
+      expect(followUps.body.items.map((t: { id: string }) => t.id)).toEqual([
+        overdue.body.id,
+      ]);
+
+      const created = await get(tlA, '/tasks?view=CREATED').expect(200);
+      expect(created.body.items.map((t: { id: string }) => t.id)).toEqual([
+        later.body.id,
+      ]);
+
+      // The Manager sees the whole chain; the other team's recruiter sees nothing.
+      expect((await get(manager, '/tasks')).body.total).toBe(2);
+      expect((await get(recB, '/tasks')).body.total).toBe(0);
+      await patch(recB, `/tasks/${overdue.body.id}`, {
+        status: 'DONE',
+      }).expect(404);
+
+      await get(recA, '/tasks?due=SOON').expect(400);
+    });
+
+    it('assignees are limited to the people scope', async () => {
+      const { tlA, recA } = await branch();
+      const res = await get(tlA, '/tasks/assignees').expect(200);
+      expect(res.body.items.map((p: { id: string }) => p.id).sort()).toEqual(
+        [tlA.id, recA.id].sort(),
+      );
+      const own = await get(recA, '/tasks/assignees').expect(200);
+      expect(own.body.items).toMatchObject([{ id: recA.id }]);
+    });
+  });
+
+  describe('PATCH /tasks/:id and archive', () => {
+    it('the assignee moves the status; only the creator edits and removes', async () => {
+      const { tlA, recA } = await branch();
+      const task = await post(tlA, '/tasks', {
+        title: 'Screen ten profiles',
+        assigneeId: recA.id,
+      });
+      const done = await patch(recA, `/tasks/${task.body.id}`, {
+        status: 'DONE',
+      }).expect(200);
+      expect(done.body.status).toBe('DONE');
+      expect(done.body.completedAt).not.toBeNull();
+
+      const reopened = await patch(recA, `/tasks/${task.body.id}`, {
+        status: 'IN_PROGRESS',
+      }).expect(200);
+      expect(reopened.body.completedAt).toBeNull();
+
+      const rename = await patch(recA, `/tasks/${task.body.id}`, {
+        title: 'Screen two profiles',
+      });
+      expect(rename.status).toBe(403);
+      expect(rename.body.message).toBe(
+        'You can only change the status of a task given to you.',
+      );
+      await post(recA, `/tasks/${task.body.id}/archive`).expect(403);
+      await patch(tlA, `/tasks/${task.body.id}`, { title: null }).expect(400);
+
+      await post(tlA, `/tasks/${task.body.id}/archive`).expect(200);
+      expect((await get(recA, '/tasks')).body.total).toBe(0);
+      await patch(tlA, `/tasks/${task.body.id}`, { title: 'x' }).expect(404);
+    });
+  });
+
+  describe('meetings', () => {
+    it('a TL schedules a meeting; the invited recruiter is notified and sees it', async () => {
+      const { tlA, recA, recB } = await branch();
+      const res = await post(tlA, '/meetings', newMeeting([recA.id, tlA.id]));
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        title: 'Weekly review',
+        location: 'Room 1',
+        organizer: { id: tlA.id },
+        attendees: [{ id: recA.id }],
+      });
+
+      const notes = await get(recA, '/notifications');
+      expect(notes.body.items).toMatchObject([
+        { kind: 'MEETING_INVITED', meetingId: res.body.id, taskId: null },
+      ]);
+      expect(notes.body.items[0].message).toMatch(
+        /^Deepa invited you to Weekly review on /,
+      );
+
+      const upcoming = await get(recA, '/meetings').expect(200);
+      expect(upcoming.body.items.map((m: { id: string }) => m.id)).toEqual([
+        res.body.id,
+      ]);
+      expect((await get(recA, '/meetings?when=PAST')).body.total).toBe(0);
+      expect((await get(recB, '/meetings')).body.total).toBe(0);
+    });
+
+    it('checks roles, times and attendees', async () => {
+      const { tlA, tlB, recA, recB, accounts } = await branch();
+      await post(recA, '/meetings', newMeeting([tlA.id])).expect(403);
+      await get(accounts, '/meetings').expect(403);
+
+      const backwards = newMeeting([recA.id]);
+      const ends = await post(tlA, '/meetings', {
+        ...backwards,
+        endsAt: backwards.startsAt,
+      });
+      expect(ends.status).toBe(400);
+      expect(ends.body.message).toBe('The meeting must end after it starts.');
+      await post(tlA, '/meetings', {
+        ...backwards,
+        startsAt: '2030-01-01T10:00:00',
+        endsAt: '2030-01-01T11:00:00',
+      }).expect(400);
+
+      const outsider = await post(tlA, '/meetings', newMeeting([recB.id]));
+      expect(outsider.status).toBe(400);
+      expect(outsider.body.message).toBe(
+        'You can invite only people in your team.',
+      );
+      await post(tlA, '/meetings', newMeeting([])).expect(400);
+      await post(tlA, '/meetings', newMeeting([tlA.id])).expect(400);
+
+      const meeting = await post(tlA, '/meetings', newMeeting([recA.id]));
+      await patch(tlB, `/meetings/${meeting.body.id}`, {
+        title: 'Mine now',
+      }).expect(404);
+    });
+
+    it('editing notifies only people added; cancelling hides it', async () => {
+      const { manager, tlA, tlB } = await branch();
+      const meeting = await post(manager, '/meetings', newMeeting([tlA.id]));
+      const edited = await patch(manager, `/meetings/${meeting.body.id}`, {
+        title: 'Monthly review',
+        attendeeIds: [tlB.id],
+      }).expect(200);
+      expect(edited.body.title).toBe('Monthly review');
+      expect(edited.body.attendees).toMatchObject([{ id: tlB.id }]);
+      expect((await get(tlA, '/notifications')).body.total).toBe(1);
+      expect((await get(tlB, '/notifications')).body.items).toMatchObject([
+        { kind: 'MEETING_INVITED', meetingId: meeting.body.id },
+      ]);
+      expect((await get(tlA, '/meetings')).body.total).toBe(0);
+
+      await post(tlB, `/meetings/${meeting.body.id}/archive`).expect(403);
+      await post(manager, `/meetings/${meeting.body.id}/archive`).expect(200);
+      expect((await get(tlB, '/meetings')).body.total).toBe(0);
+    });
+  });
+
+  describe('notifications', () => {
+    it("are each person's own (404 for someone else's)", async () => {
+      const { tlA, recA } = await branch();
+      await post(tlA, '/tasks', { title: 'Call back', assigneeId: recA.id });
+      const [note] = (await get(recA, '/notifications')).body.items;
+      await post(tlA, `/notifications/${note.id}/read`).expect(404);
+
+      const all = await post(recA, '/notifications/read-all').expect(200);
+      expect(all.body).toEqual({ count: 1 });
+      expect((await get(recA, '/notifications/unread-count')).body).toEqual({
+        count: 0,
+      });
+    });
+  });
+});

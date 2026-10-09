@@ -8,8 +8,11 @@ import { EmployeesModule } from './employees/employees.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { HealthModule } from './health/health.module.js';
+import { MeetingsModule } from './meetings/meetings.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
+import { TasksModule } from './tasks/tasks.module.js';
 
 @Module({
   imports: [
@@ -26,6 +29,9 @@ import { RequirementsModule } from './requirements/requirements.module.js';
     ExpensesModule,
     AnnouncementsModule,
     FeedbackModule,
+    TasksModule,
+    MeetingsModule,
+    NotificationsModule,
   ],
 })
 export class AppModule implements NestModule {

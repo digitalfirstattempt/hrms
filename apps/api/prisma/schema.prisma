@@ -109,6 +109,13 @@ model User {
   reportsTo User?  @relation("UserReportsTo", fields: [reportsToId], references: [id])
   reports   User[] @relation("UserReportsTo")
 
+  // Tasks, meetings and notifications (T-403).
+  assignedTasks     Task[]            @relation("TaskAssignee")
+  createdTasks      Task[]            @relation("TaskCreatedBy")
+  organizedMeetings Meeting[]         @relation("MeetingOrganizer")
+  meetingInvites    MeetingAttendee[] @relation("MeetingAttendeeUser")
+  notifications     Notification[]    @relation("NotificationRecipient")
+
   managedClients         Client[]                @relation("ClientManager")
   createdClients         Client[]                @relation("ClientCreatedBy")
   createdRequirements    Requirement[]           @relation("RequirementCreatedBy")
@@ -460,4 +467,118 @@ model DailyFeedback {
   @@index([date])
   @@index([reviewedAt])
   @@map("daily_feedback")
+}
+
+// Tasks, meetings and follow-ups (T-403, D-019).
+
+enum TaskKind {
+  TASK
+  FOLLOW_UP
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum NotificationKind {
+  TASK_ASSIGNED
+  FOLLOW_UP_ASSIGNED
+  MEETING_INVITED
+}
+
+/// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
+/// A personal to-do has assigneeId = createdById.
+model Task {
+  id          String     @id @default(uuid())
+  kind        TaskKind   @default(TASK)
+  title       String
+  notes       String?
+  /// Business date the task is due. Required for follow-ups (the API checks it).
+  dueDate     DateTime?  @db.Date
+  status      TaskStatus @default(TODO)
+  /// Set when the status becomes DONE, cleared when it leaves DONE.
+  completedAt DateTime?
+  /// Who does it. Task data scope filters on it.
+  assigneeId  String
+  createdById String
+  archivedAt  DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  assignee      User           @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  createdBy     User           @relation("TaskCreatedBy", fields: [createdById], references: [id])
+  notifications Notification[]
+
+  @@index([assigneeId])
+  @@index([createdById])
+  @@index([kind])
+  @@index([status])
+  @@index([dueDate])
+  @@map("tasks")
+}
+
+/// A team meeting. Cancelling it archives it.
+model Meeting {
+  id          String    @id @default(uuid())
+  title       String
+  startsAt    DateTime
+  endsAt      DateTime
+  /// Room or video-call link, as given.
+  location    String?
+  notes       String?
+  organizerId String
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  organizer     User              @relation("MeetingOrganizer", fields: [organizerId], references: [id])
+  attendees     MeetingAttendee[]
+  notifications Notification[]
+
+  @@index([organizerId])
+  @@index([startsAt])
+  @@index([endsAt])
+  @@map("meetings")
+}
+
+/// Someone invited to a meeting. One row per person per meeting.
+model MeetingAttendee {
+  id        String   @id @default(uuid())
+  meetingId String
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  meeting Meeting @relation(fields: [meetingId], references: [id])
+  user    User    @relation("MeetingAttendeeUser", fields: [userId], references: [id])
+
+  @@unique([meetingId, userId])
+  @@index([userId])
+  @@map("meeting_attendees")
+}
+
+/// In-app notification for one person (D-019). Only the recipient reads it.
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  kind      NotificationKind
+  /// The sentence shown, written when the event happens.
+  message   String
+  taskId    String?
+  meetingId String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  user    User     @relation("NotificationRecipient", fields: [userId], references: [id])
+  task    Task?    @relation(fields: [taskId], references: [id])
+  meeting Meeting? @relation(fields: [meetingId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@index([taskId])
+  @@index([meetingId])
+  @@map("notifications")
 }

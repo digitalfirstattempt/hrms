@@ -1,0 +1,234 @@
+"use client";
+
+import { TASK_STATUS_LABEL, TASK_STATUSES, type TaskStatus } from "@fa/shared";
+import { ListChecks, MoreVertical, Pencil, Search, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { TaskStatusBadge } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate, todayInKolkata } from "@/lib/dates";
+import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "./confirm-dialog";
+import { Pager } from "@/components/patterns/pager";
+import { useArchiveTask, useTasks, useUpdateTask, type Task, type TaskView } from "./queries";
+
+const VIEW_LABEL: Record<TaskView, string> = {
+  MINE: "Assigned to me",
+  CREATED: "Given by me",
+  ALL: "Everything I can see",
+};
+
+const ALL_STATUSES = "all";
+
+/** Server-paginated task list with view, status and search filters. Filters and page live in the URL. */
+export function TaskList({
+  me,
+  view,
+  status,
+  q,
+  page,
+  pageSize,
+  onParams,
+  onEdit,
+}: {
+  me: { id: string; role: string };
+  view: TaskView;
+  status: TaskStatus | undefined;
+  q: string;
+  page: number;
+  pageSize: number;
+  onParams: (changes: Record<string, string | null>) => void;
+  onEdit: (task: Task) => void;
+}) {
+  const { data, isPending, error, isFetching } = useTasks({ kind: "TASK", view, status, q: q || undefined, page, pageSize });
+  const update = useUpdateTask();
+  const archive = useArchiveTask();
+  const [removing, setRemoving] = useState<Task | null>(null);
+  const today = todayInKolkata();
+  // A recruiter sees only their own tasks, so "everything" adds nothing for them.
+  const views: TaskView[] = me.role === "RECRUITER" ? ["MINE", "CREATED"] : ["MINE", "CREATED", "ALL"];
+
+  const isCreator = (task: Task) => me.role === "BOSS" || task.createdBy.id === me.id;
+  const canMove = (task: Task) => isCreator(task) || task.assignee.id === me.id;
+
+  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
+  };
+
+  const setStatus = (task: Task, value: string) => {
+    const next = TASK_STATUSES.find((s) => s === value);
+    if (!next || next === task.status) return;
+    update.mutate(
+      { id: task.id, body: { status: next } },
+      {
+        onSuccess: () => toast.success(`Marked ${TASK_STATUS_LABEL[next].toLowerCase()}.`),
+        onError: (e) => toast.error(errorMessage(e)),
+      },
+    );
+  };
+
+  const onRemove = () => {
+    if (!removing) return;
+    archive.mutate(removing.id, {
+      onSuccess: () => {
+        toast.success("Task removed.");
+        setRemoving(null);
+      },
+      onError: (e) => toast.error(errorMessage(e)),
+    });
+  };
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Select value={view} onValueChange={(v) => onParams({ show: v === "MINE" ? null : v, page: null })}>
+          <SelectTrigger className="w-full sm:w-52" aria-label="Whose tasks">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {views.map((v) => (
+              <SelectItem key={v} value={v}>
+                {VIEW_LABEL[v]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={status ?? ALL_STATUSES} onValueChange={(v) => onParams({ status: v === ALL_STATUSES ? null : v, page: null })}>
+          <SelectTrigger className="w-full sm:w-40" aria-label="Status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_STATUSES}>Any status</SelectItem>
+            {TASK_STATUSES.map((s) => (
+              <SelectItem key={s} value={s}>
+                {TASK_STATUS_LABEL[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input key={q} name="q" defaultValue={q} placeholder="Search tasks" aria-label="Search tasks" className="pl-8" />
+        </form>
+      </div>
+
+      {error ? (
+        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(error)}
+        </p>
+      ) : isPending ? (
+        <div className="grid gap-2 rounded-xl border bg-card p-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-10" />
+          ))}
+        </div>
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          icon={ListChecks}
+          title={q || status ? "No tasks match" : "No tasks here yet"}
+          hint={q || status ? "Try another search or status." : "Add a task for yourself or your team."}
+        />
+      ) : (
+        <div className="rounded-xl border bg-card">
+          <Table aria-busy={isFetching}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-overline uppercase">Task</TableHead>
+                <TableHead className="text-overline uppercase">Assigned to</TableHead>
+                <TableHead className="text-overline uppercase">Due</TableHead>
+                <TableHead className="text-overline uppercase">Status</TableHead>
+                <TableHead className="text-overline uppercase">Given by</TableHead>
+                <TableHead className="w-10">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map((task) => {
+                const overdue = task.dueDate !== null && task.dueDate < today && task.status !== "DONE";
+                return (
+                  <TableRow key={task.id}>
+                    <TableCell className="min-w-48 max-w-80">
+                      <p className={cn("font-medium whitespace-normal", task.status === "DONE" && "text-muted-foreground line-through")}>{task.title}</p>
+                      {task.notes && <p className="line-clamp-1 text-xs whitespace-normal text-muted-foreground">{task.notes}</p>}
+                    </TableCell>
+                    <TableCell>{task.assignee.id === me.id ? "You" : task.assignee.name}</TableCell>
+                    <TableCell className={cn("whitespace-nowrap", overdue && "font-medium text-danger")}>
+                      {formatBusinessDate(task.dueDate)}
+                      {overdue && <span className="sr-only"> (overdue)</span>}
+                    </TableCell>
+                    <TableCell>
+                      <TaskStatusBadge status={task.status} />
+                    </TableCell>
+                    <TableCell>{task.createdBy.id === me.id ? "You" : task.createdBy.name}</TableCell>
+                    <TableCell>
+                      {canMove(task) && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${task.title}`}>
+                              <MoreVertical />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-auto min-w-48">
+                            <DropdownMenuLabel>Status</DropdownMenuLabel>
+                            <DropdownMenuRadioGroup value={task.status} onValueChange={(v) => setStatus(task, v)}>
+                              {TASK_STATUSES.map((s) => (
+                                <DropdownMenuRadioItem key={s} value={s}>
+                                  {TASK_STATUS_LABEL[s]}
+                                </DropdownMenuRadioItem>
+                              ))}
+                            </DropdownMenuRadioGroup>
+                            {isCreator(task) && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={() => onEdit(task)}>
+                                  <Pencil /> Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(task)}>
+                                  <Trash2 /> Remove
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+          <div className="border-t px-4 py-3">
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => onParams({ page: p > 1 ? String(p) : null })} />
+          </div>
+        </div>
+      )}
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title="Remove this task?"
+        description={removing ? `"${removing.title}" leaves everyone's list.` : ""}
+        confirmLabel="Remove task"
+        pending={archive.isPending}
+        onConfirm={onRemove}
+      />
+    </div>
+  );
+}
