@@ -1,0 +1,50 @@
+import {
+  NOTIFICATION_KINDS,
+  type NotificationKind,
+  type Page,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+
+/** One in-app notification for the signed-in user. */
+export class NotificationResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: NOTIFICATION_KINDS })
+  kind: NotificationKind;
+
+  @ApiProperty()
+  message: string;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  taskId: string | null;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  meetingId: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  readAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class NotificationPage implements Page<NotificationResponse> {
+  @ApiProperty({ type: [NotificationResponse] })
+  items: NotificationResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** How many notifications are unread (`GET /notifications/unread-count`), or were marked read. */
+export class NotificationCount {
+  @ApiProperty()
+  count: number;
+}

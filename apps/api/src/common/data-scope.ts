@@ -141,6 +141,80 @@ export function userEditScope(user: Caller): Prisma.UserWhereInput {
   }
 }
 
+/**
+ * People the caller may give tasks to or invite to meetings, and whose tasks and meetings they
+ * see (T-403, D-014). Only roles that can open Tasks (Owner, Manager, TL, Recruiter). Owner:
+ * all of them. Manager: self and the TLs and recruiters in the chain below them (as
+ * `userEditScope`). TL: self and their direct reports. Recruiter: self. Accounts: nobody.
+ * Services add the `archivedAt` filter.
+ */
+export function peopleScope(user: Caller): Prisma.UserWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return { role: { in: ['BOSS', 'MANAGER', 'TL', 'RECRUITER'] } };
+    case 'MANAGER':
+      return {
+        OR: [
+          { id: user.id },
+          {
+            role: { in: ['TL', 'RECRUITER'] },
+            OR: [
+              { reportsToId: user.id },
+              { reportsTo: { reportsToId: user.id } },
+            ],
+          },
+        ],
+      };
+    case 'TL':
+      return team(user);
+    case 'RECRUITER':
+      return { id: user.id };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Tasks: the Owner sees all; others the tasks they created or whose assignee is in `peopleScope`. */
+export function taskScope(user: Caller): Prisma.TaskWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+    case 'TL':
+    case 'RECRUITER':
+      return {
+        OR: [{ createdById: user.id }, { assignee: peopleScope(user) }],
+      };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Meetings: the Owner sees all; others the ones they attend or whose organiser is in `peopleScope`. */
+export function meetingScope(user: Caller): Prisma.MeetingWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+    case 'TL':
+    case 'RECRUITER':
+      return {
+        OR: [
+          { attendees: { some: { userId: user.id } } },
+          { organizer: peopleScope(user) },
+        ],
+      };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** Interviews follow their submission. */
 export function interviewScope(user: Caller): Prisma.InterviewWhereInput {
   return { submission: submissionScope(user) };

@@ -3,20 +3,26 @@ import {
   CLIENT_STATUSES,
   EMPLOYEE_TYPES,
   INTERVIEW_STATUSES,
+  NOTIFICATION_KINDS,
   PAYMENT_FREQUENCIES,
   REQUIREMENT_STATUSES,
   ROLES,
   STAGES,
+  TASK_KINDS,
+  TASK_STATUSES,
 } from '@fa/shared';
 import {
   ClientFeeModel,
   ClientStatus,
   EmployeeType,
   InterviewStatus,
+  NotificationKind,
   PaymentFrequency,
   RequirementStatus,
   Role,
   Stage,
+  TaskKind,
+  TaskStatus,
 } from '../generated/prisma/client.js';
 
 // Prisma enums must match the @fa/shared lists exactly, in the same order.
@@ -30,6 +36,9 @@ describe('Prisma enums match @fa/shared', () => {
     ['InterviewStatus', InterviewStatus, INTERVIEW_STATUSES],
     ['EmployeeType', EmployeeType, EMPLOYEE_TYPES],
     ['PaymentFrequency', PaymentFrequency, PAYMENT_FREQUENCIES],
+    ['TaskKind', TaskKind, TASK_KINDS],
+    ['TaskStatus', TaskStatus, TASK_STATUSES],
+    ['NotificationKind', NotificationKind, NOTIFICATION_KINDS],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });

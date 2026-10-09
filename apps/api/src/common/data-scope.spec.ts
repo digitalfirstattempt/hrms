@@ -5,9 +5,12 @@ import {
   clientScope,
   interviewScope,
   joiningScope,
+  meetingScope,
+  peopleScope,
   requirementScope,
   stageChangeScope,
   submissionScope,
+  taskScope,
   userEditScope,
 } from './data-scope.js';
 
@@ -130,6 +133,64 @@ describe('data scope', () => {
     );
   });
 
+  describe('peopleScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', { role: { in: ['BOSS', 'MANAGER', 'TL', 'RECRUITER'] } }],
+      [
+        'MANAGER',
+        {
+          OR: [
+            { id: ME },
+            {
+              role: { in: ['TL', 'RECRUITER'] },
+              OR: [{ reportsToId: ME }, { reportsTo: { reportsToId: ME } }],
+            },
+          ],
+        },
+      ],
+      ['TL', TEAM],
+      ['RECRUITER', { id: ME }],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(peopleScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('taskScope', () => {
+    it('the Owner sees every task; Accounts none', () => {
+      expect(taskScope(as('BOSS'))).toEqual({});
+      expect(taskScope(as('ACCOUNTS'))).toEqual(NOTHING);
+    });
+
+    it.each<Role>(['MANAGER', 'TL', 'RECRUITER'])(
+      'a %s sees tasks they created or whose assignee is in their people',
+      (role) => {
+        expect(taskScope(as(role))).toEqual({
+          OR: [{ createdById: ME }, { assignee: peopleScope(as(role)) }],
+        });
+      },
+    );
+  });
+
+  describe('meetingScope', () => {
+    it('the Owner sees every meeting; Accounts none', () => {
+      expect(meetingScope(as('BOSS'))).toEqual({});
+      expect(meetingScope(as('ACCOUNTS'))).toEqual(NOTHING);
+    });
+
+    it.each<Role>(['MANAGER', 'TL', 'RECRUITER'])(
+      'a %s sees meetings they attend or organised by their people',
+      (role) => {
+        expect(meetingScope(as(role))).toEqual({
+          OR: [
+            { attendees: { some: { userId: ME } } },
+            { organizer: peopleScope(as(role)) },
+          ],
+        });
+      },
+    );
+  });
+
   describe('clientContactScope follows the client', () => {
     it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
       '%s',
@@ -156,6 +217,9 @@ describe('data scope', () => {
     ['interviewScope', interviewScope],
     ['joiningScope', joiningScope],
     ['stageChangeScope', stageChangeScope],
+    ['peopleScope', peopleScope],
+    ['taskScope', taskScope],
+    ['meetingScope', meetingScope],
   ] as const)('%s names the unknown role when it throws', (_name, scope) => {
     const stranger = { id: ME, role: 'VENDOR' as unknown as Role };
     expect(() => scope(stranger)).toThrow(
