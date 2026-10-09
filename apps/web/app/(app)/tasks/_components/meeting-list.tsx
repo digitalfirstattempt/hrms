@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDay, formatTime, kolkataDay } from "@/lib/dates";
 import { ConfirmDialog } from "./confirm-dialog";
-import { Pager } from "./pager";
+import { Pager } from "@/components/patterns/pager";
 import { useCancelMeeting, useMeetings, type Meeting, type MeetingWhen } from "./queries";
 
 const WHEN_LABEL: Record<MeetingWhen, string> = { UPCOMING: "Upcoming", PAST: "Past" };

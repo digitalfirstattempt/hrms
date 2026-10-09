@@ -1,12 +1,13 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { Check, ChevronLeft, ChevronRight, Lock, PhoneCall, Plus, RotateCcw } from "lucide-react";
+import { Check, Lock, PhoneCall, Plus, RotateCcw } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
 import { TaskStatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -63,8 +64,6 @@ export function FollowUpsView() {
         onError: (e) => toast.error(errorMessage(e)),
       },
     );
-
-  const last = data ? Math.min(data.page * data.pageSize, data.total) : 0;
 
   return (
     <>
@@ -139,19 +138,7 @@ export function FollowUpsView() {
                 ))}
               </TableBody>
             </Table>
-            <div className="flex items-center justify-between gap-2 border-t px-4 py-3">
-              <p className="tabular text-xs text-muted-foreground">
-                Showing {(data.page - 1) * data.pageSize + 1}–{last} of {data.total}
-              </p>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={data.page <= 1} onClick={() => go(due, data.page - 1)}>
-                  <ChevronLeft /> Previous
-                </Button>
-                <Button variant="outline" size="sm" disabled={last >= data.total} onClick={() => go(due, data.page + 1)}>
-                  Next <ChevronRight />
-                </Button>
-              </div>
-            </div>
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => go(due, p)} />
           </div>
         )}
       </div>

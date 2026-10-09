@@ -194,7 +194,7 @@ export class TasksService {
       throw new BadRequestException(FOLLOW_UP_NEEDS_DATE);
     }
     const assigneeId = dto.assigneeId ?? caller.id;
-    await this.assertAssignable(caller, assigneeId);
+    await this.assertAssignable(caller, assigneeId, kind);
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.task.create({
         data: {
@@ -236,7 +236,9 @@ export class TasksService {
       dto.assigneeId !== undefined && dto.assigneeId !== task.assigneeId
         ? dto.assigneeId
         : null;
-    if (newAssigneeId) await this.assertAssignable(caller, newAssigneeId);
+    if (newAssigneeId) {
+      await this.assertAssignable(caller, newAssigneeId, task.kind);
+    }
 
     let completedAt: Date | null | undefined;
     if (dto.status !== undefined && dto.status !== task.status) {
@@ -302,18 +304,28 @@ export class TasksService {
     return task;
   }
 
-  /** 400 unless the person is active and in the caller's `peopleScope`. */
-  private async assertAssignable(caller: Caller, userId: string) {
+  /**
+   * 400 unless the person is active and in the caller's `peopleScope`. Follow-ups go to recruiters
+   * only: the Follow-ups page is a Recruiter page (`NAV`), so anyone else could never see one.
+   */
+  private async assertAssignable(
+    caller: Caller,
+    userId: string,
+    kind: 'TASK' | 'FOLLOW_UP',
+  ) {
     const person = await this.prisma.user.findFirst({
       where: {
         AND: [{ id: userId }, { archivedAt: null }, peopleScope(caller)],
       },
-      select: { id: true },
+      select: { id: true, role: true },
     });
     if (!person) {
       throw new BadRequestException(
         'You can give tasks only to yourself or someone in your team.',
       );
+    }
+    if (kind === 'FOLLOW_UP' && person.role !== 'RECRUITER') {
+      throw new BadRequestException('Follow-ups can only go to a recruiter.');
     }
   }
 }

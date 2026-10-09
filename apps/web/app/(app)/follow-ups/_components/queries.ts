@@ -8,8 +8,9 @@ export type FollowUp = components["schemas"]["TaskResponse"];
 export type FollowUpBody = components["schemas"]["CreateTaskDto"];
 export type DueWindow = NonNullable<NonNullable<operations["TasksController_list"]["parameters"]["query"]>["due"]>;
 
-/** Every key of this module starts with the slug. */
+/** Every key of this module starts with the slug. Follow-ups are tasks, so writes also refresh the Tasks module. */
 const FOLLOW_UPS = "follow-ups";
+const TASKS = "tasks";
 
 /** The signed-in user's follow-ups in one due window (`GET /tasks?kind=FOLLOW_UP&view=MINE`). */
 export function useFollowUps(due: DueWindow, page: number, pageSize: number, enabled: boolean) {
@@ -25,7 +26,7 @@ export function useCreateFollowUp() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: Omit<FollowUpBody, "kind" | "assigneeId">) => unwrap(api.POST("/tasks", { body: { ...body, kind: "FOLLOW_UP" } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [FOLLOW_UPS] }),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [FOLLOW_UPS] }), queryClient.invalidateQueries({ queryKey: [TASKS] })]),
   });
 }
 
@@ -35,6 +36,6 @@ export function useSetFollowUpDone() {
   return useMutation({
     mutationFn: ({ id, done }: { id: string; done: boolean }) =>
       unwrap(api.PATCH("/tasks/{id}", { params: { path: { id } }, body: { status: done ? "DONE" : "TODO" } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [FOLLOW_UPS] }),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [FOLLOW_UPS] }), queryClient.invalidateQueries({ queryKey: [TASKS] })]),
   });
 }

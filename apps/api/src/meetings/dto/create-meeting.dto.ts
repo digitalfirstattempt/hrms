@@ -10,9 +10,13 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
 } from 'class-validator';
 import { trim, trimOrNull } from '../../common/transforms.js';
+
+/** An ISO date-time must end in `Z` or an offset, so it never depends on the server's time zone. */
+const WITH_OFFSET = /(Z|[+-]\d{2}:?\d{2})$/;
 
 /** Most people one meeting can invite. Keeps the attendee list in a response bounded. */
 export const MAX_ATTENDEES = 50;
@@ -31,6 +35,9 @@ export class CreateMeetingDto {
     { strict: true },
     { message: 'Enter when the meeting starts as a date and time.' },
   )
+  @Matches(WITH_OFFSET, {
+    message: 'Give the meeting start time with a time zone offset.',
+  })
   startsAt: string;
 
   @ApiProperty({ type: String, format: 'date-time' })
@@ -38,6 +45,9 @@ export class CreateMeetingDto {
     { strict: true },
     { message: 'Enter when the meeting ends as a date and time.' },
   )
+  @Matches(WITH_OFFSET, {
+    message: 'Give the meeting end time with a time zone offset.',
+  })
   endsAt: string;
 
   /** Room or video-call link. */

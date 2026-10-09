@@ -25,7 +25,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, todayInKolkata } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
-import { Pager } from "./pager";
+import { Pager } from "@/components/patterns/pager";
 import { useArchiveTask, useTasks, useUpdateTask, type Task, type TaskView } from "./queries";
 
 const VIEW_LABEL: Record<TaskView, string> = {

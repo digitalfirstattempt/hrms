@@ -238,6 +238,13 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       });
       expect(followUp.status).toBe(400);
       expect(followUp.body.message).toBe('Choose when to follow up.');
+      const toLead = await post(tlA, '/tasks', {
+        kind: 'FOLLOW_UP',
+        title: 'Call Deepa back',
+        dueDate: dateIn(1),
+      });
+      expect(toLead.status).toBe(400);
+      expect(toLead.body.message).toBe('Follow-ups can only go to a recruiter.');
       await post(tlA, '/tasks', {
         title: 'x',
         dueDate: '2026-02-30',
@@ -375,6 +382,11 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       });
       expect(ends.status).toBe(400);
       expect(ends.body.message).toBe('The meeting must end after it starts.');
+      await post(tlA, '/meetings', {
+        ...backwards,
+        startsAt: '2030-01-01T10:00:00',
+        endsAt: '2030-01-01T11:00:00',
+      }).expect(400);
 
       const outsider = await post(tlA, '/meetings', newMeeting([recB.id]));
       expect(outsider.status).toBe(400);
