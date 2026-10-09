@@ -25,7 +25,7 @@ import type { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 /**
- * Most people on one requirement (D-014). Assigning past it is refused, so the nested
+ * Most people on one requirement (D-015). Assigning past it is refused, so the nested
  * assignment list in every response is bounded and never cut short.
  */
 export const MAX_ASSIGNEES = 50;
@@ -72,7 +72,7 @@ function toResponse(row: RequirementRow): RequirementResponse {
 }
 
 /**
- * Who the caller may put on, or take off, a requirement (D-014): always a team lead or
+ * Who the caller may put on, or take off, a requirement (D-015): always a team lead or
  * recruiter. Owner: any of them. Manager: those in their own reporting chain
  * (`userEditScope`). TL: themselves and their direct reports. Anyone else: nobody.
  * Assigning also needs the person to be active; removing does not.
@@ -244,7 +244,7 @@ export class RequirementsService {
     return this.read(id);
   }
 
-  /** Takes someone off a requirement: deletes the assignment row (D-014). */
+  /** Takes someone off a requirement: deletes the assignment row (D-015). */
   async unassign(
     caller: Caller,
     id: string,
