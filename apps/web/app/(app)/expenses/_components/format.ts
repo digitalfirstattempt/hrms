@@ -12,10 +12,11 @@ export function formatPaise(paise: number) {
  * is not a valid amount. Parsed from the digits, not through a float.
  */
 export function rupeesToPaise(input: string): number | null {
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(input.replaceAll(",", "").trim());
+  // Commas are only allowed between digits ("1,200", "1,20,000"), never leading, trailing or doubled.
+  const match = /^(\d+(?:,\d+)*)(?:\.(\d{1,2}))?$/.exec(input.trim());
   if (!match) return null;
   const [, rupees = "0", fraction = ""] = match;
-  return Number(rupees) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number(rupees.replaceAll(",", "")) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
 /** `YYYY-MM-DD` business date as "9 Oct 2026". It has no time, so it is read as UTC. */
