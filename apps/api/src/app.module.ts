@@ -5,6 +5,7 @@ import { RequestedWithMiddleware } from './common/requested-with.middleware.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { RequirementsModule } from './requirements/requirements.module.js';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     HealthModule,
     EmployeesModule,
+    RequirementsModule,
   ],
 })
 export class AppModule implements NestModule {

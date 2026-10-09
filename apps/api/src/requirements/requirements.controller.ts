@@ -1,0 +1,123 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
+import { CreateRequirementDto } from './dto/create-requirement.dto.js';
+import { ListRequirementsQuery } from './dto/list-requirements.query.js';
+import {
+  RequirementPage,
+  RequirementResponse,
+} from './dto/requirement.response.js';
+import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
+import { RequirementsService } from './requirements.service.js';
+
+/**
+ * Requirements (job openings) and who works on them (T-204, D-015). Reads follow the
+ * `requirements` `NavItem` (Owner, Manager, TL, Recruiter). Owner and Manager add and edit;
+ * Owner, Manager and TL assign. Rows are limited by `requirementScope` (out of scope = 404).
+ */
+@Controller('requirements')
+@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
+export class RequirementsController {
+  constructor(private readonly requirements: RequirementsService) {}
+
+  @Get()
+  @ApiOkResponse({ type: RequirementPage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListRequirementsQuery,
+  ): Promise<RequirementPage> {
+    return this.requirements.list(user, query);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  findOne(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementResponse> {
+    return this.requirements.findOne(user, id);
+  }
+
+  @Post()
+  @Roles('BOSS', 'MANAGER')
+  @ApiCreatedResponse({ type: RequirementResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input or client.' })
+  create(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateRequirementDto,
+  ): Promise<RequirementResponse> {
+    return this.requirements.create(user, body);
+  }
+
+  @Patch(':id')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  update(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateRequirementDto,
+  ): Promise<RequirementResponse> {
+    return this.requirements.update(user, id, body);
+  }
+
+  @Post(':id/archive')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  archive(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementResponse> {
+    return this.requirements.archive(user, id);
+  }
+
+  @Post(':id/assignments')
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiCreatedResponse({ type: RequirementResponse })
+  @ApiBadRequestResponse({ description: 'Not someone you can assign.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Already assigned.' })
+  assign(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: AssignRequirementDto,
+  ): Promise<RequirementResponse> {
+    return this.requirements.assign(user, id, body);
+  }
+
+  @Delete(':id/assignments/:userId')
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  unassign(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ): Promise<RequirementResponse> {
+    return this.requirements.unassign(user, id, userId);
+  }
+}
