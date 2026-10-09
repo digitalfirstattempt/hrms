@@ -22,7 +22,7 @@ import type {
 } from './dto/requirement.response.js';
 import type { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 /**
  * Most people on one requirement (D-015). Assigning past it is refused, so the nested

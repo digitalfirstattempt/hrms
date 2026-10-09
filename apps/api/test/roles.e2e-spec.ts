@@ -42,7 +42,7 @@ describe('Roles and data scope (e2e)', () => {
         role,
         reportsToId,
       },
-      select: { id: true, email: true, role: true },
+      select: { id: true, email: true, role: true, reportsToId: true },
     });
     userIds.push(user.id);
     return user;
@@ -193,6 +193,7 @@ describe('Roles and data scope (e2e)', () => {
       const visible = async (user: {
         id: string;
         role: Role;
+        reportsToId: string | null;
       }): Promise<Record<string, string[]>> => {
         const only = { in: [...clientIds] };
         const [clients, candidates, submissions] = await Promise.all([

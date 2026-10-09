@@ -18,7 +18,12 @@ import {
 } from './data-scope.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
-const as = (role: Role) => ({ id: ME, role });
+const MY_MANAGER = '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
+const as = (role: Role, reportsToId: string | null = MY_MANAGER) => ({
+  id: ME,
+  role,
+  reportsToId,
+});
 const NOTHING = { id: { in: [] } };
 const TEAM = { OR: [{ id: ME }, { reportsToId: ME }] };
 
@@ -42,7 +47,16 @@ describe('data scope', () => {
       ['MANAGER', { managerId: ME }],
       [
         'TL',
-        { requirements: { some: { assignments: { some: { user: TEAM } } } } },
+        {
+          OR: [
+            { managerId: MY_MANAGER },
+            {
+              requirements: {
+                some: { assignments: { some: { user: TEAM } } },
+              },
+            },
+          ],
+        },
       ],
       [
         'RECRUITER',
@@ -50,6 +64,12 @@ describe('data scope', () => {
       ],
     ])('%s', (role, where) => {
       expect(clientScope(as(role))).toEqual(where);
+    });
+
+    it('a TL with no manager sees only the clients of their requirements', () => {
+      expect(clientScope(as('TL', null))).toEqual({
+        requirements: { some: { assignments: { some: { user: TEAM } } } },
+      });
     });
   });
 
@@ -261,7 +281,7 @@ describe('data scope', () => {
   });
 
   it('fails closed for a role it does not know', () => {
-    const stranger = { id: ME, role: 'VENDOR' as unknown as Role };
+    const stranger = as('VENDOR' as unknown as Role);
     expect(() => submissionScope(stranger)).toThrow();
     expect(() => clientScope(stranger)).toThrow();
     expect(() => userEditScope(stranger)).toThrow();
@@ -282,7 +302,7 @@ describe('data scope', () => {
     ['taskScope', taskScope],
     ['meetingScope', meetingScope],
   ] as const)('%s names the unknown role when it throws', (_name, scope) => {
-    const stranger = { id: ME, role: 'VENDOR' as unknown as Role };
+    const stranger = as('VENDOR' as unknown as Role);
     expect(() => scope(stranger)).toThrow(
       new Error('No data scope for role VENDOR.'),
     );

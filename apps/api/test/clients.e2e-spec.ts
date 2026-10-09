@@ -212,9 +212,72 @@ describe('Clients (e2e)', () => {
       await get(boss, `/clients?${query}`).then((r) => r.expect(400));
     });
 
-    it.each<Role>(['TL', 'RECRUITER'])('a %s gets 403', async (role) => {
-      const user = await createDeepa(role);
+    it('a Recruiter gets 403', async () => {
+      const user = await createDeepa('RECRUITER');
       await get(user, '/clients').then((r) => r.expect(403));
+    });
+  });
+
+  describe('a TL (T-207)', () => {
+    it("lists and views their Manager's clients and contacts, not another Manager's", async () => {
+      const { manager, otherManager, tl } = await org();
+      const tag = randomUUID().slice(0, 8);
+      const mine = await seedClient(manager, `Deepa Mills ${tag}`);
+      const theirs = await seedClient(otherManager, `Deepa Foods ${tag}`);
+      await prisma.clientContact.create({
+        data: { clientId: mine.id, name: 'Deepa', isPrimary: true },
+      });
+
+      const list = await get(tl, `/clients?q=${tag}`).then((r) =>
+        r.expect(200),
+      );
+      expect(list.body).toMatchObject({
+        total: 1,
+        items: [{ id: mine.id, manager: { id: manager.id } }],
+      });
+      await get(tl, `/clients/${mine.id}`).then((r) => r.expect(200));
+      const contacts = await get(tl, `/clients/${mine.id}/contacts`).then(
+        (r) => r.expect(200),
+      );
+      expect(contacts.body.total).toBe(1);
+
+      await get(tl, `/clients/${theirs.id}`).then((r) => r.expect(404));
+      await get(tl, `/clients/${theirs.id}/contacts`).then((r) =>
+        r.expect(404),
+      );
+    });
+
+    it('is read-only: every write is a 403', async () => {
+      const { manager, tl } = await org();
+      const mine = await seedClient(manager);
+      const contact = await prisma.clientContact.create({
+        data: { clientId: mine.id, name: 'Deepa' },
+        select: { id: true },
+      });
+      const contacts = `/clients/${mine.id}/contacts`;
+      await send(tl, 'post', '/clients', { name: uniqueName() }).then((r) =>
+        r.expect(403),
+      );
+      await send(tl, 'patch', `/clients/${mine.id}`, { name: 'Deepa' }).then(
+        (r) => r.expect(403),
+      );
+      await send(tl, 'post', `/clients/${mine.id}/archive`).then((r) =>
+        r.expect(403),
+      );
+      await send(tl, 'post', contacts, { name: 'Deepa' }).then((r) =>
+        r.expect(403),
+      );
+      await send(tl, 'patch', `${contacts}/${contact.id}`, {
+        name: 'Deepa',
+      }).then((r) => r.expect(403));
+      await send(tl, 'post', `${contacts}/${contact.id}/archive`).then((r) =>
+        r.expect(403),
+      );
+      const stored = await prisma.client.findUniqueOrThrow({
+        where: { id: mine.id },
+        select: { name: true, archivedAt: true },
+      });
+      expect(stored).toEqual({ name: mine.name, archivedAt: null });
     });
   });
 
@@ -294,18 +357,35 @@ describe('Clients (e2e)', () => {
       );
     });
 
-    it('the Owner must name an active Manager (400)', async () => {
+    it('the Owner creates a client managed by themselves (201)', async () => {
+      const { boss } = await org();
+      const named = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        managerId: boss.id,
+      }).then((r) => r.expect(201));
+      expect(named.body.manager.id).toBe(boss.id);
+      const omitted = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      expect(omitted.body.manager.id).toBe(boss.id);
+    });
+
+    it('the manager must be an active Manager or the Owner (400)', async () => {
       const { boss, tl } = await org();
-      const missing = await send(boss, 'post', '/clients', {
-        name: uniqueName(),
-      }).then((r) => r.expect(400));
-      expect(missing.body.message).toBe(
-        'Choose the manager who runs this client.',
-      );
-      await send(boss, 'post', '/clients', {
-        name: uniqueName(),
-        managerId: tl.id,
-      }).then((r) => r.expect(400));
+      const archived = await createDeepa('MANAGER', boss.id);
+      await prisma.user.update({
+        where: { id: archived.id },
+        data: { archivedAt: new Date() },
+      });
+      for (const managerId of [tl.id, archived.id]) {
+        const res = await send(boss, 'post', '/clients', {
+          name: uniqueName(),
+          managerId,
+        }).then((r) => r.expect(400));
+        expect(res.body.message).toBe(
+          'Choose an active manager or the Owner to run this client.',
+        );
+      }
     });
 
     it.each([
@@ -379,6 +459,20 @@ describe('Clients (e2e)', () => {
       await send(accounts, 'patch', `/clients/${theirs.id}`, {
         name: 'Deepa',
       }).then((r) => r.expect(403));
+    });
+
+    it('the Owner takes over a client, then hands it to a Manager', async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      const taken = await send(boss, 'patch', `/clients/${client.id}`, {
+        managerId: boss.id,
+      }).then((r) => r.expect(200));
+      expect(taken.body.manager.id).toBe(boss.id);
+      await get(manager, `/clients/${client.id}`).then((r) => r.expect(404));
+      const back = await send(boss, 'patch', `/clients/${client.id}`, {
+        managerId: manager.id,
+      }).then((r) => r.expect(200));
+      expect(back.body.manager.id).toBe(manager.id);
     });
 
     it('the Owner moves a client to another manager', async () => {

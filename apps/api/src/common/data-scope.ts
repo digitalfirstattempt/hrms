@@ -12,6 +12,8 @@ import type { Prisma } from '../generated/prisma/client.js';
  * - A record outside the scope is a 404, not a 403 (`apps/api/CLAUDE.md` → Errors).
  */
 type Caller = Pick<SessionUser, 'id' | 'role'>;
+/** Client scopes also need the reporting line: a TL sees their Manager's clients. */
+type ClientCaller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 /** Matches no row. Every model has a string `id`. */
 const NOTHING = { id: { in: [] } } satisfies { id: { in: string[] } };
@@ -44,17 +46,24 @@ export function requirementScope(user: Caller): Prisma.RequirementWhereInput {
 }
 
 /**
- * Clients: Manager by `managerId`; Accounts sees all (read-only: write routes leave
- * `ACCOUNTS` out of `@Roles`). TL and Recruiter see the clients of requirements they can see.
+ * Clients (D-016): Manager by `managerId` (the Owner may also run clients, and sees all anyway);
+ * Accounts sees all. A TL sees their own Manager's clients (`managerId` = the TL's
+ * `reportsToId`, T-207) plus, like a Recruiter, the clients of requirements they can see.
+ * Accounts and TL are read-only: write routes leave them out of `@Roles`.
  */
-export function clientScope(user: Caller): Prisma.ClientWhereInput {
+export function clientScope(user: ClientCaller): Prisma.ClientWhereInput {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
       return {};
     case 'MANAGER':
       return { managerId: user.id };
-    case 'TL':
+    case 'TL': {
+      const viaRequirements = { requirements: { some: requirementScope(user) } };
+      return user.reportsToId
+        ? { OR: [{ managerId: user.reportsToId }, viaRequirements] }
+        : viaRequirements;
+    }
     case 'RECRUITER':
       return { requirements: { some: requirementScope(user) } };
     default:
@@ -64,7 +73,7 @@ export function clientScope(user: Caller): Prisma.ClientWhereInput {
 
 /** Client contacts follow their client (T-201). */
 export function clientContactScope(
-  user: Caller,
+  user: ClientCaller,
 ): Prisma.ClientContactWhereInput {
   return { client: clientScope(user) };
 }

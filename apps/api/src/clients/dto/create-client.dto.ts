@@ -42,8 +42,9 @@ export class CreateClientDto {
   name: string;
 
   /**
-   * The Manager who runs the client. The Owner must choose one; a Manager may leave it out
-   * (the client is theirs) and may not name anyone else.
+   * Who runs the client: an active Manager or the Owner (D-016). The Owner may name either, or
+   * leave it out to run the client themselves; a Manager may leave it out (the client is
+   * theirs) and may not name anyone else.
    */
   @ApiPropertyOptional({ format: 'uuid' })
   @unlessUndefined

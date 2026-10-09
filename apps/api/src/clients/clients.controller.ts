@@ -26,16 +26,16 @@ import { ListClientsQuery } from './dto/list-clients.query.js';
 import { UpdateClientDto } from './dto/update-client.dto.js';
 
 /**
- * Clients (T-202). Roles match the Clients `NavItem`: Owner, Manager and Accounts read;
- * Accounts is read-only, so writes are Owner and Manager. Rows follow `clientScope`
- * (Manager: clients they run); out of scope = 404.
+ * Clients (T-202, T-207). Roles match the Clients `NavItem`: Owner, Manager, TL and Accounts
+ * read; TL and Accounts are read-only, so writes are Owner and Manager. Rows follow
+ * `clientScope` (Manager: clients they run; TL: their Manager's); out of scope = 404.
  */
 @Controller('clients')
 export class ClientsController {
   constructor(private readonly clients: ClientsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
   @ApiOkResponse({ type: ClientPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -45,7 +45,7 @@ export class ClientsController {
   }
 
   @Get(':id')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
   @ApiOkResponse({ type: ClientResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   findOne(
