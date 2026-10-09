@@ -17,6 +17,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { SALARY_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -27,13 +28,15 @@ import {
   OrgNode,
 } from './dto/employee.response.js';
 import { ListEmployeesQuery } from './dto/list-employees.query.js';
+import { SetSalaryDto } from './dto/set-salary.dto.js';
 import { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 import { EmployeesService } from './employees.service.js';
 
 /**
  * Staff directory, org tree and edits (T-401). Reads have no `@Roles`: every signed-in user may
  * read the directory and the tree. Writes are Owner and Manager only, limited to
- * `userEditScope` in the service (out of scope = 404).
+ * `userEditScope` in the service (out of scope = 404). Salary (T-406, D-014) is the exception:
+ * `salaryPaise` is in responses for the Owner and Accounts only, and only they may set it.
  */
 @Controller('employees')
 export class EmployeesController {
@@ -41,8 +44,11 @@ export class EmployeesController {
 
   @Get()
   @ApiOkResponse({ type: EmployeePage })
-  list(@Query() query: ListEmployeesQuery): Promise<EmployeePage> {
-    return this.employees.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListEmployeesQuery,
+  ): Promise<EmployeePage> {
+    return this.employees.list(user, query);
   }
 
   @Get('org-tree')
@@ -54,8 +60,11 @@ export class EmployeesController {
   @Get(':id')
   @ApiOkResponse({ type: EmployeeResponse })
   @ApiNotFoundResponse({ description: 'This person was not found.' })
-  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<EmployeeResponse> {
-    return this.employees.findOne(id);
+  findOne(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<EmployeeResponse> {
+    return this.employees.findOne(user, id);
   }
 
   @Post()
@@ -82,6 +91,21 @@ export class EmployeesController {
     @Body() body: UpdateEmployeeDto,
   ): Promise<EmployeeResponse> {
     return this.employees.update(user, id, body);
+  }
+
+  /** Owner and Accounts only (T-406, D-014). Any active person; never your own unless Owner. */
+  @Patch(':id/salary')
+  @Roles(...SALARY_ROLES)
+  @ApiOkResponse({ type: EmployeeResponse })
+  @ApiBadRequestResponse({ description: 'Invalid amount, or your own salary.' })
+  @ApiForbiddenResponse({ description: 'Only the Owner and Accounts.' })
+  @ApiNotFoundResponse({ description: 'This person was not found.' })
+  setSalary(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetSalaryDto,
+  ): Promise<EmployeeResponse> {
+    return this.employees.setSalary(user, id, body);
   }
 
   @Post(':id/archive')

@@ -300,6 +300,55 @@
         ]
       }
     },
+    "/employees/{id}/salary": {
+      "patch": {
+        "operationId": "EmployeesController_setSalary",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSalaryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid amount, or your own salary."
+          },
+          "403": {
+            "description": "Only the Owner and Accounts."
+          },
+          "404": {
+            "description": "This person was not found."
+          }
+        },
+        "tags": [
+          "Employees"
+        ]
+      }
+    },
     "/employees/{id}/archive": {
       "post": {
         "operationId": "EmployeesController_archive",
@@ -509,6 +558,11 @@
               "MONTHLY",
               "WEEKLY"
             ]
+          },
+          "salaryPaise": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles."
           },
           "archivedAt": {
             "type": "string",
@@ -723,6 +777,21 @@
             ]
           }
         }
+      },
+      "SetSalaryDto": {
+        "type": "object",
+        "properties": {
+          "salaryPaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2000000000,
+            "example": 3500000
+          }
+        },
+        "required": [
+          "salaryPaise"
+        ]
       }
     }
   }

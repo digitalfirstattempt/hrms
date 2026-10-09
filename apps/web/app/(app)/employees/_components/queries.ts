@@ -37,6 +37,16 @@ export function useCreateEmployee() {
   });
 }
 
+/** Sets or clears a salary (`PATCH /employees/:id/salary`, Owner and Accounts only, D-014). */
+export function useSetSalary() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, salaryPaise }: { id: string; salaryPaise: number | null }) =>
+      unwrap(api.PATCH("/employees/{id}/salary", { params: { path: { id } }, body: { salaryPaise } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
+  });
+}
+
 /** Edits a profile, role or reporting line. Moving a recruiter is `{ reportsToId }`. */
 export function useUpdateEmployee() {
   const queryClient = useQueryClient();

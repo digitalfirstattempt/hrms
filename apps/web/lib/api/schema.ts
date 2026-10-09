@@ -116,6 +116,22 @@ export interface paths {
         patch: operations["EmployeesController_update"];
         trace?: never;
     };
+    "/employees/{id}/salary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EmployeesController_setSalary"];
+        trace?: never;
+    };
     "/employees/{id}/archive": {
         parameters: {
             query?: never;
@@ -181,6 +197,8 @@ export interface components {
             employeeType: "FULL_TIME" | "INTERN";
             /** @enum {string} */
             paymentFrequency: "MONTHLY" | "WEEKLY";
+            /** @description Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles. */
+            salaryPaise?: number | null;
             /** Format: date-time */
             archivedAt: string | null;
         };
@@ -246,6 +264,10 @@ export interface components {
             employeeType?: "FULL_TIME" | "INTERN";
             /** @enum {string} */
             paymentFrequency?: "MONTHLY" | "WEEKLY";
+        };
+        SetSalaryDto: {
+            /** @example 3500000 */
+            salaryPaise: number | null;
         };
     };
     responses: never;
@@ -495,6 +517,52 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or outside your team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_setSalary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSalaryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
+                };
+            };
+            /** @description Invalid amount, or your own salary. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This person was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

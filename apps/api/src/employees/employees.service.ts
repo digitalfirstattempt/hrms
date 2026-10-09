@@ -6,7 +6,13 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { REPORTS_TO, ROLE_LABEL, ROLES, type Role } from '@fa/shared';
+import {
+  canSeeSalary,
+  REPORTS_TO,
+  ROLE_LABEL,
+  ROLES,
+  type Role,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { hashPassword } from '../auth/password.js';
 import { userEditScope } from '../common/data-scope.js';
@@ -20,11 +26,15 @@ import type {
   OrgNode,
 } from './dto/employee.response.js';
 import type { ListEmployeesQuery } from './dto/list-employees.query.js';
+import type { SetSalaryDto } from './dto/set-salary.dto.js';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
-/** The fields of `EmployeeResponse`. Never add `passwordHash` here. */
+/**
+ * The fields of `EmployeeResponse` every role may read. Never add `passwordHash` here.
+ * `salaryPaise` is added per caller by `employeeSelect`.
+ */
 const EMPLOYEE_SELECT = {
   id: true,
   name: true,
@@ -39,7 +49,20 @@ const EMPLOYEE_SELECT = {
   archivedAt: true,
 } satisfies Prisma.UserSelect;
 
-type EmployeeRow = Prisma.UserGetPayload<{ select: typeof EMPLOYEE_SELECT }>;
+/**
+ * What this caller may read about a person: `EMPLOYEE_SELECT`, plus `salaryPaise` for
+ * `SALARY_ROLES` only (T-406, D-014). Not selected means the key is absent from the response.
+ */
+export function employeeSelect(caller: Pick<Caller, 'role'>) {
+  return {
+    ...EMPLOYEE_SELECT,
+    salaryPaise: canSeeSalary(caller.role),
+  } satisfies Prisma.UserSelect;
+}
+
+type EmployeeRow = Prisma.UserGetPayload<{
+  select: ReturnType<typeof employeeSelect>;
+}>;
 
 /**
  * Upper bound on the org tree (D-013). The tree needs every active person in one query; the
@@ -154,7 +177,7 @@ export class EmployeesService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** The directory: active people, everyone can read it. */
-  async list(query: ListEmployeesQuery): Promise<EmployeePage> {
+  async list(caller: Caller, query: ListEmployeesQuery): Promise<EmployeePage> {
     const filters: Prisma.UserWhereInput[] = [{ archivedAt: null }];
     if (query.role) filters.push({ role: query.role });
     if (query.q) {
@@ -172,7 +195,7 @@ export class EmployeesService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
         where,
-        select: EMPLOYEE_SELECT,
+        select: employeeSelect(caller),
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
@@ -186,10 +209,10 @@ export class EmployeesService {
     };
   }
 
-  async findOne(id: string): Promise<EmployeeResponse> {
+  async findOne(caller: Caller, id: string): Promise<EmployeeResponse> {
     const row = await this.prisma.user.findFirst({
       where: { id },
-      select: EMPLOYEE_SELECT,
+      select: employeeSelect(caller),
     });
     if (!row) throw new NotFoundException('This person was not found.');
     return toResponse(row);
@@ -232,7 +255,7 @@ export class EmployeesService {
         joiningDate: toDbDate(joiningDate),
         passwordHash: await hashPassword(password),
       },
-      select: EMPLOYEE_SELECT,
+      select: employeeSelect(caller),
     });
     return toResponse(row);
   }
@@ -268,7 +291,7 @@ export class EmployeesService {
     const row = await this.prisma.user.update({
       where: { id },
       data: { ...fields, joiningDate: toDbDate(joiningDate) },
-      select: EMPLOYEE_SELECT,
+      select: employeeSelect(caller),
     });
     return toResponse(row);
   }
@@ -283,9 +306,49 @@ export class EmployeesService {
     const row = await this.prisma.user.update({
       where: { id },
       data: { archivedAt: new Date() },
-      select: EMPLOYEE_SELECT,
+      select: employeeSelect(caller),
     });
     return toResponse(row);
+  }
+
+  /**
+   * Sets or clears an active person's salary and logs the change (`salary_changes`), in one
+   * transaction. Only `SALARY_ROLES` reach this (`@Roles` on the route). Everyone but the Owner is
+   * refused their own salary, so Accounts can't raise their own pay.
+   */
+  async setSalary(
+    caller: Caller,
+    id: string,
+    dto: SetSalaryDto,
+  ): Promise<EmployeeResponse> {
+    if (id === caller.id && caller.role !== 'BOSS') {
+      throw new BadRequestException("You can't change your own salary.");
+    }
+    return this.prisma.$transaction(async (tx) => {
+      // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise log the
+      // same `fromPaise` twice and the audit chain would not line up.
+      const [current] = await tx.$queryRaw<{ salaryPaise: number | null }[]>`
+        SELECT "salaryPaise" FROM "users"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!current) throw new NotFoundException('This person was not found.');
+      const row = await tx.user.update({
+        where: { id },
+        data: { salaryPaise: dto.salaryPaise },
+        select: employeeSelect(caller),
+      });
+      if (current.salaryPaise !== dto.salaryPaise) {
+        await tx.salaryChange.create({
+          data: {
+            userId: id,
+            fromPaise: current.salaryPaise,
+            toPaise: dto.salaryPaise,
+            changedById: caller.id,
+          },
+        });
+      }
+      return toResponse(row);
+    });
   }
 
   /** An active person the caller may change, or 404 (out of scope looks like missing). */

@@ -7,7 +7,7 @@ import {
   type PaymentFrequency,
   type Role,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /** The person someone reports to. */
 export class ReportsToSummary {
@@ -53,6 +53,18 @@ export class EmployeeResponse {
 
   @ApiProperty({ enum: PAYMENT_FREQUENCIES })
   paymentFrequency: PaymentFrequency;
+
+  /**
+   * Gross pay per payment period, integer paise (T-406, D-014). Present only for `SALARY_ROLES`
+   * (Owner, Accounts): for every other role the key is absent, not `null`.
+   */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    description:
+      'Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles.',
+  })
+  salaryPaise?: number | null;
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   archivedAt: string | null;

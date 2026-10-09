@@ -4,10 +4,11 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import { ROLES, type Role } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   buildOrgTree,
+  employeeSelect,
   EmployeesService,
   reportingLineError,
   type LineManager,
@@ -272,5 +273,95 @@ describe('EmployeesService rules', () => {
       BadRequestException,
     );
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('employeeSelect (T-406)', () => {
+  it.each(ROLES)(
+    'selects salaryPaise only for the Owner and Accounts: %s',
+    (role) => {
+      expect(employeeSelect({ role }).salaryPaise).toBe(
+        role === 'BOSS' || role === 'ACCOUNTS',
+      );
+    },
+  );
+
+  it('never selects the password hash', () => {
+    for (const role of ROLES) {
+      expect(employeeSelect({ role })).not.toHaveProperty('passwordHash');
+    }
+  });
+});
+
+describe('EmployeesService.setSalary (T-406)', () => {
+  const BOSS = { id: id(1), role: 'BOSS' as const };
+  const ACCOUNTS = { id: id(2), role: 'ACCOUNTS' as const };
+  let lockRow: ReturnType<typeof vi.fn>;
+  let update: ReturnType<typeof vi.fn>;
+  let logChange: ReturnType<typeof vi.fn>;
+  let service: EmployeesService;
+
+  beforeEach(() => {
+    lockRow = vi.fn();
+    update = vi.fn().mockResolvedValue({
+      id: id(5),
+      joiningDate: null,
+      archivedAt: null,
+      salaryPaise: 3_500_000,
+    });
+    logChange = vi.fn();
+    const tx = {
+      $queryRaw: lockRow,
+      user: { update },
+      salaryChange: { create: logChange },
+    };
+    const prisma = {
+      $transaction: (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
+    } as unknown as PrismaService;
+    service = new EmployeesService(prisma);
+  });
+
+  it('sets the salary and logs who changed it, from and to', async () => {
+    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_000_000 }]);
+    const res = await service.setSalary(ACCOUNTS, id(5), {
+      salaryPaise: 3_500_000,
+    });
+    expect(res.salaryPaise).toBe(3_500_000);
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { salaryPaise: 3_500_000 } }),
+    );
+    expect(logChange).toHaveBeenCalledWith({
+      data: {
+        userId: id(5),
+        fromPaise: 3_000_000,
+        toPaise: 3_500_000,
+        changedById: ACCOUNTS.id,
+      },
+    });
+  });
+
+  it('logs nothing when the amount is unchanged', async () => {
+    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_500_000 }]);
+    await service.setSalary(BOSS, id(5), { salaryPaise: 3_500_000 });
+    expect(logChange).not.toHaveBeenCalled();
+  });
+
+  it('an archived or unknown person is a 404', async () => {
+    lockRow.mockResolvedValueOnce([]);
+    await expect(
+      service.setSalary(BOSS, id(5), { salaryPaise: 1 }),
+    ).rejects.toThrow(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('Accounts cannot change their own salary; the Owner can', async () => {
+    await expect(
+      service.setSalary(ACCOUNTS, ACCOUNTS.id, { salaryPaise: 1 }),
+    ).rejects.toThrow(
+      new BadRequestException("You can't change your own salary."),
+    );
+    lockRow.mockResolvedValueOnce([{ salaryPaise: null }]);
+    await service.setSalary(BOSS, BOSS.id, { salaryPaise: 1 });
+    expect(update).toHaveBeenCalledTimes(1);
   });
 });
