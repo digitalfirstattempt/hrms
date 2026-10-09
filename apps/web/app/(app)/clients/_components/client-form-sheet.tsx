@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { Field, invalidProps } from "./field";
+import { Field, invalidProps } from "@/components/patterns/field";
 import { useCreateClient, useManagerOptions, useUpdateClient, type Client } from "./queries";
 
 /** Add client (`client` null) or edit client, in a right-hand sheet. Owner and Managers only. */

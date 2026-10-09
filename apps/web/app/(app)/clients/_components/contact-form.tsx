@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/errors";
-import { Field } from "./field";
+import { Field } from "@/components/patterns/field";
 import { useCreateContact, useUpdateContact, type ClientContact } from "./queries";
 
 /**
