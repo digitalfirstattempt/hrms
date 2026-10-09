@@ -1,0 +1,217 @@
+"use client";
+
+import {
+  REQUIREMENT_PRIORITIES,
+  REQUIREMENT_PRIORITY_LABEL,
+  REQUIREMENT_STATUS_LABEL,
+  REQUIREMENT_STATUSES,
+  type RequirementPriority,
+  type RequirementStatus,
+} from "@fa/shared";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Field, invalidProps } from "@/components/patterns/field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
+import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { useClientOptions, useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
+
+/** Largest openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
+const MAX_OPENINGS = 1000;
+
+/** Add requirement (`requirement` null) or edit requirement, in a right-hand sheet. Owner and Managers only. */
+export function RequirementFormSheet({
+  requirement,
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  requirement: Requirement | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved: (requirement: Requirement) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>{requirement ? "Edit requirement" : "Add requirement"}</SheetTitle>
+          <SheetDescription>
+            {requirement ? `${requirement.title} · ${requirement.client.name}` : "A job opening for a client. Assign people after you save."}
+          </SheetDescription>
+        </SheetHeader>
+        {open && (
+          <RequirementForm key={requirement?.id ?? "new"} requirement={requirement} onCancel={() => onOpenChange(false)} onSaved={onSaved} />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function RequirementForm({
+  requirement,
+  onCancel,
+  onSaved,
+}: {
+  requirement: Requirement | null;
+  onCancel: () => void;
+  onSaved: (requirement: Requirement) => void;
+}) {
+  const create = useCreateRequirement();
+  const update = useUpdateRequirement();
+  const save = requirement ? update : create;
+  // A requirement never moves to another client, so only the add form picks one (D-015).
+  const clients = useClientOptions(requirement === null, "ACTIVE");
+
+  const [clientId, setClientId] = useState("");
+  const [status, setStatus] = useState<RequirementStatus>(requirement?.status ?? "OPEN");
+  const [priority, setPriority] = useState<RequirementPriority>(requirement?.priority ?? "MEDIUM");
+  const [clientError, setClientError] = useState<string | null>(null);
+  const [feeError, setFeeError] = useState<string | null>(null);
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const missingClient = requirement === null && clientId === "";
+    setClientError(missingClient ? "Choose a client." : null);
+    const feePaise = rupeeInputToPaise(text("fee"));
+    setFeeError(feePaise === undefined ? "Enter the fee in rupees, like 25000 or 25000.50." : null);
+    if (missingClient || feePaise === undefined) return;
+
+    const fields = {
+      title: text("title"),
+      openings: Number(text("openings")),
+      status,
+      priority,
+      location: text("location") || null,
+      description: text("description") || null,
+      feePaise,
+    };
+    const onSuccess = (saved: Requirement) => {
+      toast.success(requirement ? `${saved.title} updated.` : `${saved.title} added.`);
+      onSaved(saved);
+    };
+    if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess });
+    else create.mutate({ clientId, ...fields }, { onSuccess });
+  };
+
+  const noClients = clients.data?.items.length === 0;
+
+  return (
+    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+        {requirement ? (
+          <Field id="client" label="Client">
+            <Input id="client" value={requirement.client.name} readOnly disabled />
+          </Field>
+        ) : (
+          <Field id="clientId" label="Client" required error={clientError ?? (noClients ? "There are no active clients yet. Add a client first." : null)}>
+            <Select value={clientId} onValueChange={setClientId} disabled={!clients.data || noClients}>
+              <SelectTrigger id="clientId" className="w-full" {...invalidProps("clientId", clientError)}>
+                <SelectValue placeholder={clients.isPending ? "Loading clients…" : "Choose a client"} />
+              </SelectTrigger>
+              <SelectContent>
+                {clients.data?.items.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        <Field id="title" label="Job title" required>
+          <Input id="title" name="title" required maxLength={160} defaultValue={requirement?.title} placeholder="Customer support executive" autoComplete="off" />
+        </Field>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="openings" label="Openings" required>
+            <Input
+              id="openings"
+              name="openings"
+              type="number"
+              required
+              min={1}
+              max={MAX_OPENINGS}
+              step={1}
+              defaultValue={requirement?.openings ?? 1}
+              className="tabular"
+            />
+          </Field>
+          <Field id="location" label="Location">
+            <Input id="location" name="location" maxLength={80} defaultValue={requirement?.location ?? ""} placeholder="Pune" />
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="status" label="Status">
+            <Select value={status} onValueChange={(v) => setStatus(REQUIREMENT_STATUSES.find((s) => s === v) ?? "OPEN")}>
+              <SelectTrigger id="status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {REQUIREMENT_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {REQUIREMENT_STATUS_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="priority" label="Priority">
+            <Select value={priority} onValueChange={(v) => setPriority(REQUIREMENT_PRIORITIES.find((p) => p === v) ?? "MEDIUM")}>
+              <SelectTrigger id="priority" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {REQUIREMENT_PRIORITIES.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {REQUIREMENT_PRIORITY_LABEL[p]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+        <Field id="fee" label="Fee (₹)" error={feeError}>
+          <Input
+            id="fee"
+            name="fee"
+            inputMode="decimal"
+            defaultValue={requirement?.feePaise == null ? "" : paiseToRupeeInput(requirement.feePaise)}
+            placeholder="Leave empty to use the client's fee"
+            autoComplete="off"
+            className="tabular"
+            {...invalidProps("fee", feeError)}
+          />
+        </Field>
+        <Field id="description" label="Job description">
+          <Textarea
+            id="description"
+            name="description"
+            maxLength={5000}
+            rows={6}
+            defaultValue={requirement?.description ?? ""}
+            placeholder="Skills, experience, shift, salary range"
+          />
+        </Field>
+        {save.isError && (
+          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+            {errorMessage(save.error)}
+          </p>
+        )}
+      </div>
+      <SheetFooter className="sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={save.isPending || noClients}>
+          {save.isPending ? "Saving…" : requirement ? "Save changes" : "Add requirement"}
+        </Button>
+      </SheetFooter>
+    </form>
+  );
+}

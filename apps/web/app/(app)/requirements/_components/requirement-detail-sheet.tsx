@@ -1,0 +1,170 @@
+"use client";
+
+import { canSeeRequirementFee } from "@fa/shared";
+import { Archive, Pencil } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { formatDateTime } from "@/lib/datetime";
+import { formatPaise } from "@/lib/money";
+import { useCurrentUser } from "@/lib/session";
+import { ageInDays, canAssignRequirements, canWriteRequirements, formatAge, requirementCode } from "./format";
+import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
+import { RequirementAssignments } from "./requirement-assignments";
+import { RequirementPriorityBadge } from "./requirement-priority-badge";
+import { RequirementStatusBadge } from "./requirement-status-badge";
+
+/** One requirement in a right-hand sheet: every field and who is assigned. Edit and archive for the Owner and Managers. */
+export function RequirementDetailSheet({
+  requirementId,
+  onOpenChange,
+  onEdit,
+}: {
+  requirementId: string | null;
+  onOpenChange: (open: boolean) => void;
+  onEdit: (requirement: Requirement) => void;
+}) {
+  return (
+    <Sheet open={requirementId !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        {requirementId && (
+          <RequirementDetail key={requirementId} requirementId={requirementId} onClose={() => onOpenChange(false)} onEdit={onEdit} />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function RequirementDetail({
+  requirementId,
+  onClose,
+  onEdit,
+}: {
+  requirementId: string;
+  onClose: () => void;
+  onEdit: (requirement: Requirement) => void;
+}) {
+  const me = useCurrentUser();
+  const { data: req, error } = useRequirement(requirementId);
+  const archive = useArchiveRequirement();
+  const [confirming, setConfirming] = useState(false);
+
+  if (error) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle>Requirement</SheetTitle>
+          <SheetDescription className="sr-only">The requirement could not be loaded.</SheetDescription>
+        </SheetHeader>
+        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(error)}
+        </p>
+      </>
+    );
+  }
+  if (!req) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle className="sr-only">Loading requirement</SheetTitle>
+          <SheetDescription className="sr-only">Loading the requirement.</SheetDescription>
+          <Skeleton className="h-6 w-48" />
+        </SheetHeader>
+        <div className="grid gap-2 px-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-8" />
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  const archived = req.archivedAt !== null;
+  const canWrite = canWriteRequirements(me.role) && !archived;
+  const canAssign = canAssignRequirements(me.role) && !archived;
+
+  const onArchive = () => {
+    archive.mutate(req.id, {
+      onSuccess: (saved) => {
+        toast.success(`${saved.title} archived.`);
+        setConfirming(false);
+        onClose();
+      },
+      onError: (e) => toast.error(errorMessage(e)),
+    });
+  };
+
+  const fields: [string, React.ReactNode][] = [
+    ["Client", req.client.name],
+    ["Openings", <span key="openings" className="tabular">{req.openings}</span>],
+    ["Priority", <RequirementPriorityBadge key="priority" priority={req.priority} />],
+    ["Location", req.location],
+  ];
+  // The fee key is absent for roles that may not see it (D-022); never read a missing key as "client's fee".
+  if (canSeeRequirementFee(me.role)) {
+    fields.push(["Fee", req.feePaise == null ? "Client's fee" : <span className="tabular">{formatPaise(req.feePaise)}</span>]);
+  }
+  fields.push(["Added", `${formatDateTime(req.createdAt)} (${formatAge(ageInDays(req.createdAt)).toLowerCase()})`]);
+
+  return (
+    <>
+      <SheetHeader className="pr-12">
+        <p className="font-mono text-xs text-muted-foreground">{requirementCode(req.code)}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <SheetTitle>{req.title}</SheetTitle>
+          <RequirementStatusBadge status={req.status} />
+        </div>
+        <SheetDescription>{[req.client.name, req.location].filter(Boolean).join(" · ")}</SheetDescription>
+        {canWrite && (
+          <div className="mt-2 flex gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(req)}>
+              <Pencil /> Edit
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+              <Archive /> Archive
+            </Button>
+          </div>
+        )}
+      </SheetHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+        {req.archivedAt && (
+          <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+            Archived on {formatDateTime(req.archivedAt)}. It is hidden from the list and can no longer be edited.
+          </p>
+        )}
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          {fields.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
+            </div>
+          ))}
+        </dl>
+        <section aria-labelledby="description-heading" className="grid gap-2">
+          <h3 id="description-heading" className="text-sm font-semibold">
+            Job description
+          </h3>
+          {req.description ? (
+            <p className="text-sm break-words whitespace-pre-line">{req.description}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">No description yet.</p>
+          )}
+        </section>
+        <RequirementAssignments requirement={req} canAssign={canAssign} />
+      </div>
+      <ArchiveDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Archive ${req.title}?`}
+        description="It leaves the requirements list and can no longer be edited or assigned. Its history stays."
+        confirmLabel="Archive requirement"
+        pending={archive.isPending}
+        onConfirm={onArchive}
+      />
+    </>
+  );
+}
