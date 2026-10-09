@@ -1,0 +1,127 @@
+import type { Page } from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { CandidateResumeResponse } from './candidate-resume.response.js';
+
+/** The recruiter in charge of a candidate. */
+export class CandidateOwnerSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** A candidate, in the list and as the body of every write. */
+export class CandidateResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code, shown as CAND-0001. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+
+  /** 10 digits (D-025). */
+  @ApiProperty({ example: '9876543210' })
+  phone: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  email: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentCompany: string | null;
+
+  /** Total experience in whole months. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  experienceMonths: number | null;
+
+  /** Annual CTC in paise. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  currentCtcPaise: number | null;
+
+  /** Annual CTC in paise. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  expectedCtcPaise: number | null;
+
+  /** 0 = can join at once. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  noticePeriodDays: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentLocation: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  education: string | null;
+
+  @ApiProperty({ type: Boolean, nullable: true })
+  ownsTwoWheeler: boolean | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  notes: string | null;
+
+  /** The current resume; the file itself is `GET /candidates/:id/resume`. */
+  @ApiProperty({ type: CandidateResumeResponse, nullable: true })
+  resume: CandidateResumeResponse | null;
+
+  @ApiProperty({ type: CandidateOwnerSummary })
+  owner: CandidateOwnerSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  archivedAt: string | null;
+}
+
+export class CandidatePage implements Page<CandidateResponse> {
+  @ApiProperty({ type: [CandidateResponse] })
+  items: CandidateResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** A candidate that already has the phone number or email, and that the caller can see. */
+export class CandidateMatch {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  phone: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  email: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  archivedAt: string | null;
+}
+
+/**
+ * Whether a phone number or email is taken, by any candidate, archived or not. A candidate
+ * outside the caller's scope only sets the flag; it is not listed.
+ */
+export class CandidateDuplicatesResponse {
+  @ApiProperty()
+  phoneTaken: boolean;
+
+  @ApiProperty()
+  emailTaken: boolean;
+
+  /** At most two: one per field. */
+  @ApiProperty({ type: [CandidateMatch] })
+  matches: CandidateMatch[];
+}

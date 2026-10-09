@@ -739,6 +739,281 @@
         ]
       }
     },
+    "/candidates": {
+      "get": {
+        "operationId": "CandidatesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "location",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Pune",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "maxNoticePeriodDays",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 365,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidatePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Candidates"
+        ]
+      },
+      "post": {
+        "operationId": "CandidatesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCandidateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "409": {
+            "description": "Another candidate has this phone number or email."
+          }
+        },
+        "tags": [
+          "Candidates"
+        ]
+      }
+    },
+    "/candidates/duplicates": {
+      "get": {
+        "operationId": "CandidatesController_checkDuplicates",
+        "parameters": [
+          {
+            "name": "phone",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "+91 98765 43210",
+              "type": "string"
+            }
+          },
+          {
+            "name": "email",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "deepa@example.test",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateDuplicatesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No or invalid phone and email."
+          }
+        },
+        "tags": [
+          "Candidates"
+        ]
+      }
+    },
+    "/candidates/{id}": {
+      "get": {
+        "operationId": "CandidatesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Candidates"
+        ]
+      },
+      "patch": {
+        "operationId": "CandidatesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCandidateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Another candidate has this phone number or email."
+          }
+        },
+        "tags": [
+          "Candidates"
+        ]
+      }
+    },
+    "/candidates/{id}/archive": {
+      "post": {
+        "operationId": "CandidatesController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Candidates"
+        ]
+      }
+    },
     "/candidates/{id}/resume": {
       "put": {
         "operationId": "CandidatesController_uploadResume",
@@ -3124,6 +3399,337 @@
           "sizeBytes",
           "uploadedAt"
         ]
+      },
+      "CandidateOwnerSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "CandidateResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "integer",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedCtcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "noticePeriodDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "education": {
+            "type": "string",
+            "nullable": true
+          },
+          "ownsTwoWheeler": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "resume": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateResumeResponse"
+              }
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/CandidateOwnerSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone",
+          "email",
+          "currentCompany",
+          "experienceMonths",
+          "currentCtcPaise",
+          "expectedCtcPaise",
+          "noticePeriodDays",
+          "currentLocation",
+          "education",
+          "ownsTwoWheeler",
+          "notes",
+          "resume",
+          "owner",
+          "createdAt",
+          "archivedAt"
+        ]
+      },
+      "CandidatePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CandidateMatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone",
+          "email",
+          "archivedAt"
+        ]
+      },
+      "CandidateDuplicatesResponse": {
+        "type": "object",
+        "properties": {
+          "phoneTaken": {
+            "type": "boolean"
+          },
+          "emailTaken": {
+            "type": "boolean"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateMatch"
+            }
+          }
+        },
+        "required": [
+          "phoneTaken",
+          "emailTaken",
+          "matches"
+        ]
+      },
+      "CreateCandidateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 600
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "expectedCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "noticePeriodDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
+          },
+          "education": {
+            "type": "string",
+            "nullable": true,
+            "example": "B.Com"
+          },
+          "ownsTwoWheeler": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "phone"
+        ]
+      },
+      "UpdateCandidateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 600
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "expectedCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "noticePeriodDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
+          },
+          "education": {
+            "type": "string",
+            "nullable": true,
+            "example": "B.Com"
+          },
+          "ownsTwoWheeler": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          }
+        }
       },
       "ClientManager": {
         "type": "object",
