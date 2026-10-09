@@ -3,6 +3,7 @@ import {
   candidateScope,
   clientContactScope,
   clientScope,
+  expenseScope,
   interviewScope,
   joiningScope,
   requirementScope,
@@ -115,6 +116,18 @@ describe('data scope', () => {
     });
   });
 
+  describe('expenseScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', { submittedBy: TEAM }],
+      ['TL', NOTHING],
+      ['RECRUITER', NOTHING],
+    ])('%s', (role, where) => {
+      expect(expenseScope(as(role))).toEqual(where);
+    });
+  });
+
   describe.each([
     ['interviewScope', interviewScope],
     ['joiningScope', joiningScope],
@@ -156,6 +169,7 @@ describe('data scope', () => {
     ['interviewScope', interviewScope],
     ['joiningScope', joiningScope],
     ['stageChangeScope', stageChangeScope],
+    ['expenseScope', expenseScope],
   ] as const)('%s names the unknown role when it throws', (_name, scope) => {
     const stranger = { id: ME, role: 'VENDOR' as unknown as Role };
     expect(() => scope(stranger)).toThrow(

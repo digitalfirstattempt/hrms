@@ -1,0 +1,217 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { EXPENSE_STATUS_LABEL, type ExpenseStatus } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { expenseScope } from '../common/data-scope.js';
+import { pageArgs } from '../common/pagination.query.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateExpenseDto } from './dto/create-expense.dto.js';
+import type { ExpensePage, ExpenseResponse } from './dto/expense.response.js';
+import type { ListExpensesQuery } from './dto/list-expenses.query.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+const PERSON = { select: { id: true, name: true, role: true } } as const;
+
+/** The fields of `ExpenseResponse`, plus the submitter's line for `canDecideExpense`. */
+const EXPENSE_SELECT = {
+  id: true,
+  code: true,
+  title: true,
+  category: true,
+  amountPaise: true,
+  spentOn: true,
+  notes: true,
+  status: true,
+  createdAt: true,
+  submittedBy: {
+    select: { id: true, name: true, role: true, reportsToId: true },
+  },
+  // Bounded by the status rules: one row when logged, one when decided.
+  statusChanges: {
+    select: {
+      id: true,
+      fromStatus: true,
+      toStatus: true,
+      note: true,
+      createdAt: true,
+      changedBy: PERSON,
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  },
+} satisfies Prisma.ExpenseSelect;
+
+type ExpenseRow = Prisma.ExpenseGetPayload<{ select: typeof EXPENSE_SELECT }>;
+
+const NOT_FOUND = 'This expense was not found.';
+
+/**
+ * Who may approve or reject an expense (T-503): the Owner any expense, a Manager one logged by
+ * a direct report (Accounts reports to a Manager). Nobody else, and a Manager never their own.
+ * The Owner has no one above them, so they decide their own expenses.
+ */
+export function canDecideExpense(
+  caller: Caller,
+  submitter: { id: string; reportsToId: string | null },
+): boolean {
+  if (caller.role === 'BOSS') return true;
+  if (caller.role === 'MANAGER') return submitter.reportsToId === caller.id;
+  return false;
+}
+
+/** `YYYY-MM-DD` as the `@db.Date` value Prisma expects. */
+function toDbDate(value: string): Date {
+  return new Date(`${value}T00:00:00.000Z`);
+}
+
+function toResponse(caller: Caller, row: ExpenseRow): ExpenseResponse {
+  const { submittedBy, statusChanges, ...fields } = row;
+  return {
+    ...fields,
+    spentOn: row.spentOn.toISOString().slice(0, 10),
+    createdAt: row.createdAt.toISOString(),
+    submittedBy: {
+      id: submittedBy.id,
+      name: submittedBy.name,
+      role: submittedBy.role,
+    },
+    history: statusChanges.map((change) => ({
+      ...change,
+      createdAt: change.createdAt.toISOString(),
+    })),
+    canDecide:
+      row.status === 'PENDING' && canDecideExpense(caller, submittedBy),
+  };
+}
+
+@Injectable()
+export class ExpensesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(caller: Caller, query: ListExpensesQuery): Promise<ExpensePage> {
+    const filters: Prisma.ExpenseWhereInput[] = [
+      expenseScope(caller),
+      { archivedAt: null },
+    ];
+    if (query.status) filters.push({ status: query.status });
+    if (query.category) filters.push({ category: query.category });
+    if (query.from) filters.push({ spentOn: { gte: toDbDate(query.from) } });
+    if (query.to) filters.push({ spentOn: { lte: toDbDate(query.to) } });
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({ OR: [{ title: contains }, { notes: contains }] });
+    }
+    const where: Prisma.ExpenseWhereInput = { AND: filters };
+    const [rows, total, sum] = await this.prisma.$transaction([
+      this.prisma.expense.findMany({
+        where,
+        select: EXPENSE_SELECT,
+        orderBy: [{ spentOn: 'desc' }, { code: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.expense.count({ where }),
+      this.prisma.expense.aggregate({ where, _sum: { amountPaise: true } }),
+    ]);
+    return {
+      items: rows.map((row) => toResponse(caller, row)),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalAmountPaise: sum._sum.amountPaise ?? 0,
+    };
+  }
+
+  async findOne(caller: Caller, id: string): Promise<ExpenseResponse> {
+    return toResponse(caller, await this.visible(caller, id));
+  }
+
+  /** Logs an expense as `PENDING` and writes the first audit row, together. */
+  async create(
+    caller: Caller,
+    dto: CreateExpenseDto,
+  ): Promise<ExpenseResponse> {
+    const row = await this.prisma.expense.create({
+      data: {
+        title: dto.title,
+        category: dto.category,
+        amountPaise: dto.amountPaise,
+        spentOn: toDbDate(dto.spentOn),
+        notes: dto.notes ?? null,
+        submittedById: caller.id,
+        statusChanges: {
+          create: {
+            fromStatus: null,
+            toStatus: 'PENDING',
+            changedById: caller.id,
+          },
+        },
+      },
+      select: EXPENSE_SELECT,
+    });
+    return toResponse(caller, row);
+  }
+
+  /**
+   * Approves or rejects a pending expense. 404 outside the caller's scope, 403 when they may see
+   * it but not decide it, 409 when it is no longer pending (also when two people decide at once).
+   * The status change and its audit row are written in one transaction.
+   */
+  async decide(
+    caller: Caller,
+    id: string,
+    to: Exclude<ExpenseStatus, 'PENDING'>,
+    note: string | null,
+  ): Promise<ExpenseResponse> {
+    const expense = await this.visible(caller, id);
+    if (!canDecideExpense(caller, expense.submittedBy)) {
+      throw new ForbiddenException(
+        expense.submittedBy.id === caller.id
+          ? "You can't approve or reject your own expense. The Owner decides it."
+          : "Only the submitter's manager or the Owner can approve or reject this expense.",
+      );
+    }
+    if (expense.status !== 'PENDING') {
+      throw new ConflictException(
+        `This expense is already ${EXPENSE_STATUS_LABEL[expense.status].toLowerCase()}.`,
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      // Only a still-pending row changes, so a second decision racing this one gets 409.
+      const { count } = await tx.expense.updateMany({
+        where: { id, status: 'PENDING' },
+        data: { status: to },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Someone else just decided this expense. Refresh to see it.',
+        );
+      }
+      await tx.expenseStatusChange.create({
+        data: {
+          expenseId: id,
+          fromStatus: 'PENDING',
+          toStatus: to,
+          changedById: caller.id,
+          note,
+        },
+      });
+    });
+    return this.findOne(caller, id);
+  }
+
+  /** An active expense in the caller's scope, or 404 (out of scope looks like missing). */
+  private async visible(caller: Caller, id: string): Promise<ExpenseRow> {
+    const row = await this.prisma.expense.findFirst({
+      where: { AND: [{ id }, expenseScope(caller), { archivedAt: null }] },
+      select: EXPENSE_SELECT,
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return row;
+  }
+}

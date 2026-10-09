@@ -132,6 +132,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ExpensesController_list"];
+        put?: never;
+        post: operations["ExpensesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ExpensesController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExpensesController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExpensesController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -246,6 +310,72 @@ export interface components {
             employeeType?: "FULL_TIME" | "INTERN";
             /** @enum {string} */
             paymentFrequency?: "MONTHLY" | "WEEKLY";
+        };
+        ExpensePerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        ExpenseStatusChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "PENDING" | "APPROVED" | "REJECTED" | null;
+            /** @enum {string} */
+            toStatus: "PENDING" | "APPROVED" | "REJECTED";
+            changedBy: components["schemas"]["ExpensePerson"];
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ExpenseResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+            /** @enum {string} */
+            category: "TRAVEL" | "FOOD" | "OFFICE_SUPPLIES" | "RENT" | "UTILITIES" | "SOFTWARE" | "MARKETING" | "OTHER";
+            amountPaise: number;
+            /** Format: date */
+            spentOn: string;
+            notes: string | null;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            submittedBy: components["schemas"]["ExpensePerson"];
+            /** Format: date-time */
+            createdAt: string;
+            history: components["schemas"]["ExpenseStatusChangeResponse"][];
+            canDecide: boolean;
+        };
+        ExpensePage: {
+            items: components["schemas"]["ExpenseResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totalAmountPaise: number;
+        };
+        CreateExpenseDto: {
+            /** @example Cab to client office */
+            title: string;
+            /** @enum {string} */
+            category: "TRAVEL" | "FOOD" | "OFFICE_SUPPLIES" | "RENT" | "UTILITIES" | "SOFTWARE" | "MARKETING" | "OTHER";
+            /** @example 45050 */
+            amountPaise: number;
+            /**
+             * Format: date
+             * @example 2026-10-09
+             */
+            spentOn: string;
+            notes?: string | null;
+        };
+        ApproveExpenseDto: {
+            note?: string | null;
+        };
+        RejectExpenseDto: {
+            /** @example No receipt attached. */
+            note: string;
         };
     };
     responses: never;
@@ -531,6 +661,191 @@ export interface operations {
             };
             /** @description Not found or outside your team. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ExpensesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED";
+                category?: "TRAVEL" | "FOOD" | "OFFICE_SUPPLIES" | "RENT" | "UTILITIES" | "SOFTWARE" | "MARKETING" | "OTHER";
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpensePage"];
+                };
+            };
+        };
+    };
+    ExpensesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExpenseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ExpensesController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseResponse"];
+                };
+            };
+            /** @description This expense was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ExpensesController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveExpenseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseResponse"];
+                };
+            };
+            /** @description You may not decide this expense. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already approved or rejected. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ExpensesController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectExpenseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseResponse"];
+                };
+            };
+            /** @description The reason is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You may not decide this expense. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already approved or rejected. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
