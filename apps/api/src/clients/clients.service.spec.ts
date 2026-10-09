@@ -13,8 +13,8 @@ import {
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const BOSS = { id: id(1), role: 'BOSS' as const };
-const MANAGER = { id: id(2), role: 'MANAGER' as const };
+const BOSS = { id: id(1), role: 'BOSS' as const, reportsToId: null };
+const MANAGER = { id: id(2), role: 'MANAGER' as const, reportsToId: id(1) };
 
 const row = {
   id: id(10),
@@ -41,9 +41,9 @@ describe('parseClientCode', () => {
 });
 
 describe('managerIdFor', () => {
-  it('the Owner must name a manager on create', () => {
-    expect(() => managerIdFor(BOSS, undefined)).toThrow(BadRequestException);
+  it('the Owner names a manager on create, or runs the client themselves', () => {
     expect(managerIdFor(BOSS, id(5))).toBe(id(5));
+    expect(managerIdFor(BOSS, undefined)).toBe(BOSS.id);
   });
 
   it('the Owner keeps or changes the manager on update', () => {
@@ -96,14 +96,18 @@ describe('ClientsService rules', () => {
     );
   });
 
-  it('rejects a manager who is not an active Manager', async () => {
+  it('rejects a manager who is not an active Manager or the Owner', async () => {
     userFindFirst.mockResolvedValueOnce(null);
     await expect(
       service.create(BOSS, { name: 'Deepa Textiles', managerId: id(5) }),
     ).rejects.toThrow(BadRequestException);
     expect(userFindFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: id(5), role: 'MANAGER', archivedAt: null },
+        where: {
+          id: id(5),
+          role: { in: ['MANAGER', 'BOSS'] },
+          archivedAt: null,
+        },
       }),
     );
     expect(create).not.toHaveBeenCalled();

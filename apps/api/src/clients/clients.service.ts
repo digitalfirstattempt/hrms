@@ -15,7 +15,7 @@ import type { CreateClientDto } from './dto/create-client.dto.js';
 import type { ClientSort, ListClientsQuery } from './dto/list-clients.query.js';
 import type { UpdateClientDto } from './dto/update-client.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 /** The fields of `ClientResponse` (`primaryContact` is the one active primary contact). */
 const CLIENT_SELECT = {
@@ -64,22 +64,17 @@ export function parseClientCode(q: string): number | null {
 }
 
 /**
- * The manager to store, as decided by the caller's role: the Owner names any Manager (and must
- * on create); a Manager runs their own clients and may not name someone else. `requested` is
- * the body's `managerId` (`undefined` when absent); `current` is the stored one on update.
+ * The manager to store, as decided by the caller's role (D-016, amended in T-207): the Owner
+ * names any active Manager or themselves, and runs the client themselves when they name no one
+ * on create; a Manager runs their own clients and may not name someone else. `requested` is the
+ * body's `managerId` (`undefined` when absent); `current` is the stored one on update.
  */
 export function managerIdFor(
   caller: Caller,
   requested: string | undefined,
   current?: string,
 ): string {
-  if (caller.role === 'BOSS') {
-    const id = requested ?? current;
-    if (!id) {
-      throw new BadRequestException('Choose the manager who runs this client.');
-    }
-    return id;
-  }
+  if (caller.role === 'BOSS') return requested ?? current ?? caller.id;
   if (requested !== undefined && requested !== caller.id) {
     throw new ForbiddenException(
       'Only the Owner can give a client to another manager.',
@@ -207,14 +202,15 @@ export class ClientsService {
     return row;
   }
 
+  /** A client is run by an active Manager or the Owner (D-016). */
   private async assertActiveManager(id: string) {
     const manager = await this.prisma.user.findFirst({
-      where: { id, role: 'MANAGER', archivedAt: null },
+      where: { id, role: { in: ['MANAGER', 'BOSS'] }, archivedAt: null },
       select: { id: true },
     });
     if (!manager) {
       throw new BadRequestException(
-        'Choose an active manager to run this client.',
+        'Choose an active manager or the Owner to run this client.',
       );
     }
   }

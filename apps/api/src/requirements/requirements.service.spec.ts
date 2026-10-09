@@ -13,7 +13,7 @@ import {
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const caller = (role: Role) => ({ id: id(1), role });
+const caller = (role: Role) => ({ id: id(1), role, reportsToId: null });
 const staff = { role: { in: ['TL', 'RECRUITER'] } };
 
 describe('assignableScope', () => {

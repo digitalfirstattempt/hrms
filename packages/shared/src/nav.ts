@@ -44,7 +44,7 @@ export const NAV: NavSection[] = [
   {
     title: "Recruitment",
     items: [
-      { slug: "clients", title: "Clients", icon: "Building2", purpose: "Companies you hire for, their contacts, agreements and commercial terms.", roles: LEADERSHIP_ACCOUNTS },
+      { slug: "clients", title: "Clients", icon: "Building2", purpose: "Companies you hire for, their contacts, agreements and commercial terms.", roles: LEADERSHIP_TL_ACCOUNTS },
       { slug: "requirements", title: "Requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters.", roles: RECRUITING, labels: { RECRUITER: "My requirements" } },
       { slug: "candidates", title: "Candidates", icon: "Users", purpose: "Candidate database, profiles and the pipeline board from interested to joined.", roles: RECRUITING },
       { slug: "interviews", title: "Interviews", icon: "CalendarDays", purpose: "Interview calendar, scheduling and reminders.", roles: RECRUITING },

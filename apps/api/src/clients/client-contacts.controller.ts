@@ -32,7 +32,7 @@ export class ClientContactsController {
   constructor(private readonly contacts: ClientContactsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
   @ApiOkResponse({ type: ClientContactPage })
   @ApiNotFoundResponse({ description: 'Client not found or not yours.' })
   list(
