@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canSeeSalary, findNavItem } from "@fa/shared";
 import { Lock, UserPlus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -14,13 +14,15 @@ import { EmployeeFormSheet } from "./employee-form-sheet";
 import { MoveRecruiterDialog } from "./move-recruiter-dialog";
 import { editableIds } from "./org";
 import { OrgTree } from "./org-tree";
+import { SalaryDialog } from "./salary-dialog";
 import { useOrgTree, type Employee } from "./queries";
 
 const VIEWS = ["directory", "tree"] as const;
 type View = (typeof VIEWS)[number];
 
 /**
- * Employees: directory and org tree for everyone; add, edit and move for the Owner and Managers.
+ * Employees: directory and org tree for everyone; add, edit and move for the Owner and Managers;
+ * salary for the Owner and Accounts (T-406).
  * The role checks here only hide controls; the API decides (`userEditScope`, D-013).
  */
 export function EmployeesView() {
@@ -37,9 +39,11 @@ export function EmployeesView() {
   const tree = useMemo(() => orgTree.data ?? [], [orgTree.data]);
   const editable = useMemo(() => editableIds(tree, me), [tree, me]);
   const canManage = me.role === "BOSS" || me.role === "MANAGER";
+  const salaryRole = canSeeSalary(me.role);
 
   const [sheet, setSheet] = useState<{ open: boolean; employee?: Employee }>({ open: false });
   const [moving, setMoving] = useState<Employee | null>(null);
+  const [salaryFor, setSalaryFor] = useState<Employee | null>(null);
 
   if (!item) return null;
   if (!canAccess(me.role, item)) {
@@ -85,6 +89,10 @@ export function EmployeesView() {
             canEdit={(employee) => editable.has(employee.id)}
             onEdit={(employee) => setSheet({ open: true, employee })}
             onMove={setMoving}
+            showSalary={salaryRole}
+            // Only the Owner may set their own salary (D-014).
+            canSetSalary={(employee) => salaryRole && (employee.id !== me.id || me.role === "BOSS")}
+            onSetSalary={setSalaryFor}
           />
         </TabsContent>
         <TabsContent value="tree" className="mt-2 min-w-0">
@@ -103,6 +111,7 @@ export function EmployeesView() {
           <MoveRecruiterDialog recruiter={moving} onOpenChange={(open) => !open && setMoving(null)} tree={tree} me={me} />
         </>
       )}
+      {salaryRole && <SalaryDialog employee={salaryFor} onOpenChange={(open) => !open && setSalaryFor(null)} />}
     </>
   );
 }
