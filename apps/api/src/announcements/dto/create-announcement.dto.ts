@@ -10,11 +10,8 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
+import { MAX_POLL_OPTIONS, MIN_POLL_OPTIONS } from '@fa/shared';
 import { trim } from '../../common/text.js';
-
-/** How many answers a poll offers (T-413, D-024). */
-export const MIN_POLL_OPTIONS = 2;
-export const MAX_POLL_OPTIONS = 10;
 
 /** Trims each option; anything that is not a list passes through for the validators to reject. */
 const trimEach = ({ value }: { value: unknown }) =>

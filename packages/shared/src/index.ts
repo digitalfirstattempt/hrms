@@ -7,5 +7,6 @@ export * from "./interviews.js";
 export * from "./employees.js";
 export * from "./expenses.js";
 export * from "./feedback.js";
+export * from "./announcements.js";
 export * from "./tasks.js";
 export * from "./pagination.js";
