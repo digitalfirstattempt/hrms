@@ -191,16 +191,37 @@ describe('Daily feedback (e2e)', () => {
         .expect(400);
     });
 
-    it.each<Role>(['MANAGER', 'BOSS', 'ACCOUNTS'])(
-      'a %s gets 403',
-      async (role) => {
-        const user = await createDeepa(role);
-        await http()
-          .get('/api/v1/feedback')
-          .set('Cookie', await sessionFor(user))
-          .expect(403);
-      },
-    );
+    it("a Manager sees their chain's feedback only; the Owner sees it all", async () => {
+      const { boss, manager, recA, recB } = await branch();
+      const other = await branch();
+      // A marker in each body keeps the Owner's list to this test's rows.
+      const marker = randomUUID();
+      const a = await send(recA, `Team A update ${marker}`);
+      const b = await send(recB, `Team B update ${marker}`);
+      const outside = await send(other.recA, `Other branch update ${marker}`);
+
+      const managerPage = await list(manager);
+      expect(managerPage.items.map((f) => f.id).sort()).toEqual(
+        [a.id, b.id].sort(),
+      );
+      expect(managerPage.total).toBe(2);
+      expect((await list(other.manager)).items.map((f) => f.id)).toEqual([
+        outside.id,
+      ]);
+
+      const ownerPage = await list(boss, { q: marker });
+      expect(ownerPage.items.map((f) => f.id).sort()).toEqual(
+        [a.id, b.id, outside.id].sort(),
+      );
+    });
+
+    it('an Accounts user gets 403', async () => {
+      const user = await createDeepa('ACCOUNTS');
+      await http()
+        .get('/api/v1/feedback')
+        .set('Cookie', await sessionFor(user))
+        .expect(403);
+    });
   });
 
   describe('POST /feedback/:id/review', () => {
@@ -246,6 +267,58 @@ describe('Daily feedback (e2e)', () => {
         .expect(404);
     });
 
+    it('a Manager reviews feedback from a recruiter in their chain (200)', async () => {
+      const { manager, tlA, recA } = await branch();
+      const sent = await send(recA, 'Called 40 candidates.');
+      const res = await http()
+        .post(`/api/v1/feedback/${sent.id}/review`)
+        .set('Cookie', await sessionFor(manager))
+        .set('X-Requested-With', 'fetch')
+        .send({ reply: 'Well done, Deepa.' })
+        .expect(200);
+      expect(res.body).toMatchObject({
+        id: sent.id,
+        reply: 'Well done, Deepa.',
+        reviewedBy: { id: manager.id },
+      });
+
+      // Reviewed once for everyone: the TL now gets a 409 too.
+      await http()
+        .post(`/api/v1/feedback/${sent.id}/review`)
+        .set('Cookie', await sessionFor(tlA))
+        .set('X-Requested-With', 'fetch')
+        .send({})
+        .expect(409);
+    });
+
+    it('a Manager outside the chain gets 404', async () => {
+      const { recA } = await branch();
+      const other = await branch();
+      const sent = await send(recA, 'Update');
+      await http()
+        .post(`/api/v1/feedback/${sent.id}/review`)
+        .set('Cookie', await sessionFor(other.manager))
+        .set('X-Requested-With', 'fetch')
+        .send({})
+        .expect(404);
+    });
+
+    it('the Owner reviews any recruiter\'s feedback (200)', async () => {
+      const { recB } = await branch();
+      const owner = await createDeepa('BOSS');
+      const sent = await send(recB, 'Update');
+      const res = await http()
+        .post(`/api/v1/feedback/${sent.id}/review`)
+        .set('Cookie', await sessionFor(owner))
+        .set('X-Requested-With', 'fetch')
+        .send({})
+        .expect(200);
+      expect(res.body).toMatchObject({
+        reply: null,
+        reviewedBy: { id: owner.id },
+      });
+    });
+
     it('rejects a reply that is too long (400)', async () => {
       const { tlA, recA } = await branch();
       const sent = await send(recA, 'Update');
@@ -257,7 +330,7 @@ describe('Daily feedback (e2e)', () => {
         .expect(400);
     });
 
-    it.each<Role>(['RECRUITER', 'MANAGER', 'BOSS'])(
+    it.each<Role>(['RECRUITER', 'ACCOUNTS'])(
       'a %s gets 403',
       async (role) => {
         const { recA } = await branch();
