@@ -28,6 +28,9 @@
           },
           "401": {
             "description": "Email or password is incorrect."
+          },
+          "429": {
+            "description": "Too many failed sign-ins for this email or IP. `Retry-After` gives the wait in seconds."
           }
         },
         "tags": [

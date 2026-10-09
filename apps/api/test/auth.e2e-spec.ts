@@ -170,6 +170,32 @@ describe('Auth (e2e)', () => {
     await login(deepa.email, PASSWORD).expect(401);
   });
 
+  // T-108. Every failed login in this file counts against the one test IP (limit 20 per app,
+  // and each spec file boots its own app); this file stays well under it.
+  it('5 wrong passwords lock the email: the 6th and even the right password get 429', async () => {
+    const deepa = await createDeepa();
+    for (let i = 0; i < 5; i++) {
+      await login(deepa.email, 'wrong-password').expect(401);
+    }
+
+    const locked = await login(deepa.email, 'wrong-password').expect(429);
+    expect(locked.body).toEqual({
+      statusCode: 429,
+      error: 'Too Many Requests',
+      message: 'Too many failed sign-in attempts. Try again in 15 minutes.',
+    });
+    const retryAfter = Number(locked.headers['retry-after']);
+    expect(retryAfter).toBeGreaterThan(14 * 60);
+    expect(retryAfter).toBeLessThanOrEqual(15 * 60);
+
+    const right = await login(deepa.email.toUpperCase(), PASSWORD).expect(429);
+    expect(right.headers['retry-after']).toBeDefined();
+    expect(sessionCookie(right)).toBeUndefined();
+
+    const other = await createDeepa();
+    await login(other.email, PASSWORD).expect(200);
+  });
+
   it('logout clears the session cookie', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/logout')

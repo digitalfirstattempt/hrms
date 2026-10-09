@@ -59,17 +59,45 @@ describe('session', () => {
   });
 
   describe('sessionCookieOptions', () => {
-    it('is httpOnly, SameSite=Lax, path / and not Secure outside production', () => {
+    it('is httpOnly, SameSite=Lax, path / and not Secure for an http WEB_ORIGIN', () => {
       expect(
-        sessionCookieOptions(configWith({ NODE_ENV: 'development' })),
+        sessionCookieOptions(
+          configWith({ WEB_ORIGIN: 'http://localhost:3000' }),
+        ),
       ).toEqual({ httpOnly: true, sameSite: 'lax', secure: false, path: '/' });
-      expect(sessionCookieOptions(configWith({})).secure).toBe(false);
     });
 
-    it('is Secure in production', () => {
+    it('is Secure for an https WEB_ORIGIN', () => {
       expect(
-        sessionCookieOptions(configWith({ NODE_ENV: 'production' })),
+        sessionCookieOptions(
+          configWith({ WEB_ORIGIN: 'https://app.example.com' }),
+        ),
       ).toEqual({ httpOnly: true, sameSite: 'lax', secure: true, path: '/' });
+    });
+
+    it('ignores NODE_ENV', () => {
+      expect(
+        sessionCookieOptions(
+          configWith({
+            WEB_ORIGIN: 'http://localhost:3000',
+            NODE_ENV: 'production',
+          }),
+        ).secure,
+      ).toBe(false);
+      expect(
+        sessionCookieOptions(
+          configWith({
+            WEB_ORIGIN: 'https://app.example.com',
+            NODE_ENV: 'development',
+          }),
+        ).secure,
+      ).toBe(true);
+    });
+
+    it('fails when WEB_ORIGIN is not set', () => {
+      expect(() => sessionCookieOptions(configWith({}))).toThrow(
+        'Missing WEB_ORIGIN',
+      );
     });
   });
 });

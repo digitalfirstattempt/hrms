@@ -24,12 +24,17 @@ export function sessionTtlSeconds(config: ConfigService): number {
   return ttl;
 }
 
-/** Cookie flags shared by login (set) and logout (clear), so the browser matches them. */
+/**
+ * Cookie flags shared by login (set) and logout (clear), so the browser matches them.
+ * `Secure` follows the `WEB_ORIGIN` scheme (T-020, D-021): an `https:` site gets it, local
+ * `http://localhost` does not, whatever `NODE_ENV` is.
+ */
 export function sessionCookieOptions(config: ConfigService): CookieOptions {
+  const webOrigin = new URL(config.getOrThrow<string>('WEB_ORIGIN'));
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.get<string>('NODE_ENV') === 'production',
+    secure: webOrigin.protocol === 'https:',
     path: '/',
   };
 }

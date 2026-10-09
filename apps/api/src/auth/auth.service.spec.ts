@@ -2,6 +2,12 @@ import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
+import {
+  Clock,
+  LoginThrottle,
+  MAX_FAILURES_PER_EMAIL,
+  TooManyLoginAttemptsException,
+} from './login-throttle.js';
 import { hashPassword } from './password.js';
 
 const deepa = {
@@ -19,11 +25,14 @@ describe('AuthService', () => {
   });
   let findFirst: ReturnType<typeof vi.fn>;
   let service: AuthService;
+  let throttle: LoginThrottle;
+  const IP = '203.0.113.7';
 
   beforeEach(() => {
     findFirst = vi.fn();
     const prisma = { user: { findFirst } } as unknown as PrismaService;
-    service = new AuthService(prisma, jwt);
+    throttle = new LoginThrottle(new Clock());
+    service = new AuthService(prisma, jwt, throttle);
   });
 
   describe('login', () => {
@@ -33,7 +42,11 @@ describe('AuthService', () => {
         passwordHash: await hashPassword('s3cret-pass'),
       });
 
-      const { user, token } = await service.login(deepa.email, 's3cret-pass');
+      const { user, token } = await service.login(
+        deepa.email,
+        's3cret-pass',
+        IP,
+      );
 
       expect(user).toEqual(deepa);
       const { sub, ...rest } =
@@ -44,7 +57,7 @@ describe('AuthService', () => {
 
     it('only looks up active users', async () => {
       findFirst.mockResolvedValue(null);
-      await expect(service.login(deepa.email, 'x')).rejects.toThrow(
+      await expect(service.login(deepa.email, 'x', IP)).rejects.toThrow(
         UnauthorizedException,
       );
       expect(findFirst).toHaveBeenCalledWith(
@@ -56,9 +69,9 @@ describe('AuthService', () => {
 
     it('looks up the email trimmed and in lower case', async () => {
       findFirst.mockResolvedValue(null);
-      await expect(service.login('Deepa@Example.COM ', 'x')).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(
+        service.login('Deepa@Example.COM ', 'x', IP),
+      ).rejects.toThrow(UnauthorizedException);
       expect(findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { email: 'deepa@example.com', archivedAt: null },
@@ -71,15 +84,73 @@ describe('AuthService', () => {
         ...deepa,
         passwordHash: await hashPassword('right'),
       });
-      const wrongPassword = service.login(deepa.email, 'wrong');
+      const wrongPassword = service.login(deepa.email, 'wrong', IP);
       await expect(wrongPassword).rejects.toThrow(
         'Email or password is incorrect.',
       );
 
       findFirst.mockResolvedValueOnce(null);
-      const unknownEmail = service.login('nobody@example.com', 'wrong');
+      const unknownEmail = service.login('nobody@example.com', 'wrong', IP);
       await expect(unknownEmail).rejects.toThrow(
         'Email or password is incorrect.',
+      );
+    });
+  });
+
+  describe('login throttle (T-108)', () => {
+    async function withPassword(password: string) {
+      findFirst.mockResolvedValue({
+        ...deepa,
+        passwordHash: await hashPassword(password),
+      });
+    }
+
+    it('counts wrong passwords by the normalized email and the IP', async () => {
+      await withPassword('right');
+      const recordFailure = vi.spyOn(throttle, 'recordFailure');
+      await expect(
+        service.login(' Deepa@Example.com', 'wrong', IP),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(recordFailure).toHaveBeenCalledWith(deepa.email, IP);
+    });
+
+    it('counts unknown emails too', async () => {
+      findFirst.mockResolvedValue(null);
+      const recordFailure = vi.spyOn(throttle, 'recordFailure');
+      await expect(
+        service.login('nobody@example.com', 'wrong', IP),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(recordFailure).toHaveBeenCalledWith('nobody@example.com', IP);
+    });
+
+    it('a locked email gets a 429 before the database or password check, even with the right password', async () => {
+      await withPassword('right');
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i++) {
+        await expect(service.login(deepa.email, 'wrong', IP)).rejects.toThrow(
+          UnauthorizedException,
+        );
+      }
+      findFirst.mockClear();
+
+      await expect(
+        service.login(deepa.email.toUpperCase(), 'right', IP),
+      ).rejects.toThrow(TooManyLoginAttemptsException);
+      expect(findFirst).not.toHaveBeenCalled();
+    });
+
+    it('a success resets the email counter', async () => {
+      await withPassword('right');
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL - 1; i++) {
+        await expect(service.login(deepa.email, 'wrong', IP)).rejects.toThrow(
+          UnauthorizedException,
+        );
+      }
+      const recordSuccess = vi.spyOn(throttle, 'recordSuccess');
+      await service.login(deepa.email, 'right', IP);
+      expect(recordSuccess).toHaveBeenCalledWith(deepa.email);
+
+      await expect(service.login(deepa.email, 'wrong', IP)).rejects.toThrow(
+        UnauthorizedException,
       );
     });
   });

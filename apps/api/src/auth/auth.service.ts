@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
 import { normalizeEmail } from './email.js';
+import { LoginThrottle } from './login-throttle.js';
 import { hashPassword, verifyPassword } from './password.js';
 
 /** The fields of a session user. Never add `passwordHash` here. */
@@ -27,25 +28,35 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly throttle: LoginThrottle,
   ) {}
 
-  /** Checks the credentials of an active user and returns the user and a signed session token. */
+  /**
+   * Checks the credentials of an active user and returns the user and a signed session token.
+   * A locked email or IP gets a 429 before the password is checked, even a correct one (T-108).
+   */
   async login(
     email: string,
     password: string,
+    ip: string,
   ): Promise<{ user: SessionUser; token: string }> {
+    const key = normalizeEmail(email);
+    this.throttle.assertAllowed(key, ip);
     const found = await this.prisma.user.findFirst({
-      where: { email: normalizeEmail(email), archivedAt: null },
+      where: { email: key, archivedAt: null },
       select: { ...SESSION_USER_SELECT, passwordHash: true },
     });
     if (!found) {
       await verifyPassword(await this.dummyHash, password);
+      this.throttle.recordFailure(key, ip);
       throw new UnauthorizedException(BAD_LOGIN);
     }
     const { passwordHash, ...user } = found;
     if (!(await verifyPassword(passwordHash, password))) {
+      this.throttle.recordFailure(key, ip);
       throw new UnauthorizedException(BAD_LOGIN);
     }
+    this.throttle.recordSuccess(key);
     const payload: JwtPayload = { sub: user.id };
     return { user, token: await this.jwt.signAsync(payload) };
   }
