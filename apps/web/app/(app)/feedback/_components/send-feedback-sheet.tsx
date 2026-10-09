@@ -15,7 +15,7 @@ export function SendFeedbackSheet({ open, onOpenChange }: { open: boolean; onOpe
       <SheetContent className="overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle>Send today&apos;s feedback</SheetTitle>
-          <SheetDescription>Your team lead reads it and may reply. You can send one update a day.</SheetDescription>
+          <SheetDescription>Your team lead or manager reads it and may reply. You can send one update a day.</SheetDescription>
         </SheetHeader>
         {open && <SendForm onDone={() => onOpenChange(false)} />}
       </SheetContent>
@@ -33,7 +33,7 @@ function SendForm({ onDone }: { onDone: () => void }) {
       { body },
       {
         onSuccess: () => {
-          toast.success("Feedback sent to your team lead.");
+          toast.success("Feedback sent.");
           onDone();
         },
       },
