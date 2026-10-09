@@ -1,4 +1,4 @@
-import { STAGE_LABEL, type Stage } from "@fa/shared";
+import { STAGE_LABEL, TASK_STATUS_LABEL, type Stage, type TaskStatus } from "@fa/shared";
 import { cn } from "@/lib/utils";
 
 const TONES = {
@@ -36,4 +36,15 @@ export function StageBadge({ stage }: { stage: Stage }) {
       {STAGE_LABEL[stage]}
     </span>
   );
+}
+
+const TASK_STATUS_TONE: Record<TaskStatus, Tone> = {
+  TODO: "neutral",
+  IN_PROGRESS: "info",
+  DONE: "success",
+};
+
+/** Task and follow-up progress pill (T-403). */
+export function TaskStatusBadge({ status }: { status: TaskStatus }) {
+  return <StatusBadge tone={TASK_STATUS_TONE[status]}>{TASK_STATUS_LABEL[status]}</StatusBadge>;
 }

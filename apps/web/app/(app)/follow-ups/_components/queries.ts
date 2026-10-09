@@ -1,0 +1,40 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import { unwrap } from "@/lib/api/errors";
+import type { components, operations } from "@/lib/api/schema";
+
+/** A follow-up is a task of kind `FOLLOW_UP` (D-014). */
+export type FollowUp = components["schemas"]["TaskResponse"];
+export type FollowUpBody = components["schemas"]["CreateTaskDto"];
+export type DueWindow = NonNullable<NonNullable<operations["TasksController_list"]["parameters"]["query"]>["due"]>;
+
+/** Every key of this module starts with the slug. */
+const FOLLOW_UPS = "follow-ups";
+
+/** The signed-in user's follow-ups in one due window (`GET /tasks?kind=FOLLOW_UP&view=MINE`). */
+export function useFollowUps(due: DueWindow, page: number, pageSize: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [FOLLOW_UPS, "list", { due, page, pageSize }],
+    queryFn: () => unwrap(api.GET("/tasks", { params: { query: { kind: "FOLLOW_UP", view: "MINE", due, page, pageSize } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useCreateFollowUp() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Omit<FollowUpBody, "kind" | "assigneeId">) => unwrap(api.POST("/tasks", { body: { ...body, kind: "FOLLOW_UP" } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [FOLLOW_UPS] }),
+  });
+}
+
+/** Marks a follow-up done (or open again). */
+export function useSetFollowUpDone() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, done }: { id: string; done: boolean }) =>
+      unwrap(api.PATCH("/tasks/{id}", { params: { path: { id } }, body: { status: done ? "DONE" : "TODO" } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [FOLLOW_UPS] }),
+  });
+}
