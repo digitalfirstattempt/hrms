@@ -1,9 +1,14 @@
 import {
+  Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
+  Post,
   Put,
+  Query,
   StreamableFile,
   UploadedFile,
   UseInterceptors,
@@ -11,7 +16,9 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiConsumes,
+  ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiProduces,
@@ -20,7 +27,16 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { CandidatesService } from './candidates.service.js';
+import {
+  CandidateDuplicatesResponse,
+  CandidatePage,
+  CandidateResponse,
+} from './dto/candidate.response.js';
 import { CandidateResumeResponse } from './dto/candidate-resume.response.js';
+import { CheckDuplicatesQuery } from './dto/check-duplicates.query.js';
+import { CreateCandidateDto } from './dto/create-candidate.dto.js';
+import { ListCandidatesQuery } from './dto/list-candidates.query.js';
+import { UpdateCandidateDto } from './dto/update-candidate.dto.js';
 import {
   attachmentDisposition,
   RESUME_MIME_TYPES,
@@ -29,14 +45,82 @@ import {
 import { ResumeUploadInterceptor } from './resume-upload.interceptor.js';
 
 /**
- * Candidates (T-301; list, create and edit are T-302). Open to the `candidates` `NavItem`
- * roles (Owner, Manager, TL, Recruiter); rows are limited by `candidateScope`
- * (out of scope or archived = 404).
+ * Candidates (T-301 resume, T-302 database, D-024). Open to the `candidates` `NavItem` roles
+ * (Owner, Manager, TL, Recruiter); rows are limited by `candidateScope` (out of scope = 404,
+ * archived = 404 on writes). A new candidate is owned by the caller.
  */
 @Controller('candidates')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class CandidatesController {
   constructor(private readonly candidates: CandidatesService) {}
+
+  @Get()
+  @ApiOkResponse({ type: CandidatePage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListCandidatesQuery,
+  ): Promise<CandidatePage> {
+    return this.candidates.list(user, query);
+  }
+
+  @Get('duplicates')
+  @ApiOkResponse({ type: CandidateDuplicatesResponse })
+  @ApiBadRequestResponse({ description: 'No or invalid phone and email.' })
+  checkDuplicates(
+    @CurrentUser() user: SessionUser,
+    @Query() query: CheckDuplicatesQuery,
+  ): Promise<CandidateDuplicatesResponse> {
+    return this.candidates.checkDuplicates(user, query);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: CandidateResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  findOne(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CandidateResponse> {
+    return this.candidates.findOne(user, id);
+  }
+
+  @Post()
+  @ApiCreatedResponse({ type: CandidateResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input.' })
+  @ApiConflictResponse({
+    description: 'Another candidate has this phone number or email.',
+  })
+  create(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateCandidateDto,
+  ): Promise<CandidateResponse> {
+    return this.candidates.create(user, body);
+  }
+
+  @Patch(':id')
+  @ApiOkResponse({ type: CandidateResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({
+    description: 'Another candidate has this phone number or email.',
+  })
+  update(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateCandidateDto,
+  ): Promise<CandidateResponse> {
+    return this.candidates.update(user, id, body);
+  }
+
+  @Post(':id/archive')
+  @HttpCode(200)
+  @ApiOkResponse({ type: CandidateResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  archive(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CandidateResponse> {
+    return this.candidates.archive(user, id);
+  }
 
   @Put(':id/resume')
   @UseInterceptors(ResumeUploadInterceptor)

@@ -228,6 +228,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidatesController_list"];
+        put?: never;
+        post: operations["CandidatesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidatesController_checkDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidatesController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CandidatesController_update"];
+        trace?: never;
+    };
+    "/candidates/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidatesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidates/{id}/resume": {
         parameters: {
             query?: never;
@@ -859,6 +923,94 @@ export interface components {
             sizeBytes: number;
             /** Format: date-time */
             uploadedAt: string;
+        };
+        CandidateOwnerSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CandidateResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            /** @example 9876543210 */
+            phone: string;
+            email: string | null;
+            currentCompany: string | null;
+            experienceMonths: number | null;
+            currentCtcPaise: number | null;
+            expectedCtcPaise: number | null;
+            noticePeriodDays: number | null;
+            currentLocation: string | null;
+            education: string | null;
+            ownsTwoWheeler: boolean | null;
+            notes: string | null;
+            resume: components["schemas"]["CandidateResumeResponse"] | null;
+            owner: components["schemas"]["CandidateOwnerSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        CandidatePage: {
+            items: components["schemas"]["CandidateResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CandidateMatch: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            phone: string;
+            email: string | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        CandidateDuplicatesResponse: {
+            phoneTaken: boolean;
+            emailTaken: boolean;
+            matches: components["schemas"]["CandidateMatch"][];
+        };
+        CreateCandidateDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example +91 98765 43210 */
+            phone: string;
+            /** @example deepa@example.test */
+            email?: string | null;
+            currentCompany?: string | null;
+            experienceMonths?: number | null;
+            currentCtcPaise?: number | null;
+            expectedCtcPaise?: number | null;
+            noticePeriodDays?: number | null;
+            /** @example Pune */
+            currentLocation?: string | null;
+            /** @example B.Com */
+            education?: string | null;
+            ownsTwoWheeler?: boolean | null;
+            notes?: string | null;
+        };
+        UpdateCandidateDto: {
+            /** @example Deepa */
+            name?: string;
+            /** @example +91 98765 43210 */
+            phone?: string;
+            /** @example deepa@example.test */
+            email?: string | null;
+            currentCompany?: string | null;
+            experienceMonths?: number | null;
+            currentCtcPaise?: number | null;
+            expectedCtcPaise?: number | null;
+            noticePeriodDays?: number | null;
+            /** @example Pune */
+            currentLocation?: string | null;
+            /** @example B.Com */
+            education?: string | null;
+            ownsTwoWheeler?: boolean | null;
+            notes?: string | null;
         };
         ClientManager: {
             /** Format: uuid */
@@ -1856,6 +2008,201 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequirementResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                location?: components["schemas"]["Object"];
+                maxNoticePeriodDays?: number;
+                ownerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatePage"];
+                };
+            };
+        };
+    };
+    CandidatesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCandidateDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another candidate has this phone number or email. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatesController_checkDuplicates: {
+        parameters: {
+            query?: {
+                phone?: string;
+                email?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateDuplicatesResponse"];
+                };
+            };
+            /** @description No or invalid phone and email. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatesController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCandidateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another candidate has this phone number or email. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateResponse"];
                 };
             };
             /** @description Not found or outside your scope. */

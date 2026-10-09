@@ -1,6 +1,7 @@
 import type { ReadStream } from 'node:fs';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,8 +9,20 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { candidateScope } from '../common/data-scope.js';
 import { FileStorageService } from '../common/file-storage.service.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  CandidateDuplicatesResponse,
+  CandidatePage,
+  CandidateResponse,
+} from './dto/candidate.response.js';
 import type { CandidateResumeResponse } from './dto/candidate-resume.response.js';
+import type { CheckDuplicatesQuery } from './dto/check-duplicates.query.js';
+import type { CreateCandidateDto } from './dto/create-candidate.dto.js';
+import type { ListCandidatesQuery } from './dto/list-candidates.query.js';
+import type { UpdateCandidateDto } from './dto/update-candidate.dto.js';
 import {
   isResumeMimeType,
   RESUME_MAX_BYTES,
@@ -18,6 +31,7 @@ import {
   type ResumeMimeType,
   type UploadedResume,
 } from './resume-file.js';
+import { normalizePhone } from './phone.js';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
@@ -27,6 +41,108 @@ const NO_RESUME = 'This candidate has no resume yet.';
 const NO_FILE = 'Choose a resume file to upload.';
 const EMPTY_FILE = 'The resume file is empty.';
 const WRONG_TYPE = 'The resume must be a PDF, DOC or DOCX file.';
+export const PHONE_TAKEN = 'A candidate with this phone number already exists.';
+export const EMAIL_TAKEN = 'A candidate with this email already exists.';
+
+/** Largest value of a Prisma `Int` column; a bigger code in `q` can't match. */
+const INT_MAX = 2_147_483_647;
+
+/** The fields of `CandidateResponse`. Every role that may see a candidate sees all of them. */
+const CANDIDATE_SELECT = {
+  id: true,
+  code: true,
+  name: true,
+  phone: true,
+  email: true,
+  currentCompany: true,
+  experienceMonths: true,
+  currentCtcPaise: true,
+  expectedCtcPaise: true,
+  noticePeriodDays: true,
+  currentLocation: true,
+  education: true,
+  ownsTwoWheeler: true,
+  notes: true,
+  resumeFileName: true,
+  resumeMimeType: true,
+  resumeSizeBytes: true,
+  resumeUploadedAt: true,
+  owner: { select: { id: true, name: true } },
+  createdAt: true,
+  archivedAt: true,
+} satisfies Prisma.CandidateSelect;
+
+type CandidateRow = Prisma.CandidateGetPayload<{
+  select: typeof CANDIDATE_SELECT;
+}>;
+
+/** The fields of `CandidateMatch`. */
+const MATCH_SELECT = {
+  id: true,
+  code: true,
+  name: true,
+  phone: true,
+  email: true,
+  archivedAt: true,
+} satisfies Prisma.CandidateSelect;
+
+function toResponse(row: CandidateRow): CandidateResponse {
+  const {
+    resumeFileName,
+    resumeMimeType,
+    resumeSizeBytes,
+    resumeUploadedAt,
+    createdAt,
+    archivedAt,
+    ...fields
+  } = row;
+  let resume: CandidateResumeResponse | null = null;
+  // The resume columns are all set or all null (CHECK candidates_resume_complete).
+  if (
+    resumeFileName &&
+    resumeMimeType &&
+    resumeSizeBytes !== null &&
+    resumeUploadedAt
+  ) {
+    if (!isResumeMimeType(resumeMimeType)) {
+      throw new Error(`Candidate ${row.id} has an unknown resume type.`);
+    }
+    resume = {
+      fileName: resumeFileName,
+      mimeType: resumeMimeType,
+      sizeBytes: resumeSizeBytes,
+      uploadedAt: resumeUploadedAt.toISOString(),
+    };
+  }
+  return {
+    ...fields,
+    resume,
+    createdAt: createdAt.toISOString(),
+    archivedAt: archivedAt?.toISOString() ?? null,
+  };
+}
+
+/**
+ * The `q` filter of the candidate list: the name, email or current company contains the text
+ * (ignoring case); a number-like `q` with 3 or more digits matches phones that contain those
+ * digits; `CAND-0012` or `12` matches that code.
+ */
+export function candidateSearch(q: string): Prisma.CandidateWhereInput {
+  const contains = { contains: q, mode: 'insensitive' } as const;
+  const or: Prisma.CandidateWhereInput[] = [
+    { name: contains },
+    { email: contains },
+    { currentCompany: contains },
+  ];
+  // A whole number typed as `+91 98765-43210` is looked up in its stored form.
+  const digits = normalizePhone(q) ?? q.replace(/\D/g, '');
+  if (digits.length >= 3 && /^[\d\s()+.-]+$/.test(q)) {
+    or.push({ phone: { contains: digits } });
+  }
+  const code = /^(?:CAND-?)?(\d{1,10})$/i.exec(q);
+  if (code && Number(code[1]) <= INT_MAX) or.push({ code: Number(code[1]) });
+  return { OR: or };
+}
 
 export type ResumeDownload = {
   stream: ReadStream;
@@ -36,8 +152,9 @@ export type ResumeDownload = {
 };
 
 /**
- * Candidates (T-301; the candidate database API is T-302). Every read and write is limited
- * to `candidateScope` and to candidates that are not archived; anything else is 404.
+ * Candidates (T-301 resume, T-302 database, D-024). Every read and write is limited to
+ * `candidateScope`; writes also to candidates that are not archived. Anything else is 404.
+ * Phone and email are unique across all candidates, archived or not, in any scope (409).
  */
 @Injectable()
 export class CandidatesService {
@@ -47,6 +164,137 @@ export class CandidatesService {
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
   ) {}
+
+  /** Candidates in the caller's scope, newest first. Archived ones are left out. */
+  async list(
+    caller: Caller,
+    query: ListCandidatesQuery,
+  ): Promise<CandidatePage> {
+    const filters: Prisma.CandidateWhereInput[] = [
+      candidateScope(caller),
+      { archivedAt: null },
+    ];
+    if (query.location) {
+      filters.push({
+        currentLocation: { contains: query.location, mode: 'insensitive' },
+      });
+    }
+    if (query.maxNoticePeriodDays !== undefined) {
+      filters.push({ noticePeriodDays: { lte: query.maxNoticePeriodDays } });
+    }
+    if (query.ownerId) filters.push({ ownerId: query.ownerId });
+    if (query.q) filters.push(candidateSearch(query.q));
+    const where: Prisma.CandidateWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.candidate.findMany({
+        where,
+        select: CANDIDATE_SELECT,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.candidate.count({ where }),
+    ]);
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** One candidate in the caller's scope, archived or not; 404 otherwise. */
+  async findOne(caller: Caller, id: string): Promise<CandidateResponse> {
+    const row = await this.prisma.candidate.findFirst({
+      where: { AND: [{ id }, candidateScope(caller)] },
+      select: CANDIDATE_SELECT,
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return toResponse(row);
+  }
+
+  /**
+   * Whether a phone number or email already belongs to a candidate, so a form can warn before
+   * it is sent. A match outside the caller's scope only sets the flag: its details don't leak.
+   */
+  async checkDuplicates(
+    caller: Caller,
+    query: CheckDuplicatesQuery,
+  ): Promise<CandidateDuplicatesResponse> {
+    const taken = await this.duplicates(query.phone, query.email);
+    const matches = taken.length
+      ? await this.prisma.candidate.findMany({
+          where: {
+            AND: [
+              { id: { in: taken.map((c) => c.id) } },
+              candidateScope(caller),
+            ],
+          },
+          select: MATCH_SELECT,
+          orderBy: { code: 'asc' },
+        })
+      : [];
+    return {
+      phoneTaken: !!query.phone && taken.some((c) => c.phone === query.phone),
+      emailTaken: !!query.email && taken.some((c) => c.email === query.email),
+      matches: matches.map((m) => ({
+        ...m,
+        archivedAt: m.archivedAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  /** Adds a candidate owned by the caller. A taken phone or email is 409. */
+  async create(
+    caller: Caller,
+    dto: CreateCandidateDto,
+  ): Promise<CandidateResponse> {
+    await this.assertUnique(dto.phone, dto.email);
+    try {
+      const row = await this.prisma.candidate.create({
+        data: { ...dto, ownerId: caller.id },
+        select: CANDIDATE_SELECT,
+      });
+      return toResponse(row);
+    } catch (error) {
+      await this.explainUniqueViolation(error, dto.phone, dto.email);
+      throw error;
+    }
+  }
+
+  /** Edits an active candidate in scope. A phone or email taken by another candidate is 409. */
+  async update(
+    caller: Caller,
+    id: string,
+    dto: UpdateCandidateDto,
+  ): Promise<CandidateResponse> {
+    await this.findInScope(caller, id);
+    await this.assertUnique(dto.phone, dto.email, id);
+    try {
+      const row = await this.prisma.candidate.update({
+        where: { id },
+        data: dto,
+        select: CANDIDATE_SELECT,
+      });
+      return toResponse(row);
+    } catch (error) {
+      await this.explainUniqueViolation(error, dto.phone, dto.email, id);
+      throw error;
+    }
+  }
+
+  /**
+   * Archives a candidate (never deletes). The phone and email stay taken, so the same person
+   * can't be added again as a new candidate.
+   */
+  async archive(caller: Caller, id: string): Promise<CandidateResponse> {
+    await this.findInScope(caller, id);
+    const row = await this.prisma.candidate.update({
+      where: { id },
+      data: { archivedAt: new Date() },
+      select: CANDIDATE_SELECT,
+    });
+    return toResponse(row);
+  }
 
   /**
    * Stores the candidate's resume, replacing the one they had (D-023). The new file is
@@ -126,6 +374,7 @@ export class CandidatesService {
     };
   }
 
+  /** An active candidate the caller can see, or 404 (out of scope looks like missing). */
   private async findInScope(caller: Caller, id: string) {
     const candidate = await this.prisma.candidate.findFirst({
       where: { AND: [{ id }, candidateScope(caller), { archivedAt: null }] },
@@ -133,6 +382,58 @@ export class CandidatesService {
     });
     if (!candidate) throw new NotFoundException(NOT_FOUND);
     return candidate;
+  }
+
+  /**
+   * Candidates other than `exceptId` that have this phone number or this email, in any scope
+   * and archived or not: the unique indexes cover them all. At most one per field.
+   */
+  private duplicates(
+    phone: string | undefined,
+    email: string | null | undefined,
+    exceptId?: string,
+  ) {
+    const or: Prisma.CandidateWhereInput[] = [];
+    if (phone) or.push({ phone });
+    if (email) or.push({ email });
+    if (or.length === 0) return Promise.resolve([]);
+    const filters: Prisma.CandidateWhereInput[] = [{ OR: or }];
+    if (exceptId) filters.push({ id: { not: exceptId } });
+    return this.prisma.candidate.findMany({
+      where: { AND: filters },
+      select: { id: true, phone: true, email: true },
+      take: 2,
+    });
+  }
+
+  /** 409 with a sentence that names the taken field (phone first) when one is taken. */
+  private async assertUnique(
+    phone: string | undefined,
+    email: string | null | undefined,
+    exceptId?: string,
+  ) {
+    const taken = await this.duplicates(phone, email, exceptId);
+    if (phone && taken.some((c) => c.phone === phone)) {
+      throw new ConflictException(PHONE_TAKEN);
+    }
+    if (email && taken.some((c) => c.email === email)) {
+      throw new ConflictException(EMAIL_TAKEN);
+    }
+  }
+
+  /**
+   * A write that lost a race for the same phone or email hits the unique index (P2002): throw
+   * the same sentence as the check before it. Any other error is left to the caller to rethrow.
+   */
+  private async explainUniqueViolation(
+    error: unknown,
+    phone: string | undefined,
+    email: string | null | undefined,
+    exceptId?: string,
+  ) {
+    if (isUniqueViolation(error)) {
+      await this.assertUnique(phone, email, exceptId);
+    }
   }
 
   /**

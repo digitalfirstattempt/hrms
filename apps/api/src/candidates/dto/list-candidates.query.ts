@@ -1,0 +1,46 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { PaginationQuery } from '../../common/pagination.query.js';
+import { trimOrNull } from '../../common/text.js';
+import { MAX_NOTICE_PERIOD_DAYS } from './create-candidate.dto.js';
+
+/**
+ * `q` matches the name, email or current company (ignoring case), the phone number (by its
+ * digits, at least 3) or the code (`CAND-0012` or `12`). Archived candidates are left out.
+ * Newest first.
+ */
+export class ListCandidatesQuery extends PaginationQuery {
+  /** Candidates whose current location contains this text, ignoring case. Empty is no filter. */
+  @ApiPropertyOptional({ example: 'Pune' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  location?: string | null;
+
+  /** Candidates who can join within this many days. Unknown notice periods are left out. */
+  @ApiPropertyOptional({ minimum: 0, maximum: MAX_NOTICE_PERIOD_DAYS })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Notice period must be a whole number of days.' })
+  @Min(0, { message: 'Notice period cannot be negative.' })
+  @Max(MAX_NOTICE_PERIOD_DAYS, {
+    message: `Notice period can be at most ${MAX_NOTICE_PERIOD_DAYS} days.`,
+  })
+  maxNoticePeriodDays?: number;
+
+  /** Only candidates this person owns. */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid owner.' })
+  ownerId?: string;
+}

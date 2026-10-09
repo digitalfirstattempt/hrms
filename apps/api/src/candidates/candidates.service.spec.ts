@@ -1,7 +1,17 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { FileStorageService } from '../common/file-storage.service.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { CandidatesService } from './candidates.service.js';
+import {
+  candidateSearch,
+  CandidatesService,
+  EMAIL_TAKEN,
+  PHONE_TAKEN,
+} from './candidates.service.js';
 
 const id = '00000000-0000-4000-8000-000000000020';
 const caller = {
@@ -95,5 +105,141 @@ describe('CandidatesService.uploadResume', () => {
     await expect(service.uploadResume(caller, id, pdf)).resolves.toMatchObject({
       fileName: 'Deepa.pdf',
     });
+  });
+});
+
+describe('candidateSearch', () => {
+  const textFields = (q: string) => [
+    { name: { contains: q, mode: 'insensitive' } },
+    { email: { contains: q, mode: 'insensitive' } },
+    { currentCompany: { contains: q, mode: 'insensitive' } },
+  ];
+
+  it('matches name, email and company for text', () => {
+    expect(candidateSearch('Deepa')).toEqual({ OR: textFields('Deepa') });
+  });
+
+  it('matches phones by their digits for a number with separators', () => {
+    expect(candidateSearch('98765 432')).toEqual({
+      OR: [...textFields('98765 432'), { phone: { contains: '98765432' } }],
+    });
+  });
+
+  it('matches the code for CAND-0012 and for a plain number', () => {
+    expect(candidateSearch('cand-0012')).toEqual({
+      OR: [...textFields('cand-0012'), { code: 12 }],
+    });
+    expect(candidateSearch('12')).toEqual({
+      OR: [...textFields('12'), { code: 12 }],
+    });
+    expect(candidateSearch('987')).toEqual({
+      OR: [...textFields('987'), { phone: { contains: '987' } }, { code: 987 }],
+    });
+  });
+
+  it('looks up a whole number typed with +91 in its stored form', () => {
+    expect(candidateSearch('+91 98765-43210')).toEqual({
+      OR: [
+        ...textFields('+91 98765-43210'),
+        { phone: { contains: '9876543210' } },
+      ],
+    });
+  });
+
+  it('skips a code too large for the column', () => {
+    expect(candidateSearch('9876543210')).toEqual({
+      OR: [...textFields('9876543210'), { phone: { contains: '9876543210' } }],
+    });
+  });
+});
+
+describe('CandidatesService duplicates', () => {
+  const phone = '9876543210';
+  const email = 'deepa@example.test';
+  let prisma: {
+    candidate: {
+      findFirst: ReturnType<typeof vi.fn>;
+      findMany: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+    };
+  };
+  let service: CandidatesService;
+
+  const uniqueViolation = () =>
+    new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+      code: 'P2002',
+      clientVersion: '7.10.0',
+    });
+
+  beforeEach(() => {
+    prisma = {
+      candidate: {
+        findFirst: vi.fn().mockResolvedValue({ resumeKey: null }),
+        findMany: vi.fn().mockResolvedValue([]),
+        create: vi.fn().mockRejectedValue(new Error('stop')),
+        update: vi.fn().mockRejectedValue(new Error('stop')),
+      },
+    };
+    service = new CandidatesService(
+      prisma as unknown as PrismaService,
+      {} as FileStorageService,
+    );
+  });
+
+  it('refuses a taken phone with a clear 409 before writing', async () => {
+    prisma.candidate.findMany.mockResolvedValue([{ id, phone, email: null }]);
+    await expect(
+      service.create(caller, { name: 'Deepa', phone, email }),
+    ).rejects.toThrow(new ConflictException(PHONE_TAKEN));
+    expect(prisma.candidate.create).not.toHaveBeenCalled();
+  });
+
+  it('names the email when only the email is taken', async () => {
+    prisma.candidate.findMany.mockResolvedValue([
+      { id, phone: '9000000000', email },
+    ]);
+    await expect(
+      service.create(caller, { name: 'Deepa', phone, email }),
+    ).rejects.toThrow(new ConflictException(EMAIL_TAKEN));
+  });
+
+  it('makes the caller the owner of a new candidate', async () => {
+    await expect(
+      service.create(caller, { name: 'Deepa', phone }),
+    ).rejects.toThrow('stop');
+    expect(prisma.candidate.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { name: 'Deepa', phone, ownerId: caller.id },
+      }),
+    );
+  });
+
+  it('loses a race for the same phone with the same clear 409', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id, phone, email: null }]);
+    prisma.candidate.create.mockRejectedValue(uniqueViolation());
+    await expect(
+      service.create(caller, { name: 'Deepa', phone }),
+    ).rejects.toThrow(new ConflictException(PHONE_TAKEN));
+  });
+
+  it('does not count the candidate being edited as a duplicate', async () => {
+    await expect(service.update(caller, id, { phone })).rejects.toThrow('stop');
+    expect(prisma.candidate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { AND: [{ OR: [{ phone }] }, { id: { not: id } }] },
+      }),
+    );
+  });
+
+  it('flags a match outside the scope without listing it', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([{ id, phone, email: null }])
+      .mockResolvedValueOnce([]);
+    await expect(
+      service.checkDuplicates(caller, { phone, email }),
+    ).resolves.toEqual({ phoneTaken: true, emailTaken: false, matches: [] });
   });
 });
