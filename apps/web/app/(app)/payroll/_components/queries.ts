@@ -1,0 +1,46 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import { unwrap } from "@/lib/api/errors";
+import type { components, operations } from "@/lib/api/schema";
+import { payslipFileName } from "./format";
+
+export type Payslip = components["schemas"]["PayslipResponse"];
+export type PayrollRun = components["schemas"]["PayrollRunResponse"];
+export type PayslipListParams = NonNullable<operations["PayrollController_list"]["parameters"]["query"]>;
+
+/** Every key of this module starts with the slug, so one invalidation refreshes the list. */
+const PAYROLL = "payroll";
+
+/** One page of payslips (`GET /payslips`) with the gross total of every match. */
+export function usePayslips(params: PayslipListParams) {
+  return useQuery({
+    queryKey: [PAYROLL, "list", params],
+    queryFn: () => unwrap(api.GET("/payslips", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Writes the month's payslips for everyone paid monthly (`POST /payslips/run`). Safe to repeat. */
+export function useRunPayroll() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (month: string) => unwrap(api.POST("/payslips/run", { body: { month } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+  });
+}
+
+/** Fetches the payslip PDF through the API client and hands it to the browser as a download. */
+export function useDownloadPayslip() {
+  return useMutation({
+    mutationFn: async (payslip: Payslip) => {
+      const blob = await unwrap(api.GET("/payslips/{id}/pdf", { params: { path: { id: payslip.id } }, parseAs: "blob" }));
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = payslipFileName(payslip.code, payslip.month);
+      link.click();
+      // Let the click start the download before the URL goes away.
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    },
+  });
+}

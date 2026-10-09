@@ -1,0 +1,89 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { errorMessage } from "@/lib/api/errors";
+import { currentMonthInIndia, formatMonth } from "./format";
+import { useRunPayroll, type PayrollRun } from "./queries";
+
+/** "Run payroll" (T-504): writes a month's payslips from each monthly employee's salary (D-024). */
+export function RunPayrollDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenChange: (open: boolean) => void; onDone: (month: string) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Run payroll</DialogTitle>
+          <DialogDescription>
+            Writes a payslip for everyone paid monthly, from their salary today. People who already have a payslip for the month keep it.
+          </DialogDescription>
+        </DialogHeader>
+        {open && (
+          <RunForm
+            onCancel={() => onOpenChange(false)}
+            onDone={(month) => {
+              onOpenChange(false);
+              onDone(month);
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The toast after a run: what was written, and who still needs a salary. */
+function summary(result: PayrollRun) {
+  const month = formatMonth(result.month);
+  const created = result.created === 1 ? "1 payslip" : `${result.created} payslips`;
+  const parts = [result.created > 0 ? `Wrote ${created} for ${month}.` : `No new payslips for ${month}.`];
+  if (result.alreadyGenerated > 0) parts.push(`${result.alreadyGenerated} already had one.`);
+  if (result.missingSalary > 0) parts.push(`${result.missingSalary} without a salary were skipped.`);
+  return parts.join(" ");
+}
+
+function RunForm({ onCancel, onDone }: { onCancel: () => void; onDone: (month: string) => void }) {
+  const run = useRunPayroll();
+  const latest = currentMonthInIndia();
+  const [month, setMonth] = useState(latest);
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    run.mutate(month, {
+      onSuccess: (result) => {
+        toast.success(summary(result));
+        onDone(result.month);
+      },
+    });
+  };
+
+  return (
+    <form className="grid gap-4" onSubmit={onSubmit}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+        <Label htmlFor="payroll-month">
+          Month <span className="text-danger">*</span>
+        </Label>
+        <Input id="payroll-month" type="month" required max={latest} value={month} onChange={(event) => setMonth(event.target.value)} aria-describedby="payroll-month-hint" />
+        <p id="payroll-month-hint" className="text-xs text-muted-foreground">
+          Up to the current month. Weekly-paid staff are not included yet.
+        </p>
+      </div>
+      {run.isError && (
+        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(run.error)}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!month || run.isPending}>
+          {run.isPending ? "Running…" : "Run payroll"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
