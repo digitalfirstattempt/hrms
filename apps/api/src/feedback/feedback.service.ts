@@ -6,6 +6,7 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { dailyFeedbackScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateFeedbackDto } from './dto/create-feedback.dto.js';
@@ -17,6 +18,9 @@ import type { ListFeedbackQuery } from './dto/list-feedback.query.js';
 import type { ReviewFeedbackDto } from './dto/review-feedback.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+const ONE_PER_DAY =
+  "You have already sent today's feedback. Send the next one tomorrow.";
 
 /** The fields of `FeedbackResponse`. */
 const FEEDBACK_SELECT = {
@@ -102,16 +106,18 @@ export class FeedbackService {
       where: { authorId: user.id, date },
       select: { id: true },
     });
-    if (existing) {
-      throw new ConflictException(
-        "You have already sent today's feedback. Send the next one tomorrow.",
-      );
+    if (existing) throw new ConflictException(ONE_PER_DAY);
+    try {
+      const row = await this.prisma.dailyFeedback.create({
+        data: { authorId: user.id, date, body: dto.body },
+        select: FEEDBACK_SELECT,
+      });
+      return toResponse(row);
+    } catch (error) {
+      // Two sends at once both pass the check; the unique (author, date) index stops the second.
+      if (isUniqueViolation(error)) throw new ConflictException(ONE_PER_DAY);
+      throw error;
     }
-    const row = await this.prisma.dailyFeedback.create({
-      data: { authorId: user.id, date, body: dto.body },
-      select: FEEDBACK_SELECT,
-    });
-    return toResponse(row);
   }
 
   /**

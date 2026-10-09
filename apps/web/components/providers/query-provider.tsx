@@ -1,6 +1,6 @@
 "use client";
 
-import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "@/lib/api/errors";
 import { SESSION_KEY } from "@/lib/session";
@@ -11,18 +11,20 @@ function shouldRetry(failureCount: number, error: unknown) {
   return failureCount < 2;
 }
 
+// A 401 on any query or mutation (other than the session query itself) means the session ended:
+// re-check it, and SessionGate sends the user to /login.
+function endSessionOn401(queryClient: QueryClient, error: unknown, queryKey?: QueryKey) {
+  if (error instanceof ApiError && error.status === 401 && queryKey?.[0] !== SESSION_KEY[0]) {
+    void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+  }
+}
+
 export function QueryProvider({ children }: { children: React.ReactNode }) {
   const [client] = useState(() => {
     const queryClient: QueryClient = new QueryClient({
       defaultOptions: { queries: { staleTime: 30_000, retry: shouldRetry } },
-      queryCache: new QueryCache({
-        // A 401 on any other query means the session ended: re-check it, and SessionGate sends the user to /login.
-        onError: (error, query) => {
-          if (error instanceof ApiError && error.status === 401 && query.queryKey[0] !== SESSION_KEY[0]) {
-            void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
-          }
-        },
-      }),
+      queryCache: new QueryCache({ onError: (error, query) => endSessionOn401(queryClient, error, query.queryKey) }),
+      mutationCache: new MutationCache({ onError: (error) => endSessionOn401(queryClient, error) }),
     });
     return queryClient;
   });

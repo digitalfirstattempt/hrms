@@ -3,6 +3,7 @@
 import { Bell, CheckCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -36,7 +37,7 @@ export function NotificationBell() {
   const count = unread.data?.count ?? 0;
 
   const onOpen = (notification: AppNotification) => {
-    if (!notification.readAt) markRead.mutate(notification.id);
+    if (!notification.readAt) markRead.mutate(notification.id, { onError: (e) => toast.error(errorMessage(e)) });
     router.push(NOTIFICATION_HREF[notification.kind]);
   };
 
@@ -55,7 +56,7 @@ export function NotificationBell() {
       <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
         <div className="flex items-center justify-between gap-2 px-2 py-1">
           <DropdownMenuLabel className="px-0">Notifications</DropdownMenuLabel>
-          <Button variant="ghost" size="sm" disabled={count === 0 || markAll.isPending} onClick={() => markAll.mutate()}>
+          <Button variant="ghost" size="sm" disabled={count === 0 || markAll.isPending} onClick={() => markAll.mutate(undefined, { onError: (e) => toast.error(errorMessage(e)) })}>
             <CheckCheck /> Mark all read
           </Button>
         </div>

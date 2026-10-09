@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { businessDay, FeedbackService } from './feedback.service.js';
 
@@ -70,6 +71,30 @@ describe('FeedbackService rules', () => {
       ConflictException,
     );
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('loses a race with a second send the same day with the same clear 409', async () => {
+    findFirst.mockResolvedValueOnce(null);
+    create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.0',
+      }),
+    );
+    await expect(service.create(RECRUITER, { body: 'Again' })).rejects.toThrow(
+      new ConflictException(
+        "You have already sent today's feedback. Send the next one tomorrow.",
+      ),
+    );
+  });
+
+  it('passes on any other write error unchanged', async () => {
+    findFirst.mockResolvedValueOnce(null);
+    const failure = new Error('connection lost');
+    create.mockRejectedValueOnce(failure);
+    await expect(service.create(RECRUITER, { body: 'Again' })).rejects.toBe(
+      failure,
+    );
   });
 
   it("looks the feedback up inside the TL's team, never their own", async () => {
