@@ -141,6 +141,26 @@ export function userEditScope(user: Caller): Prisma.UserWhereInput {
   }
 }
 
+/**
+ * Expenses (T-503), by who logged them. Owner and Accounts (finance) see all; a Manager their
+ * own and their direct reports' (Accounts reports to a Manager); TL and Recruiter none.
+ * Who may approve is a separate rule: `canDecideExpense` in the expenses service.
+ */
+export function expenseScope(user: Caller): Prisma.ExpenseWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return {};
+    case 'MANAGER':
+      return { submittedBy: team(user) };
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** Interviews follow their submission. */
 export function interviewScope(user: Caller): Prisma.InterviewWhereInput {
   return { submission: submissionScope(user) };
