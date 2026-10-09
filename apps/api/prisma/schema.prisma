@@ -281,6 +281,33 @@ model Candidate {
   email      String?   @unique
   /// Recruiter in charge. Recruiter data scope filters on it.
   ownerId    String
+
+  // Profile (T-301). All nullable for existing rows; the create DTO (T-302) decides
+  // which are required.
+  currentCompany   String?
+  /// Total experience in whole months (no floats).
+  experienceMonths Int?
+  /// Annual CTC in INR paise. CHECK >= 0.
+  currentCtcPaise  Int?
+  /// Annual CTC in INR paise. CHECK >= 0.
+  expectedCtcPaise Int?
+  /// 0 = can join at once. CHECK >= 0.
+  noticePeriodDays Int?
+  currentLocation  String?
+  /// Free text, e.g. "B.Com".
+  education        String?
+  ownsTwoWheeler   Boolean?
+  notes            String?
+
+  // Current resume (T-301, D-020). One file per candidate; an upload replaces it.
+  /// Server-generated storage key (uuid + extension) under UPLOAD_DIR. Never a client path.
+  resumeKey        String?
+  /// The uploader's file name, kept for the download.
+  resumeFileName   String?
+  resumeMimeType   String?
+  resumeSizeBytes  Int?
+  resumeUploadedAt DateTime?
+
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -289,6 +316,8 @@ model Candidate {
   submissions Submission[]
 
   @@index([ownerId])
+  @@index([currentLocation])
+  @@index([noticePeriodDays])
   @@map("candidates")
 }
 
