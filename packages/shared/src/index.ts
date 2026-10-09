@@ -5,4 +5,5 @@ export * from "./clients.js";
 export * from "./requirements.js";
 export * from "./interviews.js";
 export * from "./employees.js";
+export * from "./feedback.js";
 export * from "./pagination.js";
