@@ -75,7 +75,7 @@ export const NAV: NavSection[] = [
   {
     title: "Engage",
     items: [
-      { slug: "announcements", title: "Announcements", icon: "Megaphone", purpose: "Share news and updates with the whole team or one group." },
+      { slug: "announcements", title: "Announcements", icon: "Megaphone", purpose: "Share news and updates with the people who report to you." },
       { slug: "feedback", title: "Daily feedback", icon: "MessageSquareText", purpose: "End-of-day updates from recruiters, reviewed by their team lead, manager or the owner.", roles: RECRUITING },
       { slug: "chat", title: "Chat", icon: "MessagesSquare", purpose: "Company chat for quick questions and updates.", roles: LEADERSHIP_RECRUITER },
     ],
