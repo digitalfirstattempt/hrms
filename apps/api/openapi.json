@@ -1541,6 +1541,169 @@
         ]
       }
     },
+    "/payslips": {
+      "get": {
+        "operationId": "PayrollController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayslipPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Payroll"
+        ]
+      }
+    },
+    "/payslips/run": {
+      "post": {
+        "operationId": "PayrollController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPayrollDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRunResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month, or a month that has not started."
+          }
+        },
+        "tags": [
+          "Payroll"
+        ]
+      }
+    },
+    "/payslips/{id}": {
+      "get": {
+        "operationId": "PayrollController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayslipResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This payslip was not found."
+          }
+        },
+        "tags": [
+          "Payroll"
+        ]
+      }
+    },
+    "/payslips/{id}/pdf": {
+      "get": {
+        "operationId": "PayrollController_pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payslip as a PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This payslip was not found."
+          }
+        },
+        "tags": [
+          "Payroll"
+        ]
+      }
+    },
     "/announcements": {
       "get": {
         "operationId": "AnnouncementsController_list",
@@ -3834,6 +3997,201 @@
           "note"
         ]
       },
+      "PayslipEmployee": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          },
+          "designation": {
+            "type": "string",
+            "nullable": true
+          },
+          "department": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeeType": {
+            "type": "string",
+            "enum": [
+              "FULL_TIME",
+              "INTERN"
+            ]
+          },
+          "paymentFrequency": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "WEEKLY"
+            ]
+          },
+          "joiningDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "designation",
+          "department",
+          "employeeType",
+          "paymentFrequency",
+          "joiningDate"
+        ]
+      },
+      "PersonSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "PayslipResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "grossPaise": {
+            "type": "number"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/PayslipEmployee"
+          },
+          "generatedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "month",
+          "grossPaise",
+          "employee",
+          "generatedBy",
+          "createdAt"
+        ]
+      },
+      "PayslipPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayslipResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalGrossPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totalGrossPaise"
+        ]
+      },
+      "RunPayrollDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          }
+        },
+        "required": [
+          "month"
+        ]
+      },
+      "PayrollRunResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "created": {
+            "type": "number"
+          },
+          "alreadyGenerated": {
+            "type": "number"
+          },
+          "missingSalary": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "created",
+          "alreadyGenerated",
+          "missingSalary"
+        ]
+      },
       "AnnouncementAuthor": {
         "type": "object",
         "properties": {
@@ -4055,33 +4413,6 @@
             "maxLength": 2000
           }
         }
-      },
-      "PersonSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "BOSS",
-              "MANAGER",
-              "TL",
-              "RECRUITER",
-              "ACCOUNTS"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "role"
-        ]
       },
       "TaskResponse": {
         "type": "object",

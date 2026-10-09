@@ -1,0 +1,106 @@
+import {
+  EMPLOYEE_TYPES,
+  PAYMENT_FREQUENCIES,
+  ROLES,
+  type EmployeeType,
+  type Page,
+  type PaymentFrequency,
+  type Role,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { PersonSummary } from '../../common/person-summary.response.js';
+
+/** The employee a payslip pays, with the profile fields printed on it. */
+export class PayslipEmployee {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  email: string;
+
+  @ApiProperty({ enum: ROLES })
+  role: Role;
+
+  @ApiProperty({ type: String, nullable: true })
+  designation: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  department: string | null;
+
+  @ApiProperty({ enum: EMPLOYEE_TYPES })
+  employeeType: EmployeeType;
+
+  @ApiProperty({ enum: PAYMENT_FREQUENCIES })
+  paymentFrequency: PaymentFrequency;
+
+  /** Business date, `YYYY-MM-DD`. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  joiningDate: string | null;
+}
+
+/** A payslip in the list, and the body of `GET /payslips/:id`. */
+export class PayslipResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Shown as PAY-0001. */
+  @ApiProperty()
+  code: number;
+
+  /** The month paid for, `YYYY-MM`. */
+  @ApiProperty({ example: '2026-10' })
+  month: string;
+
+  /** Gross pay for the month, integer paise. Net pay is the same until deductions exist (D-024). */
+  @ApiProperty()
+  grossPaise: number;
+
+  @ApiProperty({ type: PayslipEmployee })
+  employee: PayslipEmployee;
+
+  @ApiProperty({ type: PersonSummary })
+  generatedBy: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class PayslipPage implements Page<PayslipResponse> {
+  @ApiProperty({ type: [PayslipResponse] })
+  items: PayslipResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+
+  /** Sum of `grossPaise` over every payslip matching the filters, not just this page. */
+  @ApiProperty()
+  totalGrossPaise: number;
+}
+
+/** What a payroll run did. Counts only; the list shows the payslips. */
+export class PayrollRunResponse {
+  /** `YYYY-MM`. */
+  @ApiProperty({ example: '2026-10' })
+  month: string;
+
+  /** Payslips written by this run. */
+  @ApiProperty()
+  created: number;
+
+  /** People paid monthly who already had a payslip for the month (left unchanged). */
+  @ApiProperty()
+  alreadyGenerated: number;
+
+  /** People paid monthly, joined by the month's end, with no salary set: no payslip until it is. */
+  @ApiProperty()
+  missingSalary: number;
+}

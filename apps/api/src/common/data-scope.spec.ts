@@ -9,6 +9,7 @@ import {
   interviewScope,
   joiningScope,
   meetingScope,
+  payslipScope,
   peopleScope,
   requirementScope,
   stageChangeScope,
@@ -150,6 +151,18 @@ describe('data scope', () => {
       ['RECRUITER', NOTHING],
     ])('%s', (role, where) => {
       expect(expenseScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('payslipScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', NOTHING],
+      ['TL', NOTHING],
+      ['RECRUITER', NOTHING],
+    ])('%s', (role, where) => {
+      expect(payslipScope(as(role))).toEqual(where);
     });
   });
 

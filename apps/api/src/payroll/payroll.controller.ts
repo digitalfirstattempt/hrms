@@ -1,0 +1,93 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiProduces,
+} from '@nestjs/swagger';
+import { SALARY_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { attachmentDisposition } from '../candidates/resume-file.js';
+import { ListPayslipsQuery } from './dto/list-payslips.query.js';
+import {
+  PayrollRunResponse,
+  PayslipPage,
+  PayslipResponse,
+} from './dto/payslip.response.js';
+import { RunPayrollDto } from './dto/run-payroll.dto.js';
+import { PayrollService } from './payroll.service.js';
+import { payslipFileName, payslipPdf } from './payslip-pdf.js';
+
+/**
+ * Payroll and payslips (T-504, D-024). Payslips show salaries, so only `SALARY_ROLES` (Owner,
+ * Accounts; the `payroll` NavItem) may call these routes, and rows follow `payslipScope`.
+ */
+@Controller('payslips')
+@Roles(...SALARY_ROLES)
+export class PayrollController {
+  constructor(private readonly payroll: PayrollService) {}
+
+  @Get()
+  @ApiOkResponse({ type: PayslipPage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListPayslipsQuery,
+  ): Promise<PayslipPage> {
+    return this.payroll.list(user, query);
+  }
+
+  @Post('run')
+  @HttpCode(200)
+  @ApiOkResponse({ type: PayrollRunResponse })
+  @ApiBadRequestResponse({
+    description: 'A bad month, or a month that has not started.',
+  })
+  run(
+    @CurrentUser() user: SessionUser,
+    @Body() body: RunPayrollDto,
+  ): Promise<PayrollRunResponse> {
+    return this.payroll.run(user, body.month);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: PayslipResponse })
+  @ApiNotFoundResponse({ description: 'This payslip was not found.' })
+  findOne(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PayslipResponse> {
+    return this.payroll.findOne(user, id);
+  }
+
+  @Get(':id/pdf')
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    description: 'The payslip as a PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({ description: 'This payslip was not found.' })
+  async pdf(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    const payslip = await this.payroll.findOne(user, id);
+    const bytes = payslipPdf(payslip);
+    return new StreamableFile(bytes, {
+      type: 'application/pdf',
+      length: bytes.length,
+      disposition: attachmentDisposition(payslipFileName(payslip)),
+    });
+  }
+}
