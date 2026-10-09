@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -25,10 +26,12 @@ import {
 } from './dto/announcement.response.js';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto.js';
 import { ListAnnouncementsQuery } from './dto/list-announcements.query.js';
+import { VoteAnnouncementDto } from './dto/vote-announcement.dto.js';
 
 /**
  * Announcements (T-404, D-018). Every signed-in role reads the ones meant for them (the list has
- * no `@Roles`, like the `announcements` NavItem). The Owner, Managers and TLs post and archive.
+ * no `@Roles`, like the `announcements` NavItem) and votes in their polls. The Owner, Managers and
+ * TLs post and archive.
  */
 @Controller('announcements')
 export class AnnouncementsController {
@@ -55,6 +58,23 @@ export class AnnouncementsController {
     @Body() body: CreateAnnouncementDto,
   ): Promise<AnnouncementResponse> {
     return this.announcements.create(user, body);
+  }
+
+  /** Every role that reads the announcement may vote once (T-413, D-026), so no `@Roles`. */
+  @Post(':id/vote')
+  @HttpCode(200)
+  @ApiOkResponse({ type: AnnouncementResponse })
+  @ApiBadRequestResponse({
+    description: 'No poll on this announcement, or not one of its options.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found, archived, or not for you.' })
+  @ApiConflictResponse({ description: 'The caller has already voted.' })
+  vote(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: VoteAnnouncementDto,
+  ): Promise<AnnouncementResponse> {
+    return this.announcements.vote(user, id, body);
   }
 
   @Post(':id/archive')

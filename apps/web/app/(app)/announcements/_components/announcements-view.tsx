@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { AnnouncementPoll } from "./announcement-poll";
 import { ArchiveAnnouncementDialog } from "./archive-announcement-dialog";
 import { PostAnnouncementSheet } from "./post-announcement-sheet";
 import { useAnnouncements, type Announcement } from "./queries";
@@ -123,6 +124,7 @@ export function AnnouncementsView() {
                   )}
                 </header>
                 <p className="text-sm break-words whitespace-pre-line">{announcement.body}</p>
+                {announcement.poll && <AnnouncementPoll announcement={announcement} poll={announcement.poll} />}
               </article>
             ))}
             <Pager

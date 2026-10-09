@@ -25,6 +25,16 @@ export function usePostAnnouncement() {
   });
 }
 
+/** Votes in an announcement's poll (`POST /announcements/{id}/vote`). Votes are final; a second one is a 409. */
+export function useVoteAnnouncement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, optionId }: { id: string; optionId: string }) =>
+      unwrap(api.POST("/announcements/{id}/vote", { params: { path: { id } }, body: { optionId } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ANNOUNCEMENTS] }),
+  });
+}
+
 export function useArchiveAnnouncement() {
   const queryClient = useQueryClient();
   return useMutation({

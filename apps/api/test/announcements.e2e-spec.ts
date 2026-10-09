@@ -229,4 +229,170 @@ describe('Announcements (e2e)', () => {
         .expect(403);
     });
   });
+
+  describe('Polls (T-413)', () => {
+    /** Posts a poll whose title carries a unique tag. */
+    async function postPoll(
+      user: TestUser,
+      pollOptions = ['Friday', 'Saturday'],
+    ) {
+      const tag = randomUUID();
+      const res = await http()
+        .post('/api/v1/announcements')
+        .set('Cookie', await sessionFor(user))
+        .set('X-Requested-With', 'fetch')
+        .send({ title: `Team lunch ${tag}?`, body: 'Pick a day.', pollOptions })
+        .expect(201);
+      return { ...(res.body as AnnouncementResponse), tag };
+    }
+
+    function vote(cookie: string, announcementId: string, optionId: string) {
+      return http()
+        .post(`/api/v1/announcements/${announcementId}/vote`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ optionId });
+    }
+
+    /** The announcement tagged `tag` as `user` reads it in the list. */
+    async function readAs(user: TestUser, tag: string) {
+      const res = await http()
+        .get('/api/v1/announcements')
+        .query({ q: tag })
+        .set('Cookie', await sessionFor(user))
+        .expect(200);
+      expect(res.body.total).toBe(1);
+      return res.body.items[0] as AnnouncementResponse;
+    }
+
+    it('a TL posts a poll (201): options in order, zero counts for the author', async () => {
+      const { tlA } = await company();
+      const created = await postPoll(tlA, ['  Friday ', 'Saturday', 'Sunday']);
+      expect(created.poll).toMatchObject({
+        options: [
+          { label: 'Friday', votes: 0 },
+          { label: 'Saturday', votes: 0 },
+          { label: 'Sunday', votes: 0 },
+        ],
+        myVoteOptionId: null,
+        totalVotes: 0,
+      });
+    });
+
+    it('an announcement without options has no poll', async () => {
+      const { tlA } = await company();
+      const created = await post(tlA);
+      expect(created.poll).toBeNull();
+    });
+
+    it('rejects one option or the same option twice (400)', async () => {
+      const { tlA } = await company();
+      const cookie = await sessionFor(tlA);
+      const send = (pollOptions: unknown) =>
+        http()
+          .post('/api/v1/announcements')
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send({ title: 'Lunch?', body: 'Pick one.', pollOptions })
+          .expect(400);
+      expect((await send(['Friday'])).body.message).toContain(
+        'Give the poll at least 2 options.',
+      );
+      expect((await send(['Friday', 'friday '])).body.message).toContain(
+        'Each poll option must be different.',
+      );
+      expect((await send(['Friday', ' '])).body.message).toContain(
+        'Fill in every poll option.',
+      );
+    });
+
+    it('a recruiter votes once; a second vote is 409; the author sees the counts', async () => {
+      const { boss, tlA, recA } = await company();
+      const teammate = await createDeepa('RECRUITER', tlA.id);
+      const created = await postPoll(tlA);
+      const [friday, saturday] = created.poll!.options;
+      const cookie = await sessionFor(recA);
+
+      const first = await vote(cookie, created.id, saturday.id).expect(200);
+      expect(first.body.poll).toEqual({
+        options: [
+          { id: friday.id, label: 'Friday', votes: null },
+          { id: saturday.id, label: 'Saturday', votes: null },
+        ],
+        myVoteOptionId: saturday.id,
+        totalVotes: null,
+      });
+
+      const second = await vote(cookie, created.id, friday.id).expect(409);
+      expect(second.body.message).toBe('You have already voted in this poll.');
+
+      const asAuthor = await readAs(tlA, created.tag);
+      expect(asAuthor.poll).toMatchObject({
+        options: [{ votes: 0 }, { votes: 1 }],
+        myVoteOptionId: null,
+        totalVotes: 1,
+      });
+      const asOwner = await readAs(boss, created.tag);
+      expect(asOwner.poll?.totalVotes).toBe(1);
+      const asTeammate = await readAs(teammate, created.tag);
+      expect(asTeammate.poll).toMatchObject({
+        options: [{ votes: null }, { votes: null }],
+        myVoteOptionId: null,
+        totalVotes: null,
+      });
+      const asVoter = await readAs(recA, created.tag);
+      expect(asVoter.poll?.myVoteOptionId).toBe(saturday.id);
+    });
+
+    it('two votes at once: one counts, the other is 409', async () => {
+      const { tlA, recA } = await company();
+      const created = await postPoll(tlA);
+      const [friday, saturday] = created.poll!.options;
+      const cookie = await sessionFor(recA);
+      const results = await Promise.all([
+        vote(cookie, created.id, friday.id),
+        vote(cookie, created.id, saturday.id),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const conflict = results.find((r) => r.status === 409)!;
+      expect(conflict.body.message).toBe(
+        'You have already voted in this poll.',
+      );
+      expect((await readAs(tlA, created.tag)).poll?.totalVotes).toBe(1);
+    });
+
+    it('rejects an option of another poll, a bad id, or a post without a poll (400)', async () => {
+      const { tlA, recA } = await company();
+      const first = await postPoll(tlA);
+      const other = await postPoll(tlA);
+      const plain = await post(tlA);
+      const cookie = await sessionFor(recA);
+      const wrong = await vote(
+        cookie,
+        first.id,
+        other.poll!.options[0].id,
+      ).expect(400);
+      expect(wrong.body.message).toBe("Choose one of the poll's options.");
+      await vote(cookie, first.id, 'not-a-uuid').expect(400);
+      const none = await vote(
+        cookie,
+        plain.id,
+        first.poll!.options[0].id,
+      ).expect(400);
+      expect(none.body.message).toBe('This announcement has no poll.');
+    });
+
+    it("a poll outside the reader's audience or archived is a 404", async () => {
+      const { tlA, recA, recB } = await company();
+      const created = await postPoll(tlA);
+      const optionId = created.poll!.options[0].id;
+      await vote(await sessionFor(recB), created.id, optionId).expect(404);
+      await http()
+        .post(`/api/v1/announcements/${created.id}/archive`)
+        .set('Cookie', await sessionFor(tlA))
+        .set('X-Requested-With', 'fetch')
+        .expect(200);
+      await vote(await sessionFor(recA), created.id, optionId).expect(404);
+    });
+  });
 });

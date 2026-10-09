@@ -138,6 +138,7 @@ model User {
   submittedExpenses      Expense[]               @relation("ExpenseSubmittedBy")
   expenseStatusChanges   ExpenseStatusChange[]   @relation("ExpenseStatusChangeBy")
   announcements          Announcement[]          @relation("AnnouncementCreatedBy")
+  pollVotes              AnnouncementPollVote[]  @relation("AnnouncementPollVoter")
   dailyFeedback          DailyFeedback[]         @relation("FeedbackAuthor")
   feedbackReviewed       DailyFeedback[]         @relation("FeedbackReviewedBy")
 
@@ -481,11 +482,52 @@ model Announcement {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  createdBy User @relation("AnnouncementCreatedBy", fields: [createdById], references: [id])
+  createdBy   User                     @relation("AnnouncementCreatedBy", fields: [createdById], references: [id])
+  pollOptions AnnouncementPollOption[]
+  pollVotes   AnnouncementPollVote[]
 
   @@index([createdById])
   @@index([createdAt])
   @@map("announcements")
+}
+
+/// An answer to choose in an announcement's poll (T-413, D-026). The announcement's title is the
+/// question; an announcement with options is a poll. Set when it is posted, never edited.
+model AnnouncementPollOption {
+  id             String   @id @default(uuid())
+  announcementId String
+  label          String
+  position       Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  announcement Announcement           @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  votes        AnnouncementPollVote[]
+
+  @@unique([announcementId, position])
+  // Target of the vote's composite foreign key, so a vote's option belongs to its announcement.
+  @@unique([announcementId, id])
+  @@map("announcement_poll_options")
+}
+
+/// One person's vote in a poll (T-413, D-026). Unique per announcement and user, so a second
+/// vote, even a concurrent one, fails (409). Votes are final.
+model AnnouncementPollVote {
+  id             String   @id @default(uuid())
+  announcementId String
+  optionId       String
+  userId         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  announcement Announcement           @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  option       AnnouncementPollOption @relation(fields: [announcementId, optionId], references: [announcementId, id], onDelete: Cascade)
+  user         User                   @relation("AnnouncementPollVoter", fields: [userId], references: [id])
+
+  @@unique([announcementId, userId])
+  @@index([announcementId, optionId])
+  @@index([userId])
+  @@map("announcement_poll_votes")
 }
 
 /// A recruiter's end-of-day update (T-404, D-018), one per recruiter per business day.
