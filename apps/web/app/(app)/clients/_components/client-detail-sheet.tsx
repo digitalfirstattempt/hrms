@@ -1,0 +1,151 @@
+"use client";
+
+import { CLIENT_FEE_MODEL_LABEL } from "@fa/shared";
+import { Archive, Pencil } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { formatPaise } from "@/lib/money";
+import { useCurrentUser } from "@/lib/session";
+import { ArchiveDialog } from "./archive-dialog";
+import { ClientContacts } from "./client-contacts";
+import { ClientStatusBadge } from "./client-status-badge";
+import { canWriteClients, clientCode } from "./format";
+import { useArchiveClient, useClient, type Client } from "./queries";
+
+/** One client in a right-hand sheet: every field and its contacts. Edit and archive for the Owner and Managers. */
+export function ClientDetailSheet({
+  clientId,
+  onOpenChange,
+  onEdit,
+}: {
+  clientId: string | null;
+  onOpenChange: (open: boolean) => void;
+  onEdit: (client: Client) => void;
+}) {
+  return (
+    <Sheet open={clientId !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        {clientId && <ClientDetail key={clientId} clientId={clientId} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose: () => void; onEdit: (client: Client) => void }) {
+  const me = useCurrentUser();
+  const { data: client, error } = useClient(clientId);
+  const archive = useArchiveClient();
+  const [confirming, setConfirming] = useState(false);
+
+  if (error) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle>Client</SheetTitle>
+          <SheetDescription className="sr-only">The client could not be loaded.</SheetDescription>
+        </SheetHeader>
+        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(error)}
+        </p>
+      </>
+    );
+  }
+  if (!client) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle className="sr-only">Loading client</SheetTitle>
+          <SheetDescription className="sr-only">Loading the client.</SheetDescription>
+          <Skeleton className="h-6 w-48" />
+        </SheetHeader>
+        <div className="grid gap-2 px-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-8" />
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  const archived = client.archivedAt !== null;
+  const canWrite = canWriteClients(me.role) && !archived;
+
+  const onArchive = () => {
+    archive.mutate(client.id, {
+      onSuccess: (saved) => {
+        toast.success(`${saved.name} archived.`);
+        setConfirming(false);
+        onClose();
+      },
+      onError: (e) => toast.error(errorMessage(e)),
+    });
+  };
+
+  const fields: [string, React.ReactNode][] = [
+    ["Manager", client.manager.id === me.id ? `${client.manager.name} (you)` : client.manager.name],
+    ["Industry", client.industry],
+    ["City", client.city],
+    ["State", client.state],
+    ["Address", client.address],
+    ["GSTIN", client.gstin && <span className="font-mono">{client.gstin}</span>],
+    ["Fee", client.feePaise === null ? null : <span className="tabular">{formatPaise(client.feePaise)}</span>],
+    ["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]],
+    ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],
+    ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],
+    ["Closing date", client.closingDate && formatBusinessDate(client.closingDate)],
+    ["Added", formatDateTime(client.createdAt)],
+  ];
+
+  return (
+    <>
+      <SheetHeader className="pr-12">
+        <p className="font-mono text-xs text-muted-foreground">{clientCode(client.code)}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <SheetTitle>{client.name}</SheetTitle>
+          <ClientStatusBadge status={client.status} />
+        </div>
+        <SheetDescription>{[client.industry, client.city].filter(Boolean).join(" · ") || "Client details and contacts."}</SheetDescription>
+        {canWrite && (
+          <div className="mt-2 flex gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(client)}>
+              <Pencil /> Edit
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+              <Archive /> Archive
+            </Button>
+          </div>
+        )}
+      </SheetHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+        {client.archivedAt && (
+          <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+            Archived on {formatDateTime(client.archivedAt)}. It is hidden from the list and can no longer be edited.
+          </p>
+        )}
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          {fields.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-words whitespace-pre-line">{value ?? <span className="text-muted-foreground">—</span>}</dd>
+            </div>
+          ))}
+        </dl>
+        <ClientContacts clientId={client.id} canWrite={canWrite} />
+      </div>
+      <ArchiveDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Archive ${client.name}?`}
+        description="It leaves the clients list and can no longer be edited. Its history stays."
+        confirmLabel="Archive client"
+        pending={archive.isPending}
+        onConfirm={onArchive}
+      />
+    </>
+  );
+}

@@ -1,0 +1,108 @@
+import { MAX_PAGE_SIZE } from "@fa/shared";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import { unwrap } from "@/lib/api/errors";
+import type { components, operations } from "@/lib/api/schema";
+
+export type Client = components["schemas"]["ClientResponse"];
+export type CreateClientBody = components["schemas"]["CreateClientDto"];
+export type UpdateClientBody = components["schemas"]["UpdateClientDto"];
+export type ClientListParams = NonNullable<operations["ClientsController_list"]["parameters"]["query"]>;
+export type ClientContact = components["schemas"]["ClientContactResponse"];
+export type CreateContactBody = components["schemas"]["CreateClientContactDto"];
+export type UpdateContactBody = components["schemas"]["UpdateClientContactDto"];
+
+/**
+ * Every key of this module starts with the slug, so one invalidation refreshes the list, the open
+ * client and its contacts (a contact change also changes the list's primary contact).
+ */
+const CLIENTS = "clients";
+
+/** One page of clients (`GET /clients`). The previous page stays on screen while the next loads. */
+export function useClients(params: ClientListParams) {
+  return useQuery({
+    queryKey: [CLIENTS, "list", params],
+    queryFn: () => unwrap(api.GET("/clients", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One client (`GET /clients/:id`); archived clients still load. */
+export function useClient(id: string) {
+  return useQuery({
+    queryKey: [CLIENTS, "detail", id],
+    queryFn: () => unwrap(api.GET("/clients/{id}", { params: { path: { id } } })),
+  });
+}
+
+/**
+ * Active Managers the Owner can hand a client to (`GET /employees?role=MANAGER`, active only).
+ * One page of `MAX_PAGE_SIZE` covers the agency; only the Owner calls it.
+ */
+export function useManagerOptions(enabled: boolean) {
+  return useQuery({
+    queryKey: [CLIENTS, "managers"],
+    queryFn: () => unwrap(api.GET("/employees", { params: { query: { role: "MANAGER", pageSize: MAX_PAGE_SIZE } } })),
+    enabled,
+  });
+}
+
+export function useCreateClient() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateClientBody) => unwrap(api.POST("/clients", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+export function useUpdateClient() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateClientBody }) => unwrap(api.PATCH("/clients/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+/** Archives a client (`POST /clients/:id/archive`). There is no unarchive (D-016). */
+export function useArchiveClient() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/clients/{id}/archive", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+/** One page of a client's active contacts (`GET /clients/:clientId/contacts`). */
+export function useClientContacts(clientId: string, page: number) {
+  return useQuery({
+    queryKey: [CLIENTS, "contacts", clientId, page],
+    queryFn: () => unwrap(api.GET("/clients/{clientId}/contacts", { params: { path: { clientId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCreateContact(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateContactBody) => unwrap(api.POST("/clients/{clientId}/contacts", { params: { path: { clientId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+/** Edits a contact; `isPrimary: true` makes it the client's primary and clears the others (D-016). */
+export function useUpdateContact(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateContactBody }) =>
+      unwrap(api.PATCH("/clients/{clientId}/contacts/{id}", { params: { path: { clientId, id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+export function useArchiveContact(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/clients/{clientId}/contacts/{id}/archive", { params: { path: { clientId, id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
