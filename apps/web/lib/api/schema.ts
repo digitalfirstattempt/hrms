@@ -468,6 +468,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payslips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payslips/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayrollController_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payslips/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payslips/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/announcements": {
         parameters: {
             query?: never;
@@ -1247,6 +1311,59 @@ export interface components {
             /** @example No receipt attached. */
             note: string;
         };
+        PayslipEmployee: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            designation: string | null;
+            department: string | null;
+            /** @enum {string} */
+            employeeType: "FULL_TIME" | "INTERN";
+            /** @enum {string} */
+            paymentFrequency: "MONTHLY" | "WEEKLY";
+            /** Format: date */
+            joiningDate: string | null;
+        };
+        PersonSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        PayslipResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            /** @example 2026-10 */
+            month: string;
+            grossPaise: number;
+            employee: components["schemas"]["PayslipEmployee"];
+            generatedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PayslipPage: {
+            items: components["schemas"]["PayslipResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totalGrossPaise: number;
+        };
+        RunPayrollDto: {
+            /** @example 2026-10 */
+            month: string;
+        };
+        PayrollRunResponse: {
+            /** @example 2026-10 */
+            month: string;
+            created: number;
+            alreadyGenerated: number;
+            missingSalary: number;
+        };
         AnnouncementAuthor: {
             /** Format: uuid */
             id: string;
@@ -1337,13 +1454,6 @@ export interface components {
         };
         ReviewFeedbackDto: {
             reply?: string | null;
-        };
-        PersonSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
         };
         TaskResponse: {
             /** Format: uuid */
@@ -2805,6 +2915,118 @@ export interface operations {
             };
             /** @description Already approved or rejected. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayslipPage"];
+                };
+            };
+        };
+    };
+    PayrollController_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPayrollDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunResponse"];
+                };
+            };
+            /** @description A bad month, or a month that has not started. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayslipResponse"];
+                };
+            };
+            /** @description This payslip was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payslip as a PDF, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description This payslip was not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

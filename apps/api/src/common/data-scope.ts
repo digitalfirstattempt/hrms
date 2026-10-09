@@ -171,6 +171,24 @@ export function expenseScope(user: Caller): Prisma.ExpenseWhereInput {
 }
 
 /**
+ * Payslips (T-504, D-027) show salaries, so they follow the salary rule (D-014): the Owner and
+ * Accounts see every payslip; everyone else none, their own included (no self-service yet).
+ */
+export function payslipScope(user: Caller): Prisma.PayslipWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return {};
+    case 'MANAGER':
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
  * Announcements a caller may read (T-404, D-018). The audience follows the author: the Owner's
  * posts reach everyone; anyone else's reach the people up to two levels below them
  * (a TL's recruiters; a Manager's TLs, their recruiters and Accounts). So a caller sees posts by

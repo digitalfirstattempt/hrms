@@ -11,6 +11,7 @@ import { FeedbackModule } from './feedback/feedback.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MeetingsModule } from './meetings/meetings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { PayrollModule } from './payroll/payroll.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
@@ -29,6 +30,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     CandidatesModule,
     ClientsModule,
     ExpensesModule,
+    PayrollModule,
     AnnouncementsModule,
     FeedbackModule,
     TasksModule,

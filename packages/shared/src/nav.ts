@@ -1,3 +1,4 @@
+import { SALARY_ROLES } from "./employees.js";
 import type { Role } from "./roles.js";
 
 /** Icon names are lucide-react component names; apps/web maps them to components. */
@@ -26,7 +27,8 @@ export interface NavSection {
 
 // Who can open which module. Matches the role sidebars in the Figma file (docs/design/figma-plugin/smoke.mjs MENUS),
 // except Attendance and Announcements, which every employee needs, and Employees, which every signed-in user may
-// read (T-401, D-013; only BOSS and MANAGER edit, enforced by the API).
+// read (T-401, D-013; only BOSS and MANAGER edit, enforced by the API), and Payroll, which shows salaries and so
+// follows SALARY_ROLES (T-504, D-027).
 const LEADERSHIP: Role[] = ["BOSS", "MANAGER"];
 const RECRUITING: Role[] = [...LEADERSHIP, "TL", "RECRUITER"];
 const LEADERSHIP_TL: Role[] = [...LEADERSHIP, "TL"];
@@ -69,7 +71,7 @@ export const NAV: NavSection[] = [
       { slug: "invoices", title: "Invoices", icon: "FileText", purpose: "Raise invoices to clients for successful joinings.", roles: LEADERSHIP_ACCOUNTS },
       { slug: "payments", title: "Payments", icon: "Wallet", purpose: "Record client payments received and track outstanding amounts.", roles: LEADERSHIP_ACCOUNTS },
       { slug: "expenses", title: "Expenses", icon: "Receipt", purpose: "Log and approve business expenses.", roles: LEADERSHIP_ACCOUNTS },
-      { slug: "payroll", title: "Payroll", icon: "Banknote", purpose: "Monthly salaries, incentives and payslips for employees.", roles: LEADERSHIP_ACCOUNTS },
+      { slug: "payroll", title: "Payroll", icon: "Banknote", purpose: "Run monthly payroll from each employee's salary and download payslips.", roles: [...SALARY_ROLES] },
     ],
   },
   {
