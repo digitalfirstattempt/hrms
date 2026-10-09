@@ -1,0 +1,553 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { ROLES, type Role } from '@fa/shared';
+import request from 'supertest';
+import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/app.setup.js';
+import { hashPassword } from './../src/auth/password.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+
+const PASSWORD = 'correct-horse-battery';
+
+type TestUser = { id: string; email: string; role: Role };
+
+describe('Clients (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const userIds: string[] = [];
+  const cookies = new Map<string, string>();
+
+  async function createDeepa(
+    role: Role,
+    reportsToId: string | null = null,
+  ): Promise<TestUser> {
+    const user = await prisma.user.create({
+      data: {
+        name: 'Deepa',
+        email: `deepa+${randomUUID()}@example.test`,
+        passwordHash: await hashPassword(PASSWORD),
+        role,
+        reportsToId,
+      },
+      select: { id: true, email: true, role: true },
+    });
+    userIds.push(user.id);
+    return user;
+  }
+
+  /** Signs in as this user (once) and returns the `fa_session=...` cookie. */
+  async function sessionFor(user: TestUser) {
+    const cached = cookies.get(user.id);
+    if (cached) return cached;
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email: user.email, password: PASSWORD })
+      .expect(200);
+    const header = res.headers['set-cookie'] as unknown as string[];
+    const cookie = header
+      .find((c) => c.startsWith('fa_session='))!
+      .split(';')[0];
+    cookies.set(user.id, cookie);
+    return cookie;
+  }
+
+  const http = () => request(app.getHttpServer());
+
+  /**
+   * `get(...)` and `send(...)` resolve to `{ expect }`, used as `.then((r) => r.expect(200))`.
+   * They sign in before building the request, because supertest starts listening when a
+   * request is built, and wrap it because a supertest request is itself a thenable.
+   */
+  type Pending = { expect: (status: number) => request.Test };
+  const pending = (test: request.Test): Pending => ({
+    expect: (status) => test.expect(status),
+  });
+
+  async function get(user: TestUser, path: string): Promise<Pending> {
+    const cookie = await sessionFor(user);
+    return pending(http().get(`/api/v1${path}`).set('Cookie', cookie));
+  }
+
+  async function send(
+    user: TestUser,
+    method: 'post' | 'patch',
+    path: string,
+    body?: object,
+  ): Promise<Pending> {
+    const cookie = await sessionFor(user);
+    return pending(
+      http()
+        [method](`/api/v1${path}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body),
+    );
+  }
+
+  /** An Owner, two Managers, a TL under the first, and an Accounts user. */
+  async function org() {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const otherManager = await createDeepa('MANAGER', boss.id);
+    const tl = await createDeepa('TL', manager.id);
+    const accounts = await createDeepa('ACCOUNTS', manager.id);
+    return { boss, manager, otherManager, tl, accounts };
+  }
+
+  /** A unique client name, so a test's search only finds its own rows. */
+  const uniqueName = () => `Deepa Textiles ${randomUUID().slice(0, 8)}`;
+
+  /** A client run by `manager`, created directly in the database. */
+  async function seedClient(
+    manager: TestUser,
+    name = uniqueName(),
+    extra: { status?: 'ACTIVE' | 'ON_HOLD' | 'CLOSED'; city?: string } = {},
+  ) {
+    return prisma.client.create({
+      data: { name, managerId: manager.id, createdById: manager.id, ...extra },
+      select: { id: true, code: true, name: true },
+    });
+  }
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    configureApp(app);
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    const owned = {
+      OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
+    };
+    await prisma.clientContact.deleteMany({ where: { client: owned } });
+    await prisma.client.deleteMany({ where: owned });
+    // Lowest rung first: reportsToId restricts deletes.
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  describe('GET /clients', () => {
+    it('the Owner and Accounts see every client; a Manager only their own', async () => {
+      const { boss, manager, otherManager, accounts } = await org();
+      const tag = randomUUID().slice(0, 8);
+      const mine = await seedClient(manager, `Deepa Mills ${tag}`);
+      const theirs = await seedClient(otherManager, `Deepa Foods ${tag}`);
+
+      for (const user of [boss, accounts]) {
+        const res = await get(user, `/clients?q=${tag}`).then((r) =>
+          r.expect(200),
+        );
+        expect(res.body.total).toBe(2);
+        expect(res.body.items.map((c: { id: string }) => c.id).sort()).toEqual(
+          [mine.id, theirs.id].sort(),
+        );
+      }
+
+      const res = await get(manager, `/clients?q=${tag}`).then((r) =>
+        r.expect(200),
+      );
+      expect(res.body).toMatchObject({
+        total: 1,
+        page: 1,
+        items: [
+          { id: mine.id, manager: { id: manager.id }, primaryContact: null },
+        ],
+      });
+    });
+
+    it('searches by code, filters by status, sorts and pages', async () => {
+      const { boss, manager } = await org();
+      const tag = randomUUID().slice(0, 8);
+      const a = await seedClient(manager, `Deepa A ${tag}`, { city: 'Pune' });
+      const b = await seedClient(manager, `Deepa B ${tag}`, {
+        status: 'ON_HOLD',
+      });
+
+      const byCode = await get(
+        boss,
+        `/clients?q=CLI-${String(a.code).padStart(4, '0')}`,
+      ).then((r) => r.expect(200));
+      expect(byCode.body.items.map((c: { id: string }) => c.id)).toContain(
+        a.id,
+      );
+
+      const onHold = await get(boss, `/clients?q=${tag}&status=ON_HOLD`).then(
+        (r) => r.expect(200),
+      );
+      expect(onHold.body.items.map((c: { id: string }) => c.id)).toEqual([
+        b.id,
+      ]);
+
+      const page2 = await get(
+        boss,
+        `/clients?q=${tag}&sort=-name&pageSize=1&page=2`,
+      ).then((r) => r.expect(200));
+      expect(page2.body).toMatchObject({
+        total: 2,
+        page: 2,
+        pageSize: 1,
+        items: [{ id: a.id }],
+      });
+    });
+
+    it.each([
+      'pageSize=0',
+      'pageSize=1000',
+      'sort=passwordHash',
+      'status=OPEN',
+      'managerId=nope',
+    ])('rejects ?%s (400)', async (query) => {
+      const { boss } = await org();
+      await get(boss, `/clients?${query}`).then((r) => r.expect(400));
+    });
+
+    it.each<Role>(['TL', 'RECRUITER'])('a %s gets 403', async (role) => {
+      const user = await createDeepa(role);
+      await get(user, '/clients').then((r) => r.expect(403));
+    });
+  });
+
+  describe('GET /clients/:id', () => {
+    it("a Manager gets 404 for another manager's client; Accounts reads it", async () => {
+      const { manager, otherManager, accounts } = await org();
+      const theirs = await seedClient(otherManager);
+      await get(manager, `/clients/${theirs.id}`).then((r) => r.expect(404));
+      const res = await get(accounts, `/clients/${theirs.id}`).then((r) =>
+        r.expect(200),
+      );
+      expect(res.body).toMatchObject({ id: theirs.id, name: theirs.name });
+    });
+
+    it('rejects an id that is not a UUID (400)', async () => {
+      const { boss } = await org();
+      await get(boss, '/clients/42').then((r) => r.expect(400));
+    });
+  });
+
+  describe('POST /clients', () => {
+    it('the Owner creates a client for a Manager (201)', async () => {
+      const { boss, manager } = await org();
+      const name = uniqueName();
+      const res = await send(boss, 'post', '/clients', {
+        name: `  ${name}  `,
+        managerId: manager.id,
+        industry: 'BFSI',
+        gstin: '27aapfu0939f1zv',
+        city: 'Pune',
+        state: 'Maharashtra',
+        billingDays: 90,
+        feeModel: 'PER_SELECTION',
+        feePaise: 2500000,
+        targetJoinings: 10,
+        closingDate: '2027-03-31',
+      }).then((r) => r.expect(201));
+      expect(res.body).toMatchObject({
+        name,
+        status: 'ACTIVE',
+        gstin: '27AAPFU0939F1ZV',
+        billingDays: 90,
+        feeModel: 'PER_SELECTION',
+        feePaise: 2500000,
+        closingDate: '2027-03-31',
+        manager: { id: manager.id, name: 'Deepa' },
+        primaryContact: null,
+        archivedAt: null,
+      });
+      expect(typeof res.body.code).toBe('number');
+      const stored = await prisma.client.findUniqueOrThrow({
+        where: { id: res.body.id },
+        select: { createdById: true },
+      });
+      expect(stored.createdById).toBe(boss.id);
+    });
+
+    it('a Manager creates a client they run (201)', async () => {
+      const { manager } = await org();
+      const res = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      expect(res.body).toMatchObject({
+        manager: { id: manager.id },
+        feeModel: 'PER_JOINING',
+      });
+    });
+
+    it('a Manager cannot give a client to another manager (403)', async () => {
+      const { manager, otherManager } = await org();
+      const res = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        managerId: otherManager.id,
+      }).then((r) => r.expect(403));
+      expect(res.body.message).toBe(
+        'Only the Owner can give a client to another manager.',
+      );
+    });
+
+    it('the Owner must name an active Manager (400)', async () => {
+      const { boss, tl } = await org();
+      const missing = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(400));
+      expect(missing.body.message).toBe(
+        'Choose the manager who runs this client.',
+      );
+      await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        managerId: tl.id,
+      }).then((r) => r.expect(400));
+    });
+
+    it.each([
+      { name: '   ' },
+      { name: 'Deepa', gstin: '27AAPFU0939F1Z' },
+      { name: 'Deepa', feePaise: -1 },
+      { name: 'Deepa', feePaise: 12.5 },
+      { name: 'Deepa', closingDate: '2027-02-30' },
+      { name: 'Deepa', status: null },
+      { name: 'Deepa', createdById: randomUUID() },
+    ])('rejects invalid input %o (400)', async (body) => {
+      const { manager } = await org();
+      await send(manager, 'post', '/clients', body).then((r) => r.expect(400));
+    });
+
+    it.each<Role>(['ACCOUNTS', 'TL', 'RECRUITER'])(
+      'a %s gets 403',
+      async (role) => {
+        const user = await createDeepa(role);
+        await send(user, 'post', '/clients', { name: uniqueName() }).then((r) =>
+          r.expect(403),
+        );
+      },
+    );
+
+    it('needs X-Requested-With (403)', async () => {
+      const { manager } = await org();
+      const cookie = await sessionFor(manager);
+      await http()
+        .post('/api/v1/clients')
+        .set('Cookie', cookie)
+        .send({ name: uniqueName() })
+        .expect(403);
+    });
+  });
+
+  describe('PATCH /clients/:id', () => {
+    it('a Manager edits and clears fields on their own client (200)', async () => {
+      const { manager } = await org();
+      const client = await seedClient(manager, uniqueName(), { city: 'Pune' });
+      const res = await send(manager, 'patch', `/clients/${client.id}`, {
+        status: 'ON_HOLD',
+        city: '',
+        feePaise: 100000,
+      }).then((r) => r.expect(200));
+      expect(res.body).toMatchObject({
+        id: client.id,
+        name: client.name,
+        status: 'ON_HOLD',
+        city: null,
+        feePaise: 100000,
+      });
+    });
+
+    it('null fails on a required field (400)', async () => {
+      const { manager } = await org();
+      const client = await seedClient(manager);
+      for (const body of [{ name: null }, { managerId: null }]) {
+        await send(manager, 'patch', `/clients/${client.id}`, body).then((r) =>
+          r.expect(400),
+        );
+      }
+    });
+
+    it("a Manager gets 404 on another manager's client; Accounts 403", async () => {
+      const { manager, otherManager, accounts } = await org();
+      const theirs = await seedClient(otherManager);
+      await send(manager, 'patch', `/clients/${theirs.id}`, {
+        name: 'Deepa',
+      }).then((r) => r.expect(404));
+      await send(accounts, 'patch', `/clients/${theirs.id}`, {
+        name: 'Deepa',
+      }).then((r) => r.expect(403));
+    });
+
+    it('the Owner moves a client to another manager', async () => {
+      const { boss, manager, otherManager } = await org();
+      const client = await seedClient(manager);
+      const res = await send(boss, 'patch', `/clients/${client.id}`, {
+        managerId: otherManager.id,
+      }).then((r) => r.expect(200));
+      expect(res.body.manager.id).toBe(otherManager.id);
+      await get(manager, `/clients/${client.id}`).then((r) => r.expect(404));
+      await get(otherManager, `/clients/${client.id}`).then((r) =>
+        r.expect(200),
+      );
+    });
+
+    it('a Manager cannot move their client to another manager (403)', async () => {
+      const { manager, otherManager } = await org();
+      const client = await seedClient(manager);
+      await send(manager, 'patch', `/clients/${client.id}`, {
+        managerId: otherManager.id,
+      }).then((r) => r.expect(403));
+    });
+  });
+
+  describe('POST /clients/:id/archive', () => {
+    it('archives a client: hidden from the list, still readable, no more edits', async () => {
+      const { manager } = await org();
+      const client = await seedClient(manager);
+      const res = await send(
+        manager,
+        'post',
+        `/clients/${client.id}/archive`,
+      ).then((r) => r.expect(200));
+      expect(res.body.archivedAt).toEqual(expect.any(String));
+
+      const list = await get(manager, `/clients?q=${client.name}`).then((r) =>
+        r.expect(200),
+      );
+      expect(list.body.total).toBe(0);
+      await get(manager, `/clients/${client.id}`).then((r) => r.expect(200));
+      await send(manager, 'post', `/clients/${client.id}/archive`).then((r) =>
+        r.expect(404),
+      );
+      await send(manager, 'patch', `/clients/${client.id}`, {
+        name: 'Deepa',
+      }).then((r) => r.expect(404));
+    });
+
+    it("a Manager gets 404 on another manager's client; Accounts 403", async () => {
+      const { manager, otherManager, accounts } = await org();
+      const theirs = await seedClient(otherManager);
+      await send(manager, 'post', `/clients/${theirs.id}/archive`).then((r) =>
+        r.expect(404),
+      );
+      await send(accounts, 'post', `/clients/${theirs.id}/archive`).then((r) =>
+        r.expect(403),
+      );
+    });
+  });
+
+  describe('/clients/:clientId/contacts', () => {
+    it('keeps one primary contact and shows it on the client', async () => {
+      const { manager, accounts } = await org();
+      const client = await seedClient(manager);
+      const path = `/clients/${client.id}/contacts`;
+      const first = await send(manager, 'post', path, {
+        name: 'Deepa',
+        email: 'Deepa@Example.test',
+        isPrimary: true,
+      }).then((r) => r.expect(201));
+      expect(first.body).toMatchObject({
+        clientId: client.id,
+        email: 'Deepa@Example.test',
+        isPrimary: true,
+      });
+      const second = await send(manager, 'post', path, {
+        name: 'Deepa K',
+        phone: '+91 98765 43210',
+        isPrimary: true,
+      }).then((r) => r.expect(201));
+
+      const list = await get(accounts, path).then((r) => r.expect(200));
+      expect(list.body).toMatchObject({
+        total: 2,
+        items: [
+          { id: second.body.id, isPrimary: true },
+          { id: first.body.id, isPrimary: false },
+        ],
+      });
+      const detail = await get(manager, `/clients/${client.id}`).then((r) =>
+        r.expect(200),
+      );
+      expect(detail.body.primaryContact).toEqual({
+        id: second.body.id,
+        name: 'Deepa K',
+        email: null,
+        phone: '+91 98765 43210',
+      });
+
+      await send(manager, 'patch', `${path}/${first.body.id}`, {
+        isPrimary: true,
+        designation: 'HR Manager',
+      }).then((r) => r.expect(200));
+      const after = await get(manager, path).then((r) => r.expect(200));
+      expect(after.body.items[0]).toMatchObject({
+        id: first.body.id,
+        isPrimary: true,
+        designation: 'HR Manager',
+      });
+      expect(after.body.items[1]).toMatchObject({ isPrimary: false });
+
+      const archived = await send(
+        manager,
+        'post',
+        `${path}/${first.body.id}/archive`,
+      ).then((r) => r.expect(200));
+      expect(archived.body).toMatchObject({ isPrimary: false });
+      const left = await get(manager, path).then((r) => r.expect(200));
+      expect(left.body.total).toBe(1);
+    });
+
+    it('rejects invalid input (400)', async () => {
+      const { manager } = await org();
+      const client = await seedClient(manager);
+      const path = `/clients/${client.id}/contacts`;
+      for (const body of [
+        { name: '' },
+        { name: 'Deepa', email: 'not-an-email' },
+        { name: 'Deepa', phone: 'call me' },
+        { name: 'Deepa', isPrimary: 'yes' },
+      ]) {
+        await send(manager, 'post', path, body).then((r) => r.expect(400));
+      }
+    });
+
+    it("a Manager gets 404 on another manager's client; Accounts cannot write", async () => {
+      const { manager, otherManager, accounts } = await org();
+      const theirs = await seedClient(otherManager);
+      const contact = await prisma.clientContact.create({
+        data: { clientId: theirs.id, name: 'Deepa' },
+        select: { id: true },
+      });
+      const path = `/clients/${theirs.id}/contacts`;
+      await get(manager, path).then((r) => r.expect(404));
+      await send(manager, 'post', path, { name: 'Deepa' }).then((r) =>
+        r.expect(404),
+      );
+      await send(manager, 'patch', `${path}/${contact.id}`, {
+        name: 'Deepa',
+      }).then((r) => r.expect(404));
+      await send(accounts, 'post', path, { name: 'Deepa' }).then((r) =>
+        r.expect(403),
+      );
+      await send(accounts, 'post', `${path}/${contact.id}/archive`).then((r) =>
+        r.expect(403),
+      );
+    });
+
+    it('a contact id under another client is a 404', async () => {
+      const { manager } = await org();
+      const a = await seedClient(manager);
+      const b = await seedClient(manager);
+      const contact = await prisma.clientContact.create({
+        data: { clientId: a.id, name: 'Deepa' },
+        select: { id: true },
+      });
+      await send(manager, 'patch', `/clients/${b.id}/contacts/${contact.id}`, {
+        name: 'Deepa',
+      }).then((r) => r.expect(404));
+    });
+  });
+});

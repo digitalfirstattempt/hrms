@@ -1,0 +1,162 @@
+import {
+  CLIENT_FEE_MODELS,
+  CLIENT_STATUSES,
+  type ClientFeeModel,
+  type ClientStatus,
+} from '@fa/shared';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import { trim, trimOrNull } from '../../common/text.js';
+
+/** GSTIN: 2-digit state code, PAN (5 letters, 4 digits, 1 letter), entity number, `Z`, check character. */
+export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+/** Largest value of a Prisma `Int` column (₹2.14 crore in paise). */
+const INT_MAX = 2_147_483_647;
+
+/** Optional, but `null` fails: for required columns that have a default or come from the session. */
+const unlessUndefined = ValidateIf(
+  (_: object, value: unknown) => value !== undefined,
+);
+
+export class CreateClientDto {
+  @ApiProperty({ example: 'Deepa Textiles Pvt Ltd' })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Enter the client name.' })
+  @MaxLength(160)
+  name: string;
+
+  /**
+   * The Manager who runs the client. The Owner must choose one; a Manager may leave it out
+   * (the client is theirs) and may not name anyone else.
+   */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @unlessUndefined
+  @IsUUID('all', { message: 'Choose the manager who runs this client.' })
+  managerId?: string;
+
+  @ApiPropertyOptional({ enum: CLIENT_STATUSES, default: 'ACTIVE' })
+  @unlessUndefined
+  @IsIn(CLIENT_STATUSES, { message: 'Choose active, on hold or closed.' })
+  status?: ClientStatus;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'BFSI' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  industry?: string | null;
+
+  /** 15-character GST number. Stored upper-case. */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '27AAPFU0939F1ZV',
+  })
+  @Transform(({ value }: { value: unknown }) => {
+    const text = trimOrNull({ value });
+    return typeof text === 'string' ? text.toUpperCase() : text;
+  })
+  @IsOptional()
+  @Matches(GSTIN_PATTERN, {
+    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
+  })
+  gstin?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  address?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Pune' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  city?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Maharashtra' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  state?: string | null;
+
+  /** Lock-in: days after a joining before the placement is billable (D-012). */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: 3650,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Billing days must be a whole number.' })
+  @Min(0, { message: 'Billing days cannot be negative.' })
+  @Max(3650, { message: 'Billing days can be at most 3650.' })
+  billingDays?: number | null;
+
+  @ApiPropertyOptional({ enum: CLIENT_FEE_MODELS, default: 'PER_JOINING' })
+  @unlessUndefined
+  @IsIn(CLIENT_FEE_MODELS, { message: 'Choose per joining or per selection.' })
+  feeModel?: ClientFeeModel;
+
+  /** Agreed fee per joining or selection, in paise (₹1 = 100). */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: INT_MAX,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the fee in whole paise.' })
+  @Min(0, { message: 'The fee cannot be negative.' })
+  @Max(INT_MAX, { message: 'The fee is too large.' })
+  feePaise?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: 100000,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Target joinings must be a whole number.' })
+  @Min(0, { message: 'Target joinings cannot be negative.' })
+  @Max(100000, { message: 'Target joinings can be at most 100000.' })
+  targetJoinings?: number | null;
+
+  /** Optional end of the agreement, `YYYY-MM-DD`. */
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2027-03-31',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Enter the closing date as YYYY-MM-DD.',
+  })
+  @IsISO8601(
+    { strict: true },
+    { message: 'Enter a real closing date as YYYY-MM-DD.' },
+  )
+  closingDate?: string | null;
+}

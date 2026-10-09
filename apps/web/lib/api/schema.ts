@@ -132,6 +132,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_list"];
+        put?: never;
+        post: operations["ClientsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ClientsController_update"];
+        trace?: never;
+    };
+    "/clients/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientContactsController_list"];
+        put?: never;
+        post: operations["ClientContactsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ClientContactsController_update"];
+        trace?: never;
+    };
+    "/clients/{clientId}/contacts/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientContactsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -246,6 +342,159 @@ export interface components {
             employeeType?: "FULL_TIME" | "INTERN";
             /** @enum {string} */
             paymentFrequency?: "MONTHLY" | "WEEKLY";
+        };
+        ClientManager: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ClientPrimaryContact: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string | null;
+            phone: string | null;
+        };
+        ClientResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            industry: string | null;
+            gstin: string | null;
+            address: string | null;
+            city: string | null;
+            state: string | null;
+            billingDays: number | null;
+            /** @enum {string} */
+            feeModel: "PER_JOINING" | "PER_SELECTION";
+            feePaise: number | null;
+            targetJoinings: number | null;
+            /** Format: date */
+            closingDate: string | null;
+            manager: components["schemas"]["ClientManager"];
+            primaryContact: components["schemas"]["ClientPrimaryContact"] | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientPage: {
+            items: components["schemas"]["ClientResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateClientDto: {
+            /** @example Deepa Textiles Pvt Ltd */
+            name: string;
+            /** Format: uuid */
+            managerId?: string;
+            /**
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            /** @example BFSI */
+            industry?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            address?: string | null;
+            /** @example Pune */
+            city?: string | null;
+            /** @example Maharashtra */
+            state?: string | null;
+            billingDays?: number | null;
+            /**
+             * @default PER_JOINING
+             * @enum {string}
+             */
+            feeModel: "PER_JOINING" | "PER_SELECTION";
+            feePaise?: number | null;
+            targetJoinings?: number | null;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            closingDate?: string | null;
+        };
+        UpdateClientDto: {
+            /** @example Deepa Textiles Pvt Ltd */
+            name?: string;
+            /** Format: uuid */
+            managerId?: string;
+            /**
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            /** @example BFSI */
+            industry?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            address?: string | null;
+            /** @example Pune */
+            city?: string | null;
+            /** @example Maharashtra */
+            state?: string | null;
+            billingDays?: number | null;
+            /**
+             * @default PER_JOINING
+             * @enum {string}
+             */
+            feeModel: "PER_JOINING" | "PER_SELECTION";
+            feePaise?: number | null;
+            targetJoinings?: number | null;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            closingDate?: string | null;
+        };
+        ClientContactResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            name: string;
+            designation: string | null;
+            email: string | null;
+            phone: string | null;
+            isPrimary: boolean;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        ClientContactPage: {
+            items: components["schemas"]["ClientContactResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateClientContactDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example HR Manager */
+            designation?: string | null;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @example +91 98765 43210 */
+            phone?: string | null;
+            /** @default false */
+            isPrimary: boolean;
+        };
+        UpdateClientContactDto: {
+            /** @example Deepa */
+            name?: string;
+            /** @example HR Manager */
+            designation?: string | null;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @example +91 98765 43210 */
+            phone?: string | null;
+            /** @default false */
+            isPrimary: boolean;
         };
     };
     responses: never;
@@ -530,6 +779,299 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or outside your team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "ACTIVE" | "ON_HOLD" | "CLOSED";
+                managerId?: string;
+                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPage"];
+                };
+            };
+        };
+    };
+    ClientsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Invalid input or manager. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager named another manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Invalid input or manager. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager named another manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientContactsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientContactPage"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientContactsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientContactDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientContactResponse"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientContactsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientContactDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientContactResponse"];
+                };
+            };
+            /** @description Contact not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientContactsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientContactResponse"];
+                };
+            };
+            /** @description Contact not found or not yours. */
             404: {
                 headers: {
                     [name: string]: unknown;
