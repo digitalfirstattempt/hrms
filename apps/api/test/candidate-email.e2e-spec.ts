@@ -31,7 +31,10 @@ describe('Candidate email (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     configureApp(app);
-    await app.init();
+    // Listen on 127.0.0.1 ourselves (T-025). Otherwise supertest listens on `::` port 0 per
+    // request and calls 127.0.0.1; macOS can hand out a port another process holds on
+    // 127.0.0.1, and that process answers instead (a stray 400).
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
 
     const owner = await prisma.user.create({

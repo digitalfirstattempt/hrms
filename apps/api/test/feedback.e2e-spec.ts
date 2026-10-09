@@ -85,8 +85,8 @@ describe('Daily feedback (e2e)', () => {
     app = moduleFixture.createNestApplication();
     configureApp(app);
     // Listening once lets a request build its cookie with a nested login call (supertest otherwise
-    // opens and closes the server per request).
-    await app.listen(0);
+    // opens and closes the server per request). On 127.0.0.1 so no other process answers (T-025).
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
   });
 
