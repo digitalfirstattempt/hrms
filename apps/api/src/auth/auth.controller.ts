@@ -1,14 +1,24 @@
-import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   ApiNoContentResponse,
   ApiOkResponse,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
 import { CurrentUser } from './current-user.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
+import { TooManyLoginAttemptsException } from './login-throttle.js';
 import { SessionUser } from './dto/session-user.response.js';
 import { Public } from './public.decorator.js';
 import {
@@ -30,11 +40,26 @@ export class AuthController {
   @HttpCode(200)
   @ApiOkResponse({ type: SessionUser })
   @ApiUnauthorizedResponse({ description: 'Email or password is incorrect.' })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Too many failed sign-ins for this email or IP. `Retry-After` gives the wait in seconds.',
+  })
   async login(
     @Body() body: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionUser> {
-    const { user, token } = await this.auth.login(body.email, body.password);
+    let session: Awaited<ReturnType<AuthService['login']>>;
+    try {
+      // `req.ip` follows `trust proxy` (TRUST_PROXY_HOPS, set in main.ts).
+      session = await this.auth.login(body.email, body.password, req.ip ?? '');
+    } catch (err) {
+      if (err instanceof TooManyLoginAttemptsException) {
+        res.setHeader('Retry-After', String(err.retryAfterSeconds));
+      }
+      throw err;
+    }
+    const { user, token } = session;
     res.cookie(SESSION_COOKIE, token, {
       ...sessionCookieOptions(this.config),
       maxAge: sessionTtlSeconds(this.config) * 1000,

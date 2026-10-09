@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { Clock, LoginThrottle } from './login-throttle.js';
 import { RolesGuard } from './roles.guard.js';
 import { SessionGuard } from './session.guard.js';
 import { jwtSecret, sessionTtlSeconds } from './session.js';
@@ -26,6 +27,8 @@ import { jwtSecret, sessionTtlSeconds } from './session.js';
   // Order matters: SessionGuard sets request.user, then RolesGuard checks its role.
   providers: [
     AuthService,
+    Clock,
+    LoginThrottle,
     { provide: APP_GUARD, useClass: SessionGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

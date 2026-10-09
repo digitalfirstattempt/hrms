@@ -1273,6 +1273,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Too many failed sign-ins for this email or IP. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     AuthController_logout: {
