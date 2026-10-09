@@ -123,6 +123,9 @@ model User {
   salaryChangesMade      SalaryChange[]          @relation("SalaryChangeBy")
   submittedExpenses      Expense[]               @relation("ExpenseSubmittedBy")
   expenseStatusChanges   ExpenseStatusChange[]   @relation("ExpenseStatusChangeBy")
+  announcements          Announcement[]          @relation("AnnouncementCreatedBy")
+  dailyFeedback          DailyFeedback[]         @relation("FeedbackAuthor")
+  feedbackReviewed       DailyFeedback[]         @relation("FeedbackReviewedBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -414,4 +417,47 @@ model ExpenseStatusChange {
   @@index([expenseId])
   @@index([changedById])
   @@map("expense_status_changes")
+}
+
+/// A message to staff (T-404, D-018). Who sees it follows the author's place in the reporting line:
+/// the Owner's reach everyone; a Manager's or TL's reach the people below them. Archived, not deleted.
+model Announcement {
+  id          String    @id @default(uuid())
+  title       String
+  body        String
+  createdById String
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy User @relation("AnnouncementCreatedBy", fields: [createdById], references: [id])
+
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("announcements")
+}
+
+/// A recruiter's end-of-day update (T-404, D-018), one per recruiter per business day.
+/// Their TL reviews it; `reviewedAt` null means it waits for review.
+model DailyFeedback {
+  id           String    @id @default(uuid())
+  authorId     String
+  /// The business day in Asia/Kolkata, set by the API.
+  date         DateTime  @db.Date
+  body         String
+  /// The TL's optional reply, written when they review it.
+  reply        String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  author     User  @relation("FeedbackAuthor", fields: [authorId], references: [id])
+  reviewedBy User? @relation("FeedbackReviewedBy", fields: [reviewedById], references: [id])
+
+  @@unique([authorId, date])
+  @@index([reviewedById])
+  @@index([date])
+  @@index([reviewedAt])
+  @@map("daily_feedback")
 }

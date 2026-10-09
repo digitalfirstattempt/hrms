@@ -1,6 +1,8 @@
 import type { Role } from '@fa/shared';
 import {
+  announcementScope,
   candidateScope,
+  dailyFeedbackScope,
   clientContactScope,
   clientScope,
   expenseScope,
@@ -128,6 +130,49 @@ describe('data scope', () => {
     });
   });
 
+  describe('announcementScope', () => {
+    it('the Owner reads every announcement', () => {
+      expect(announcementScope(as('BOSS'))).toEqual({});
+    });
+
+    it.each<Role>(['MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s reads the Owner, themselves and two levels up their line',
+      (role) => {
+        expect(announcementScope(as(role))).toEqual({
+          OR: [
+            { createdById: ME },
+            { createdBy: { role: 'BOSS' } },
+            { createdBy: { reports: { some: { id: ME } } } },
+            {
+              createdBy: {
+                reports: { some: { reports: { some: { id: ME } } } },
+              },
+            },
+          ],
+        });
+      },
+    );
+  });
+
+  describe('dailyFeedbackScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      [
+        'MANAGER',
+        {
+          author: {
+            OR: [{ reportsToId: ME }, { reportsTo: { reportsToId: ME } }],
+          },
+        },
+      ],
+      ['TL', { author: TEAM }],
+      ['RECRUITER', { authorId: ME }],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(dailyFeedbackScope(as(role))).toEqual(where);
+    });
+  });
+
   describe.each([
     ['interviewScope', interviewScope],
     ['joiningScope', joiningScope],
@@ -170,6 +215,8 @@ describe('data scope', () => {
     ['joiningScope', joiningScope],
     ['stageChangeScope', stageChangeScope],
     ['expenseScope', expenseScope],
+    ['announcementScope', announcementScope],
+    ['dailyFeedbackScope', dailyFeedbackScope],
   ] as const)('%s names the unknown role when it throws', (_name, scope) => {
     const stranger = { id: ME, role: 'VENDOR' as unknown as Role };
     expect(() => scope(stranger)).toThrow(

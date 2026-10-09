@@ -161,6 +161,67 @@ export function expenseScope(user: Caller): Prisma.ExpenseWhereInput {
   }
 }
 
+/**
+ * Announcements a caller may read (T-404, D-018). The audience follows the author: the Owner's
+ * posts reach everyone; anyone else's reach the people up to two levels below them
+ * (a TL's recruiters; a Manager's TLs, their recruiters and Accounts). So a caller sees posts by
+ * the Owner, by themselves, by their manager and by their manager's manager. The Owner sees all.
+ */
+export function announcementScope(user: Caller): Prisma.AnnouncementWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return {
+        OR: [
+          { createdById: user.id },
+          { createdBy: { role: 'BOSS' } },
+          { createdBy: { reports: { some: { id: user.id } } } },
+          {
+            createdBy: {
+              reports: { some: { reports: { some: { id: user.id } } } },
+            },
+          },
+        ],
+      };
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * Daily feedback (T-404): a Recruiter their own; a TL their team's; a Manager the chain below
+ * them (reports and reports' reports); the Owner all. Accounts none.
+ */
+export function dailyFeedbackScope(
+  user: Caller,
+): Prisma.DailyFeedbackWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return {
+        author: {
+          OR: [
+            { reportsToId: user.id },
+            { reportsTo: { reportsToId: user.id } },
+          ],
+        },
+      };
+    case 'TL':
+      return { author: team(user) };
+    case 'RECRUITER':
+      return { authorId: user.id };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** Interviews follow their submission. */
 export function interviewScope(user: Caller): Prisma.InterviewWhereInput {
   return { submission: submissionScope(user) };
