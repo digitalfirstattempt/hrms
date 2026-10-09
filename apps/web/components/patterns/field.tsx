@@ -1,6 +1,6 @@
 import { Label } from "@/components/ui/label";
 
-/** Label, control and client-side error for the client and contact forms. The error's id is `<id>-error`. */
+/** Label, control and client-side error for a form field in a sheet. The error's id is `<id>-error`. */
 export function Field({
   id,
   label,

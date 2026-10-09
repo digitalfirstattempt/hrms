@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-/** Confirms archiving a client or a contact. Records are archived, not deleted; there is no undo yet. */
+/** Confirms archiving a record (a client, a contact, a requirement). Records are archived, not deleted; there is no undo yet. */
 export function ArchiveDialog({
   open,
   onOpenChange,

@@ -8,7 +8,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { ArchiveDialog } from "./archive-dialog";
+import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { ContactForm } from "./contact-form";
 import { useArchiveContact, useClientContacts, useUpdateContact, type ClientContact } from "./queries";
 

@@ -11,7 +11,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { ArchiveDialog } from "./archive-dialog";
+import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { ClientContacts } from "./client-contacts";
 import { ClientStatusBadge } from "./client-status-badge";
 import { canWriteClients, clientCode } from "./format";
