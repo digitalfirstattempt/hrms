@@ -71,8 +71,9 @@ describe('Expenses (e2e)', () => {
       .post('/api/v1/expenses')
       .set('Cookie', cookie)
       .set('X-Requested-With', 'fetch')
-      .send(body)
-      .expect(201);
+      .send(body);
+    // The body in the message says why, when this fails (T-025).
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
     return res.body as { id: string; status: string };
   }
 
@@ -95,7 +96,10 @@ describe('Expenses (e2e)', () => {
     }).compile();
     app = moduleFixture.createNestApplication();
     configureApp(app);
-    await app.init();
+    // Listen on 127.0.0.1 ourselves (T-025). Otherwise supertest listens on `::` port 0 per
+    // request and calls 127.0.0.1; macOS can hand out a port another process holds on
+    // 127.0.0.1, and that process answers instead (a stray 400).
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
   });
 
