@@ -66,6 +66,14 @@ export class EmployeeResponse {
   })
   salaryPaise?: number | null;
 
+  /** Shift start, `HH:MM` India time (T-106, D-024). Null with `shiftEnd` when no shift is set. */
+  @ApiProperty({ type: String, nullable: true, example: '10:00' })
+  shiftStart: string | null;
+
+  /** Shift end, `HH:MM` India time. Before `shiftStart` = an overnight shift. */
+  @ApiProperty({ type: String, nullable: true, example: '18:00' })
+  shiftEnd: string | null;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   archivedAt: string | null;
 }

@@ -6,6 +6,7 @@ import type { SessionUser } from './dto/session-user.response.js';
 import { normalizeEmail } from './email.js';
 import { LoginThrottle } from './login-throttle.js';
 import { hashPassword, verifyPassword } from './password.js';
+import { assertWithinShift } from './shift.js';
 
 /** The fields of a session user. Never add `passwordHash` here. */
 const SESSION_USER_SELECT = {
@@ -15,6 +16,9 @@ const SESSION_USER_SELECT = {
   role: true,
   reportsToId: true,
 } as const;
+
+/** Read with the session user to apply the shift window (D-024); not part of `SessionUser`. */
+const SHIFT_SELECT = { shiftStartMinute: true, shiftEndMinute: true } as const;
 
 const BAD_LOGIN = 'Email or password is incorrect.';
 
@@ -34,6 +38,8 @@ export class AuthService {
   /**
    * Checks the credentials of an active user and returns the user and a signed session token.
    * A locked email or IP gets a 429 before the password is checked, even a correct one (T-108).
+   * The right password outside the user's shift gets a 403 `OUTSIDE_SHIFT` with the shift times
+   * (T-106, D-024). It is checked after the password, so the shift never shows for a wrong one.
    */
   async login(
     email: string,
@@ -44,26 +50,32 @@ export class AuthService {
     this.throttle.assertAllowed(key, ip);
     const found = await this.prisma.user.findFirst({
       where: { email: key, archivedAt: null },
-      select: { ...SESSION_USER_SELECT, passwordHash: true },
+      select: { ...SESSION_USER_SELECT, ...SHIFT_SELECT, passwordHash: true },
     });
     if (!found) {
       await verifyPassword(await this.dummyHash, password);
       this.throttle.recordFailure(key, ip);
       throw new UnauthorizedException(BAD_LOGIN);
     }
-    const { passwordHash, ...user } = found;
+    const { passwordHash, shiftStartMinute, shiftEndMinute, ...user } = found;
     if (!(await verifyPassword(passwordHash, password))) {
       this.throttle.recordFailure(key, ip);
       throw new UnauthorizedException(BAD_LOGIN);
     }
     this.throttle.recordSuccess(key);
+    assertWithinShift(
+      { role: user.role, shiftStartMinute, shiftEndMinute },
+      new Date(),
+    );
     const payload: JwtPayload = { sub: user.id };
     return { user, token: await this.jwt.signAsync(payload) };
   }
 
   /**
    * The user a session token belongs to, read fresh from the database, or `null` when the token
-   * is invalid or expired, or the user no longer exists or is archived.
+   * is invalid or expired, or the user no longer exists or is archived. Outside the user's shift
+   * it throws `OutsideShiftException` (403, D-024), so an open session stops working when the
+   * shift ends and works again when it starts. The shift is read fresh, like the role.
    */
   async userFromToken(token: string): Promise<SessionUser | null> {
     let payload: JwtPayload;
@@ -73,9 +85,16 @@ export class AuthService {
       return null;
     }
     if (typeof payload.sub !== 'string') return null;
-    return this.prisma.user.findFirst({
+    const found = await this.prisma.user.findFirst({
       where: { id: payload.sub, archivedAt: null },
-      select: SESSION_USER_SELECT,
+      select: { ...SESSION_USER_SELECT, ...SHIFT_SELECT },
     });
+    if (!found) return null;
+    const { shiftStartMinute, shiftEndMinute, ...user } = found;
+    assertWithinShift(
+      { role: user.role, shiftStartMinute, shiftEndMinute },
+      new Date(),
+    );
+    return user;
   }
 }
