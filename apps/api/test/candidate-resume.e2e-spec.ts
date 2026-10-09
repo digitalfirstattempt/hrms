@@ -132,8 +132,9 @@ describe('Candidate resume (e2e)', () => {
     app = moduleFixture.createNestApplication();
     configureApp(app);
     // Listening once keeps the server up when the API answers before it has read the whole
-    // upload (a refused upload); supertest otherwise closes it per request.
-    await app.listen(0);
+    // upload (a refused upload); supertest otherwise closes it per request. Bound to
+    // 127.0.0.1 so no other process on a shared port answers instead (T-025).
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
   });
 
