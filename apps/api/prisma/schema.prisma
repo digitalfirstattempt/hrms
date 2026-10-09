@@ -65,6 +65,23 @@ enum PaymentFrequency {
   WEEKLY
 }
 
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ExpenseCategory {
+  TRAVEL
+  FOOD
+  OFFICE_SUPPLIES
+  RENT
+  UTILITIES
+  SOFTWARE
+  MARKETING
+  OTHER
+}
+
 model User {
   id               String           @id @default(uuid())
   name             String
@@ -99,6 +116,8 @@ model User {
   stageChanges           SubmissionStageChange[] @relation("StageChangeBy")
   createdInterviews      Interview[]             @relation("InterviewCreatedBy")
   createdJoinings        Joining[]               @relation("JoiningCreatedBy")
+  submittedExpenses      Expense[]               @relation("ExpenseSubmittedBy")
+  expenseStatusChanges   ExpenseStatusChange[]   @relation("ExpenseStatusChangeBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -317,4 +336,55 @@ model Joining {
   @@index([joiningDate])
   @@index([createdById])
   @@map("joinings")
+}
+
+/// A business expense, logged by Owner, Manager or Accounts and approved or rejected (T-503).
+model Expense {
+  id            String          @id @default(uuid())
+  /// Human code, shown as EXP-0001.
+  code          Int             @unique @default(autoincrement())
+  /// What the money was spent on, e.g. "Cab to client office".
+  title         String
+  category      ExpenseCategory
+  /// Integer paise, always > 0 (the API DTO checks the range).
+  amountPaise   Int
+  /// Business date the money was spent.
+  spentOn       DateTime        @db.Date
+  notes         String?
+  /// Current approval state. Every change writes an `expense_status_changes` row in the same transaction.
+  status        ExpenseStatus   @default(PENDING)
+  /// Who logged it. Data scope and who may approve follow this person's reporting line.
+  submittedById String
+  archivedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  submittedBy   User                  @relation("ExpenseSubmittedBy", fields: [submittedById], references: [id])
+  statusChanges ExpenseStatusChange[]
+
+  @@index([submittedById])
+  @@index([status])
+  @@index([category])
+  @@index([spentOn])
+  @@map("expenses")
+}
+
+/// Audit log: one row per expense status change (logged, approved, rejected): who, when, from, to.
+model ExpenseStatusChange {
+  id          String         @id @default(uuid())
+  expenseId   String
+  /// Null for the first row, when the expense is logged.
+  fromStatus  ExpenseStatus?
+  toStatus    ExpenseStatus
+  changedById String
+  note        String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  expense   Expense @relation(fields: [expenseId], references: [id])
+  changedBy User    @relation("ExpenseStatusChangeBy", fields: [changedById], references: [id])
+
+  @@index([expenseId])
+  @@index([changedById])
+  @@map("expense_status_changes")
 }
