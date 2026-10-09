@@ -325,10 +325,12 @@ export class EmployeesService {
       throw new BadRequestException("You can't change your own salary.");
     }
     return this.prisma.$transaction(async (tx) => {
-      const current = await tx.user.findFirst({
-        where: { id, archivedAt: null },
-        select: { salaryPaise: true },
-      });
+      // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise log the
+      // same `fromPaise` twice and the audit chain would not line up.
+      const [current] = await tx.$queryRaw<{ salaryPaise: number | null }[]>`
+        SELECT "salaryPaise" FROM "users"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
       if (!current) throw new NotFoundException('This person was not found.');
       const row = await tx.user.update({
         where: { id },

@@ -296,13 +296,13 @@ describe('employeeSelect (T-406)', () => {
 describe('EmployeesService.setSalary (T-406)', () => {
   const BOSS = { id: id(1), role: 'BOSS' as const };
   const ACCOUNTS = { id: id(2), role: 'ACCOUNTS' as const };
-  let findFirst: ReturnType<typeof vi.fn>;
+  let lockRow: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
   let logChange: ReturnType<typeof vi.fn>;
   let service: EmployeesService;
 
   beforeEach(() => {
-    findFirst = vi.fn();
+    lockRow = vi.fn();
     update = vi.fn().mockResolvedValue({
       id: id(5),
       joiningDate: null,
@@ -311,7 +311,8 @@ describe('EmployeesService.setSalary (T-406)', () => {
     });
     logChange = vi.fn();
     const tx = {
-      user: { findFirst, update },
+      $queryRaw: lockRow,
+      user: { update },
       salaryChange: { create: logChange },
     };
     const prisma = {
@@ -321,7 +322,7 @@ describe('EmployeesService.setSalary (T-406)', () => {
   });
 
   it('sets the salary and logs who changed it, from and to', async () => {
-    findFirst.mockResolvedValueOnce({ salaryPaise: 3_000_000 });
+    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_000_000 }]);
     const res = await service.setSalary(ACCOUNTS, id(5), {
       salaryPaise: 3_500_000,
     });
@@ -340,13 +341,13 @@ describe('EmployeesService.setSalary (T-406)', () => {
   });
 
   it('logs nothing when the amount is unchanged', async () => {
-    findFirst.mockResolvedValueOnce({ salaryPaise: 3_500_000 });
+    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_500_000 }]);
     await service.setSalary(BOSS, id(5), { salaryPaise: 3_500_000 });
     expect(logChange).not.toHaveBeenCalled();
   });
 
   it('an archived or unknown person is a 404', async () => {
-    findFirst.mockResolvedValueOnce(null);
+    lockRow.mockResolvedValueOnce([]);
     await expect(
       service.setSalary(BOSS, id(5), { salaryPaise: 1 }),
     ).rejects.toThrow(NotFoundException);
@@ -359,7 +360,7 @@ describe('EmployeesService.setSalary (T-406)', () => {
     ).rejects.toThrow(
       new BadRequestException("You can't change your own salary."),
     );
-    findFirst.mockResolvedValueOnce({ salaryPaise: null });
+    lockRow.mockResolvedValueOnce([{ salaryPaise: null }]);
     await service.setSalary(BOSS, BOSS.id, { salaryPaise: 1 });
     expect(update).toHaveBeenCalledTimes(1);
   });
