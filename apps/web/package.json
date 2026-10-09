@@ -8,7 +8,9 @@
     "start": "next start --port 3000",
     "lint": "eslint",
     "typecheck": "openapi-typescript ../api/openapi.json -o lib/api/schema.ts --check && next typegen && tsc --noEmit",
-    "api:generate": "openapi-typescript ../api/openapi.json -o lib/api/schema.ts"
+    "api:generate": "openapi-typescript ../api/openapi.json -o lib/api/schema.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@fa/shared": "workspace:*",
@@ -36,6 +38,7 @@
     "eslint-config-next": "16.3.8",
     "openapi-typescript": "^7.13.0",
     "tailwindcss": "^4",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.2"
   }
 }
