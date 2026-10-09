@@ -16,6 +16,7 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { hashPassword } from '../auth/password.js';
 import { userEditScope } from '../common/data-scope.js';
+import { fromDbDate, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -152,15 +153,9 @@ export function buildOrgTree(
 function toResponse(row: EmployeeRow): EmployeeResponse {
   return {
     ...row,
-    joiningDate: row.joiningDate?.toISOString().slice(0, 10) ?? null,
+    joiningDate: fromDbDate(row.joiningDate),
     archivedAt: row.archivedAt?.toISOString() ?? null,
   };
-}
-
-/** `YYYY-MM-DD` as the `@db.Date` value Prisma expects; `null`/`undefined` pass through. */
-function toDbDate(value: string | null | undefined): Date | null | undefined {
-  if (value === null || value === undefined) return value;
-  return new Date(`${value}T00:00:00.000Z`);
 }
 
 /** A Manager may only give out the TL and Recruiter roles; the Owner any role. */

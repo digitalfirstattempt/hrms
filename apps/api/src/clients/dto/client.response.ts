@@ -1,0 +1,106 @@
+import {
+  CLIENT_FEE_MODELS,
+  CLIENT_STATUSES,
+  type ClientFeeModel,
+  type ClientStatus,
+  type Page,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+
+/** The Manager who runs a client. */
+export class ClientManager {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** A client's primary contact, shown in the list. */
+export class ClientPrimaryContact {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  email: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  phone: string | null;
+}
+
+/** A client, in the list and as the body of get, create, update and archive. */
+export class ClientResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code; show it as `CLI-0001`. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: CLIENT_STATUSES })
+  status: ClientStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  industry: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  gstin: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  address: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  city: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  state: string | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  billingDays: number | null;
+
+  @ApiProperty({ enum: CLIENT_FEE_MODELS })
+  feeModel: ClientFeeModel;
+
+  /** Integer paise. */
+  @ApiProperty({ type: Number, nullable: true })
+  feePaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  targetJoinings: number | null;
+
+  /** Business date, `YYYY-MM-DD`. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  closingDate: string | null;
+
+  @ApiProperty({ type: ClientManager })
+  manager: ClientManager;
+
+  @ApiProperty({ type: ClientPrimaryContact, nullable: true })
+  primaryContact: ClientPrimaryContact | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  archivedAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class ClientPage implements Page<ClientResponse> {
+  @ApiProperty({ type: [ClientResponse] })
+  items: ClientResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
