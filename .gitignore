@@ -13,6 +13,8 @@ coverage/
 ~$*
 *.log
 apps/api/src/generated/
+# Uploaded files (UPLOAD_DIR, D-020)
+uploads/
 graphify-out/cache/
 
 # Claude Code agent worktrees
