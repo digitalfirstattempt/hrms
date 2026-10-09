@@ -1033,7 +1033,7 @@
       "source_file": "docs/design/figma-plugin/src/registry.js",
       "source_location": "L1",
       "id": "registry",
-      "community": 84
+      "community": 85
     },
     {
       "label": "AREA()",
@@ -1041,7 +1041,7 @@
       "source_file": "docs/design/figma-plugin/src/registry.js",
       "source_location": "L4",
       "id": "registry_area",
-      "community": 84
+      "community": 85
     },
     {
       "label": "run.js",
@@ -1049,7 +1049,7 @@
       "source_file": "docs/design/figma-plugin/src/run.js",
       "source_location": "L1",
       "id": "run",
-      "community": 147
+      "community": 149
     },
     {
       "label": "mkAL()",
@@ -1169,7 +1169,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/13-reports-ai.js",
       "source_location": "L1",
       "id": "13_reports_ai",
-      "community": 51
+      "community": 52
     },
     {
       "label": "P13_BTNS()",
@@ -1177,7 +1177,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/13-reports-ai.js",
       "source_location": "L3",
       "id": "13_reports_ai_p13_btns",
-      "community": 51
+      "community": 52
     },
     {
       "label": "P13_MSG()",
@@ -1185,7 +1185,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/13-reports-ai.js",
       "source_location": "L4",
       "id": "13_reports_ai_p13_msg",
-      "community": 51
+      "community": 52
     },
     {
       "label": "sec()",
@@ -1193,7 +1193,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/13-reports-ai.js",
       "source_location": "L89",
       "id": "13_reports_ai_sec",
-      "community": 51
+      "community": 52
     },
     {
       "label": "08-finance.js",
@@ -1297,7 +1297,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/11-tasks-comms.js",
       "source_location": "L1",
       "id": "11_tasks_comms",
-      "community": 52
+      "community": 53
     },
     {
       "label": "H11_BUBBLE()",
@@ -1305,7 +1305,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/11-tasks-comms.js",
       "source_location": "L5",
       "id": "11_tasks_comms_h11_bubble",
-      "community": 52
+      "community": 53
     },
     {
       "label": "post()",
@@ -1313,7 +1313,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/11-tasks-comms.js",
       "source_location": "L82",
       "id": "11_tasks_comms_post",
-      "community": 52
+      "community": 53
     },
     {
       "label": "sec()",
@@ -1321,7 +1321,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/11-tasks-comms.js",
       "source_location": "L96",
       "id": "11_tasks_comms_sec",
-      "community": 52
+      "community": 53
     },
     {
       "label": "07-leads-vendors.js",
@@ -1329,7 +1329,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/07-leads-vendors.js",
       "source_location": "L1",
       "id": "07_leads_vendors",
-      "community": 53
+      "community": 54
     },
     {
       "label": "I07_TWO()",
@@ -1337,7 +1337,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/07-leads-vendors.js",
       "source_location": "L3",
       "id": "07_leads_vendors_i07_two",
-      "community": 53
+      "community": 54
     },
     {
       "label": "I07_VLIST()",
@@ -1345,7 +1345,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/07-leads-vendors.js",
       "source_location": "L5",
       "id": "07_leads_vendors_i07_vlist",
-      "community": 53
+      "community": 54
     },
     {
       "label": "rank()",
@@ -1353,7 +1353,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/07-leads-vendors.js",
       "source_location": "L74",
       "id": "07_leads_vendors_rank",
-      "community": 53
+      "community": 54
     },
     {
       "label": "14-settings.js",
@@ -1361,7 +1361,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L1",
       "id": "14_settings",
-      "community": 42
+      "community": 43
     },
     {
       "label": "P14_NAV()",
@@ -1369,7 +1369,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L3",
       "id": "14_settings_p14_nav",
-      "community": 42
+      "community": 43
     },
     {
       "label": "P14_PAGE()",
@@ -1377,7 +1377,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L4",
       "id": "14_settings_p14_page",
-      "community": 42
+      "community": 43
     },
     {
       "label": "P14_CHECKED()",
@@ -1385,7 +1385,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L5",
       "id": "14_settings_p14_checked",
-      "community": 42
+      "community": 43
     },
     {
       "label": "cb()",
@@ -1393,7 +1393,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/14-settings.js",
       "source_location": "L32",
       "id": "14_settings_cb",
-      "community": 42
+      "community": 43
     },
     {
       "label": "03-clients.js",
@@ -1449,7 +1449,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/10-attendance.js",
       "source_location": "L1",
       "id": "10_attendance",
-      "community": 85
+      "community": 86
     },
     {
       "label": "H10_DOT()",
@@ -1457,7 +1457,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/10-attendance.js",
       "source_location": "L6",
       "id": "10_attendance_h10_dot",
-      "community": 85
+      "community": 86
     },
     {
       "label": "06-interviews.js",
@@ -1465,7 +1465,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L1",
       "id": "06_interviews",
-      "community": 43
+      "community": 44
     },
     {
       "label": "I06_TWO()",
@@ -1473,7 +1473,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L4",
       "id": "06_interviews_i06_two",
-      "community": 43
+      "community": 44
     },
     {
       "label": "I06_ACTS()",
@@ -1481,7 +1481,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L5",
       "id": "06_interviews_i06_acts",
-      "community": 43
+      "community": 44
     },
     {
       "label": "I06_CAL()",
@@ -1489,7 +1489,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L7",
       "id": "06_interviews_i06_cal",
-      "community": 43
+      "community": 44
     },
     {
       "label": "docs()",
@@ -1497,7 +1497,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/06-interviews.js",
       "source_location": "L56",
       "id": "06_interviews_docs",
-      "community": 43
+      "community": 44
     },
     {
       "label": "09-team-hr.js",
@@ -1553,7 +1553,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/05-candidates.js",
       "source_location": "L1",
       "id": "05_candidates",
-      "community": 86
+      "community": 87
     },
     {
       "label": "C05_HEAD()",
@@ -1561,7 +1561,7 @@
       "source_file": "docs/design/figma-plugin/src/areas/05-candidates.js",
       "source_location": "L4",
       "id": "05_candidates_c05_head",
-      "community": 86
+      "community": 87
     },
     {
       "label": "interviews.ts",
@@ -1569,7 +1569,7 @@
       "source_file": "packages/shared/src/interviews.ts",
       "source_location": "L1",
       "id": "interviews",
-      "community": 148
+      "community": 150
     },
     {
       "label": "pagination.ts",
@@ -1577,7 +1577,7 @@
       "source_file": "packages/shared/src/pagination.ts",
       "source_location": "L1",
       "id": "pagination",
-      "community": 149
+      "community": 151
     },
     {
       "label": "employees.ts",
@@ -1585,7 +1585,7 @@
       "source_file": "packages/shared/src/employees.ts",
       "source_location": "L1",
       "id": "employees",
-      "community": 87
+      "community": 88
     },
     {
       "label": "canSeeSalary()",
@@ -1593,7 +1593,7 @@
       "source_file": "packages/shared/src/employees.ts",
       "source_location": "L27",
       "id": "employees_canseesalary",
-      "community": 87
+      "community": 88
     },
     {
       "label": "nav.ts",
@@ -1601,7 +1601,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L1",
       "id": "nav",
-      "community": 44
+      "community": 45
     },
     {
       "label": "forRole()",
@@ -1609,7 +1609,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L99",
       "id": "nav_forrole",
-      "community": 44
+      "community": 45
     },
     {
       "label": "findNavItem()",
@@ -1617,7 +1617,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L105",
       "id": "nav_findnavitem",
-      "community": 44
+      "community": 45
     },
     {
       "label": "canAccess()",
@@ -1625,7 +1625,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L110",
       "id": "nav_canaccess",
-      "community": 44
+      "community": 45
     },
     {
       "label": "navForRole()",
@@ -1633,7 +1633,7 @@
       "source_file": "packages/shared/src/nav.ts",
       "source_location": "L115",
       "id": "nav_navforrole",
-      "community": 44
+      "community": 45
     },
     {
       "label": "clients.ts",
@@ -1641,7 +1641,7 @@
       "source_file": "packages/shared/src/clients.ts",
       "source_location": "L1",
       "id": "clients",
-      "community": 150
+      "community": 152
     },
     {
       "label": "requirements.ts",
@@ -1649,7 +1649,7 @@
       "source_file": "packages/shared/src/requirements.ts",
       "source_location": "L1",
       "id": "requirements",
-      "community": 151
+      "community": 153
     },
     {
       "label": "stages.ts",
@@ -1657,7 +1657,7 @@
       "source_file": "packages/shared/src/stages.ts",
       "source_location": "L1",
       "id": "stages",
-      "community": 152
+      "community": 154
     },
     {
       "label": "feedback.ts",
@@ -1665,7 +1665,7 @@
       "source_file": "packages/shared/src/feedback.ts",
       "source_location": "L1",
       "id": "feedback",
-      "community": 153
+      "community": 155
     },
     {
       "label": "roles.ts",
@@ -1673,7 +1673,7 @@
       "source_file": "packages/shared/src/roles.ts",
       "source_location": "L1",
       "id": "roles",
-      "community": 88
+      "community": 89
     },
     {
       "label": "isRole()",
@@ -1681,7 +1681,7 @@
       "source_file": "packages/shared/src/roles.ts",
       "source_location": "L21",
       "id": "roles_isrole",
-      "community": 88
+      "community": 89
     },
     {
       "label": "index.ts",
@@ -1689,7 +1689,7 @@
       "source_file": "packages/shared/src/index.ts",
       "source_location": "L1",
       "id": "index",
-      "community": 154
+      "community": 156
     },
     {
       "label": "expenses.ts",
@@ -1697,7 +1697,7 @@
       "source_file": "packages/shared/src/expenses.ts",
       "source_location": "L1",
       "id": "expenses",
-      "community": 155
+      "community": 157
     },
     {
       "label": "tasks.ts",
@@ -1705,7 +1705,7 @@
       "source_file": "packages/shared/src/tasks.ts",
       "source_location": "L1",
       "id": "tasks",
-      "community": 156
+      "community": 158
     },
     {
       "label": "next-env.d.ts",
@@ -1713,7 +1713,7 @@
       "source_file": "apps/web/next-env.d.ts",
       "source_location": "L1",
       "id": "next_env_d",
-      "community": 157
+      "community": 159
     },
     {
       "label": "next.config.ts",
@@ -1721,7 +1721,7 @@
       "source_file": "apps/web/next.config.ts",
       "source_location": "L1",
       "id": "next_config",
-      "community": 158
+      "community": 160
     },
     {
       "label": "layout.tsx",
@@ -1756,12 +1756,60 @@
       "community": 0
     },
     {
+      "label": "global-error.tsx",
+      "file_type": "code",
+      "source_file": "apps/web/app/global-error.tsx",
+      "source_location": "L1",
+      "id": "global_error",
+      "community": 0
+    },
+    {
+      "label": "GlobalError()",
+      "file_type": "code",
+      "source_file": "apps/web/app/global-error.tsx",
+      "source_location": "L10",
+      "id": "global_error_globalerror",
+      "community": 0
+    },
+    {
+      "label": "not-found.tsx",
+      "file_type": "code",
+      "source_file": "apps/web/app/not-found.tsx",
+      "source_location": "L1",
+      "id": "not_found",
+      "community": 0
+    },
+    {
+      "label": "NotFound()",
+      "file_type": "code",
+      "source_file": "apps/web/app/not-found.tsx",
+      "source_location": "L9",
+      "id": "not_found_notfound",
+      "community": 0
+    },
+    {
       "label": "AppLayout()",
       "file_type": "code",
       "source_file": "apps/web/app/(app)/layout.tsx",
       "source_location": "L5",
       "id": "layout_applayout",
       "community": 3
+    },
+    {
+      "label": "error.tsx",
+      "file_type": "code",
+      "source_file": "apps/web/app/(app)/error.tsx",
+      "source_location": "L1",
+      "id": "error",
+      "community": 0
+    },
+    {
+      "label": "AppError()",
+      "file_type": "code",
+      "source_file": "apps/web/app/(app)/error.tsx",
+      "source_location": "L8",
+      "id": "error_apperror",
+      "community": 0
     },
     {
       "label": "Page()",
@@ -3439,7 +3487,7 @@
       "label": "onOpen()",
       "file_type": "code",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L38",
+      "source_location": "L39",
       "id": "notification_bell_onopen",
       "community": 0
     },
@@ -3556,10 +3604,18 @@
       "community": 3
     },
     {
+      "label": "endSessionOn401()",
+      "file_type": "code",
+      "source_file": "apps/web/components/providers/query-provider.tsx",
+      "source_location": "L16",
+      "id": "query_provider_endsessionon401",
+      "community": 3
+    },
+    {
       "label": "QueryProvider()",
       "file_type": "code",
       "source_file": "apps/web/components/providers/query-provider.tsx",
-      "source_location": "L14",
+      "source_location": "L22",
       "id": "query_provider_queryprovider",
       "community": 3
     },
@@ -3761,7 +3817,7 @@
       "source_file": "apps/web/lib/money.ts",
       "source_location": "L1",
       "id": "money",
-      "community": 54
+      "community": 55
     },
     {
       "label": "formatPaise()",
@@ -3769,7 +3825,7 @@
       "source_file": "apps/web/lib/money.ts",
       "source_location": "L9",
       "id": "money_formatpaise",
-      "community": 54
+      "community": 55
     },
     {
       "label": "paiseToRupeeInput()",
@@ -3777,7 +3833,7 @@
       "source_file": "apps/web/lib/money.ts",
       "source_location": "L14",
       "id": "money_paisetorupeeinput",
-      "community": 54
+      "community": 55
     },
     {
       "label": "rupeeInputToPaise()",
@@ -3785,7 +3841,7 @@
       "source_file": "apps/web/lib/money.ts",
       "source_location": "L24",
       "id": "money_rupeeinputtopaise",
-      "community": 54
+      "community": 55
     },
     {
       "label": "session.ts",
@@ -3897,7 +3953,7 @@
       "source_file": "apps/api/prisma.config.ts",
       "source_location": "L1",
       "id": "prisma_config",
-      "community": 159
+      "community": 161
     },
     {
       "label": "vitest.config.ts",
@@ -3905,7 +3961,7 @@
       "source_file": "apps/api/vitest.config.ts",
       "source_location": "L1",
       "id": "vitest_config",
-      "community": 160
+      "community": 162
     },
     {
       "label": "vitest.config.e2e.ts",
@@ -3913,7 +3969,7 @@
       "source_file": "apps/api/vitest.config.e2e.ts",
       "source_location": "L1",
       "id": "vitest_config_e2e",
-      "community": 161
+      "community": 163
     },
     {
       "label": "seed.e2e-spec.ts",
@@ -3921,7 +3977,7 @@
       "source_file": "apps/api/test/seed.e2e-spec.ts",
       "source_location": "L1",
       "id": "seed_e2e_spec",
-      "community": 162
+      "community": 164
     },
     {
       "label": "announcements.e2e-spec.ts",
@@ -3985,7 +4041,7 @@
       "source_file": "apps/api/test/candidate-email.e2e-spec.ts",
       "source_location": "L1",
       "id": "candidate_email_e2e_spec",
-      "community": 89
+      "community": 90
     },
     {
       "label": "createCandidate()",
@@ -3993,7 +4049,7 @@
       "source_file": "apps/api/test/candidate-email.e2e-spec.ts",
       "source_location": "L18",
       "id": "candidate_email_e2e_spec_createcandidate",
-      "community": 89
+      "community": 90
     },
     {
       "label": "requirements.e2e-spec.ts",
@@ -4185,7 +4241,7 @@
       "source_file": "apps/api/test/health.e2e-spec.ts",
       "source_location": "L1",
       "id": "health_e2e_spec",
-      "community": 163
+      "community": 165
     },
     {
       "label": "feedback.e2e-spec.ts",
@@ -4249,7 +4305,7 @@
       "source_file": "apps/api/test/auth.e2e-spec.ts",
       "source_location": "L1",
       "id": "auth_e2e_spec",
-      "community": 55
+      "community": 56
     },
     {
       "label": "sessionCookie()",
@@ -4257,7 +4313,7 @@
       "source_file": "apps/api/test/auth.e2e-spec.ts",
       "source_location": "L13",
       "id": "auth_e2e_spec_sessioncookie",
-      "community": 55
+      "community": 56
     },
     {
       "label": "createDeepa()",
@@ -4265,7 +4321,7 @@
       "source_file": "apps/api/test/auth.e2e-spec.ts",
       "source_location": "L23",
       "id": "auth_e2e_spec_createdeepa",
-      "community": 55
+      "community": 56
     },
     {
       "label": "login()",
@@ -4273,7 +4329,7 @@
       "source_file": "apps/api/test/auth.e2e-spec.ts",
       "source_location": "L43",
       "id": "auth_e2e_spec_login",
-      "community": 55
+      "community": 56
     },
     {
       "label": "clients.e2e-spec.ts",
@@ -4513,7 +4569,7 @@
       "source_file": "apps/api/test/requested-with.e2e-spec.ts",
       "source_location": "L1",
       "id": "requested_with_e2e_spec",
-      "community": 164
+      "community": 166
     },
     {
       "label": "main.ts",
@@ -4521,7 +4577,7 @@
       "source_file": "apps/api/src/main.ts",
       "source_location": "L1",
       "id": "main",
-      "community": 90
+      "community": 91
     },
     {
       "label": "bootstrap()",
@@ -4529,7 +4585,7 @@
       "source_file": "apps/api/src/main.ts",
       "source_location": "L6",
       "id": "main_bootstrap",
-      "community": 90
+      "community": 91
     },
     {
       "label": "openapi.spec.ts",
@@ -4537,7 +4593,7 @@
       "source_file": "apps/api/src/openapi.spec.ts",
       "source_location": "L1",
       "id": "openapi_spec",
-      "community": 165
+      "community": 167
     },
     {
       "label": "app.module.ts",
@@ -4569,7 +4625,7 @@
       "source_file": "apps/api/src/app.setup.ts",
       "source_location": "L1",
       "id": "app_setup",
-      "community": 91
+      "community": 92
     },
     {
       "label": "configureApp()",
@@ -4577,7 +4633,7 @@
       "source_file": "apps/api/src/app.setup.ts",
       "source_location": "L6",
       "id": "app_setup_configureapp",
-      "community": 91
+      "community": 92
     },
     {
       "label": "openapi.ts",
@@ -4585,7 +4641,7 @@
       "source_file": "apps/api/src/openapi.ts",
       "source_location": "L1",
       "id": "openapi",
-      "community": 92
+      "community": 93
     },
     {
       "label": "createOpenApiDocument()",
@@ -4593,7 +4649,7 @@
       "source_file": "apps/api/src/openapi.ts",
       "source_location": "L8",
       "id": "openapi_createopenapidocument",
-      "community": 92
+      "community": 93
     },
     {
       "label": "browser.ts",
@@ -4601,7 +4657,7 @@
       "source_file": "apps/api/src/generated/prisma/browser.ts",
       "source_location": "L1",
       "id": "browser",
-      "community": 166
+      "community": 168
     },
     {
       "label": "models.ts",
@@ -4609,7 +4665,7 @@
       "source_file": "apps/api/src/generated/prisma/models.ts",
       "source_location": "L1",
       "id": "models",
-      "community": 167
+      "community": 169
     },
     {
       "label": "commonInputTypes.ts",
@@ -4625,7 +4681,7 @@
       "source_file": "apps/api/src/generated/prisma/enums.ts",
       "source_location": "L1",
       "id": "enums",
-      "community": 168
+      "community": 170
     },
     {
       "label": "class.ts",
@@ -4665,7 +4721,7 @@
       "source_file": "apps/api/src/generated/prisma/internal/prismaNamespaceBrowser.ts",
       "source_location": "L1",
       "id": "prismanamespacebrowser",
-      "community": 169
+      "community": 171
     },
     {
       "label": "Announcement.ts",
@@ -4921,7 +4977,7 @@
       "source_file": "apps/api/src/clients/clients.module.ts",
       "source_location": "L1",
       "id": "clients_module",
-      "community": 93
+      "community": 94
     },
     {
       "label": "ClientsModule",
@@ -4929,7 +4985,7 @@
       "source_file": "apps/api/src/clients/clients.module.ts",
       "source_location": "L11",
       "id": "clients_module_clientsmodule",
-      "community": 93
+      "community": 94
     },
     {
       "label": "client-contacts.controller.ts",
@@ -5057,7 +5113,7 @@
       "source_file": "apps/api/src/clients/clients.service.spec.ts",
       "source_location": "L1",
       "id": "clients_service_spec",
-      "community": 94
+      "community": 95
     },
     {
       "label": "id()",
@@ -5065,7 +5121,7 @@
       "source_file": "apps/api/src/clients/clients.service.spec.ts",
       "source_location": "L14",
       "id": "clients_service_spec_id",
-      "community": 94
+      "community": 95
     },
     {
       "label": "client-contacts.service.ts",
@@ -5161,7 +5217,7 @@
       "source_file": "apps/api/src/clients/dto/client.response.ts",
       "source_location": "L1",
       "id": "client_response",
-      "community": 45
+      "community": 46
     },
     {
       "label": "ClientManager",
@@ -5169,7 +5225,7 @@
       "source_file": "apps/api/src/clients/dto/client.response.ts",
       "source_location": "L11",
       "id": "client_response_clientmanager",
-      "community": 45
+      "community": 46
     },
     {
       "label": "ClientPrimaryContact",
@@ -5177,7 +5233,7 @@
       "source_file": "apps/api/src/clients/dto/client.response.ts",
       "source_location": "L20",
       "id": "client_response_clientprimarycontact",
-      "community": 45
+      "community": 46
     },
     {
       "label": "ClientResponse",
@@ -5185,7 +5241,7 @@
       "source_file": "apps/api/src/clients/dto/client.response.ts",
       "source_location": "L35",
       "id": "client_response_clientresponse",
-      "community": 45
+      "community": 46
     },
     {
       "label": "ClientPage",
@@ -5193,7 +5249,7 @@
       "source_file": "apps/api/src/clients/dto/client.response.ts",
       "source_location": "L94",
       "id": "client_response_clientpage",
-      "community": 45
+      "community": 46
     },
     {
       "label": "create-client.dto.ts",
@@ -5201,7 +5257,7 @@
       "source_file": "apps/api/src/clients/dto/create-client.dto.ts",
       "source_location": "L1",
       "id": "create_client_dto",
-      "community": 95
+      "community": 96
     },
     {
       "label": "CreateClientDto",
@@ -5209,7 +5265,7 @@
       "source_file": "apps/api/src/clients/dto/create-client.dto.ts",
       "source_location": "L36",
       "id": "create_client_dto_createclientdto",
-      "community": 95
+      "community": 96
     },
     {
       "label": "list-clients.query.ts",
@@ -5217,7 +5273,7 @@
       "source_file": "apps/api/src/clients/dto/list-clients.query.ts",
       "source_location": "L1",
       "id": "list_clients_query",
-      "community": 96
+      "community": 97
     },
     {
       "label": "ListClientsQuery",
@@ -5225,7 +5281,7 @@
       "source_file": "apps/api/src/clients/dto/list-clients.query.ts",
       "source_location": "L21",
       "id": "list_clients_query_listclientsquery",
-      "community": 96
+      "community": 97
     },
     {
       "label": "client-contact.response.ts",
@@ -5257,7 +5313,7 @@
       "source_file": "apps/api/src/clients/dto/create-client-contact.dto.ts",
       "source_location": "L1",
       "id": "create_client_contact_dto",
-      "community": 97
+      "community": 98
     },
     {
       "label": "CreateClientContactDto",
@@ -5265,7 +5321,7 @@
       "source_file": "apps/api/src/clients/dto/create-client-contact.dto.ts",
       "source_location": "L15",
       "id": "create_client_contact_dto_createclientcontactdto",
-      "community": 97
+      "community": 98
     },
     {
       "label": "update-client.dto.ts",
@@ -5273,7 +5329,7 @@
       "source_file": "apps/api/src/clients/dto/update-client.dto.ts",
       "source_location": "L1",
       "id": "update_client_dto",
-      "community": 98
+      "community": 99
     },
     {
       "label": "UpdateClientDto",
@@ -5281,7 +5337,7 @@
       "source_file": "apps/api/src/clients/dto/update-client.dto.ts",
       "source_location": "L9",
       "id": "update_client_dto_updateclientdto",
-      "community": 98
+      "community": 99
     },
     {
       "label": "update-client-contact.dto.ts",
@@ -5289,7 +5345,7 @@
       "source_file": "apps/api/src/clients/dto/update-client-contact.dto.ts",
       "source_location": "L1",
       "id": "update_client_contact_dto",
-      "community": 99
+      "community": 100
     },
     {
       "label": "UpdateClientContactDto",
@@ -5297,7 +5353,7 @@
       "source_file": "apps/api/src/clients/dto/update-client-contact.dto.ts",
       "source_location": "L8",
       "id": "update_client_contact_dto_updateclientcontactdto",
-      "community": 99
+      "community": 100
     },
     {
       "label": "tasks.service.spec.ts",
@@ -5305,7 +5361,7 @@
       "source_file": "apps/api/src/tasks/tasks.service.spec.ts",
       "source_location": "L1",
       "id": "tasks_service_spec",
-      "community": 170
+      "community": 172
     },
     {
       "label": "tasks.module.ts",
@@ -5313,7 +5369,7 @@
       "source_file": "apps/api/src/tasks/tasks.module.ts",
       "source_location": "L1",
       "id": "tasks_module",
-      "community": 100
+      "community": 101
     },
     {
       "label": "TasksModule",
@@ -5321,7 +5377,7 @@
       "source_file": "apps/api/src/tasks/tasks.module.ts",
       "source_location": "L9",
       "id": "tasks_module_tasksmodule",
-      "community": 100
+      "community": 101
     },
     {
       "label": "tasks.service.ts",
@@ -5521,7 +5577,7 @@
       "source_file": "apps/api/src/tasks/dto/create-task.dto.ts",
       "source_location": "L1",
       "id": "create_task_dto",
-      "community": 101
+      "community": 102
     },
     {
       "label": "CreateTaskDto",
@@ -5529,7 +5585,7 @@
       "source_file": "apps/api/src/tasks/dto/create-task.dto.ts",
       "source_location": "L18",
       "id": "create_task_dto_createtaskdto",
-      "community": 101
+      "community": 102
     },
     {
       "label": "update-task.dto.ts",
@@ -5537,7 +5593,7 @@
       "source_file": "apps/api/src/tasks/dto/update-task.dto.ts",
       "source_location": "L1",
       "id": "update_task_dto",
-      "community": 102
+      "community": 103
     },
     {
       "label": "UpdateTaskDto",
@@ -5545,7 +5601,7 @@
       "source_file": "apps/api/src/tasks/dto/update-task.dto.ts",
       "source_location": "L11",
       "id": "update_task_dto_updatetaskdto",
-      "community": 102
+      "community": 103
     },
     {
       "label": "list-tasks.query.ts",
@@ -5553,7 +5609,7 @@
       "source_file": "apps/api/src/tasks/dto/list-tasks.query.ts",
       "source_location": "L1",
       "id": "list_tasks_query",
-      "community": 103
+      "community": 104
     },
     {
       "label": "ListTasksQuery",
@@ -5561,7 +5617,7 @@
       "source_file": "apps/api/src/tasks/dto/list-tasks.query.ts",
       "source_location": "L28",
       "id": "list_tasks_query_listtasksquery",
-      "community": 103
+      "community": 104
     },
     {
       "label": "task.response.ts",
@@ -5569,7 +5625,7 @@
       "source_file": "apps/api/src/tasks/dto/task.response.ts",
       "source_location": "L1",
       "id": "task_response",
-      "community": 46
+      "community": 47
     },
     {
       "label": "TaskResponse",
@@ -5577,7 +5633,7 @@
       "source_file": "apps/api/src/tasks/dto/task.response.ts",
       "source_location": "L14",
       "id": "task_response_taskresponse",
-      "community": 46
+      "community": 47
     },
     {
       "label": "TaskPage",
@@ -5585,7 +5641,7 @@
       "source_file": "apps/api/src/tasks/dto/task.response.ts",
       "source_location": "L50",
       "id": "task_response_taskpage",
-      "community": 46
+      "community": 47
     },
     {
       "label": "AssigneeOption",
@@ -5593,7 +5649,7 @@
       "source_file": "apps/api/src/tasks/dto/task.response.ts",
       "source_location": "L65",
       "id": "task_response_assigneeoption",
-      "community": 46
+      "community": 47
     },
     {
       "label": "AssigneePage",
@@ -5601,7 +5657,7 @@
       "source_file": "apps/api/src/tasks/dto/task.response.ts",
       "source_location": "L79",
       "id": "task_response_assigneepage",
-      "community": 46
+      "community": 47
     },
     {
       "label": "current-user.decorator.ts",
@@ -5609,7 +5665,7 @@
       "source_file": "apps/api/src/auth/current-user.decorator.ts",
       "source_location": "L1",
       "id": "current_user_decorator",
-      "community": 171
+      "community": 173
     },
     {
       "label": "auth.controller.ts",
@@ -5665,7 +5721,7 @@
       "source_file": "apps/api/src/auth/roles.guard.ts",
       "source_location": "L1",
       "id": "roles_guard",
-      "community": 56
+      "community": 57
     },
     {
       "label": "RolesGuard",
@@ -5673,7 +5729,7 @@
       "source_file": "apps/api/src/auth/roles.guard.ts",
       "source_location": "L19",
       "id": "roles_guard_rolesguard",
-      "community": 56
+      "community": 57
     },
     {
       "label": ".constructor()",
@@ -5681,7 +5737,7 @@
       "source_file": "apps/api/src/auth/roles.guard.ts",
       "source_location": "L20",
       "id": "roles_guard_rolesguard_constructor",
-      "community": 56
+      "community": 57
     },
     {
       "label": ".canActivate()",
@@ -5689,7 +5745,7 @@
       "source_file": "apps/api/src/auth/roles.guard.ts",
       "source_location": "L22",
       "id": "roles_guard_rolesguard_canactivate",
-      "community": 56
+      "community": 57
     },
     {
       "label": "auth.service.ts",
@@ -5697,7 +5753,7 @@
       "source_file": "apps/api/src/auth/auth.service.ts",
       "source_location": "L1",
       "id": "auth_service",
-      "community": 47
+      "community": 48
     },
     {
       "label": "AuthService",
@@ -5705,7 +5761,7 @@
       "source_file": "apps/api/src/auth/auth.service.ts",
       "source_location": "L23",
       "id": "auth_service_authservice",
-      "community": 47
+      "community": 48
     },
     {
       "label": ".constructor()",
@@ -5713,7 +5769,7 @@
       "source_file": "apps/api/src/auth/auth.service.ts",
       "source_location": "L27",
       "id": "auth_service_authservice_constructor",
-      "community": 47
+      "community": 48
     },
     {
       "label": ".login()",
@@ -5721,7 +5777,7 @@
       "source_file": "apps/api/src/auth/auth.service.ts",
       "source_location": "L33",
       "id": "auth_service_authservice_login",
-      "community": 47
+      "community": 48
     },
     {
       "label": ".userFromToken()",
@@ -5729,7 +5785,7 @@
       "source_file": "apps/api/src/auth/auth.service.ts",
       "source_location": "L57",
       "id": "auth_service_authservice_userfromtoken",
-      "community": 47
+      "community": 48
     },
     {
       "label": "roles.guard.spec.ts",
@@ -5817,7 +5873,7 @@
       "source_file": "apps/api/src/auth/email.spec.ts",
       "source_location": "L1",
       "id": "email_spec",
-      "community": 172
+      "community": 174
     },
     {
       "label": "session.guard.ts",
@@ -5825,7 +5881,7 @@
       "source_file": "apps/api/src/auth/session.guard.ts",
       "source_location": "L1",
       "id": "session_guard",
-      "community": 57
+      "community": 58
     },
     {
       "label": "SessionGuard",
@@ -5833,7 +5889,7 @@
       "source_file": "apps/api/src/auth/session.guard.ts",
       "source_location": "L21",
       "id": "session_guard_sessionguard",
-      "community": 57
+      "community": 58
     },
     {
       "label": ".constructor()",
@@ -5841,7 +5897,7 @@
       "source_file": "apps/api/src/auth/session.guard.ts",
       "source_location": "L22",
       "id": "session_guard_sessionguard_constructor",
-      "community": 57
+      "community": 58
     },
     {
       "label": ".canActivate()",
@@ -5849,7 +5905,7 @@
       "source_file": "apps/api/src/auth/session.guard.ts",
       "source_location": "L27",
       "id": "session_guard_sessionguard_canactivate",
-      "community": 57
+      "community": 58
     },
     {
       "label": "email.ts",
@@ -5857,7 +5913,7 @@
       "source_file": "apps/api/src/auth/email.ts",
       "source_location": "L1",
       "id": "email",
-      "community": 104
+      "community": 105
     },
     {
       "label": "normalizeEmail()",
@@ -5865,7 +5921,7 @@
       "source_file": "apps/api/src/auth/email.ts",
       "source_location": "L5",
       "id": "email_normalizeemail",
-      "community": 104
+      "community": 105
     },
     {
       "label": "current-user.decorator.spec.ts",
@@ -5873,7 +5929,7 @@
       "source_file": "apps/api/src/auth/current-user.decorator.spec.ts",
       "source_location": "L1",
       "id": "current_user_decorator_spec",
-      "community": 105
+      "community": 106
     },
     {
       "label": "currentUserFactory()",
@@ -5881,7 +5937,7 @@
       "source_file": "apps/api/src/auth/current-user.decorator.spec.ts",
       "source_location": "L17",
       "id": "current_user_decorator_spec_currentuserfactory",
-      "community": 105
+      "community": 106
     },
     {
       "label": "jwtSecret()",
@@ -5913,7 +5969,7 @@
       "source_file": "apps/api/src/auth/roles.decorator.ts",
       "source_location": "L1",
       "id": "roles_decorator",
-      "community": 106
+      "community": 107
     },
     {
       "label": "Roles()",
@@ -5921,7 +5977,7 @@
       "source_file": "apps/api/src/auth/roles.decorator.ts",
       "source_location": "L11",
       "id": "roles_decorator_roles",
-      "community": 106
+      "community": 107
     },
     {
       "label": "auth.service.spec.ts",
@@ -5929,7 +5985,7 @@
       "source_file": "apps/api/src/auth/auth.service.spec.ts",
       "source_location": "L1",
       "id": "auth_service_spec",
-      "community": 173
+      "community": 175
     },
     {
       "label": "auth.controller.spec.ts",
@@ -6017,7 +6073,7 @@
       "source_file": "apps/api/src/auth/auth.module.ts",
       "source_location": "L1",
       "id": "auth_module",
-      "community": 107
+      "community": 108
     },
     {
       "label": "AuthModule",
@@ -6025,7 +6081,7 @@
       "source_file": "apps/api/src/auth/auth.module.ts",
       "source_location": "L33",
       "id": "auth_module_authmodule",
-      "community": 107
+      "community": 108
     },
     {
       "label": "session.spec.ts",
@@ -6033,7 +6089,7 @@
       "source_file": "apps/api/src/auth/session.spec.ts",
       "source_location": "L1",
       "id": "session_spec",
-      "community": 108
+      "community": 109
     },
     {
       "label": "configWith()",
@@ -6041,7 +6097,7 @@
       "source_file": "apps/api/src/auth/session.spec.ts",
       "source_location": "L10",
       "id": "session_spec_configwith",
-      "community": 108
+      "community": 109
     },
     {
       "label": "public.decorator.ts",
@@ -6049,7 +6105,7 @@
       "source_file": "apps/api/src/auth/public.decorator.ts",
       "source_location": "L1",
       "id": "public_decorator",
-      "community": 109
+      "community": 110
     },
     {
       "label": "Public()",
@@ -6057,7 +6113,7 @@
       "source_file": "apps/api/src/auth/public.decorator.ts",
       "source_location": "L6",
       "id": "public_decorator_public",
-      "community": 109
+      "community": 110
     },
     {
       "label": "login.dto.spec.ts",
@@ -6065,7 +6121,7 @@
       "source_file": "apps/api/src/auth/dto/login.dto.spec.ts",
       "source_location": "L1",
       "id": "login_dto_spec",
-      "community": 110
+      "community": 111
     },
     {
       "label": "check()",
@@ -6073,7 +6129,7 @@
       "source_file": "apps/api/src/auth/dto/login.dto.spec.ts",
       "source_location": "L5",
       "id": "login_dto_spec_check",
-      "community": 110
+      "community": 111
     },
     {
       "label": "login.dto.ts",
@@ -6081,7 +6137,7 @@
       "source_file": "apps/api/src/auth/dto/login.dto.ts",
       "source_location": "L1",
       "id": "login_dto",
-      "community": 111
+      "community": 112
     },
     {
       "label": "LoginDto",
@@ -6089,7 +6145,7 @@
       "source_file": "apps/api/src/auth/dto/login.dto.ts",
       "source_location": "L6",
       "id": "login_dto_logindto",
-      "community": 111
+      "community": 112
     },
     {
       "label": "session-user.response.ts",
@@ -6097,7 +6153,7 @@
       "source_file": "apps/api/src/auth/dto/session-user.response.ts",
       "source_location": "L1",
       "id": "session_user_response",
-      "community": 112
+      "community": 113
     },
     {
       "label": "SessionUser",
@@ -6105,7 +6161,7 @@
       "source_file": "apps/api/src/auth/dto/session-user.response.ts",
       "source_location": "L5",
       "id": "session_user_response_sessionuser",
-      "community": 112
+      "community": 113
     },
     {
       "label": "expenses.service.ts",
@@ -6201,7 +6257,7 @@
       "source_file": "apps/api/src/expenses/expenses.module.ts",
       "source_location": "L1",
       "id": "expenses_module",
-      "community": 113
+      "community": 114
     },
     {
       "label": "ExpensesModule",
@@ -6209,7 +6265,7 @@
       "source_file": "apps/api/src/expenses/expenses.module.ts",
       "source_location": "L9",
       "id": "expenses_module_expensesmodule",
-      "community": 113
+      "community": 114
     },
     {
       "label": "expenses.controller.ts",
@@ -6281,7 +6337,7 @@
       "source_file": "apps/api/src/expenses/expenses.service.spec.ts",
       "source_location": "L1",
       "id": "expenses_service_spec",
-      "community": 114
+      "community": 115
     },
     {
       "label": "as()",
@@ -6289,7 +6345,7 @@
       "source_file": "apps/api/src/expenses/expenses.service.spec.ts",
       "source_location": "L6",
       "id": "expenses_service_spec_as",
-      "community": 114
+      "community": 115
     },
     {
       "label": "create-expense.dto.ts",
@@ -6297,7 +6353,7 @@
       "source_file": "apps/api/src/expenses/dto/create-expense.dto.ts",
       "source_location": "L1",
       "id": "create_expense_dto",
-      "community": 58
+      "community": 59
     },
     {
       "label": "trim()",
@@ -6305,7 +6361,7 @@
       "source_file": "apps/api/src/expenses/dto/create-expense.dto.ts",
       "source_location": "L20",
       "id": "create_expense_dto_trim",
-      "community": 58
+      "community": 59
     },
     {
       "label": "trimOrNull()",
@@ -6313,7 +6369,7 @@
       "source_file": "apps/api/src/expenses/dto/create-expense.dto.ts",
       "source_location": "L24",
       "id": "create_expense_dto_trimornull",
-      "community": 58
+      "community": 59
     },
     {
       "label": "CreateExpenseDto",
@@ -6321,7 +6377,7 @@
       "source_file": "apps/api/src/expenses/dto/create-expense.dto.ts",
       "source_location": "L31",
       "id": "create_expense_dto_createexpensedto",
-      "community": 58
+      "community": 59
     },
     {
       "label": "decide-expense.dto.ts",
@@ -6329,7 +6385,7 @@
       "source_file": "apps/api/src/expenses/dto/decide-expense.dto.ts",
       "source_location": "L1",
       "id": "decide_expense_dto",
-      "community": 59
+      "community": 60
     },
     {
       "label": "trimOrNull()",
@@ -6337,7 +6393,7 @@
       "source_file": "apps/api/src/expenses/dto/decide-expense.dto.ts",
       "source_location": "L5",
       "id": "decide_expense_dto_trimornull",
-      "community": 59
+      "community": 60
     },
     {
       "label": "ApproveExpenseDto",
@@ -6345,7 +6401,7 @@
       "source_file": "apps/api/src/expenses/dto/decide-expense.dto.ts",
       "source_location": "L12",
       "id": "decide_expense_dto_approveexpensedto",
-      "community": 59
+      "community": 60
     },
     {
       "label": "RejectExpenseDto",
@@ -6353,7 +6409,7 @@
       "source_file": "apps/api/src/expenses/dto/decide-expense.dto.ts",
       "source_location": "L22",
       "id": "decide_expense_dto_rejectexpensedto",
-      "community": 59
+      "community": 60
     },
     {
       "label": "expense.response.ts",
@@ -6361,7 +6417,7 @@
       "source_file": "apps/api/src/expenses/dto/expense.response.ts",
       "source_location": "L1",
       "id": "expense_response",
-      "community": 48
+      "community": 49
     },
     {
       "label": "ExpensePerson",
@@ -6369,7 +6425,7 @@
       "source_file": "apps/api/src/expenses/dto/expense.response.ts",
       "source_location": "L13",
       "id": "expense_response_expenseperson",
-      "community": 48
+      "community": 49
     },
     {
       "label": "ExpenseStatusChangeResponse",
@@ -6377,7 +6433,7 @@
       "source_file": "apps/api/src/expenses/dto/expense.response.ts",
       "source_location": "L25",
       "id": "expense_response_expensestatuschangeresponse",
-      "community": 48
+      "community": 49
     },
     {
       "label": "ExpenseResponse",
@@ -6385,7 +6441,7 @@
       "source_file": "apps/api/src/expenses/dto/expense.response.ts",
       "source_location": "L47",
       "id": "expense_response_expenseresponse",
-      "community": 48
+      "community": 49
     },
     {
       "label": "ExpensePage",
@@ -6393,7 +6449,7 @@
       "source_file": "apps/api/src/expenses/dto/expense.response.ts",
       "source_location": "L90",
       "id": "expense_response_expensepage",
-      "community": 48
+      "community": 49
     },
     {
       "label": "list-expenses.query.ts",
@@ -6401,7 +6457,7 @@
       "source_file": "apps/api/src/expenses/dto/list-expenses.query.ts",
       "source_location": "L1",
       "id": "list_expenses_query",
-      "community": 115
+      "community": 116
     },
     {
       "label": "ListExpensesQuery",
@@ -6409,7 +6465,7 @@
       "source_file": "apps/api/src/expenses/dto/list-expenses.query.ts",
       "source_location": "L17",
       "id": "list_expenses_query_listexpensesquery",
-      "community": 115
+      "community": 116
     },
     {
       "label": "health.controller.spec.ts",
@@ -6417,15 +6473,15 @@
       "source_file": "apps/api/src/health/health.controller.spec.ts",
       "source_location": "L1",
       "id": "health_controller_spec",
-      "community": 116
+      "community": 117
     },
     {
       "label": "controllerWith()",
       "file_type": "code",
       "source_file": "apps/api/src/health/health.controller.spec.ts",
-      "source_location": "L4",
+      "source_location": "L5",
       "id": "health_controller_spec_controllerwith",
-      "community": 116
+      "community": 117
     },
     {
       "label": "health.module.ts",
@@ -6433,7 +6489,7 @@
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L1",
       "id": "health_module",
-      "community": 117
+      "community": 118
     },
     {
       "label": "HealthModule",
@@ -6441,7 +6497,7 @@
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L5",
       "id": "health_module_healthmodule",
-      "community": 117
+      "community": 118
     },
     {
       "label": "health.controller.ts",
@@ -6449,31 +6505,31 @@
       "source_file": "apps/api/src/health/health.controller.ts",
       "source_location": "L1",
       "id": "health_controller",
-      "community": 60
+      "community": 61
     },
     {
       "label": "HealthController",
       "file_type": "code",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L9",
+      "source_location": "L14",
       "id": "health_controller_healthcontroller",
-      "community": 60
+      "community": 61
     },
     {
       "label": ".constructor()",
       "file_type": "code",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L10",
+      "source_location": "L17",
       "id": "health_controller_healthcontroller_constructor",
-      "community": 60
+      "community": 61
     },
     {
       "label": ".check()",
       "file_type": "code",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L14",
+      "source_location": "L27",
       "id": "health_controller_healthcontroller_check",
-      "community": 60
+      "community": 61
     },
     {
       "label": "health.response.ts",
@@ -6481,7 +6537,7 @@
       "source_file": "apps/api/src/health/dto/health.response.ts",
       "source_location": "L1",
       "id": "health_response",
-      "community": 118
+      "community": 119
     },
     {
       "label": "HealthResponse",
@@ -6489,7 +6545,7 @@
       "source_file": "apps/api/src/health/dto/health.response.ts",
       "source_location": "L3",
       "id": "health_response_healthresponse",
-      "community": 118
+      "community": 119
     },
     {
       "label": "seed.ts",
@@ -6521,7 +6577,7 @@
       "source_file": "apps/api/src/prisma/enums.spec.ts",
       "source_location": "L1",
       "id": "enums_spec",
-      "community": 174
+      "community": 176
     },
     {
       "label": "seed.spec.ts",
@@ -6553,7 +6609,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.ts",
       "source_location": "L1",
       "id": "prisma_service",
-      "community": 61
+      "community": 62
     },
     {
       "label": "PrismaService",
@@ -6561,7 +6617,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.ts",
       "source_location": "L7",
       "id": "prisma_service_prismaservice",
-      "community": 61
+      "community": 62
     },
     {
       "label": ".constructor()",
@@ -6569,7 +6625,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.ts",
       "source_location": "L8",
       "id": "prisma_service_prismaservice_constructor",
-      "community": 61
+      "community": 62
     },
     {
       "label": ".onModuleDestroy()",
@@ -6577,7 +6633,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.ts",
       "source_location": "L12",
       "id": "prisma_service_prismaservice_onmoduledestroy",
-      "community": 61
+      "community": 62
     },
     {
       "label": "prisma.module.ts",
@@ -6585,7 +6641,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L1",
       "id": "prisma_module",
-      "community": 119
+      "community": 120
     },
     {
       "label": "PrismaModule",
@@ -6593,7 +6649,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L9",
       "id": "prisma_module_prismamodule",
-      "community": 119
+      "community": 120
     },
     {
       "label": "prisma.service.spec.ts",
@@ -6601,7 +6657,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.spec.ts",
       "source_location": "L1",
       "id": "prisma_service_spec",
-      "community": 120
+      "community": 121
     },
     {
       "label": "config()",
@@ -6609,7 +6665,7 @@
       "source_file": "apps/api/src/prisma/prisma.service.spec.ts",
       "source_location": "L5",
       "id": "prisma_service_spec_config",
-      "community": 120
+      "community": 121
     },
     {
       "label": "announcements.service.ts",
@@ -6729,7 +6785,7 @@
       "source_file": "apps/api/src/announcements/announcements.service.spec.ts",
       "source_location": "L1",
       "id": "announcements_service_spec",
-      "community": 121
+      "community": 122
     },
     {
       "label": "id()",
@@ -6737,7 +6793,7 @@
       "source_file": "apps/api/src/announcements/announcements.service.spec.ts",
       "source_location": "L6",
       "id": "announcements_service_spec_id",
-      "community": 121
+      "community": 122
     },
     {
       "label": "announcements.module.ts",
@@ -6745,7 +6801,7 @@
       "source_file": "apps/api/src/announcements/announcements.module.ts",
       "source_location": "L1",
       "id": "announcements_module",
-      "community": 122
+      "community": 123
     },
     {
       "label": "AnnouncementsModule",
@@ -6753,7 +6809,7 @@
       "source_file": "apps/api/src/announcements/announcements.module.ts",
       "source_location": "L9",
       "id": "announcements_module_announcementsmodule",
-      "community": 122
+      "community": 123
     },
     {
       "label": "announcement.response.ts",
@@ -6761,7 +6817,7 @@
       "source_file": "apps/api/src/announcements/dto/announcement.response.ts",
       "source_location": "L1",
       "id": "announcement_response",
-      "community": 62
+      "community": 63
     },
     {
       "label": "AnnouncementAuthor",
@@ -6769,7 +6825,7 @@
       "source_file": "apps/api/src/announcements/dto/announcement.response.ts",
       "source_location": "L5",
       "id": "announcement_response_announcementauthor",
-      "community": 62
+      "community": 63
     },
     {
       "label": "AnnouncementResponse",
@@ -6777,7 +6833,7 @@
       "source_file": "apps/api/src/announcements/dto/announcement.response.ts",
       "source_location": "L17",
       "id": "announcement_response_announcementresponse",
-      "community": 62
+      "community": 63
     },
     {
       "label": "AnnouncementPage",
@@ -6785,7 +6841,7 @@
       "source_file": "apps/api/src/announcements/dto/announcement.response.ts",
       "source_location": "L37",
       "id": "announcement_response_announcementpage",
-      "community": 62
+      "community": 63
     },
     {
       "label": "list-announcements.query.ts",
@@ -6793,7 +6849,7 @@
       "source_file": "apps/api/src/announcements/dto/list-announcements.query.ts",
       "source_location": "L1",
       "id": "list_announcements_query",
-      "community": 123
+      "community": 124
     },
     {
       "label": "ListAnnouncementsQuery",
@@ -6801,7 +6857,7 @@
       "source_file": "apps/api/src/announcements/dto/list-announcements.query.ts",
       "source_location": "L4",
       "id": "list_announcements_query_listannouncementsquery",
-      "community": 123
+      "community": 124
     },
     {
       "label": "create-announcement.dto.ts",
@@ -6809,7 +6865,7 @@
       "source_file": "apps/api/src/announcements/dto/create-announcement.dto.ts",
       "source_location": "L1",
       "id": "create_announcement_dto",
-      "community": 124
+      "community": 125
     },
     {
       "label": "CreateAnnouncementDto",
@@ -6817,7 +6873,7 @@
       "source_file": "apps/api/src/announcements/dto/create-announcement.dto.ts",
       "source_location": "L7",
       "id": "create_announcement_dto_createannouncementdto",
-      "community": 124
+      "community": 125
     },
     {
       "label": "requirements.service.spec.ts",
@@ -6825,31 +6881,31 @@
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
       "source_location": "L1",
       "id": "requirements_service_spec",
-      "community": 63
+      "community": 64
     },
     {
       "label": "id()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
-      "source_location": "L14",
+      "source_location": "L15",
       "id": "requirements_service_spec_id",
-      "community": 63
+      "community": 64
     },
     {
       "label": "caller()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
-      "source_location": "L16",
+      "source_location": "L17",
       "id": "requirements_service_spec_caller",
-      "community": 63
+      "community": 64
     },
     {
       "label": "editable()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
-      "source_location": "L74",
+      "source_location": "L77",
       "id": "requirements_service_spec_editable",
-      "community": 63
+      "community": 64
     },
     {
       "label": "requirements.service.ts",
@@ -6863,7 +6919,7 @@
       "label": "toResponse()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L60",
+      "source_location": "L63",
       "id": "requirements_service_toresponse",
       "community": 8
     },
@@ -6871,7 +6927,7 @@
       "label": "assignableScope()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L80",
+      "source_location": "L83",
       "id": "requirements_service_assignablescope",
       "community": 8
     },
@@ -6879,7 +6935,7 @@
       "label": "notAssignable()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L97",
+      "source_location": "L100",
       "id": "requirements_service_notassignable",
       "community": 8
     },
@@ -6887,7 +6943,7 @@
       "label": "RequirementsService",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L109",
+      "source_location": "L112",
       "id": "requirements_service_requirementsservice",
       "community": 8
     },
@@ -6895,7 +6951,7 @@
       "label": ".constructor()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L110",
+      "source_location": "L113",
       "id": "requirements_service_requirementsservice_constructor",
       "community": 8
     },
@@ -6903,7 +6959,7 @@
       "label": ".list()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L113",
+      "source_location": "L116",
       "id": "requirements_service_requirementsservice_list",
       "community": 8
     },
@@ -6911,7 +6967,7 @@
       "label": ".findOne()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L151",
+      "source_location": "L154",
       "id": "requirements_service_requirementsservice_findone",
       "community": 8
     },
@@ -6919,7 +6975,7 @@
       "label": ".create()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L160",
+      "source_location": "L163",
       "id": "requirements_service_requirementsservice_create",
       "community": 8
     },
@@ -6927,7 +6983,7 @@
       "label": ".update()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L184",
+      "source_location": "L187",
       "id": "requirements_service_requirementsservice_update",
       "community": 8
     },
@@ -6935,7 +6991,7 @@
       "label": ".archive()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L199",
+      "source_location": "L202",
       "id": "requirements_service_requirementsservice_archive",
       "community": 8
     },
@@ -6943,7 +6999,7 @@
       "label": ".assign()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L210",
+      "source_location": "L213",
       "id": "requirements_service_requirementsservice_assign",
       "community": 8
     },
@@ -6951,7 +7007,7 @@
       "label": ".unassign()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L248",
+      "source_location": "L267",
       "id": "requirements_service_requirementsservice_unassign",
       "community": 8
     },
@@ -6959,7 +7015,7 @@
       "label": ".editable()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L271",
+      "source_location": "L290",
       "id": "requirements_service_requirementsservice_editable",
       "community": 8
     },
@@ -6967,7 +7023,7 @@
       "label": ".read()",
       "file_type": "code",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L284",
+      "source_location": "L302",
       "id": "requirements_service_requirementsservice_read",
       "community": 8
     },
@@ -6977,7 +7033,7 @@
       "source_file": "apps/api/src/requirements/requirements.module.ts",
       "source_location": "L1",
       "id": "requirements_module",
-      "community": 125
+      "community": 126
     },
     {
       "label": "RequirementsModule",
@@ -6985,7 +7041,7 @@
       "source_file": "apps/api/src/requirements/requirements.module.ts",
       "source_location": "L9",
       "id": "requirements_module_requirementsmodule",
-      "community": 125
+      "community": 126
     },
     {
       "label": "requirements.controller.ts",
@@ -7073,7 +7129,7 @@
       "source_file": "apps/api/src/requirements/dto/update-requirement.dto.ts",
       "source_location": "L1",
       "id": "update_requirement_dto",
-      "community": 126
+      "community": 127
     },
     {
       "label": "UpdateRequirementDto",
@@ -7081,7 +7137,7 @@
       "source_file": "apps/api/src/requirements/dto/update-requirement.dto.ts",
       "source_location": "L9",
       "id": "update_requirement_dto_updaterequirementdto",
-      "community": 126
+      "community": 127
     },
     {
       "label": "assign-requirement.dto.ts",
@@ -7089,7 +7145,7 @@
       "source_file": "apps/api/src/requirements/dto/assign-requirement.dto.ts",
       "source_location": "L1",
       "id": "assign_requirement_dto",
-      "community": 127
+      "community": 128
     },
     {
       "label": "AssignRequirementDto",
@@ -7097,7 +7153,7 @@
       "source_file": "apps/api/src/requirements/dto/assign-requirement.dto.ts",
       "source_location": "L5",
       "id": "assign_requirement_dto_assignrequirementdto",
-      "community": 127
+      "community": 128
     },
     {
       "label": "requirement.response.ts",
@@ -7177,7 +7233,7 @@
       "source_file": "apps/api/src/requirements/dto/list-requirements.query.ts",
       "source_location": "L1",
       "id": "list_requirements_query",
-      "community": 128
+      "community": 129
     },
     {
       "label": "ListRequirementsQuery",
@@ -7185,7 +7241,7 @@
       "source_file": "apps/api/src/requirements/dto/list-requirements.query.ts",
       "source_location": "L7",
       "id": "list_requirements_query_listrequirementsquery",
-      "community": 128
+      "community": 129
     },
     {
       "label": "feedback.controller.ts",
@@ -7241,15 +7297,15 @@
       "source_file": "apps/api/src/feedback/feedback.service.spec.ts",
       "source_location": "L1",
       "id": "feedback_service_spec",
-      "community": 129
+      "community": 130
     },
     {
       "label": "id()",
       "file_type": "code",
       "source_file": "apps/api/src/feedback/feedback.service.spec.ts",
-      "source_location": "L5",
+      "source_location": "L6",
       "id": "feedback_service_spec_id",
-      "community": 129
+      "community": 130
     },
     {
       "label": "feedback.service.ts",
@@ -7263,7 +7319,7 @@
       "label": "businessDay()",
       "file_type": "code",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L45",
+      "source_location": "L49",
       "id": "feedback_service_businessday",
       "community": 24
     },
@@ -7271,7 +7327,7 @@
       "label": "toResponse()",
       "file_type": "code",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L49",
+      "source_location": "L53",
       "id": "feedback_service_toresponse",
       "community": 24
     },
@@ -7279,7 +7335,7 @@
       "label": "FeedbackService",
       "file_type": "code",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L59",
+      "source_location": "L63",
       "id": "feedback_service_feedbackservice",
       "community": 24
     },
@@ -7287,7 +7343,7 @@
       "label": ".constructor()",
       "file_type": "code",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L60",
+      "source_location": "L64",
       "id": "feedback_service_feedbackservice_constructor",
       "community": 24
     },
@@ -7295,7 +7351,7 @@
       "label": ".list()",
       "file_type": "code",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L63",
+      "source_location": "L67",
       "id": "feedback_service_feedbackservice_list",
       "community": 24
     },
@@ -7303,7 +7359,7 @@
       "label": ".create()",
       "file_type": "code",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L95",
+      "source_location": "L99",
       "id": "feedback_service_feedbackservice_create",
       "community": 24
     },
@@ -7311,7 +7367,7 @@
       "label": ".review()",
       "file_type": "code",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L121",
+      "source_location": "L127",
       "id": "feedback_service_feedbackservice_review",
       "community": 24
     },
@@ -7321,7 +7377,7 @@
       "source_file": "apps/api/src/feedback/feedback.module.ts",
       "source_location": "L1",
       "id": "feedback_module",
-      "community": 130
+      "community": 131
     },
     {
       "label": "FeedbackModule",
@@ -7329,7 +7385,7 @@
       "source_file": "apps/api/src/feedback/feedback.module.ts",
       "source_location": "L9",
       "id": "feedback_module_feedbackmodule",
-      "community": 130
+      "community": 131
     },
     {
       "label": "list-feedback.query.ts",
@@ -7337,7 +7393,7 @@
       "source_file": "apps/api/src/feedback/dto/list-feedback.query.ts",
       "source_location": "L1",
       "id": "list_feedback_query",
-      "community": 131
+      "community": 132
     },
     {
       "label": "ListFeedbackQuery",
@@ -7345,7 +7401,7 @@
       "source_file": "apps/api/src/feedback/dto/list-feedback.query.ts",
       "source_location": "L7",
       "id": "list_feedback_query_listfeedbackquery",
-      "community": 131
+      "community": 132
     },
     {
       "label": "create-feedback.dto.ts",
@@ -7353,7 +7409,7 @@
       "source_file": "apps/api/src/feedback/dto/create-feedback.dto.ts",
       "source_location": "L1",
       "id": "create_feedback_dto",
-      "community": 132
+      "community": 133
     },
     {
       "label": "CreateFeedbackDto",
@@ -7361,7 +7417,7 @@
       "source_file": "apps/api/src/feedback/dto/create-feedback.dto.ts",
       "source_location": "L7",
       "id": "create_feedback_dto_createfeedbackdto",
-      "community": 132
+      "community": 133
     },
     {
       "label": "review-feedback.dto.ts",
@@ -7369,7 +7425,7 @@
       "source_file": "apps/api/src/feedback/dto/review-feedback.dto.ts",
       "source_location": "L1",
       "id": "review_feedback_dto",
-      "community": 133
+      "community": 134
     },
     {
       "label": "ReviewFeedbackDto",
@@ -7377,7 +7433,7 @@
       "source_file": "apps/api/src/feedback/dto/review-feedback.dto.ts",
       "source_location": "L7",
       "id": "review_feedback_dto_reviewfeedbackdto",
-      "community": 133
+      "community": 134
     },
     {
       "label": "feedback.response.ts",
@@ -7385,7 +7441,7 @@
       "source_file": "apps/api/src/feedback/dto/feedback.response.ts",
       "source_location": "L1",
       "id": "feedback_response",
-      "community": 64
+      "community": 65
     },
     {
       "label": "FeedbackPerson",
@@ -7393,7 +7449,7 @@
       "source_file": "apps/api/src/feedback/dto/feedback.response.ts",
       "source_location": "L5",
       "id": "feedback_response_feedbackperson",
-      "community": 64
+      "community": 65
     },
     {
       "label": "FeedbackResponse",
@@ -7401,7 +7457,7 @@
       "source_file": "apps/api/src/feedback/dto/feedback.response.ts",
       "source_location": "L14",
       "id": "feedback_response_feedbackresponse",
-      "community": 64
+      "community": 65
     },
     {
       "label": "FeedbackPage",
@@ -7409,7 +7465,7 @@
       "source_file": "apps/api/src/feedback/dto/feedback.response.ts",
       "source_location": "L42",
       "id": "feedback_response_feedbackpage",
-      "community": 64
+      "community": 65
     },
     {
       "label": "requested-with.middleware.spec.ts",
@@ -7460,12 +7516,28 @@
       "community": 78
     },
     {
+      "label": "prisma-errors.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/common/prisma-errors.ts",
+      "source_location": "L1",
+      "id": "prisma_errors",
+      "community": 135
+    },
+    {
+      "label": "isUniqueViolation()",
+      "file_type": "code",
+      "source_file": "apps/api/src/common/prisma-errors.ts",
+      "source_location": "L7",
+      "id": "prisma_errors_isuniqueviolation",
+      "community": 135
+    },
+    {
       "label": "person-summary.response.ts",
       "file_type": "code",
       "source_file": "apps/api/src/common/person-summary.response.ts",
       "source_location": "L1",
       "id": "person_summary_response",
-      "community": 134
+      "community": 136
     },
     {
       "label": "PersonSummary",
@@ -7473,7 +7545,31 @@
       "source_file": "apps/api/src/common/person-summary.response.ts",
       "source_location": "L5",
       "id": "person_summary_response_personsummary",
-      "community": 134
+      "community": 136
+    },
+    {
+      "label": "prisma-exception.filter.spec.ts",
+      "file_type": "code",
+      "source_file": "apps/api/src/common/prisma-exception.filter.spec.ts",
+      "source_location": "L1",
+      "id": "prisma_exception_filter_spec",
+      "community": 79
+    },
+    {
+      "label": "known()",
+      "file_type": "code",
+      "source_file": "apps/api/src/common/prisma-exception.filter.spec.ts",
+      "source_location": "L6",
+      "id": "prisma_exception_filter_spec_known",
+      "community": 79
+    },
+    {
+      "label": "run()",
+      "file_type": "code",
+      "source_file": "apps/api/src/common/prisma-exception.filter.spec.ts",
+      "source_location": "L12",
+      "id": "prisma_exception_filter_spec_run",
+      "community": 79
     },
     {
       "label": "text.ts",
@@ -7481,7 +7577,7 @@
       "source_file": "apps/api/src/common/text.ts",
       "source_location": "L1",
       "id": "text",
-      "community": 79
+      "community": 80
     },
     {
       "label": "trim()",
@@ -7489,7 +7585,7 @@
       "source_file": "apps/api/src/common/text.ts",
       "source_location": "L4",
       "id": "text_trim",
-      "community": 79
+      "community": 80
     },
     {
       "label": "trimOrNull()",
@@ -7497,7 +7593,7 @@
       "source_file": "apps/api/src/common/text.ts",
       "source_location": "L8",
       "id": "text_trimornull",
-      "community": 79
+      "community": 80
     },
     {
       "label": "data-scope.spec.ts",
@@ -7505,7 +7601,7 @@
       "source_file": "apps/api/src/common/data-scope.spec.ts",
       "source_location": "L1",
       "id": "data_scope_spec",
-      "community": 135
+      "community": 137
     },
     {
       "label": "as()",
@@ -7513,7 +7609,7 @@
       "source_file": "apps/api/src/common/data-scope.spec.ts",
       "source_location": "L22",
       "id": "data_scope_spec_as",
-      "community": 135
+      "community": 137
     },
     {
       "label": "requested-with.middleware.ts",
@@ -7521,7 +7617,7 @@
       "source_file": "apps/api/src/common/requested-with.middleware.ts",
       "source_location": "L1",
       "id": "requested_with_middleware",
-      "community": 80
+      "community": 81
     },
     {
       "label": "RequestedWithMiddleware",
@@ -7529,7 +7625,7 @@
       "source_file": "apps/api/src/common/requested-with.middleware.ts",
       "source_location": "L11",
       "id": "requested_with_middleware_requestedwithmiddleware",
-      "community": 80
+      "community": 81
     },
     {
       "label": ".use()",
@@ -7537,7 +7633,7 @@
       "source_file": "apps/api/src/common/requested-with.middleware.ts",
       "source_location": "L12",
       "id": "requested_with_middleware_requestedwithmiddleware_use",
-      "community": 80
+      "community": 81
     },
     {
       "label": "data-scope.ts",
@@ -7689,7 +7785,7 @@
       "source_file": "apps/api/src/common/pagination.query.ts",
       "source_location": "L1",
       "id": "pagination_query",
-      "community": 81
+      "community": 82
     },
     {
       "label": "PaginationQuery",
@@ -7697,7 +7793,7 @@
       "source_file": "apps/api/src/common/pagination.query.ts",
       "source_location": "L17",
       "id": "pagination_query_paginationquery",
-      "community": 81
+      "community": 82
     },
     {
       "label": "pageArgs()",
@@ -7705,7 +7801,7 @@
       "source_file": "apps/api/src/common/pagination.query.ts",
       "source_location": "L50",
       "id": "pagination_query_pageargs",
-      "community": 81
+      "community": 82
     },
     {
       "label": "transforms.ts",
@@ -7713,7 +7809,7 @@
       "source_file": "apps/api/src/common/transforms.ts",
       "source_location": "L1",
       "id": "transforms",
-      "community": 82
+      "community": 83
     },
     {
       "label": "trim()",
@@ -7721,7 +7817,7 @@
       "source_file": "apps/api/src/common/transforms.ts",
       "source_location": "L4",
       "id": "transforms_trim",
-      "community": 82
+      "community": 83
     },
     {
       "label": "trimOrNull()",
@@ -7729,7 +7825,7 @@
       "source_file": "apps/api/src/common/transforms.ts",
       "source_location": "L8",
       "id": "transforms_trimornull",
-      "community": 82
+      "community": 83
     },
     {
       "label": "prisma-exception.filter.ts",
@@ -7737,31 +7833,39 @@
       "source_file": "apps/api/src/common/prisma-exception.filter.ts",
       "source_location": "L1",
       "id": "prisma_exception_filter",
-      "community": 65
+      "community": 50
     },
     {
       "label": "PrismaExceptionFilter",
       "file_type": "code",
       "source_file": "apps/api/src/common/prisma-exception.filter.ts",
-      "source_location": "L19",
+      "source_location": "L25",
       "id": "prisma_exception_filter_prismaexceptionfilter",
-      "community": 65
+      "community": 50
     },
     {
       "label": ".catch()",
       "file_type": "code",
       "source_file": "apps/api/src/common/prisma-exception.filter.ts",
-      "source_location": "L20",
+      "source_location": "L28",
       "id": "prisma_exception_filter_prismaexceptionfilter_catch",
-      "community": 65
+      "community": 50
     },
     {
       "label": "toHttp()",
       "file_type": "code",
       "source_file": "apps/api/src/common/prisma-exception.filter.ts",
-      "source_location": "L30",
+      "source_location": "L45",
       "id": "prisma_exception_filter_tohttp",
-      "community": 65
+      "community": 50
+    },
+    {
+      "label": "frames()",
+      "file_type": "code",
+      "source_file": "apps/api/src/common/prisma-exception.filter.ts",
+      "source_location": "L71",
+      "id": "prisma_exception_filter_frames",
+      "community": 50
     },
     {
       "label": "meetings.module.ts",
@@ -7769,7 +7873,7 @@
       "source_file": "apps/api/src/meetings/meetings.module.ts",
       "source_location": "L1",
       "id": "meetings_module",
-      "community": 136
+      "community": 138
     },
     {
       "label": "MeetingsModule",
@@ -7777,7 +7881,7 @@
       "source_file": "apps/api/src/meetings/meetings.module.ts",
       "source_location": "L9",
       "id": "meetings_module_meetingsmodule",
-      "community": 136
+      "community": 138
     },
     {
       "label": "meetings.controller.ts",
@@ -7953,7 +8057,7 @@
       "source_file": "apps/api/src/meetings/meetings.service.spec.ts",
       "source_location": "L1",
       "id": "meetings_service_spec",
-      "community": 175
+      "community": 177
     },
     {
       "label": "list-meetings.query.ts",
@@ -7961,7 +8065,7 @@
       "source_file": "apps/api/src/meetings/dto/list-meetings.query.ts",
       "source_location": "L1",
       "id": "list_meetings_query",
-      "community": 137
+      "community": 139
     },
     {
       "label": "ListMeetingsQuery",
@@ -7969,7 +8073,7 @@
       "source_file": "apps/api/src/meetings/dto/list-meetings.query.ts",
       "source_location": "L10",
       "id": "list_meetings_query_listmeetingsquery",
-      "community": 137
+      "community": 139
     },
     {
       "label": "create-meeting.dto.ts",
@@ -7977,7 +8081,7 @@
       "source_file": "apps/api/src/meetings/dto/create-meeting.dto.ts",
       "source_location": "L1",
       "id": "create_meeting_dto",
-      "community": 138
+      "community": 140
     },
     {
       "label": "CreateMeetingDto",
@@ -7985,7 +8089,7 @@
       "source_file": "apps/api/src/meetings/dto/create-meeting.dto.ts",
       "source_location": "L24",
       "id": "create_meeting_dto_createmeetingdto",
-      "community": 138
+      "community": 140
     },
     {
       "label": "meeting.response.ts",
@@ -7993,7 +8097,7 @@
       "source_file": "apps/api/src/meetings/dto/meeting.response.ts",
       "source_location": "L1",
       "id": "meeting_response",
-      "community": 83
+      "community": 84
     },
     {
       "label": "MeetingResponse",
@@ -8001,7 +8105,7 @@
       "source_file": "apps/api/src/meetings/dto/meeting.response.ts",
       "source_location": "L6",
       "id": "meeting_response_meetingresponse",
-      "community": 83
+      "community": 84
     },
     {
       "label": "MeetingPage",
@@ -8009,7 +8113,7 @@
       "source_file": "apps/api/src/meetings/dto/meeting.response.ts",
       "source_location": "L36",
       "id": "meeting_response_meetingpage",
-      "community": 83
+      "community": 84
     },
     {
       "label": "update-meeting.dto.ts",
@@ -8017,7 +8121,7 @@
       "source_file": "apps/api/src/meetings/dto/update-meeting.dto.ts",
       "source_location": "L1",
       "id": "update_meeting_dto",
-      "community": 139
+      "community": 141
     },
     {
       "label": "UpdateMeetingDto",
@@ -8025,7 +8129,7 @@
       "source_file": "apps/api/src/meetings/dto/update-meeting.dto.ts",
       "source_location": "L9",
       "id": "update_meeting_dto_updatemeetingdto",
-      "community": 139
+      "community": 141
     },
     {
       "label": "notifications.module.ts",
@@ -8033,7 +8137,7 @@
       "source_file": "apps/api/src/notifications/notifications.module.ts",
       "source_location": "L1",
       "id": "notifications_module",
-      "community": 140
+      "community": 142
     },
     {
       "label": "NotificationsModule",
@@ -8041,7 +8145,7 @@
       "source_file": "apps/api/src/notifications/notifications.module.ts",
       "source_location": "L9",
       "id": "notifications_module_notificationsmodule",
-      "community": 140
+      "community": 142
     },
     {
       "label": "notifications.controller.ts",
@@ -8169,7 +8273,7 @@
       "source_file": "apps/api/src/notifications/dto/list-notifications.query.ts",
       "source_location": "L1",
       "id": "list_notifications_query",
-      "community": 141
+      "community": 143
     },
     {
       "label": "ListNotificationsQuery",
@@ -8177,7 +8281,7 @@
       "source_file": "apps/api/src/notifications/dto/list-notifications.query.ts",
       "source_location": "L7",
       "id": "list_notifications_query_listnotificationsquery",
-      "community": 141
+      "community": 143
     },
     {
       "label": "notification.response.ts",
@@ -8217,7 +8321,7 @@
       "source_file": "apps/api/src/employees/employees.module.ts",
       "source_location": "L1",
       "id": "employees_module",
-      "community": 142
+      "community": 144
     },
     {
       "label": "EmployeesModule",
@@ -8225,7 +8329,7 @@
       "source_file": "apps/api/src/employees/employees.module.ts",
       "source_location": "L9",
       "id": "employees_module_employeesmodule",
-      "community": 142
+      "community": 144
     },
     {
       "label": "employees.controller.ts",
@@ -8319,7 +8423,7 @@
       "label": "employeeSelect()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L57",
+      "source_location": "L58",
       "id": "employees_service_employeeselect",
       "community": 5
     },
@@ -8327,7 +8431,7 @@
       "label": "reportingLineError()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L91",
+      "source_location": "L94",
       "id": "employees_service_reportinglineerror",
       "community": 5
     },
@@ -8335,7 +8439,7 @@
       "label": "buildOrgTree()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L119",
+      "source_location": "L122",
       "id": "employees_service_buildorgtree",
       "community": 5
     },
@@ -8343,7 +8447,7 @@
       "label": "toResponse()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L153",
+      "source_location": "L156",
       "id": "employees_service_toresponse",
       "community": 5
     },
@@ -8351,7 +8455,7 @@
       "label": "assertCanAssignRole()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L162",
+      "source_location": "L165",
       "id": "employees_service_assertcanassignrole",
       "community": 5
     },
@@ -8359,7 +8463,7 @@
       "label": "EmployeesService",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L171",
+      "source_location": "L174",
       "id": "employees_service_employeesservice",
       "community": 5
     },
@@ -8367,7 +8471,7 @@
       "label": ".constructor()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L172",
+      "source_location": "L175",
       "id": "employees_service_employeesservice_constructor",
       "community": 5
     },
@@ -8375,7 +8479,7 @@
       "label": ".list()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L175",
+      "source_location": "L178",
       "id": "employees_service_employeesservice_list",
       "community": 5
     },
@@ -8383,7 +8487,7 @@
       "label": ".findOne()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L207",
+      "source_location": "L210",
       "id": "employees_service_employeesservice_findone",
       "community": 5
     },
@@ -8391,7 +8495,7 @@
       "label": ".orgTree()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L217",
+      "source_location": "L220",
       "id": "employees_service_employeesservice_orgtree",
       "community": 5
     },
@@ -8399,7 +8503,7 @@
       "label": ".create()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L238",
+      "source_location": "L241",
       "id": "employees_service_employeesservice_create",
       "community": 5
     },
@@ -8407,7 +8511,7 @@
       "label": ".update()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L259",
+      "source_location": "L269",
       "id": "employees_service_employeesservice_update",
       "community": 5
     },
@@ -8415,7 +8519,7 @@
       "label": ".archive()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L295",
+      "source_location": "L311",
       "id": "employees_service_employeesservice_archive",
       "community": 5
     },
@@ -8423,7 +8527,7 @@
       "label": ".setSalary()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L314",
+      "source_location": "L330",
       "id": "employees_service_employeesservice_setsalary",
       "community": 5
     },
@@ -8431,7 +8535,7 @@
       "label": ".editable()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L350",
+      "source_location": "L366",
       "id": "employees_service_employeesservice_editable",
       "community": 5
     },
@@ -8439,7 +8543,7 @@
       "label": ".assertEmailFree()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L369",
+      "source_location": "L385",
       "id": "employees_service_employeesservice_assertemailfree",
       "community": 5
     },
@@ -8447,7 +8551,7 @@
       "label": ".assertValidLine()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L384",
+      "source_location": "L398",
       "id": "employees_service_employeesservice_assertvalidline",
       "community": 5
     },
@@ -8455,7 +8559,7 @@
       "label": ".chainAbove()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L414",
+      "source_location": "L428",
       "id": "employees_service_employeesservice_chainabove",
       "community": 5
     },
@@ -8465,39 +8569,47 @@
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
       "source_location": "L1",
       "id": "employees_service_spec",
-      "community": 49
+      "community": 42
     },
     {
       "label": "id()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L17",
+      "source_location": "L18",
       "id": "employees_service_spec_id",
-      "community": 49
+      "community": 42
     },
     {
       "label": "manager()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L19",
+      "source_location": "L20",
       "id": "employees_service_spec_manager",
-      "community": 49
+      "community": 42
     },
     {
       "label": "row()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L76",
+      "source_location": "L77",
       "id": "employees_service_spec_row",
-      "community": 49
+      "community": 42
     },
     {
       "label": "shape()",
       "file_type": "code",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L98",
+      "source_location": "L99",
       "id": "employees_service_spec_shape",
-      "community": 49
+      "community": 42
+    },
+    {
+      "label": "uniqueViolation()",
+      "file_type": "code",
+      "source_file": "apps/api/src/employees/employees.service.spec.ts",
+      "source_location": "L124",
+      "id": "employees_service_spec_uniqueviolation",
+      "community": 42
     },
     {
       "label": "update-employee.dto.ts",
@@ -8505,7 +8617,7 @@
       "source_file": "apps/api/src/employees/dto/update-employee.dto.ts",
       "source_location": "L1",
       "id": "update_employee_dto",
-      "community": 143
+      "community": 145
     },
     {
       "label": "UpdateEmployeeDto",
@@ -8513,7 +8625,7 @@
       "source_file": "apps/api/src/employees/dto/update-employee.dto.ts",
       "source_location": "L10",
       "id": "update_employee_dto_updateemployeedto",
-      "community": 143
+      "community": 145
     },
     {
       "label": "set-salary.dto.ts",
@@ -8521,7 +8633,7 @@
       "source_file": "apps/api/src/employees/dto/set-salary.dto.ts",
       "source_location": "L1",
       "id": "set_salary_dto",
-      "community": 144
+      "community": 146
     },
     {
       "label": "SetSalaryDto",
@@ -8529,7 +8641,7 @@
       "source_file": "apps/api/src/employees/dto/set-salary.dto.ts",
       "source_location": "L8",
       "id": "set_salary_dto_setsalarydto",
-      "community": 144
+      "community": 146
     },
     {
       "label": "create-employee.dto.ts",
@@ -8537,7 +8649,7 @@
       "source_file": "apps/api/src/employees/dto/create-employee.dto.ts",
       "source_location": "L1",
       "id": "create_employee_dto",
-      "community": 145
+      "community": 147
     },
     {
       "label": "CreateEmployeeDto",
@@ -8545,7 +8657,7 @@
       "source_file": "apps/api/src/employees/dto/create-employee.dto.ts",
       "source_location": "L26",
       "id": "create_employee_dto_createemployeedto",
-      "community": 145
+      "community": 147
     },
     {
       "label": "list-employees.query.ts",
@@ -8553,7 +8665,7 @@
       "source_file": "apps/api/src/employees/dto/list-employees.query.ts",
       "source_location": "L1",
       "id": "list_employees_query",
-      "community": 146
+      "community": 148
     },
     {
       "label": "ListEmployeesQuery",
@@ -8561,7 +8673,7 @@
       "source_file": "apps/api/src/employees/dto/list-employees.query.ts",
       "source_location": "L7",
       "id": "list_employees_query_listemployeesquery",
-      "community": 146
+      "community": 148
     },
     {
       "label": "employee.response.ts",
@@ -8569,7 +8681,7 @@
       "source_file": "apps/api/src/employees/dto/employee.response.ts",
       "source_location": "L1",
       "id": "employee_response",
-      "community": 50
+      "community": 51
     },
     {
       "label": "ReportsToSummary",
@@ -8577,7 +8689,7 @@
       "source_file": "apps/api/src/employees/dto/employee.response.ts",
       "source_location": "L13",
       "id": "employee_response_reportstosummary",
-      "community": 50
+      "community": 51
     },
     {
       "label": "EmployeeResponse",
@@ -8585,7 +8697,7 @@
       "source_file": "apps/api/src/employees/dto/employee.response.ts",
       "source_location": "L25",
       "id": "employee_response_employeeresponse",
-      "community": 50
+      "community": 51
     },
     {
       "label": "EmployeePage",
@@ -8593,7 +8705,7 @@
       "source_file": "apps/api/src/employees/dto/employee.response.ts",
       "source_location": "L73",
       "id": "employee_response_employeepage",
-      "community": 50
+      "community": 51
     },
     {
       "label": "OrgNode",
@@ -8601,7 +8713,7 @@
       "source_file": "apps/api/src/employees/dto/employee.response.ts",
       "source_location": "L88",
       "id": "employee_response_orgnode",
-      "community": 50
+      "community": 51
     }
   ],
   "links": [
@@ -15664,6 +15776,114 @@
     {
       "relation": "imports_from",
       "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/global-error.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_src": "global_error",
+      "_tgt": "empty_state",
+      "source": "global_error",
+      "target": "empty_state",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/global-error.tsx",
+      "source_location": "L6",
+      "weight": 1.0,
+      "_src": "global_error",
+      "_tgt": "button",
+      "source": "global_error",
+      "target": "button",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/global-error.tsx",
+      "source_location": "L10",
+      "weight": 1.0,
+      "_src": "global_error",
+      "_tgt": "global_error_globalerror",
+      "source": "global_error",
+      "target": "global_error_globalerror",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/not-found.tsx",
+      "source_location": "L3",
+      "weight": 1.0,
+      "_src": "not_found",
+      "_tgt": "empty_state",
+      "source": "not_found",
+      "target": "empty_state",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/not-found.tsx",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_src": "not_found",
+      "_tgt": "button",
+      "source": "not_found",
+      "target": "button",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/not-found.tsx",
+      "source_location": "L9",
+      "weight": 1.0,
+      "_src": "not_found",
+      "_tgt": "not_found_notfound",
+      "source": "not_found",
+      "target": "not_found_notfound",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/(app)/error.tsx",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_src": "error",
+      "_tgt": "empty_state",
+      "source": "error",
+      "target": "empty_state",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/(app)/error.tsx",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_src": "error",
+      "_tgt": "button",
+      "source": "error",
+      "target": "button",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/app/(app)/error.tsx",
+      "source_location": "L8",
+      "weight": 1.0,
+      "_src": "error",
+      "_tgt": "error_apperror",
+      "source": "error",
+      "target": "error_apperror",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
       "source_file": "apps/web/app/(app)/tasks/_components/confirm-dialog.tsx",
       "source_location": "L3",
       "weight": 1.0,
@@ -20008,6 +20228,18 @@
     {
       "relation": "imports_from",
       "confidence": "EXTRACTED",
+      "source_file": "apps/web/components/shell/notification-bell.tsx",
+      "source_location": "L6",
+      "weight": 1.0,
+      "_src": "notification_bell",
+      "_tgt": "sonner",
+      "source": "sonner",
+      "target": "notification_bell",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
       "source_file": "apps/web/lib/session.ts",
       "source_location": "L2",
       "weight": 1.0,
@@ -20681,7 +20913,7 @@
       "relation": "imports_from",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L6",
+      "source_location": "L7",
       "weight": 1.0,
       "_src": "notification_bell",
       "_tgt": "button",
@@ -20765,7 +20997,7 @@
       "relation": "imports_from",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L7",
+      "source_location": "L8",
       "weight": 1.0,
       "_src": "notification_bell",
       "_tgt": "dropdown_menu",
@@ -20945,7 +21177,7 @@
       "relation": "imports_from",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L15",
+      "source_location": "L16",
       "weight": 1.0,
       "_src": "notification_bell",
       "_tgt": "skeleton",
@@ -21149,7 +21381,7 @@
       "relation": "imports_from",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L16",
+      "source_location": "L17",
       "weight": 1.0,
       "_src": "notification_bell",
       "_tgt": "errors",
@@ -21161,7 +21393,7 @@
       "relation": "imports_from",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L17",
+      "source_location": "L18",
       "weight": 1.0,
       "_src": "notification_bell",
       "_tgt": "dates",
@@ -21173,7 +21405,7 @@
       "relation": "imports_from",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L18",
+      "source_location": "L19",
       "weight": 1.0,
       "_src": "notification_bell",
       "_tgt": "notifications",
@@ -21185,7 +21417,7 @@
       "relation": "imports_from",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L26",
+      "source_location": "L27",
       "weight": 1.0,
       "_src": "notification_bell",
       "_tgt": "utils",
@@ -21197,7 +21429,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/shell/notification-bell.tsx",
-      "source_location": "L38",
+      "source_location": "L39",
       "weight": 1.0,
       "_src": "notification_bell",
       "_tgt": "notification_bell_onopen",
@@ -21437,7 +21669,19 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/components/providers/query-provider.tsx",
-      "source_location": "L14",
+      "source_location": "L16",
+      "weight": 1.0,
+      "_src": "query_provider",
+      "_tgt": "query_provider_endsessionon401",
+      "source": "query_provider",
+      "target": "query_provider_endsessionon401",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/components/providers/query-provider.tsx",
+      "source_location": "L22",
       "weight": 1.0,
       "_src": "query_provider",
       "_tgt": "query_provider_queryprovider",
@@ -25805,7 +26049,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/health/health.controller.spec.ts",
-      "source_location": "L4",
+      "source_location": "L5",
       "weight": 1.0,
       "_src": "health_controller_spec",
       "_tgt": "health_controller_spec_controllerwith",
@@ -25829,7 +26073,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L9",
+      "source_location": "L14",
       "weight": 1.0,
       "_src": "health_controller",
       "_tgt": "health_controller_healthcontroller",
@@ -25841,7 +26085,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L10",
+      "source_location": "L17",
       "weight": 1.0,
       "_src": "health_controller_healthcontroller",
       "_tgt": "health_controller_healthcontroller_constructor",
@@ -25853,7 +26097,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/health/health.controller.ts",
-      "source_location": "L14",
+      "source_location": "L27",
       "weight": 1.0,
       "_src": "health_controller_healthcontroller",
       "_tgt": "health_controller_healthcontroller_check",
@@ -26261,7 +26505,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
-      "source_location": "L14",
+      "source_location": "L15",
       "weight": 1.0,
       "_src": "requirements_service_spec",
       "_tgt": "requirements_service_spec_id",
@@ -26273,7 +26517,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
-      "source_location": "L16",
+      "source_location": "L17",
       "weight": 1.0,
       "_src": "requirements_service_spec",
       "_tgt": "requirements_service_spec_caller",
@@ -26285,7 +26529,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
-      "source_location": "L74",
+      "source_location": "L77",
       "weight": 1.0,
       "_src": "requirements_service_spec",
       "_tgt": "requirements_service_spec_editable",
@@ -26297,7 +26541,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
-      "source_location": "L16",
+      "source_location": "L17",
       "weight": 1.0,
       "_src": "requirements_service_spec_caller",
       "_tgt": "requirements_service_spec_id",
@@ -26309,7 +26553,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.spec.ts",
-      "source_location": "L76",
+      "source_location": "L78",
       "weight": 1.0,
       "_src": "requirements_service_spec_editable",
       "_tgt": "requirements_service_spec_id",
@@ -26321,7 +26565,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L60",
+      "source_location": "L63",
       "weight": 1.0,
       "_src": "requirements_service",
       "_tgt": "requirements_service_toresponse",
@@ -26333,7 +26577,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L80",
+      "source_location": "L83",
       "weight": 1.0,
       "_src": "requirements_service",
       "_tgt": "requirements_service_assignablescope",
@@ -26345,7 +26589,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L97",
+      "source_location": "L100",
       "weight": 1.0,
       "_src": "requirements_service",
       "_tgt": "requirements_service_notassignable",
@@ -26357,7 +26601,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L109",
+      "source_location": "L112",
       "weight": 1.0,
       "_src": "requirements_service",
       "_tgt": "requirements_service_requirementsservice",
@@ -26369,7 +26613,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L157",
+      "source_location": "L160",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_findone",
       "_tgt": "requirements_service_toresponse",
@@ -26381,7 +26625,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L181",
+      "source_location": "L184",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_create",
       "_tgt": "requirements_service_toresponse",
@@ -26393,7 +26637,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L195",
+      "source_location": "L198",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_update",
       "_tgt": "requirements_service_toresponse",
@@ -26405,7 +26649,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L206",
+      "source_location": "L209",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_archive",
       "_tgt": "requirements_service_toresponse",
@@ -26417,7 +26661,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L289",
+      "source_location": "L307",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_read",
       "_tgt": "requirements_service_toresponse",
@@ -26429,7 +26673,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L221",
+      "source_location": "L224",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_assign",
       "_tgt": "requirements_service_assignablescope",
@@ -26441,7 +26685,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L255",
+      "source_location": "L274",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_unassign",
       "_tgt": "requirements_service_assignablescope",
@@ -26453,7 +26697,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L226",
+      "source_location": "L229",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_assign",
       "_tgt": "requirements_service_notassignable",
@@ -26465,7 +26709,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L110",
+      "source_location": "L113",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_constructor",
@@ -26477,7 +26721,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L113",
+      "source_location": "L116",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_list",
@@ -26489,7 +26733,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L151",
+      "source_location": "L154",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_findone",
@@ -26501,7 +26745,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L160",
+      "source_location": "L163",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_create",
@@ -26513,7 +26757,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L184",
+      "source_location": "L187",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_update",
@@ -26525,7 +26769,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L199",
+      "source_location": "L202",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_archive",
@@ -26537,7 +26781,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L210",
+      "source_location": "L213",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_assign",
@@ -26549,7 +26793,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L248",
+      "source_location": "L267",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_unassign",
@@ -26561,7 +26805,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L271",
+      "source_location": "L290",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_editable",
@@ -26573,7 +26817,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L284",
+      "source_location": "L302",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice",
       "_tgt": "requirements_service_requirementsservice_read",
@@ -26585,19 +26829,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L241",
-      "weight": 1.0,
-      "_src": "requirements_service_requirementsservice_assign",
-      "_tgt": "requirements_service_requirementsservice_create",
-      "source": "requirements_service_requirementsservice_create",
-      "target": "requirements_service_requirementsservice_assign",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "calls",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L189",
+      "source_location": "L192",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_update",
       "_tgt": "requirements_service_requirementsservice_editable",
@@ -26609,7 +26841,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L201",
+      "source_location": "L204",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_archive",
       "_tgt": "requirements_service_requirementsservice_update",
@@ -26621,7 +26853,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L200",
+      "source_location": "L203",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_archive",
       "_tgt": "requirements_service_requirementsservice_editable",
@@ -26633,7 +26865,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L215",
+      "source_location": "L218",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_assign",
       "_tgt": "requirements_service_requirementsservice_editable",
@@ -26645,7 +26877,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L244",
+      "source_location": "L263",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_assign",
       "_tgt": "requirements_service_requirementsservice_read",
@@ -26657,7 +26889,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L253",
+      "source_location": "L272",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_unassign",
       "_tgt": "requirements_service_requirementsservice_editable",
@@ -26669,7 +26901,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/requirements/requirements.service.ts",
-      "source_location": "L264",
+      "source_location": "L283",
       "weight": 1.0,
       "_src": "requirements_service_requirementsservice_unassign",
       "_tgt": "requirements_service_requirementsservice_read",
@@ -26981,7 +27213,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.spec.ts",
-      "source_location": "L5",
+      "source_location": "L6",
       "weight": 1.0,
       "_src": "feedback_service_spec",
       "_tgt": "feedback_service_spec_id",
@@ -26993,7 +27225,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L45",
+      "source_location": "L49",
       "weight": 1.0,
       "_src": "feedback_service",
       "_tgt": "feedback_service_businessday",
@@ -27005,7 +27237,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L49",
+      "source_location": "L53",
       "weight": 1.0,
       "_src": "feedback_service",
       "_tgt": "feedback_service_toresponse",
@@ -27017,7 +27249,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L59",
+      "source_location": "L63",
       "weight": 1.0,
       "_src": "feedback_service",
       "_tgt": "feedback_service_feedbackservice",
@@ -27029,7 +27261,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L100",
+      "source_location": "L104",
       "weight": 1.0,
       "_src": "feedback_service_feedbackservice_create",
       "_tgt": "feedback_service_businessday",
@@ -27041,7 +27273,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L114",
+      "source_location": "L115",
       "weight": 1.0,
       "_src": "feedback_service_feedbackservice_create",
       "_tgt": "feedback_service_toresponse",
@@ -27053,7 +27285,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L152",
+      "source_location": "L158",
       "weight": 1.0,
       "_src": "feedback_service_feedbackservice_review",
       "_tgt": "feedback_service_toresponse",
@@ -27065,7 +27297,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L60",
+      "source_location": "L64",
       "weight": 1.0,
       "_src": "feedback_service_feedbackservice",
       "_tgt": "feedback_service_feedbackservice_constructor",
@@ -27077,7 +27309,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L63",
+      "source_location": "L67",
       "weight": 1.0,
       "_src": "feedback_service_feedbackservice",
       "_tgt": "feedback_service_feedbackservice_list",
@@ -27089,7 +27321,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L95",
+      "source_location": "L99",
       "weight": 1.0,
       "_src": "feedback_service_feedbackservice",
       "_tgt": "feedback_service_feedbackservice_create",
@@ -27101,7 +27333,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/feedback/feedback.service.ts",
-      "source_location": "L121",
+      "source_location": "L127",
       "weight": 1.0,
       "_src": "feedback_service_feedbackservice",
       "_tgt": "feedback_service_feedbackservice_review",
@@ -27256,6 +27488,18 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/common/prisma-errors.ts",
+      "source_location": "L7",
+      "weight": 1.0,
+      "_src": "prisma_errors",
+      "_tgt": "prisma_errors_isuniqueviolation",
+      "source": "prisma_errors",
+      "target": "prisma_errors_isuniqueviolation",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "apps/api/src/common/person-summary.response.ts",
       "source_location": "L5",
       "weight": 1.0,
@@ -27263,6 +27507,30 @@
       "_tgt": "person_summary_response_personsummary",
       "source": "person_summary_response",
       "target": "person_summary_response_personsummary",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/common/prisma-exception.filter.spec.ts",
+      "source_location": "L6",
+      "weight": 1.0,
+      "_src": "prisma_exception_filter_spec",
+      "_tgt": "prisma_exception_filter_spec_known",
+      "source": "prisma_exception_filter_spec",
+      "target": "prisma_exception_filter_spec_known",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/common/prisma-exception.filter.spec.ts",
+      "source_location": "L12",
+      "weight": 1.0,
+      "_src": "prisma_exception_filter_spec",
+      "_tgt": "prisma_exception_filter_spec_run",
+      "source": "prisma_exception_filter_spec",
+      "target": "prisma_exception_filter_spec_run",
       "confidence_score": 1.0
     },
     {
@@ -27905,7 +28173,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/common/prisma-exception.filter.ts",
-      "source_location": "L19",
+      "source_location": "L25",
       "weight": 1.0,
       "_src": "prisma_exception_filter",
       "_tgt": "prisma_exception_filter_prismaexceptionfilter",
@@ -27917,7 +28185,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/common/prisma-exception.filter.ts",
-      "source_location": "L30",
+      "source_location": "L45",
       "weight": 1.0,
       "_src": "prisma_exception_filter",
       "_tgt": "prisma_exception_filter_tohttp",
@@ -27926,10 +28194,22 @@
       "confidence_score": 1.0
     },
     {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/common/prisma-exception.filter.ts",
+      "source_location": "L71",
+      "weight": 1.0,
+      "_src": "prisma_exception_filter",
+      "_tgt": "prisma_exception_filter_frames",
+      "source": "prisma_exception_filter",
+      "target": "prisma_exception_filter_frames",
+      "confidence_score": 1.0
+    },
+    {
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/common/prisma-exception.filter.ts",
-      "source_location": "L20",
+      "source_location": "L28",
       "weight": 1.0,
       "_src": "prisma_exception_filter_prismaexceptionfilter",
       "_tgt": "prisma_exception_filter_prismaexceptionfilter_catch",
@@ -27941,12 +28221,24 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/common/prisma-exception.filter.ts",
-      "source_location": "L21",
+      "source_location": "L29",
       "weight": 1.0,
       "_src": "prisma_exception_filter_prismaexceptionfilter_catch",
       "_tgt": "prisma_exception_filter_tohttp",
       "source": "prisma_exception_filter_prismaexceptionfilter_catch",
       "target": "prisma_exception_filter_tohttp",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/common/prisma-exception.filter.ts",
+      "source_location": "L35",
+      "weight": 1.0,
+      "_src": "prisma_exception_filter_prismaexceptionfilter_catch",
+      "_tgt": "prisma_exception_filter_frames",
+      "source": "prisma_exception_filter_prismaexceptionfilter_catch",
+      "target": "prisma_exception_filter_frames",
       "confidence_score": 1.0
     },
     {
@@ -28733,7 +29025,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L57",
+      "source_location": "L58",
       "weight": 1.0,
       "_src": "employees_service",
       "_tgt": "employees_service_employeeselect",
@@ -28745,7 +29037,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L91",
+      "source_location": "L94",
       "weight": 1.0,
       "_src": "employees_service",
       "_tgt": "employees_service_reportinglineerror",
@@ -28757,7 +29049,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L119",
+      "source_location": "L122",
       "weight": 1.0,
       "_src": "employees_service",
       "_tgt": "employees_service_buildorgtree",
@@ -28769,7 +29061,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L153",
+      "source_location": "L156",
       "weight": 1.0,
       "_src": "employees_service",
       "_tgt": "employees_service_toresponse",
@@ -28781,7 +29073,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L162",
+      "source_location": "L165",
       "weight": 1.0,
       "_src": "employees_service",
       "_tgt": "employees_service_assertcanassignrole",
@@ -28793,7 +29085,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L171",
+      "source_location": "L174",
       "weight": 1.0,
       "_src": "employees_service",
       "_tgt": "employees_service_employeesservice",
@@ -28805,7 +29097,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L193",
+      "source_location": "L196",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_list",
       "_tgt": "employees_service_employeeselect",
@@ -28817,7 +29109,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L210",
+      "source_location": "L213",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_findone",
       "_tgt": "employees_service_employeeselect",
@@ -28829,7 +29121,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L253",
+      "source_location": "L258",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_create",
       "_tgt": "employees_service_employeeselect",
@@ -28841,7 +29133,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L289",
+      "source_location": "L300",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_update",
       "_tgt": "employees_service_employeeselect",
@@ -28853,7 +29145,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L304",
+      "source_location": "L320",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_archive",
       "_tgt": "employees_service_employeeselect",
@@ -28865,7 +29157,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L409",
+      "source_location": "L423",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_assertvalidline",
       "_tgt": "employees_service_reportinglineerror",
@@ -28877,7 +29169,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L235",
+      "source_location": "L238",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_orgtree",
       "_tgt": "employees_service_buildorgtree",
@@ -28889,7 +29181,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L213",
+      "source_location": "L216",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_findone",
       "_tgt": "employees_service_toresponse",
@@ -28901,7 +29193,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L255",
+      "source_location": "L260",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_create",
       "_tgt": "employees_service_toresponse",
@@ -28913,7 +29205,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L291",
+      "source_location": "L302",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_update",
       "_tgt": "employees_service_toresponse",
@@ -28925,7 +29217,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L306",
+      "source_location": "L322",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_archive",
       "_tgt": "employees_service_toresponse",
@@ -28937,7 +29229,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L242",
+      "source_location": "L245",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_create",
       "_tgt": "employees_service_assertcanassignrole",
@@ -28949,7 +29241,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L271",
+      "source_location": "L281",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_update",
       "_tgt": "employees_service_assertcanassignrole",
@@ -28961,7 +29253,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L172",
+      "source_location": "L175",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_constructor",
@@ -28973,7 +29265,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L175",
+      "source_location": "L178",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_list",
@@ -28985,7 +29277,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L207",
+      "source_location": "L210",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_findone",
@@ -28997,7 +29289,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L217",
+      "source_location": "L220",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_orgtree",
@@ -29009,7 +29301,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L238",
+      "source_location": "L241",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_create",
@@ -29021,7 +29313,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L259",
+      "source_location": "L269",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_update",
@@ -29033,7 +29325,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L295",
+      "source_location": "L311",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_archive",
@@ -29045,7 +29337,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L314",
+      "source_location": "L330",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_setsalary",
@@ -29057,7 +29349,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L350",
+      "source_location": "L366",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_editable",
@@ -29069,7 +29361,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L369",
+      "source_location": "L385",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_assertemailfree",
@@ -29081,7 +29373,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L384",
+      "source_location": "L398",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_assertvalidline",
@@ -29093,7 +29385,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L414",
+      "source_location": "L428",
       "weight": 1.0,
       "_src": "employees_service_employeesservice",
       "_tgt": "employees_service_employeesservice_chainabove",
@@ -29105,7 +29397,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L243",
+      "source_location": "L246",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_create",
       "_tgt": "employees_service_employeesservice_assertemailfree",
@@ -29117,7 +29409,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L244",
+      "source_location": "L247",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_create",
       "_tgt": "employees_service_employeesservice_assertvalidline",
@@ -29129,7 +29421,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L264",
+      "source_location": "L274",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_update",
       "_tgt": "employees_service_employeesservice_editable",
@@ -29141,7 +29433,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L281",
+      "source_location": "L291",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_update",
       "_tgt": "employees_service_employeesservice_assertvalidline",
@@ -29153,7 +29445,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L283",
+      "source_location": "L293",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_update",
       "_tgt": "employees_service_employeesservice_assertemailfree",
@@ -29165,7 +29457,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L301",
+      "source_location": "L317",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_archive",
       "_tgt": "employees_service_employeesservice_update",
@@ -29177,7 +29469,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L296",
+      "source_location": "L312",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_archive",
       "_tgt": "employees_service_employeesservice_editable",
@@ -29189,7 +29481,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.ts",
-      "source_location": "L408",
+      "source_location": "L422",
       "weight": 1.0,
       "_src": "employees_service_employeesservice_assertvalidline",
       "_tgt": "employees_service_employeesservice_chainabove",
@@ -29201,7 +29493,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L17",
+      "source_location": "L18",
       "weight": 1.0,
       "_src": "employees_service_spec",
       "_tgt": "employees_service_spec_id",
@@ -29213,7 +29505,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L19",
+      "source_location": "L20",
       "weight": 1.0,
       "_src": "employees_service_spec",
       "_tgt": "employees_service_spec_manager",
@@ -29225,7 +29517,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L76",
+      "source_location": "L77",
       "weight": 1.0,
       "_src": "employees_service_spec",
       "_tgt": "employees_service_spec_row",
@@ -29237,7 +29529,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L98",
+      "source_location": "L99",
       "weight": 1.0,
       "_src": "employees_service_spec",
       "_tgt": "employees_service_spec_shape",
@@ -29246,10 +29538,22 @@
       "confidence_score": 1.0
     },
     {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/api/src/employees/employees.service.spec.ts",
+      "source_location": "L124",
+      "weight": 1.0,
+      "_src": "employees_service_spec",
+      "_tgt": "employees_service_spec_uniqueviolation",
+      "source": "employees_service_spec",
+      "target": "employees_service_spec_uniqueviolation",
+      "confidence_score": 1.0
+    },
+    {
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L20",
+      "source_location": "L21",
       "weight": 1.0,
       "_src": "employees_service_spec_manager",
       "_tgt": "employees_service_spec_id",
@@ -29261,7 +29565,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/api/src/employees/employees.service.spec.ts",
-      "source_location": "L82",
+      "source_location": "L83",
       "weight": 1.0,
       "_src": "employees_service_spec_row",
       "_tgt": "employees_service_spec_id",
