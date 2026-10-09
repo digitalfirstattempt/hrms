@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/announcements/{id}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AnnouncementsController_vote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/announcements/{id}/archive": {
         parameters: {
             query?: never;
@@ -1086,12 +1102,31 @@ export interface components {
             /** @enum {string} */
             role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
         };
+        AnnouncementPollOption: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** @description Votes for this option. Only the author and the Owner see counts; `null` for everyone else. */
+            votes: number | null;
+        };
+        AnnouncementPoll: {
+            options: components["schemas"]["AnnouncementPollOption"][];
+            /**
+             * Format: uuid
+             * @description The option the caller voted for; `null` until they vote.
+             */
+            myVoteOptionId: string | null;
+            /** @description All votes. Only the author and the Owner see it. */
+            totalVotes: number | null;
+        };
         AnnouncementResponse: {
             /** Format: uuid */
             id: string;
             title: string;
             body: string;
             createdBy: components["schemas"]["AnnouncementAuthor"];
+            /** @description `null` when the announcement has no poll. */
+            poll: components["schemas"]["AnnouncementPoll"] | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1107,6 +1142,17 @@ export interface components {
             /** @example Office closed on Friday */
             title: string;
             body: string;
+            /**
+             * @example [
+             *       "Friday lunch",
+             *       "Saturday dinner"
+             *     ]
+             */
+            pollOptions?: string[] | null;
+        };
+        VoteAnnouncementDto: {
+            /** Format: uuid */
+            optionId: string;
         };
         FeedbackPerson: {
             /** Format: uuid */
@@ -2473,6 +2519,52 @@ export interface operations {
             };
             /** @description The role may not post. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AnnouncementsController_vote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoteAnnouncementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementResponse"];
+                };
+            };
+            /** @description No poll on this announcement, or not one of its options. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived, or not for you. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The caller has already voted. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

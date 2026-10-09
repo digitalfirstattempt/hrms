@@ -13,7 +13,45 @@ export class AnnouncementAuthor {
   role: Role;
 }
 
-/** An announcement in the list, and the body of create and archive. */
+/** One answer in a poll. */
+export class AnnouncementPollOption {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  label: string;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Votes for this option. Only the author and the Owner see counts; `null` for everyone else.',
+  })
+  votes: number | null;
+}
+
+/** The poll on an announcement (T-413, D-024). The announcement's title is the question. */
+export class AnnouncementPoll {
+  @ApiProperty({ type: [AnnouncementPollOption] })
+  options: AnnouncementPollOption[];
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'The option the caller voted for; `null` until they vote.',
+  })
+  myVoteOptionId: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'All votes. Only the author and the Owner see it.',
+  })
+  totalVotes: number | null;
+}
+
+/** An announcement in the list, and the body of create, vote and archive. */
 export class AnnouncementResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -26,6 +64,13 @@ export class AnnouncementResponse {
 
   @ApiProperty({ type: AnnouncementAuthor })
   createdBy: AnnouncementAuthor;
+
+  @ApiProperty({
+    type: AnnouncementPoll,
+    nullable: true,
+    description: '`null` when the announcement has no poll.',
+  })
+  poll: AnnouncementPoll | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
