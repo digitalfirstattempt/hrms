@@ -1,8 +1,16 @@
 import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Role } from '@fa/shared';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import {
   assignedMessage,
   dueWindowWhere,
   kolkataToday,
   taskEditError,
+  TasksService,
 } from './tasks.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -95,5 +103,490 @@ describe('assignedMessage', () => {
     expect(assignedMessage('Deepa', 'FOLLOW_UP', 'Call back')).toBe(
       'Deepa gave you a follow-up: Call back',
     );
+  });
+});
+
+describe('TasksService', () => {
+  // 20:00 UTC on 9 Oct is 10 Oct in India.
+  const NOW = new Date('2026-10-09T20:00:00Z');
+  const TODAY = new Date('2026-10-10T00:00:00.000Z');
+  const TASK = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+  const NEW = '2d4a7b3c-5e6f-4a81-8bcd-3e4f5a6b7c8d';
+  const as = (role: Role) => ({ id: ME, name: 'Deepa', role });
+  const person = (id: string) => ({ id, name: 'Deepa', role: 'RECRUITER' });
+  const row = (over: { kind?: string; assigneeId?: string } = {}) => ({
+    id: TASK,
+    kind: over.kind ?? 'TASK',
+    title: 'Send the CVs',
+    notes: null,
+    dueDate: new Date('2026-10-12T00:00:00.000Z'),
+    status: 'TODO',
+    completedAt: null,
+    assignee: person(over.assigneeId ?? OTHER),
+    createdBy: person(ME),
+    createdAt: new Date('2026-10-09T10:00:00Z'),
+    archivedAt: null,
+  });
+  /** `taskScope` for a Recruiter: tasks they created or that are assigned to them. */
+  const recruiterScope = {
+    OR: [{ createdById: ME }, { assignee: { id: ME } }],
+  };
+  /** `peopleScope` for a TL: themselves and their direct reports. */
+  const tlPeople = { OR: [{ id: ME }, { reportsToId: ME }] };
+
+  let prisma: {
+    task: Record<
+      'findMany' | 'count' | 'findFirst' | 'update',
+      ReturnType<typeof vi.fn>
+    >;
+    user: Record<'findMany' | 'count' | 'findFirst', ReturnType<typeof vi.fn>>;
+    $transaction: ReturnType<typeof vi.fn>;
+  };
+  let tx: {
+    task: Record<'create' | 'update', ReturnType<typeof vi.fn>>;
+    notification: { create: ReturnType<typeof vi.fn> };
+  };
+  let service: TasksService;
+
+  /** `visible` finds this task. */
+  const existing = (
+    over: Partial<{
+      kind: 'TASK' | 'FOLLOW_UP';
+      status: 'TODO' | 'IN_PROGRESS' | 'DONE';
+      assigneeId: string;
+      createdById: string;
+    }> = {},
+  ) => {
+    prisma.task.findFirst.mockResolvedValueOnce({
+      id: TASK,
+      kind: 'TASK',
+      status: 'TODO',
+      assigneeId: OTHER,
+      createdById: ME,
+      ...over,
+    });
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    tx = {
+      task: {
+        create: vi.fn().mockResolvedValue(row()),
+        update: vi.fn().mockResolvedValue(row()),
+      },
+      notification: { create: vi.fn() },
+    };
+    prisma = {
+      task: {
+        findMany: vi.fn().mockResolvedValue([row()]),
+        count: vi.fn().mockResolvedValue(1),
+        findFirst: vi.fn(),
+        update: vi.fn().mockResolvedValue(row()),
+      },
+      user: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+        findFirst: vi.fn(),
+      },
+      $transaction: vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
+    };
+    service = new TasksService(prisma as unknown as PrismaService);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('list', () => {
+    it('pages tasks in scope, by due date with undated last', async () => {
+      const page = await service.list(as('RECRUITER'), {
+        view: 'ALL',
+        page: 2,
+        pageSize: 25,
+      });
+      const where = { AND: [recruiterScope, { archivedAt: null }] };
+      expect(prisma.task.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where,
+          orderBy: [
+            { dueDate: { sort: 'asc', nulls: 'last' } },
+            { createdAt: 'desc' },
+            { id: 'asc' },
+          ],
+          skip: 25,
+          take: 25,
+        }),
+      );
+      expect(prisma.task.count).toHaveBeenCalledWith({ where });
+      expect(page).toEqual({
+        items: [
+          {
+            ...row(),
+            dueDate: '2026-10-12',
+            completedAt: null,
+            createdAt: '2026-10-09T10:00:00.000Z',
+            archivedAt: null,
+          },
+        ],
+        total: 1,
+        page: 2,
+        pageSize: 25,
+      });
+    });
+
+    it('applies every filter, with the due window from the Kolkata date', async () => {
+      await service.list(as('BOSS'), {
+        view: 'MINE',
+        kind: 'FOLLOW_UP',
+        status: 'TODO',
+        due: 'TODAY',
+        q: 'cv',
+        page: 1,
+        pageSize: 20,
+      });
+      expect(prisma.task.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            {},
+            { archivedAt: null },
+            { kind: 'FOLLOW_UP' },
+            { status: 'TODO' },
+            { assigneeId: ME },
+            { dueDate: TODAY },
+            { title: { contains: 'cv', mode: 'insensitive' } },
+          ],
+        },
+      });
+    });
+
+    it('"created" means given to someone else', async () => {
+      await service.list(as('TL'), { view: 'CREATED', page: 1, pageSize: 20 });
+      expect(prisma.task.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { OR: [{ createdById: ME }, { assignee: tlPeople }] },
+            { archivedAt: null },
+            { createdById: ME, assigneeId: { not: ME } },
+          ],
+        },
+      });
+    });
+
+    it('Accounts sees no tasks', async () => {
+      await service.list(as('ACCOUNTS'), {
+        view: 'ALL',
+        page: 1,
+        pageSize: 20,
+      });
+      expect(prisma.task.count).toHaveBeenCalledWith({
+        where: { AND: [{ id: { in: [] } }, { archivedAt: null }] },
+      });
+    });
+  });
+
+  it('pages active people the caller may assign, by name', async () => {
+    const people = [{ ...person(OTHER), designation: null }];
+    prisma.user.findMany.mockResolvedValueOnce(people);
+    prisma.user.count.mockResolvedValueOnce(1);
+    const page = await service.assignees(as('TL'), {
+      q: 'dee',
+      page: 1,
+      pageSize: 10,
+    });
+    const where = {
+      AND: [
+        tlPeople,
+        { archivedAt: null },
+        { name: { contains: 'dee', mode: 'insensitive' } },
+      ],
+    };
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where,
+      select: { id: true, name: true, role: true, designation: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      skip: 0,
+      take: 10,
+    });
+    expect(prisma.user.count).toHaveBeenCalledWith({ where });
+    expect(page).toEqual({ items: people, total: 1, page: 1, pageSize: 10 });
+  });
+
+  describe('create', () => {
+    it('a follow-up needs a date', async () => {
+      await expect(
+        service.create(as('TL'), { kind: 'FOLLOW_UP', title: 'Call back' }),
+      ).rejects.toThrow(new BadRequestException('Choose when to follow up.'));
+      expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('a personal to-do goes to the caller and notifies nobody', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
+      tx.task.create.mockResolvedValueOnce(row({ assigneeId: ME }));
+      await service.create(as('TL'), { title: 'Send the CVs' });
+      expect(prisma.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { AND: [{ id: ME }, { archivedAt: null }, tlPeople] },
+        }),
+      );
+      expect(tx.task.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            kind: 'TASK',
+            title: 'Send the CVs',
+            notes: null,
+            dueDate: null,
+            assigneeId: ME,
+            createdById: ME,
+          },
+        }),
+      );
+      expect(tx.notification.create).not.toHaveBeenCalled();
+    });
+
+    it('a task for someone else notifies them in the same transaction', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce({
+        id: OTHER,
+        role: 'RECRUITER',
+      });
+      const res = await service.create(as('TL'), {
+        title: 'Send the CVs',
+        dueDate: '2026-10-12',
+        assigneeId: OTHER,
+      });
+      expect(tx.task.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            dueDate: new Date('2026-10-12T00:00:00.000Z'),
+            assigneeId: OTHER,
+            createdById: ME,
+          }) as unknown,
+        }),
+      );
+      expect(tx.notification.create).toHaveBeenCalledWith({
+        data: {
+          userId: OTHER,
+          kind: 'TASK_ASSIGNED',
+          message: 'Deepa gave you a task: Send the CVs',
+          taskId: TASK,
+        },
+      });
+      expect(res.dueDate).toBe('2026-10-12');
+    });
+
+    it('a follow-up notifies as a follow-up', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce({
+        id: OTHER,
+        role: 'RECRUITER',
+      });
+      tx.task.create.mockResolvedValueOnce(row({ kind: 'FOLLOW_UP' }));
+      await service.create(as('TL'), {
+        kind: 'FOLLOW_UP',
+        title: 'Send the CVs',
+        dueDate: '2026-10-12',
+        assigneeId: OTHER,
+      });
+      expect(tx.notification.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          kind: 'FOLLOW_UP_ASSIGNED',
+          message: 'Deepa gave you a follow-up: Send the CVs',
+        }) as unknown,
+      });
+    });
+
+    it('someone outside the scope is a 400 and nothing is written', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.create(as('TL'), { title: 'Send the CVs', assigneeId: OTHER }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'You can give tasks only to yourself or someone in your team.',
+        ),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('a follow-up goes only to a recruiter', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
+      await expect(
+        service.create(as('TL'), {
+          kind: 'FOLLOW_UP',
+          title: 'Call back',
+          dueDate: '2026-10-12',
+        }),
+      ).rejects.toThrow(
+        new BadRequestException('Follow-ups can only go to a recruiter.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update', () => {
+    it('a task outside the scope is a 404', async () => {
+      prisma.task.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.update(as('RECRUITER'), TASK, { status: 'DONE' }),
+      ).rejects.toThrow(new NotFoundException('This task was not found.'));
+      expect(prisma.task.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { AND: [{ id: TASK }, { archivedAt: null }, recruiterScope] },
+        }),
+      );
+    });
+
+    it('the assignee may not change more than the status', async () => {
+      existing({ assigneeId: ME, createdById: OTHER });
+      await expect(
+        service.update(as('RECRUITER'), TASK, { title: 'Something else' }),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'You can only change the status of a task given to you.',
+        ),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('a follow-up keeps its date', async () => {
+      existing({ kind: 'FOLLOW_UP' });
+      await expect(
+        service.update(as('TL'), TASK, { dueDate: null }),
+      ).rejects.toThrow(new BadRequestException('Choose when to follow up.'));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('marking it done stamps the completion time', async () => {
+      existing({ assigneeId: ME, createdById: OTHER });
+      await service.update(as('RECRUITER'), TASK, { status: 'DONE' });
+      expect(tx.task.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: TASK },
+          data: {
+            title: undefined,
+            notes: undefined,
+            dueDate: undefined,
+            assigneeId: undefined,
+            status: 'DONE',
+            completedAt: NOW,
+          },
+        }),
+      );
+      expect(prisma.user.findFirst).not.toHaveBeenCalled();
+      expect(tx.notification.create).not.toHaveBeenCalled();
+    });
+
+    it('reopening clears the completion time; the same status leaves it', async () => {
+      existing({ status: 'DONE' });
+      await service.update(as('TL'), TASK, { status: 'TODO' });
+      expect(tx.task.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ completedAt: null }) as unknown,
+        }),
+      );
+      existing({ status: 'DONE' });
+      await service.update(as('TL'), TASK, { status: 'DONE' });
+      expect(tx.task.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ completedAt: undefined }) as unknown,
+        }),
+      );
+    });
+
+    it('reassigning checks the new person and notifies them', async () => {
+      existing();
+      prisma.user.findFirst.mockResolvedValueOnce({
+        id: NEW,
+        role: 'RECRUITER',
+      });
+      tx.task.update.mockResolvedValueOnce(row({ assigneeId: NEW }));
+      await service.update(as('TL'), TASK, {
+        assigneeId: NEW,
+        dueDate: '2026-10-15',
+      });
+      expect(prisma.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { AND: [{ id: NEW }, { archivedAt: null }, tlPeople] },
+        }),
+      );
+      expect(tx.task.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            assigneeId: NEW,
+            dueDate: new Date('2026-10-15T00:00:00.000Z'),
+          }) as unknown,
+        }),
+      );
+      expect(tx.notification.create).toHaveBeenCalledWith({
+        data: {
+          userId: NEW,
+          kind: 'TASK_ASSIGNED',
+          message: 'Deepa gave you a task: Send the CVs',
+          taskId: TASK,
+        },
+      });
+    });
+
+    it('reassigning to someone outside the scope writes nothing', async () => {
+      existing();
+      prisma.user.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.update(as('TL'), TASK, { assigneeId: NEW }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('taking a task back for yourself notifies nobody', async () => {
+      existing();
+      prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
+      await service.update(as('TL'), TASK, { assigneeId: ME });
+      expect(tx.notification.create).not.toHaveBeenCalled();
+    });
+
+    it('the same assignee again is not a reassignment', async () => {
+      existing();
+      await service.update(as('TL'), TASK, { assigneeId: OTHER });
+      expect(prisma.user.findFirst).not.toHaveBeenCalled();
+      expect(tx.notification.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('archive', () => {
+    it('the creator archives it', async () => {
+      existing();
+      await service.archive(as('TL'), TASK);
+      expect(prisma.task.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: TASK },
+          data: { archivedAt: NOW },
+        }),
+      );
+    });
+
+    it('the Owner may archive any task', async () => {
+      existing({ createdById: OTHER });
+      await service.archive(as('BOSS'), TASK);
+      expect(prisma.task.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('the assignee may not', async () => {
+      existing({ assigneeId: ME, createdById: OTHER });
+      await expect(service.archive(as('RECRUITER'), TASK)).rejects.toThrow(
+        new ForbiddenException(
+          'Only the person who created this task can remove it.',
+        ),
+      );
+      expect(prisma.task.update).not.toHaveBeenCalled();
+    });
+
+    it('a task outside the scope is a 404', async () => {
+      prisma.task.findFirst.mockResolvedValueOnce(null);
+      await expect(service.archive(as('TL'), TASK)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.task.update).not.toHaveBeenCalled();
+    });
   });
 });

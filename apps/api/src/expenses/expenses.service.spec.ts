@@ -1,8 +1,15 @@
-import type { Role } from '@fa/shared';
-import { canDecideExpense } from './expenses.service.js';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { ExpenseStatus, Role } from '@fa/shared';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { canDecideExpense, ExpensesService } from './expenses.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const EXPENSE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const as = (role: Role) => ({ id: ME, role });
 
 describe('canDecideExpense', () => {
@@ -41,4 +48,317 @@ describe('canDecideExpense', () => {
       );
     },
   );
+});
+
+describe('ExpensesService', () => {
+  const CREATED = new Date('2026-10-09T10:00:00Z');
+  /** An expense logged by a direct report of ME (so a Manager ME may decide it). */
+  const row = (
+    over: { status?: ExpenseStatus; submittedById?: string } = {},
+  ) => ({
+    id: EXPENSE,
+    code: 7,
+    title: 'Cab to the client',
+    category: 'TRAVEL',
+    amountPaise: 45_000,
+    spentOn: new Date('2026-10-08T00:00:00.000Z'),
+    notes: null,
+    status: over.status ?? 'PENDING',
+    createdAt: CREATED,
+    submittedBy: {
+      id: over.submittedById ?? OTHER,
+      name: 'Deepa',
+      role: 'ACCOUNTS',
+      reportsToId: over.submittedById === ME ? OTHER : ME,
+    },
+    statusChanges: [
+      {
+        id: OTHER,
+        fromStatus: null,
+        toStatus: 'PENDING',
+        note: null,
+        createdAt: CREATED,
+        changedBy: { id: OTHER, name: 'Deepa', role: 'ACCOUNTS' },
+      },
+    ],
+  });
+  /** `expenseScope` for a Manager: expenses by themselves and their direct reports. */
+  const managerScope = {
+    submittedBy: { OR: [{ id: ME }, { reportsToId: ME }] },
+  };
+
+  let prisma: {
+    expense: Record<
+      'findMany' | 'count' | 'aggregate' | 'findFirst' | 'create',
+      ReturnType<typeof vi.fn>
+    >;
+    $transaction: ReturnType<typeof vi.fn>;
+  };
+  let tx: {
+    expense: { updateMany: ReturnType<typeof vi.fn> };
+    expenseStatusChange: { create: ReturnType<typeof vi.fn> };
+  };
+  let service: ExpensesService;
+
+  beforeEach(() => {
+    tx = {
+      expense: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      expenseStatusChange: { create: vi.fn() },
+    };
+    prisma = {
+      expense: {
+        findMany: vi.fn().mockResolvedValue([row()]),
+        count: vi.fn().mockResolvedValue(1),
+        aggregate: vi.fn().mockResolvedValue({ _sum: { amountPaise: 45_000 } }),
+        findFirst: vi.fn(),
+        create: vi.fn().mockResolvedValue(row({ submittedById: ME })),
+      },
+      $transaction: vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
+    };
+    service = new ExpensesService(prisma as unknown as PrismaService);
+  });
+
+  describe('list', () => {
+    it('pages expenses in scope with their total, newest first', async () => {
+      const page = await service.list(as('MANAGER'), {
+        page: 2,
+        pageSize: 10,
+      });
+      const where = { AND: [managerScope, { archivedAt: null }] };
+      expect(prisma.expense.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where,
+          orderBy: [{ spentOn: 'desc' }, { code: 'desc' }],
+          skip: 10,
+          take: 10,
+        }),
+      );
+      expect(prisma.expense.count).toHaveBeenCalledWith({ where });
+      expect(prisma.expense.aggregate).toHaveBeenCalledWith({
+        where,
+        _sum: { amountPaise: true },
+      });
+      expect(page).toEqual({
+        items: [
+          {
+            id: EXPENSE,
+            code: 7,
+            title: 'Cab to the client',
+            category: 'TRAVEL',
+            amountPaise: 45_000,
+            spentOn: '2026-10-08',
+            notes: null,
+            status: 'PENDING',
+            createdAt: CREATED.toISOString(),
+            submittedBy: { id: OTHER, name: 'Deepa', role: 'ACCOUNTS' },
+            history: [
+              {
+                id: OTHER,
+                fromStatus: null,
+                toStatus: 'PENDING',
+                note: null,
+                createdAt: CREATED.toISOString(),
+                changedBy: { id: OTHER, name: 'Deepa', role: 'ACCOUNTS' },
+              },
+            ],
+            canDecide: true,
+          },
+        ],
+        total: 1,
+        page: 2,
+        pageSize: 10,
+        totalAmountPaise: 45_000,
+      });
+    });
+
+    it('applies every filter and shows a zero total when empty', async () => {
+      prisma.expense.findMany.mockResolvedValueOnce([]);
+      prisma.expense.count.mockResolvedValueOnce(0);
+      prisma.expense.aggregate.mockResolvedValueOnce({
+        _sum: { amountPaise: null },
+      });
+      const page = await service.list(as('ACCOUNTS'), {
+        status: 'APPROVED',
+        category: 'TRAVEL',
+        from: '2026-10-01',
+        to: '2026-10-31',
+        q: 'cab',
+        page: 1,
+        pageSize: 20,
+      });
+      const contains = { contains: 'cab', mode: 'insensitive' };
+      expect(prisma.expense.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            {},
+            { archivedAt: null },
+            { status: 'APPROVED' },
+            { category: 'TRAVEL' },
+            { spentOn: { gte: new Date('2026-10-01T00:00:00.000Z') } },
+            { spentOn: { lte: new Date('2026-10-31T00:00:00.000Z') } },
+            { OR: [{ title: contains }, { notes: contains }] },
+          ],
+        },
+      });
+      expect(page.totalAmountPaise).toBe(0);
+    });
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s sees no expenses',
+      async (role) => {
+        await service.list(as(role), { page: 1, pageSize: 20 });
+        expect(prisma.expense.count).toHaveBeenCalledWith({
+          where: { AND: [{ id: { in: [] } }, { archivedAt: null }] },
+        });
+      },
+    );
+
+    it('Accounts may read but not decide', async () => {
+      const page = await service.list(as('ACCOUNTS'), {
+        page: 1,
+        pageSize: 20,
+      });
+      expect(page.items[0].canDecide).toBe(false);
+    });
+  });
+
+  describe('findOne', () => {
+    it('an expense outside the scope is a 404', async () => {
+      prisma.expense.findFirst.mockResolvedValueOnce(null);
+      await expect(service.findOne(as('MANAGER'), EXPENSE)).rejects.toThrow(
+        new NotFoundException('This expense was not found.'),
+      );
+      expect(prisma.expense.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [{ id: EXPENSE }, managerScope, { archivedAt: null }],
+          },
+        }),
+      );
+    });
+
+    it('a decided expense cannot be decided again', async () => {
+      prisma.expense.findFirst.mockResolvedValueOnce(
+        row({ status: 'APPROVED' }),
+      );
+      const res = await service.findOne(as('MANAGER'), EXPENSE);
+      expect(res.canDecide).toBe(false);
+    });
+  });
+
+  it('logs an expense as pending for the caller with its first audit row', async () => {
+    const res = await service.create(as('ACCOUNTS'), {
+      title: 'Cab to the client',
+      category: 'TRAVEL',
+      amountPaise: 45_000,
+      spentOn: '2026-10-08',
+    });
+    expect(prisma.expense.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          title: 'Cab to the client',
+          category: 'TRAVEL',
+          amountPaise: 45_000,
+          spentOn: new Date('2026-10-08T00:00:00.000Z'),
+          notes: null,
+          submittedById: ME,
+          statusChanges: {
+            create: { fromStatus: null, toStatus: 'PENDING', changedById: ME },
+          },
+        },
+      }),
+    );
+    expect(res.spentOn).toBe('2026-10-08');
+  });
+
+  describe('decide', () => {
+    it('an expense outside the scope is a 404', async () => {
+      prisma.expense.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.decide(as('MANAGER'), EXPENSE, 'APPROVED', null),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('a Manager may not decide their own expense', async () => {
+      prisma.expense.findFirst.mockResolvedValueOnce(
+        row({ submittedById: ME }),
+      );
+      await expect(
+        service.decide(as('MANAGER'), EXPENSE, 'APPROVED', null),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          "You can't approve or reject your own expense. The Owner decides it.",
+        ),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("Accounts may see but not decide someone else's expense", async () => {
+      prisma.expense.findFirst.mockResolvedValueOnce(row());
+      await expect(
+        service.decide(as('ACCOUNTS'), EXPENSE, 'REJECTED', null),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          "Only the submitter's manager or the Owner can approve or reject this expense.",
+        ),
+      );
+    });
+
+    it('a decided expense is a 409', async () => {
+      prisma.expense.findFirst.mockResolvedValueOnce(
+        row({ status: 'REJECTED' }),
+      );
+      await expect(
+        service.decide(as('MANAGER'), EXPENSE, 'APPROVED', null),
+      ).rejects.toThrow(
+        new ConflictException('This expense is already rejected.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('losing a race to another decision is a 409 with no audit row', async () => {
+      prisma.expense.findFirst.mockResolvedValueOnce(row());
+      tx.expense.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        service.decide(as('MANAGER'), EXPENSE, 'APPROVED', null),
+      ).rejects.toThrow(
+        new ConflictException(
+          'Someone else just decided this expense. Refresh to see it.',
+        ),
+      );
+      expect(tx.expenseStatusChange.create).not.toHaveBeenCalled();
+    });
+
+    it('changes a pending expense and logs who, from, to and why together', async () => {
+      prisma.expense.findFirst
+        .mockResolvedValueOnce(row())
+        .mockResolvedValueOnce(row({ status: 'APPROVED' }));
+      const res = await service.decide(
+        as('MANAGER'),
+        EXPENSE,
+        'APPROVED',
+        'Within policy',
+      );
+      expect(tx.expense.updateMany).toHaveBeenCalledWith({
+        where: { id: EXPENSE, status: 'PENDING' },
+        data: { status: 'APPROVED' },
+      });
+      expect(tx.expenseStatusChange.create).toHaveBeenCalledWith({
+        data: {
+          expenseId: EXPENSE,
+          fromStatus: 'PENDING',
+          toStatus: 'APPROVED',
+          changedById: ME,
+          note: 'Within policy',
+        },
+      });
+      expect(res.status).toBe('APPROVED');
+      expect(res.canDecide).toBe(false);
+    });
+  });
 });
