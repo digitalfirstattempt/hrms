@@ -133,14 +133,20 @@ export class FeedbackService {
     if (found.reviewedAt) {
       throw new ConflictException('This feedback has already been reviewed.');
     }
-    const row = await this.prisma.dailyFeedback.update({
-      // `reviewedAt: null` again, so a review racing this one fails (P2025) instead of overwriting.
+    // `reviewedAt: null` again, so a review racing this one updates nothing instead of overwriting.
+    const { count } = await this.prisma.dailyFeedback.updateMany({
       where: { id, reviewedAt: null },
       data: {
         reply: dto.reply ?? null,
         reviewedById: user.id,
         reviewedAt: new Date(),
       },
+    });
+    if (count === 0) {
+      throw new ConflictException('This feedback has already been reviewed.');
+    }
+    const row = await this.prisma.dailyFeedback.findUniqueOrThrow({
+      where: { id },
       select: FEEDBACK_SELECT,
     });
     return toResponse(row);

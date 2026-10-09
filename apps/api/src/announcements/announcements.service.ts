@@ -100,7 +100,8 @@ export class AnnouncementsService {
       throw new NotFoundException('This announcement was not found.');
     }
     const row = await this.prisma.announcement.update({
-      where: { id },
+      // `archivedAt: null` again, so an archive racing this one keeps the first time.
+      where: { id, archivedAt: null },
       data: { archivedAt: new Date() },
       select: ANNOUNCEMENT_SELECT,
     });

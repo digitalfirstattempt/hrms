@@ -29,15 +29,17 @@ describe('FeedbackService rules', () => {
   };
   let findFirst: ReturnType<typeof vi.fn>;
   let create: ReturnType<typeof vi.fn>;
-  let update: ReturnType<typeof vi.fn>;
+  let updateMany: ReturnType<typeof vi.fn>;
+  let findUniqueOrThrow: ReturnType<typeof vi.fn>;
   let service: FeedbackService;
 
   beforeEach(() => {
     findFirst = vi.fn();
     create = vi.fn().mockResolvedValue(row);
-    update = vi.fn().mockResolvedValue(row);
+    updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    findUniqueOrThrow = vi.fn().mockResolvedValue(row);
     const prisma = {
-      dailyFeedback: { findFirst, create, update },
+      dailyFeedback: { findFirst, create, updateMany, findUniqueOrThrow },
     } as unknown as PrismaService;
     service = new FeedbackService(prisma);
   });
@@ -85,7 +87,7 @@ describe('FeedbackService rules', () => {
         },
       }),
     );
-    expect(update).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
   });
 
   it('reviews only once (409)', async () => {
@@ -93,13 +95,13 @@ describe('FeedbackService rules', () => {
     await expect(service.review(TL, id(10), {})).rejects.toThrow(
       ConflictException,
     );
-    expect(update).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
   });
 
   it('records who reviewed it and the reply', async () => {
     findFirst.mockResolvedValueOnce({ reviewedAt: null });
     await service.review(TL, id(10), { reply: 'Good day, Deepa.' });
-    expect(update).toHaveBeenCalledWith(
+    expect(updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: id(10), reviewedAt: null },
         data: expect.objectContaining({
@@ -108,5 +110,14 @@ describe('FeedbackService rules', () => {
         }),
       }),
     );
+  });
+
+  it('loses a race with another review (409)', async () => {
+    findFirst.mockResolvedValueOnce({ reviewedAt: null });
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(service.review(TL, id(10), {})).rejects.toThrow(
+      ConflictException,
+    );
+    expect(findUniqueOrThrow).not.toHaveBeenCalled();
   });
 });
