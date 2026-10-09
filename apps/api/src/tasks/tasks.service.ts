@@ -118,7 +118,7 @@ function toDbDate(value: string | null | undefined): Date | null | undefined {
 const FOLLOW_UP_NEEDS_DATE = 'Choose when to follow up.';
 
 /**
- * Tasks, personal to-dos and follow-ups (T-403, D-014). Visibility is `taskScope`; assignees must
+ * Tasks, personal to-dos and follow-ups (T-403, D-019). Visibility is `taskScope`; assignees must
  * be in `peopleScope`. Giving a task to someone else writes their in-app notification in the same
  * transaction.
  */

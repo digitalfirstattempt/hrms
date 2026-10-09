@@ -19,7 +19,7 @@ import {
 import { NotificationsService } from './notifications.service.js';
 
 /**
- * The signed-in user's own in-app notifications (T-403, D-014). No `@Roles`: every role has the
+ * The signed-in user's own in-app notifications (T-403, D-019). No `@Roles`: every role has the
  * topbar bell, and each person only ever reaches their own rows.
  */
 @Controller('notifications')

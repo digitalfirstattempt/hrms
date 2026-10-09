@@ -3,7 +3,7 @@ import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
 
-/** A follow-up is a task of kind `FOLLOW_UP` (D-014). */
+/** A follow-up is a task of kind `FOLLOW_UP` (D-019). */
 export type FollowUp = components["schemas"]["TaskResponse"];
 export type FollowUpBody = components["schemas"]["CreateTaskDto"];
 export type DueWindow = NonNullable<NonNullable<operations["TasksController_list"]["parameters"]["query"]>["due"]>;

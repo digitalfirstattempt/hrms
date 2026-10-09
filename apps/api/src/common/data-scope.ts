@@ -143,7 +143,7 @@ export function userEditScope(user: Caller): Prisma.UserWhereInput {
 
 /**
  * People the caller may give tasks to or invite to meetings, and whose tasks and meetings they
- * see (T-403, D-014). Only roles that can open Tasks (Owner, Manager, TL, Recruiter). Owner:
+ * see (T-403, D-019). Only roles that can open Tasks (Owner, Manager, TL, Recruiter). Owner:
  * all of them. Manager: self and the TLs and recruiters in the chain below them (as
  * `userEditScope`). TL: self and their direct reports. Recruiter: self. Accounts: nobody.
  * Services add the `archivedAt` filter.

@@ -21,7 +21,7 @@ const TASK_VIEWS: readonly TaskView[] = ["MINE", "CREATED", "ALL"];
 
 /**
  * Tasks & meetings (T-403): personal to-dos, tasks given to the team, and the meeting agenda.
- * The role checks here only hide controls; the API decides (`taskScope`, `meetingScope`, D-014).
+ * The role checks here only hide controls; the API decides (`taskScope`, `meetingScope`, D-019).
  */
 export function TasksView() {
   const me = useCurrentUser();

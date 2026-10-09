@@ -17,7 +17,7 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   DONE: "Done",
 };
 
-/** Why someone got an in-app notification (T-403, D-014). The API's Prisma enum `NotificationKind` uses this list. */
+/** Why someone got an in-app notification (T-403, D-019). The API's Prisma enum `NotificationKind` uses this list. */
 export const NOTIFICATION_KINDS = ["TASK_ASSIGNED", "FOLLOW_UP_ASSIGNED", "MEETING_INVITED"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

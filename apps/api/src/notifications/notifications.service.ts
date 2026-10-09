@@ -35,7 +35,7 @@ function toResponse(row: NotificationRow): NotificationResponse {
 }
 
 /**
- * In-app notifications (T-403, D-014). Each person reads and marks only their own (`userId` =
+ * In-app notifications (T-403, D-019). Each person reads and marks only their own (`userId` =
  * caller, for every role). Other modules write them inside their own transactions.
  */
 @Injectable()

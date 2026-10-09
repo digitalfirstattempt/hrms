@@ -82,7 +82,7 @@ function toResponse(row: MeetingRow): MeetingResponse {
 }
 
 /**
- * Team meetings (T-403, D-014). Visibility is `meetingScope`; attendees must be in the organiser's
+ * Team meetings (T-403, D-019). Visibility is `meetingScope`; attendees must be in the organiser's
  * `peopleScope`. Each newly invited person gets an in-app notification in the same transaction.
  * Only the organiser (or the Owner) changes or cancels a meeting.
  */

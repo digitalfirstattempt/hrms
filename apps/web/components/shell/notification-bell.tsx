@@ -25,7 +25,7 @@ import {
 } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 
-/** Topbar bell: unread count badge and the latest in-app notifications (D-014). */
+/** Topbar bell: unread count badge and the latest in-app notifications (D-019). */
 export function NotificationBell() {
   const router = useRouter();
   const [open, setOpen] = useState(false);

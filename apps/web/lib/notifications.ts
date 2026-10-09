@@ -6,10 +6,10 @@ import type { components } from "@/lib/api/schema";
 
 export type AppNotification = components["schemas"]["NotificationResponse"];
 
-/** Query keys of the topbar bell (D-014). */
+/** Query keys of the topbar bell (D-019). */
 const NOTIFICATIONS = "notifications";
 
-/** How often the bell re-checks for new notifications while the tab is visible (D-014). */
+/** How often the bell re-checks for new notifications while the tab is visible (D-019). */
 const POLL_MS = 60_000;
 
 /** Latest notifications shown in the bell. */
