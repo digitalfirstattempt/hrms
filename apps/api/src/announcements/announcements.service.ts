@@ -78,7 +78,7 @@ export class AnnouncementsService {
     };
   }
 
-  /** Posts an announcement by the caller. Its audience follows the caller's place (D-014). */
+  /** Posts an announcement by the caller. Its audience follows the caller's place (D-018). */
   async create(
     user: Caller,
     dto: CreateAnnouncementDto,

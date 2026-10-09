@@ -11,7 +11,7 @@ import { usePostAnnouncement } from "./queries";
 
 /**
  * New announcement. There is no audience picker: the API sends the Owner's posts to everyone and anyone else's
- * to the people below them (D-014). `audience` only describes that.
+ * to the people below them (D-018). `audience` only describes that.
  */
 export function PostAnnouncementSheet({ open, onOpenChange, audience }: { open: boolean; onOpenChange: (open: boolean) => void; audience: string }) {
   return (

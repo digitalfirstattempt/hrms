@@ -142,7 +142,7 @@ export function userEditScope(user: Caller): Prisma.UserWhereInput {
 }
 
 /**
- * Announcements a caller may read (T-404, D-014). The audience follows the author: the Owner's
+ * Announcements a caller may read (T-404, D-018). The audience follows the author: the Owner's
  * posts reach everyone; anyone else's reach the people up to two levels below them
  * (a TL's recruiters; a Manager's TLs, their recruiters and Accounts). So a caller sees posts by
  * the Owner, by themselves, by their manager and by their manager's manager. The Owner sees all.

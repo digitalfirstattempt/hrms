@@ -3,7 +3,7 @@ import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { trim } from '../../common/text.transform.js';
 
-/** Who it reaches is not a field: it follows the author's reporting line (D-014). */
+/** Who it reaches is not a field: it follows the author's reporting line (D-018). */
 export class CreateAnnouncementDto {
   @ApiProperty({ example: 'Office closed on Friday', maxLength: 120 })
   @Transform(trim)

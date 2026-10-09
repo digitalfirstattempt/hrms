@@ -27,7 +27,7 @@ import { CreateAnnouncementDto } from './dto/create-announcement.dto.js';
 import { ListAnnouncementsQuery } from './dto/list-announcements.query.js';
 
 /**
- * Announcements (T-404, D-014). Every signed-in role reads the ones meant for them (the list has
+ * Announcements (T-404, D-018). Every signed-in role reads the ones meant for them (the list has
  * no `@Roles`, like the `announcements` NavItem). The Owner, Managers and TLs post and archive.
  */
 @Controller('announcements')

@@ -17,7 +17,7 @@ import { ArchiveAnnouncementDialog } from "./archive-announcement-dialog";
 import { PostAnnouncementSheet } from "./post-announcement-sheet";
 import { useAnnouncements, type Announcement } from "./queries";
 
-/** Who a new post reaches, by the author's role (D-014). Only roles that may post are listed. */
+/** Who a new post reaches, by the author's role (D-018). Only roles that may post are listed. */
 const AUDIENCE: Partial<Record<Role, string>> = {
   BOSS: "Everyone in the company sees it.",
   MANAGER: "Everyone who reports to you sees it: your team leads, their recruiters and accounts.",

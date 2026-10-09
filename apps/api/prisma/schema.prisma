@@ -322,7 +322,7 @@ model Joining {
   @@map("joinings")
 }
 
-/// A message to staff (T-404, D-014). Who sees it follows the author's place in the reporting line:
+/// A message to staff (T-404, D-018). Who sees it follows the author's place in the reporting line:
 /// the Owner's reach everyone; a Manager's or TL's reach the people below them. Archived, not deleted.
 model Announcement {
   id          String    @id @default(uuid())
@@ -340,7 +340,7 @@ model Announcement {
   @@map("announcements")
 }
 
-/// A recruiter's end-of-day update (T-404, D-014), one per recruiter per business day.
+/// A recruiter's end-of-day update (T-404, D-018), one per recruiter per business day.
 /// Their TL reviews it; `reviewedAt` null means it waits for review.
 model DailyFeedback {
   id           String    @id @default(uuid())
