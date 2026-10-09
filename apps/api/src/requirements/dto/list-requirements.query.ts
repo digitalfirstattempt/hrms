@@ -1,9 +1,19 @@
-import { REQUIREMENT_STATUSES, type RequirementStatus } from '@fa/shared';
+import {
+  REQUIREMENT_PRIORITIES,
+  REQUIREMENT_STATUSES,
+  type RequirementPriority,
+  type RequirementStatus,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
+import { trimOrNull } from '../../common/text.js';
 
-/** `q` matches the title or the client's name. Archived requirements are left out. Newest first. */
+/**
+ * `q` matches the title, the client's name or the location. Archived requirements are left
+ * out. Newest first.
+ */
 export class ListRequirementsQuery extends PaginationQuery {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -14,6 +24,19 @@ export class ListRequirementsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(REQUIREMENT_STATUSES, { message: 'Choose a valid status.' })
   status?: RequirementStatus;
+
+  @ApiPropertyOptional({ enum: REQUIREMENT_PRIORITIES })
+  @IsOptional()
+  @IsIn(REQUIREMENT_PRIORITIES, { message: 'Choose a valid priority.' })
+  priority?: RequirementPriority;
+
+  /** Requirements whose location contains this text, ignoring case. Empty is no filter. */
+  @ApiPropertyOptional({ example: 'Pune' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  location?: string | null;
 
   /** Only requirements this person is assigned to. */
   @ApiPropertyOptional({ format: 'uuid' })

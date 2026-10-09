@@ -749,6 +749,7 @@ export interface components {
             /** @example 3500000 */
             salaryPaise: number | null;
         };
+        Object: Record<string, never>;
         RequirementClientSummary: {
             /** Format: uuid */
             id: string;
@@ -776,6 +777,12 @@ export interface components {
             openings: number;
             /** @enum {string} */
             status: "OPEN" | "ON_HOLD" | "CLOSED";
+            /** @enum {string} */
+            priority: "LOW" | "MEDIUM" | "HIGH";
+            location: string | null;
+            description: string | null;
+            /** @description This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles. */
+            feePaise?: number | null;
             client: components["schemas"]["RequirementClientSummary"];
             assignments: components["schemas"]["RequirementAssignmentResponse"][];
             /** Format: date-time */
@@ -798,6 +805,15 @@ export interface components {
             openings: number;
             /** @enum {string} */
             status?: "OPEN" | "ON_HOLD" | "CLOSED";
+            /**
+             * @default MEDIUM
+             * @enum {string}
+             */
+            priority: "LOW" | "MEDIUM" | "HIGH";
+            /** @example Pune */
+            location?: string | null;
+            description?: string | null;
+            feePaise?: number | null;
         };
         UpdateRequirementDto: {
             /** @example Customer support executive */
@@ -806,6 +822,15 @@ export interface components {
             openings?: number;
             /** @enum {string} */
             status?: "OPEN" | "ON_HOLD" | "CLOSED";
+            /**
+             * @default MEDIUM
+             * @enum {string}
+             */
+            priority: "LOW" | "MEDIUM" | "HIGH";
+            /** @example Pune */
+            location?: string | null;
+            description?: string | null;
+            feePaise?: number | null;
         };
         AssignRequirementDto: {
             /** Format: uuid */
@@ -1591,6 +1616,8 @@ export interface operations {
                 q?: string;
                 clientId?: string;
                 status?: "OPEN" | "ON_HOLD" | "CLOSED";
+                priority?: "LOW" | "MEDIUM" | "HIGH";
+                location?: components["schemas"]["Object"];
                 assigneeId?: string;
             };
             header?: never;

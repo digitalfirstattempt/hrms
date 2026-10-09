@@ -34,6 +34,7 @@ import { RequirementsService } from './requirements.service.js';
  * Requirements (job openings) and who works on them (T-204, D-015). Reads follow the
  * `requirements` `NavItem` (Owner, Manager, TL, Recruiter). Owner and Manager add and edit;
  * Owner, Manager and TL assign. Rows are limited by `requirementScope` (out of scope = 404).
+ * `feePaise` is in responses for the Owner, Managers and TLs only (T-206, D-020).
  */
 @Controller('requirements')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')

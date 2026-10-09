@@ -3,12 +3,13 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import { ROLES, type Role } from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   assignableScope,
   MAX_ASSIGNEES,
+  requirementSelect,
   RequirementsService,
 } from './requirements.service.js';
 
@@ -45,6 +46,25 @@ describe('assignableScope', () => {
   });
 });
 
+describe('requirementSelect (T-206)', () => {
+  it.each<Role>([...ROLES])(
+    'selects feePaise only for the Owner, Managers and TLs: %s',
+    (role) => {
+      expect(requirementSelect({ role }).feePaise).toBe(
+        ['BOSS', 'MANAGER', 'TL'].includes(role),
+      );
+    },
+  );
+
+  it('selects the other new fields for every role', () => {
+    expect(requirementSelect({ role: 'RECRUITER' })).toMatchObject({
+      priority: true,
+      location: true,
+      description: true,
+    });
+  });
+});
+
 describe('RequirementsService rules', () => {
   const row = {
     id: id(20),
@@ -52,6 +72,9 @@ describe('RequirementsService rules', () => {
     title: 'Customer support executive',
     openings: 2,
     status: 'OPEN',
+    priority: 'MEDIUM',
+    location: 'Pune',
+    description: null,
     createdAt: new Date('2026-10-09T10:00:00Z'),
     archivedAt: null,
     client: { id: id(30), code: 1, name: 'Deepa Traders' },
@@ -61,7 +84,12 @@ describe('RequirementsService rules', () => {
     client: { findFirst: ReturnType<typeof vi.fn> };
     user: { findFirst: ReturnType<typeof vi.fn> };
     requirement: Record<
-      'findFirst' | 'findFirstOrThrow' | 'create' | 'update',
+      | 'findFirst'
+      | 'findFirstOrThrow'
+      | 'findMany'
+      | 'count'
+      | 'create'
+      | 'update',
       ReturnType<typeof vi.fn>
     >;
     requirementAssignment: Record<
@@ -69,7 +97,9 @@ describe('RequirementsService rules', () => {
       ReturnType<typeof vi.fn>
     >;
     $queryRaw: ReturnType<typeof vi.fn>;
-    $transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>;
+    $transaction: (
+      arg: ((tx: unknown) => Promise<unknown>) | Promise<unknown>[],
+    ) => Promise<unknown>;
   };
   let service: RequirementsService;
 
@@ -86,6 +116,8 @@ describe('RequirementsService rules', () => {
       requirement: {
         findFirst: vi.fn(),
         findFirstOrThrow: vi.fn().mockResolvedValue(row),
+        findMany: vi.fn().mockResolvedValue([row]),
+        count: vi.fn().mockResolvedValue(1),
         create: vi.fn().mockResolvedValue(row),
         update: vi.fn().mockResolvedValue(row),
       },
@@ -96,8 +128,9 @@ describe('RequirementsService rules', () => {
         delete: vi.fn(),
       },
       $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
-      // The interactive transaction runs on the same mocks.
-      $transaction: (fn) => fn(prisma),
+      // The interactive transaction runs on the same mocks; the batch form awaits each query.
+      $transaction: (arg) =>
+        Array.isArray(arg) ? Promise.all(arg) : arg(prisma),
     };
     service = new RequirementsService(prisma as unknown as PrismaService);
   });
@@ -122,6 +155,83 @@ describe('RequirementsService rules', () => {
     expect(prisma.requirement.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: { ...dto, createdById: id(1) } }),
     );
+  });
+
+  it('creates with the details, picking each field instead of spreading the body', async () => {
+    prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
+    const dto = {
+      clientId: id(30),
+      title: 'Deepa',
+      openings: 1,
+      priority: 'HIGH' as const,
+      location: 'Pune',
+      description: 'Night shift.',
+      feePaise: 1_500_000,
+      createdById: id(99),
+    };
+    await service.create(caller('BOSS'), dto);
+    expect(prisma.requirement.create.mock.calls[0][0].data).toStrictEqual({
+      clientId: id(30),
+      title: 'Deepa',
+      openings: 1,
+      status: undefined,
+      priority: 'HIGH',
+      location: 'Pune',
+      description: 'Night shift.',
+      feePaise: 1_500_000,
+      createdById: id(1),
+    });
+  });
+
+  it('filters the list by priority and location (any case); q also matches the location', async () => {
+    await service.list(caller('BOSS'), {
+      page: 1,
+      pageSize: 20,
+      priority: 'HIGH',
+      location: 'pune',
+      q: 'Deepa',
+    });
+    const { where } = prisma.requirement.findMany.mock.calls[0][0];
+    const contains = { contains: 'Deepa', mode: 'insensitive' };
+    expect(where).toEqual({
+      AND: [
+        {},
+        { archivedAt: null },
+        { priority: 'HIGH' },
+        { location: { contains: 'pune', mode: 'insensitive' } },
+        {
+          OR: [
+            { title: contains },
+            { client: { name: contains } },
+            { location: contains },
+          ],
+        },
+      ],
+    });
+    expect(prisma.requirement.count).toHaveBeenCalledWith({ where });
+  });
+
+  it('reads with the caller columns: no fee for a Recruiter', async () => {
+    const recruiter = caller('RECRUITER');
+    prisma.requirement.findFirst.mockResolvedValueOnce(row);
+    await service.findOne(recruiter, id(20));
+    expect(prisma.requirement.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ select: requirementSelect(recruiter) }),
+    );
+    await service.list(recruiter, { page: 1, pageSize: 20 });
+    expect(prisma.requirement.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ select: requirementSelect(recruiter) }),
+    );
+  });
+
+  it('returns an assignment change with the caller columns', async () => {
+    editable();
+    prisma.requirementAssignment.findFirst.mockResolvedValueOnce({ id: id(9) });
+    await service.unassign(caller('TL'), id(20), id(5));
+    expect(prisma.requirement.findFirstOrThrow).toHaveBeenCalledWith({
+      where: { id: id(20) },
+      select: requirementSelect(caller('TL')),
+    });
   });
 
   it('a write outside the scope, or on an archived requirement, is a 404', async () => {

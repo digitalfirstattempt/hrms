@@ -1,11 +1,13 @@
 import {
+  REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
   ROLES,
   type Page,
+  type RequirementPriority,
   type RequirementStatus,
   type Role,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /** The client a requirement belongs to. `code` is shown as CLI-0001. */
 export class RequirementClientSummary {
@@ -59,6 +61,28 @@ export class RequirementResponse {
 
   @ApiProperty({ enum: REQUIREMENT_STATUSES })
   status: RequirementStatus;
+
+  @ApiProperty({ enum: REQUIREMENT_PRIORITIES })
+  priority: RequirementPriority;
+
+  @ApiProperty({ type: String, nullable: true })
+  location: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  description: string | null;
+
+  /**
+   * This opening's fee in paise; `null` means the client's fee applies (D-012). Present only for
+   * `REQUIREMENT_FEE_ROLES` (Owner, Manager, TL, D-020): for a Recruiter the key is absent, not
+   * `null`.
+   */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    description:
+      "This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles.",
+  })
+  feePaise?: number | null;
 
   @ApiProperty({ type: RequirementClientSummary })
   client: RequirementClientSummary;
