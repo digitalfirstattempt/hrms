@@ -1,0 +1,112 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { businessDay, FeedbackService } from './feedback.service.js';
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+describe('businessDay', () => {
+  it('is the date in India, not in UTC', () => {
+    // 19:00 UTC on 8 Oct is 00:30 IST on 9 Oct.
+    expect(businessDay(new Date('2026-10-08T19:00:00Z'))).toBe('2026-10-09');
+    // 18:00 UTC on 8 Oct is 23:30 IST, still 8 Oct.
+    expect(businessDay(new Date('2026-10-08T18:00:00Z'))).toBe('2026-10-08');
+  });
+});
+
+describe('FeedbackService rules', () => {
+  const RECRUITER = { id: id(1), role: 'RECRUITER' as const };
+  const TL = { id: id(2), role: 'TL' as const };
+  const row = {
+    id: id(10),
+    date: new Date('2026-10-09T00:00:00Z'),
+    body: 'Called 40 candidates.',
+    author: { id: id(1), name: 'Deepa' },
+    reply: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    createdAt: new Date('2026-10-09T12:00:00Z'),
+  };
+  let findFirst: ReturnType<typeof vi.fn>;
+  let create: ReturnType<typeof vi.fn>;
+  let update: ReturnType<typeof vi.fn>;
+  let service: FeedbackService;
+
+  beforeEach(() => {
+    findFirst = vi.fn();
+    create = vi.fn().mockResolvedValue(row);
+    update = vi.fn().mockResolvedValue(row);
+    const prisma = {
+      dailyFeedback: { findFirst, create, update },
+    } as unknown as PrismaService;
+    service = new FeedbackService(prisma);
+  });
+
+  it("stores the author from the session and today's date in India", async () => {
+    findFirst.mockResolvedValueOnce(null);
+    const res = await service.create(
+      RECRUITER,
+      { body: 'Called 40 candidates.' },
+      new Date('2026-10-08T19:00:00Z'),
+    );
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          authorId: RECRUITER.id,
+          date: new Date('2026-10-09T00:00:00.000Z'),
+          body: 'Called 40 candidates.',
+        },
+      }),
+    );
+    expect(res.date).toBe('2026-10-09');
+  });
+
+  it('allows one feedback a day (409)', async () => {
+    findFirst.mockResolvedValueOnce({ id: id(9) });
+    await expect(service.create(RECRUITER, { body: 'Again' })).rejects.toThrow(
+      ConflictException,
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("looks the feedback up inside the TL's team, never their own", async () => {
+    findFirst.mockResolvedValueOnce(null);
+    await expect(service.review(TL, id(10), {})).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { id: id(10) },
+            { author: { OR: [{ id: TL.id }, { reportsToId: TL.id }] } },
+            { authorId: { not: TL.id } },
+          ],
+        },
+      }),
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('reviews only once (409)', async () => {
+    findFirst.mockResolvedValueOnce({ reviewedAt: new Date() });
+    await expect(service.review(TL, id(10), {})).rejects.toThrow(
+      ConflictException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('records who reviewed it and the reply', async () => {
+    findFirst.mockResolvedValueOnce({ reviewedAt: null });
+    await service.review(TL, id(10), { reply: 'Good day, Deepa.' });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: id(10), reviewedAt: null },
+        data: expect.objectContaining({
+          reply: 'Good day, Deepa.',
+          reviewedById: TL.id,
+        }),
+      }),
+    );
+  });
+});
