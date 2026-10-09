@@ -140,6 +140,8 @@ model User {
   announcements          Announcement[]          @relation("AnnouncementCreatedBy")
   dailyFeedback          DailyFeedback[]         @relation("FeedbackAuthor")
   feedbackReviewed       DailyFeedback[]         @relation("FeedbackReviewedBy")
+  payslips               Payslip[]               @relation("PayslipEmployee")
+  payslipsGenerated      Payslip[]               @relation("PayslipGeneratedBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -625,4 +627,29 @@ model Notification {
   @@index([taskId])
   @@index([meetingId])
   @@map("notifications")
+}
+
+/// One employee's pay for one calendar month (T-504, D-024). Written by a payroll run, never edited:
+/// `grossPaise` is a copy of `users.salaryPaise` at the time of the run, so a later raise doesn't change it.
+model Payslip {
+  id            String   @id @default(uuid())
+  /// Human code, shown as PAY-0001.
+  code          Int      @unique @default(autoincrement())
+  userId        String
+  /// First day of the month paid for (business date, `@db.Date`).
+  month         DateTime @db.Date
+  /// Gross pay for the month, integer paise, always > 0. Net pay equals it until deductions exist (D-024).
+  grossPaise    Int
+  /// Who ran the payroll that wrote it (Owner or Accounts).
+  generatedById String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user        User @relation("PayslipEmployee", fields: [userId], references: [id])
+  generatedBy User @relation("PayslipGeneratedBy", fields: [generatedById], references: [id])
+
+  @@unique([userId, month])
+  @@index([month])
+  @@index([generatedById])
+  @@map("payslips")
 }
