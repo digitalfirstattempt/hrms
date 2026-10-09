@@ -86,6 +86,11 @@ describe('Employees (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.salaryChange.deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
+      },
+    });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -390,6 +395,148 @@ describe('Employees (e2e)', () => {
         .get(`/api/v1/employees/${randomUUID()}`)
         .set('Cookie', cookie)
         .expect(404);
+    });
+  });
+
+  describe('Salary (T-406)', () => {
+    const setSalary = (cookie: string, id: string, body: object) =>
+      http()
+        .patch(`/api/v1/employees/${id}/salary`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body);
+
+    it("a Manager's GET /employees/:id has no salary field; Accounts sees it", async () => {
+      const { boss, manager, recA } = await branch();
+      const accounts = await createDeepa('ACCOUNTS', manager.id);
+      await setSalary(await sessionFor(boss), recA.id, {
+        salaryPaise: 3_500_000,
+      }).expect(200);
+
+      const managerCookie = await sessionFor(manager);
+      const accountsCookie = await sessionFor(accounts);
+      const asManager = await http()
+        .get(`/api/v1/employees/${recA.id}`)
+        .set('Cookie', managerCookie)
+        .expect(200);
+      expect(asManager.body).toMatchObject({ id: recA.id });
+      expect(asManager.body).not.toHaveProperty('salaryPaise');
+
+      const asAccounts = await http()
+        .get(`/api/v1/employees/${recA.id}`)
+        .set('Cookie', accountsCookie)
+        .expect(200);
+      expect(asAccounts.body).toMatchObject({
+        id: recA.id,
+        salaryPaise: 3_500_000,
+      });
+    });
+
+    it('the directory and write responses follow the same columns per role', async () => {
+      const { boss, manager, tlA, recA } = await branch();
+      await setSalary(await sessionFor(boss), recA.id, {
+        salaryPaise: 3_500_000,
+      }).expect(200);
+      const managerCookie = await sessionFor(manager);
+      const bossCookie = await sessionFor(boss);
+
+      const list = await http()
+        .get('/api/v1/employees')
+        .query({ pageSize: 100 })
+        .set('Cookie', managerCookie)
+        .expect(200);
+      for (const item of list.body.items as object[]) {
+        expect(item).not.toHaveProperty('salaryPaise');
+      }
+
+      const edited = await http()
+        .patch(`/api/v1/employees/${tlA.id}`)
+        .set('Cookie', managerCookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ designation: 'Team lead' })
+        .expect(200);
+      expect(edited.body).not.toHaveProperty('salaryPaise');
+
+      const bossList = await http()
+        .get('/api/v1/employees')
+        .query({ q: recA.email })
+        .set('Cookie', bossCookie)
+        .expect(200);
+      expect(bossList.body.items).toEqual([
+        expect.objectContaining({ id: recA.id, salaryPaise: 3_500_000 }),
+      ]);
+    });
+
+    it('Accounts sets and clears a salary, and each change is logged', async () => {
+      const { manager, recA } = await branch();
+      const accounts = await createDeepa('ACCOUNTS', manager.id);
+      const cookie = await sessionFor(accounts);
+      const res = await setSalary(cookie, recA.id, {
+        salaryPaise: 2_500_050,
+      }).expect(200);
+      expect(res.body).toMatchObject({ id: recA.id, salaryPaise: 2_500_050 });
+      await setSalary(cookie, recA.id, { salaryPaise: null }).expect(200);
+
+      const log = await prisma.salaryChange.findMany({
+        where: { userId: recA.id },
+        orderBy: { createdAt: 'asc' },
+        select: { fromPaise: true, toPaise: true, changedById: true },
+      });
+      expect(log).toEqual([
+        { fromPaise: null, toPaise: 2_500_050, changedById: accounts.id },
+        { fromPaise: 2_500_050, toPaise: null, changedById: accounts.id },
+      ]);
+    });
+
+    it.each<Role>(['MANAGER', 'TL', 'RECRUITER'])(
+      'a %s gets 403 on PATCH /employees/:id/salary',
+      async (role) => {
+        const { recA } = await branch();
+        const user = await createDeepa(role);
+        await setSalary(await sessionFor(user), recA.id, {
+          salaryPaise: 100,
+        }).expect(403);
+      },
+    );
+
+    it('a Manager cannot set a salary through PATCH /employees/:id (400)', async () => {
+      const { manager, recA } = await branch();
+      const cookie = await sessionFor(manager);
+      await http()
+        .patch(`/api/v1/employees/${recA.id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ salaryPaise: 100 })
+        .expect(400);
+      const row = await prisma.user.findUniqueOrThrow({
+        where: { id: recA.id },
+        select: { salaryPaise: true },
+      });
+      expect(row.salaryPaise).toBeNull();
+    });
+
+    it.each([
+      [{}],
+      [{ salaryPaise: -1 }],
+      [{ salaryPaise: 10.5 }],
+      [{ salaryPaise: '3500000' }],
+      [{ salaryPaise: 2_000_000_001 }],
+    ])('rejects a bad amount %j (400)', async (body) => {
+      const { boss, recA } = await branch();
+      await setSalary(await sessionFor(boss), recA.id, body).expect(400);
+    });
+
+    it('Accounts cannot set their own salary (400); unknown or archived is 404', async () => {
+      const { manager, recA } = await branch();
+      const accounts = await createDeepa('ACCOUNTS', manager.id);
+      const cookie = await sessionFor(accounts);
+      await setSalary(cookie, accounts.id, { salaryPaise: 100 }).expect(400);
+      await setSalary(cookie, randomUUID(), { salaryPaise: 100 }).expect(404);
+      await prisma.user.update({
+        where: { id: recA.id },
+        data: { archivedAt: new Date() },
+      });
+      await setSalary(cookie, recA.id, { salaryPaise: 100 }).expect(404);
     });
   });
 });

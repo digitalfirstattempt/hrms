@@ -82,7 +82,10 @@ model User {
   designation      String?
   employeeType     EmployeeType     @default(FULL_TIME)
   paymentFrequency PaymentFrequency @default(MONTHLY)
-  archivedAt       DateTime?
+  /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
+  /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
+  salaryPaise      Int?
+  archivedAt      DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
@@ -99,11 +102,33 @@ model User {
   stageChanges           SubmissionStageChange[] @relation("StageChangeBy")
   createdInterviews      Interview[]             @relation("InterviewCreatedBy")
   createdJoinings        Joining[]               @relation("JoiningCreatedBy")
+  salaryChanges          SalaryChange[]          @relation("SalaryChangeUser")
+  salaryChangesMade      SalaryChange[]          @relation("SalaryChangeBy")
 
   @@index([reportsToId])
   @@index([role])
   @@index([name])
   @@map("users")
+}
+
+/// Audit log: one row per salary change (T-406, D-014), written in the same transaction as the change.
+model SalaryChange {
+  id          String   @id @default(uuid())
+  userId      String
+  /// Null when no salary was set before.
+  fromPaise   Int?
+  /// Null when the salary was cleared.
+  toPaise     Int?
+  changedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User @relation("SalaryChangeUser", fields: [userId], references: [id])
+  changedBy User @relation("SalaryChangeBy", fields: [changedById], references: [id])
+
+  @@index([userId])
+  @@index([changedById])
+  @@map("salary_changes")
 }
 
 /// A company First Attempt hires for, under an agreement.

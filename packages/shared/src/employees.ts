@@ -1,3 +1,5 @@
+import type { Role } from "./roles.js";
+
 /** Employee type on a staff profile (T-401). The API's Prisma enum `EmployeeType` uses this list. */
 export const EMPLOYEE_TYPES = ["FULL_TIME", "INTERN"] as const;
 export type EmployeeType = (typeof EMPLOYEE_TYPES)[number];
@@ -15,3 +17,13 @@ export const PAYMENT_FREQUENCY_LABEL: Record<PaymentFrequency, string> = {
   MONTHLY: "Monthly",
   WEEKLY: "Weekly",
 };
+
+/**
+ * Roles that see and set an employee's salary (T-406, D-014). The API leaves `salaryPaise` out of
+ * every employee response for any other role, and only these roles may call `PATCH /employees/:id/salary`.
+ */
+export const SALARY_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
+
+export function canSeeSalary(role: Role): boolean {
+  return SALARY_ROLES.some((r) => r === role);
+}
