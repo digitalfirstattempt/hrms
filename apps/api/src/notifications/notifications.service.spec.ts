@@ -1,0 +1,145 @@
+import { NotFoundException } from '@nestjs/common';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { NotificationsService } from './notifications.service.js';
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const ME = { id: id(1) };
+const NOW = new Date('2026-10-09T04:30:00Z');
+
+const row = (readAt: Date | null = null) => ({
+  id: id(20),
+  kind: 'TASK_ASSIGNED',
+  message: 'Deepa gave you a task: Send the CVs',
+  taskId: id(30),
+  meetingId: null,
+  readAt,
+  createdAt: new Date('2026-10-08T10:00:00Z'),
+});
+
+describe('NotificationsService', () => {
+  let notification: Record<
+    'findMany' | 'count' | 'findFirst' | 'update' | 'updateMany',
+    ReturnType<typeof vi.fn>
+  >;
+  let service: NotificationsService;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    notification = {
+      findMany: vi.fn().mockResolvedValue([row()]),
+      count: vi.fn().mockResolvedValue(1),
+      findFirst: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    };
+    const prisma = {
+      notification,
+      $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
+    } as unknown as PrismaService;
+    service = new NotificationsService(prisma);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('list', () => {
+    it("pages only the caller's own notifications, newest first", async () => {
+      const page = await service.list(ME, { page: 2, pageSize: 10 });
+      const where = { userId: ME.id };
+      expect(notification.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip: 10,
+          take: 10,
+        }),
+      );
+      expect(notification.count).toHaveBeenCalledWith({ where });
+      expect(page).toEqual({
+        items: [
+          {
+            ...row(),
+            readAt: null,
+            createdAt: '2026-10-08T10:00:00.000Z',
+          },
+        ],
+        total: 1,
+        page: 2,
+        pageSize: 10,
+      });
+    });
+
+    it('filters unread and read', async () => {
+      await service.list(ME, { page: 1, pageSize: 10, unread: true });
+      expect(notification.count).toHaveBeenLastCalledWith({
+        where: { userId: ME.id, readAt: null },
+      });
+      await service.list(ME, { page: 1, pageSize: 10, unread: false });
+      expect(notification.count).toHaveBeenLastCalledWith({
+        where: { userId: ME.id, readAt: { not: null } },
+      });
+    });
+
+    it('shows a read time as ISO', async () => {
+      notification.findMany.mockResolvedValueOnce([row(NOW)]);
+      const page = await service.list(ME, { page: 1, pageSize: 10 });
+      expect(page.items[0].readAt).toBe(NOW.toISOString());
+    });
+  });
+
+  it("counts the caller's unread notifications", async () => {
+    notification.count.mockResolvedValueOnce(3);
+    await expect(service.unreadCount(ME)).resolves.toEqual({ count: 3 });
+    expect(notification.count).toHaveBeenCalledWith({
+      where: { userId: ME.id, readAt: null },
+    });
+  });
+
+  describe('markRead', () => {
+    it("someone else's notification is a 404", async () => {
+      notification.findFirst.mockResolvedValueOnce(null);
+      await expect(service.markRead(ME, id(20))).rejects.toThrow(
+        new NotFoundException('This notification was not found.'),
+      );
+      expect(notification.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: id(20), userId: ME.id } }),
+      );
+      expect(notification.update).not.toHaveBeenCalled();
+    });
+
+    it('stamps an unread notification with now', async () => {
+      notification.findFirst.mockResolvedValueOnce({ readAt: null });
+      notification.update.mockResolvedValueOnce(row(NOW));
+      const res = await service.markRead(ME, id(20));
+      expect(notification.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: id(20) },
+          data: { readAt: NOW },
+        }),
+      );
+      expect(res.readAt).toBe(NOW.toISOString());
+    });
+
+    it('keeps the first read time when marked again', async () => {
+      const earlier = new Date('2026-10-01T00:00:00Z');
+      notification.findFirst.mockResolvedValueOnce({ readAt: earlier });
+      notification.update.mockResolvedValueOnce(row(earlier));
+      await service.markRead(ME, id(20));
+      expect(notification.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { readAt: earlier } }),
+      );
+    });
+  });
+
+  it("marks all of the caller's unread notifications read", async () => {
+    notification.updateMany.mockResolvedValueOnce({ count: 4 });
+    await expect(service.markAllRead(ME)).resolves.toEqual({ count: 4 });
+    expect(notification.updateMany).toHaveBeenCalledWith({
+      where: { userId: ME.id, readAt: null },
+      data: { readAt: NOW },
+    });
+  });
+});

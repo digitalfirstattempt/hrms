@@ -1,9 +1,21 @@
-import { BadRequestException } from '@nestjs/common';
-import { invitedMessage, otherAttendees } from './meetings.service.js';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Role } from '@fa/shared';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import {
+  invitedMessage,
+  MeetingsService,
+  otherAttendees,
+} from './meetings.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const A = '0b2e5f1a-3c4d-4e6f-8a9b-1c2d3e4f5a6b';
 const B = '1c3f6a2b-4d5e-4f70-9bac-2d3e4f5a6b7c';
+const C = '2d4a7b3c-5e6f-4a81-8bcd-3e4f5a6b7c8d';
+const MEETING = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 
 describe('otherAttendees', () => {
   it('drops the organiser and duplicates', () => {
@@ -29,5 +41,391 @@ describe('invitedMessage', () => {
         new Date('2026-10-09T04:30:00Z'),
       ),
     ).toBe('Deepa invited you to Weekly review on 9 Oct, 10:00 am');
+  });
+});
+
+describe('MeetingsService', () => {
+  const NOW = new Date('2026-10-09T04:30:00Z');
+  const START = '2026-10-10T04:30:00.000Z';
+  const END = '2026-10-10T05:30:00.000Z';
+  const as = (role: Role) => ({ id: ME, name: 'Deepa', role });
+  const person = (id: string) => ({ id, name: 'Deepa', role: 'RECRUITER' });
+  const row = (attendees: string[] = [A]) => ({
+    id: MEETING,
+    title: 'Weekly review',
+    startsAt: new Date(START),
+    endsAt: new Date(END),
+    location: null,
+    notes: null,
+    organizer: person(ME),
+    attendees: attendees.map((userId) => ({ user: person(userId) })),
+    archivedAt: null,
+  });
+  /** `meetingScope` for a Recruiter: meetings they attend or organise. */
+  const recruiterScope = {
+    OR: [{ attendees: { some: { userId: ME } } }, { organizer: { id: ME } }],
+  };
+
+  let prisma: {
+    meeting: Record<
+      'findMany' | 'count' | 'findFirst' | 'update',
+      ReturnType<typeof vi.fn>
+    >;
+    user: { count: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+  };
+  let tx: {
+    meeting: Record<'create' | 'update', ReturnType<typeof vi.fn>>;
+    meetingAttendee: { deleteMany: ReturnType<typeof vi.fn> };
+    notification: { createMany: ReturnType<typeof vi.fn> };
+  };
+  let service: MeetingsService;
+
+  /** `ownMeeting` finds this meeting, organised by `organizerId`. */
+  const existing = (organizerId = ME, attendees: string[] = [A]) => {
+    prisma.meeting.findFirst.mockResolvedValueOnce({
+      id: MEETING,
+      organizerId,
+      startsAt: new Date(START),
+      endsAt: new Date(END),
+      attendees: attendees.map((userId) => ({ userId })),
+    });
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    tx = {
+      meeting: {
+        create: vi.fn().mockResolvedValue(row()),
+        update: vi.fn().mockResolvedValue(row()),
+      },
+      meetingAttendee: { deleteMany: vi.fn() },
+      notification: { createMany: vi.fn() },
+    };
+    prisma = {
+      meeting: {
+        findMany: vi.fn().mockResolvedValue([row()]),
+        count: vi.fn().mockResolvedValue(1),
+        findFirst: vi.fn(),
+        update: vi.fn().mockResolvedValue(row()),
+      },
+      user: { count: vi.fn() },
+      $transaction: vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
+    };
+    service = new MeetingsService(prisma as unknown as PrismaService);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('list', () => {
+    it('pages upcoming meetings in scope, soonest first', async () => {
+      const page = await service.list(as('RECRUITER'), {
+        when: 'UPCOMING',
+        page: 3,
+        pageSize: 5,
+      });
+      const where = {
+        AND: [recruiterScope, { archivedAt: null }, { endsAt: { gte: NOW } }],
+      };
+      expect(prisma.meeting.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where,
+          orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+          skip: 10,
+          take: 5,
+        }),
+      );
+      expect(prisma.meeting.count).toHaveBeenCalledWith({ where });
+      expect(page).toEqual({
+        items: [
+          {
+            ...row(),
+            startsAt: START,
+            endsAt: END,
+            attendees: [person(A)],
+            archivedAt: null,
+          },
+        ],
+        total: 1,
+        page: 3,
+        pageSize: 5,
+      });
+    });
+
+    it('past meetings are newest first and search the title', async () => {
+      await service.list(as('BOSS'), {
+        when: 'PAST',
+        q: 'review',
+        page: 1,
+        pageSize: 20,
+      });
+      expect(prisma.meeting.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              {},
+              { archivedAt: null },
+              { endsAt: { lt: NOW } },
+              { title: { contains: 'review', mode: 'insensitive' } },
+            ],
+          },
+          orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
+        }),
+      );
+    });
+
+    it('Accounts sees no meetings', async () => {
+      await service.list(as('ACCOUNTS'), {
+        when: 'UPCOMING',
+        page: 1,
+        pageSize: 20,
+      });
+      expect(prisma.meeting.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: { in: [] } },
+            { archivedAt: null },
+            { endsAt: { gte: NOW } },
+          ],
+        },
+      });
+    });
+  });
+
+  describe('create', () => {
+    const dto = {
+      title: 'Weekly review',
+      startsAt: START,
+      endsAt: END,
+      attendeeIds: [A, ME, A],
+    };
+
+    it('must end after it starts', async () => {
+      await expect(
+        service.create(as('TL'), { ...dto, endsAt: START }),
+      ).rejects.toThrow(
+        new BadRequestException('The meeting must end after it starts.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("may invite only active people in the organiser's scope", async () => {
+      prisma.user.count.mockResolvedValueOnce(0);
+      await expect(service.create(as('TL'), dto)).rejects.toThrow(
+        new BadRequestException('You can invite only people in your team.'),
+      );
+      expect(prisma.user.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: { in: [A] } },
+            { archivedAt: null },
+            { OR: [{ id: ME }, { reportsToId: ME }] },
+          ],
+        },
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('creates it for the caller and notifies each invitee in the same transaction', async () => {
+      prisma.user.count.mockResolvedValueOnce(1);
+      const res = await service.create(as('TL'), {
+        ...dto,
+        location: 'Room 1',
+      });
+      expect(tx.meeting.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            title: 'Weekly review',
+            startsAt: new Date(START),
+            endsAt: new Date(END),
+            location: 'Room 1',
+            notes: null,
+            organizerId: ME,
+            attendees: { createMany: { data: [{ userId: A }] } },
+          },
+        }),
+      );
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: A,
+            kind: 'MEETING_INVITED',
+            message: invitedMessage('Deepa', 'Weekly review', new Date(START)),
+            meetingId: MEETING,
+          },
+        ],
+      });
+      expect(res.attendees).toEqual([person(A)]);
+    });
+  });
+
+  describe('update', () => {
+    it('a meeting outside the scope is a 404', async () => {
+      prisma.meeting.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.update(as('RECRUITER'), MEETING, { title: 'Deepa sync' }),
+      ).rejects.toThrow(new NotFoundException('This meeting was not found.'));
+      expect(prisma.meeting.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [{ id: MEETING }, { archivedAt: null }, recruiterScope],
+          },
+        }),
+      );
+    });
+
+    it('only the organiser may change it', async () => {
+      existing(A);
+      await expect(
+        service.update(as('MANAGER'), MEETING, { title: 'Deepa sync' }),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Only the person who set up this meeting can change it.',
+        ),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("the Owner may change anyone's meeting", async () => {
+      existing(A, [B]);
+      await service.update(as('BOSS'), MEETING, { title: 'Deepa sync' });
+      expect(tx.meeting.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: MEETING },
+          data: expect.objectContaining({ title: 'Deepa sync' }) as unknown,
+        }),
+      );
+    });
+
+    it('a new end must still be after the kept start', async () => {
+      existing();
+      await expect(
+        service.update(as('TL'), MEETING, {
+          endsAt: '2026-10-10T04:00:00.000Z',
+        }),
+      ).rejects.toThrow(
+        new BadRequestException('The meeting must end after it starts.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('leaves out what it was not given and notifies nobody', async () => {
+      existing();
+      await service.update(as('TL'), MEETING, { notes: 'Bring the CVs' });
+      expect(tx.meeting.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            title: undefined,
+            startsAt: undefined,
+            endsAt: undefined,
+            location: undefined,
+            notes: 'Bring the CVs',
+            attendees: undefined,
+          },
+        }),
+      );
+      expect(prisma.user.count).not.toHaveBeenCalled();
+      expect(tx.meetingAttendee.deleteMany).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('writes a new start and end when given', async () => {
+      existing();
+      const startsAt = '2026-10-11T04:30:00.000Z';
+      const endsAt = '2026-10-11T05:30:00.000Z';
+      await service.update(as('TL'), MEETING, { startsAt, endsAt });
+      expect(tx.meeting.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            startsAt: new Date(startsAt),
+            endsAt: new Date(endsAt),
+          }) as unknown,
+        }),
+      );
+    });
+
+    it('replaces the attendees and notifies only the people added', async () => {
+      existing(ME, [A, B]);
+      prisma.user.count.mockResolvedValueOnce(1);
+      tx.meeting.update.mockResolvedValueOnce(row([A, C]));
+      await service.update(as('TL'), MEETING, { attendeeIds: [A, C] });
+      expect(prisma.user.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: { in: [C] } },
+            { archivedAt: null },
+            { OR: [{ id: ME }, { reportsToId: ME }] },
+          ],
+        },
+      });
+      expect(tx.meetingAttendee.deleteMany).toHaveBeenCalledWith({
+        where: { meetingId: MEETING, userId: { in: [B] } },
+      });
+      expect(tx.meeting.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            attendees: { createMany: { data: [{ userId: C }] } },
+          }) as unknown,
+        }),
+      );
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: C,
+            kind: 'MEETING_INVITED',
+            message: invitedMessage('Deepa', 'Weekly review', new Date(START)),
+            meetingId: MEETING,
+          },
+        ],
+      });
+    });
+
+    it('rejects an added person outside the scope before writing', async () => {
+      existing(ME, [A]);
+      prisma.user.count.mockResolvedValueOnce(0);
+      await expect(
+        service.update(as('TL'), MEETING, { attendeeIds: [A, B] }),
+      ).rejects.toThrow(
+        new BadRequestException('You can invite only people in your team.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('archive', () => {
+    it("archives the organiser's meeting", async () => {
+      existing();
+      const res = await service.archive(as('TL'), MEETING);
+      expect(prisma.meeting.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: MEETING },
+          data: { archivedAt: NOW },
+        }),
+      );
+      expect(res.id).toBe(MEETING);
+    });
+
+    it('nobody else may cancel it', async () => {
+      existing(A);
+      await expect(service.archive(as('TL'), MEETING)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.meeting.update).not.toHaveBeenCalled();
+    });
+
+    it('a meeting outside the scope is a 404', async () => {
+      prisma.meeting.findFirst.mockResolvedValueOnce(null);
+      await expect(service.archive(as('TL'), MEETING)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.meeting.update).not.toHaveBeenCalled();
+    });
   });
 });
