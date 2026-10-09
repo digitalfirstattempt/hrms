@@ -1,0 +1,291 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import {
+  clientScope,
+  requirementScope,
+  userEditScope,
+} from '../common/data-scope.js';
+import { pageArgs } from '../common/pagination.query.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
+import type { CreateRequirementDto } from './dto/create-requirement.dto.js';
+import type { ListRequirementsQuery } from './dto/list-requirements.query.js';
+import type {
+  RequirementPage,
+  RequirementResponse,
+} from './dto/requirement.response.js';
+import type { UpdateRequirementDto } from './dto/update-requirement.dto.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+/**
+ * Most people on one requirement (D-014). Assigning past it is refused, so the nested
+ * assignment list in every response is bounded and never cut short.
+ */
+export const MAX_ASSIGNEES = 50;
+
+const NOT_FOUND = 'This requirement was not found.';
+
+const STAFF_SELECT = {
+  select: { id: true, name: true, role: true },
+} as const;
+
+/** The fields of `RequirementResponse`. */
+const REQUIREMENT_SELECT = {
+  id: true,
+  code: true,
+  title: true,
+  openings: true,
+  status: true,
+  createdAt: true,
+  archivedAt: true,
+  client: { select: { id: true, code: true, name: true } },
+  assignments: {
+    select: { createdAt: true, user: STAFF_SELECT, assignedBy: STAFF_SELECT },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: MAX_ASSIGNEES,
+  },
+} satisfies Prisma.RequirementSelect;
+
+type RequirementRow = Prisma.RequirementGetPayload<{
+  select: typeof REQUIREMENT_SELECT;
+}>;
+
+function toResponse(row: RequirementRow): RequirementResponse {
+  const { assignments, createdAt, archivedAt, ...fields } = row;
+  return {
+    ...fields,
+    assignments: assignments.map((a) => ({
+      user: a.user,
+      assignedBy: a.assignedBy,
+      assignedAt: a.createdAt.toISOString(),
+    })),
+    createdAt: createdAt.toISOString(),
+    archivedAt: archivedAt?.toISOString() ?? null,
+  };
+}
+
+/**
+ * Who the caller may put on, or take off, a requirement (D-014): always a team lead or
+ * recruiter. Owner: any of them. Manager: those in their own reporting chain
+ * (`userEditScope`). TL: themselves and their direct reports. Anyone else: nobody.
+ * Assigning also needs the person to be active; removing does not.
+ */
+export function assignableScope(caller: Caller): Prisma.UserWhereInput {
+  const staff: Prisma.UserWhereInput = { role: { in: ['TL', 'RECRUITER'] } };
+  switch (caller.role) {
+    case 'BOSS':
+      return staff;
+    case 'MANAGER':
+      return { AND: [staff, userEditScope(caller)] };
+    case 'TL':
+      return {
+        AND: [staff, { OR: [{ id: caller.id }, { reportsToId: caller.id }] }],
+      };
+    default:
+      return { id: { in: [] } };
+  }
+}
+
+/** The 400 sentence when the chosen person is outside `assignableScope`. */
+function notAssignable(caller: Caller): string {
+  switch (caller.role) {
+    case 'MANAGER':
+      return 'Choose an active team lead or recruiter from your own team.';
+    case 'TL':
+      return 'Choose yourself or one of your active recruiters.';
+    default:
+      return 'Choose an active team lead or recruiter.';
+  }
+}
+
+@Injectable()
+export class RequirementsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Requirements in the caller's scope, newest first. Archived ones are left out. */
+  async list(
+    caller: Caller,
+    query: ListRequirementsQuery,
+  ): Promise<RequirementPage> {
+    const filters: Prisma.RequirementWhereInput[] = [
+      requirementScope(caller),
+      { archivedAt: null },
+    ];
+    if (query.clientId) filters.push({ clientId: query.clientId });
+    if (query.status) filters.push({ status: query.status });
+    if (query.assigneeId) {
+      filters.push({ assignments: { some: { userId: query.assigneeId } } });
+    }
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        OR: [{ title: contains }, { client: { name: contains } }],
+      });
+    }
+    const where: Prisma.RequirementWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.requirement.findMany({
+        where,
+        select: REQUIREMENT_SELECT,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.requirement.count({ where }),
+    ]);
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** One requirement in the caller's scope, archived or not; 404 otherwise. */
+  async findOne(caller: Caller, id: string): Promise<RequirementResponse> {
+    const row = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id }, requirementScope(caller)] },
+      select: REQUIREMENT_SELECT,
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return toResponse(row);
+  }
+
+  async create(
+    caller: Caller,
+    dto: CreateRequirementDto,
+  ): Promise<RequirementResponse> {
+    const client = await this.prisma.client.findFirst({
+      where: {
+        AND: [{ id: dto.clientId }, clientScope(caller), { archivedAt: null }],
+      },
+      select: { id: true },
+    });
+    if (!client) {
+      throw new BadRequestException(
+        caller.role === 'BOSS'
+          ? 'Choose an active client.'
+          : 'Choose an active client that you manage.',
+      );
+    }
+    const row = await this.prisma.requirement.create({
+      data: { ...dto, createdById: caller.id },
+      select: REQUIREMENT_SELECT,
+    });
+    return toResponse(row);
+  }
+
+  async update(
+    caller: Caller,
+    id: string,
+    dto: UpdateRequirementDto,
+  ): Promise<RequirementResponse> {
+    await this.editable(caller, id);
+    const row = await this.prisma.requirement.update({
+      where: { id },
+      data: dto,
+      select: REQUIREMENT_SELECT,
+    });
+    return toResponse(row);
+  }
+
+  /** Archives a requirement (never deletes). Its assignments and submissions stay. */
+  async archive(caller: Caller, id: string): Promise<RequirementResponse> {
+    await this.editable(caller, id);
+    const row = await this.prisma.requirement.update({
+      where: { id },
+      data: { archivedAt: new Date() },
+      select: REQUIREMENT_SELECT,
+    });
+    return toResponse(row);
+  }
+
+  /** Puts a team lead or recruiter on a requirement. `assignedById` is the caller. */
+  async assign(
+    caller: Caller,
+    id: string,
+    dto: AssignRequirementDto,
+  ): Promise<RequirementResponse> {
+    const requirement = await this.editable(caller, id);
+    const user = await this.prisma.user.findFirst({
+      where: {
+        AND: [
+          { id: dto.userId },
+          { archivedAt: null },
+          assignableScope(caller),
+        ],
+      },
+      select: { id: true },
+    });
+    if (!user) throw new BadRequestException(notAssignable(caller));
+    const existing = await this.prisma.requirementAssignment.findFirst({
+      where: { requirementId: id, userId: user.id },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException(
+        'This person is already assigned to this requirement.',
+      );
+    }
+    if (requirement.assignees >= MAX_ASSIGNEES) {
+      throw new BadRequestException(
+        `A requirement can have at most ${MAX_ASSIGNEES} people assigned.`,
+      );
+    }
+    await this.prisma.requirementAssignment.create({
+      data: { requirementId: id, userId: user.id, assignedById: caller.id },
+    });
+    return this.read(id);
+  }
+
+  /** Takes someone off a requirement: deletes the assignment row (D-014). */
+  async unassign(
+    caller: Caller,
+    id: string,
+    userId: string,
+  ): Promise<RequirementResponse> {
+    await this.editable(caller, id);
+    const assignment = await this.prisma.requirementAssignment.findFirst({
+      where: { requirementId: id, userId, user: assignableScope(caller) },
+      select: { id: true },
+    });
+    if (!assignment) {
+      throw new NotFoundException('This assignment was not found.');
+    }
+    await this.prisma.requirementAssignment.delete({
+      where: { id: assignment.id },
+    });
+    return this.read(id);
+  }
+
+  /**
+   * An active requirement the caller can see, or 404 (out of scope looks like missing). Which
+   * writes a role may make is the route's `@Roles`; which rows, this scope.
+   */
+  private async editable(caller: Caller, id: string) {
+    const row = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id }, requirementScope(caller), { archivedAt: null }] },
+      select: { id: true, _count: { select: { assignments: true } } },
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return { id: row.id, assignees: row._count.assignments };
+  }
+
+  /**
+   * The requirement after a change the caller just made. Read by id: a TL who takes their
+   * team off a requirement still gets the result of that change.
+   */
+  private async read(id: string): Promise<RequirementResponse> {
+    const row = await this.prisma.requirement.findFirstOrThrow({
+      where: { id },
+      select: REQUIREMENT_SELECT,
+    });
+    return toResponse(row);
+  }
+}
