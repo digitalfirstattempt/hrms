@@ -495,4 +495,205 @@ describe('Requirements (e2e)', () => {
         .expect(404);
     });
   });
+
+  describe('location, priority, description and fee (T-206)', () => {
+    /** Creates a requirement with this body through the API, as this session. */
+    async function post(
+      cookie: string,
+      body: Record<string, unknown>,
+      status = 201,
+    ) {
+      return http()
+        .post('/api/v1/requirements')
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body)
+        .expect(status);
+    }
+
+    it('filters by location, ignoring case; q also matches the location', async () => {
+      const { manager, client } = await branch();
+      const cookie = await sessionFor(manager);
+      const base = { clientId: client.id, title: 'Telecaller', openings: 1 };
+      const pune = await post(cookie, { ...base, location: 'Pune' });
+      const camp = await post(cookie, { ...base, location: 'Camp, PUNE' });
+      const nagpur = await post(cookie, { ...base, location: 'Nagpur' });
+      await post(cookie, base);
+
+      const ids = async (query: Record<string, string>) => {
+        const res = await http()
+          .get('/api/v1/requirements')
+          .query(query)
+          .set('Cookie', cookie)
+          .expect(200);
+        return (res.body.items as RequirementResponse[]).map((r) => r.id);
+      };
+      expect((await ids({ location: 'pune' })).sort()).toEqual(
+        [pune.body.id, camp.body.id].sort(),
+      );
+      expect(await ids({ location: 'NAG' })).toEqual([nagpur.body.id]);
+      expect(await ids({ location: 'Mumbai' })).toEqual([]);
+      expect(await ids({ q: 'nagpur' })).toEqual([nagpur.body.id]);
+      // An empty filter is no filter.
+      expect((await ids({ location: ' ' })).length).toBe(4);
+    });
+
+    it('filters by priority', async () => {
+      const { manager, client } = await branch();
+      const cookie = await sessionFor(manager);
+      const base = { clientId: client.id, title: 'Telecaller', openings: 1 };
+      const high = await post(cookie, { ...base, priority: 'HIGH' });
+      const low = await post(cookie, { ...base, priority: 'LOW' });
+      const medium = await post(cookie, base);
+
+      const ids = async (priority: string) => {
+        const res = await http()
+          .get('/api/v1/requirements')
+          .query({ priority })
+          .set('Cookie', cookie)
+          .expect(200);
+        return (res.body.items as RequirementResponse[]).map((r) => r.id);
+      };
+      expect(await ids('HIGH')).toEqual([high.body.id]);
+      expect(await ids('LOW')).toEqual([low.body.id]);
+      expect(await ids('MEDIUM')).toEqual([medium.body.id]);
+      await http()
+        .get('/api/v1/requirements')
+        .query({ priority: 'URGENT' })
+        .set('Cookie', cookie)
+        .expect(400);
+    });
+
+    it('creates with the details, defaults priority, edits and clears them', async () => {
+      const { boss, client } = await branch();
+      const cookie = await sessionFor(boss);
+      const created = await post(cookie, {
+        clientId: client.id,
+        title: 'Telecaller',
+        openings: 2,
+        priority: 'HIGH',
+        location: '  Pune  ',
+        description: '  Night shift, Hindi and Marathi.  ',
+        feePaise: 1_500_000,
+      });
+      expect(created.body).toMatchObject({
+        priority: 'HIGH',
+        location: 'Pune',
+        description: 'Night shift, Hindi and Marathi.',
+        feePaise: 1_500_000,
+      });
+
+      const plain = await post(cookie, {
+        clientId: client.id,
+        title: 'Telecaller',
+        openings: 1,
+      });
+      expect(plain.body).toMatchObject({
+        priority: 'MEDIUM',
+        location: null,
+        description: null,
+        feePaise: null,
+      });
+
+      const edited = await http()
+        .patch(`/api/v1/requirements/${created.body.id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ priority: 'LOW', location: '', description: null, feePaise: 0 })
+        .expect(200);
+      expect(edited.body).toMatchObject({
+        priority: 'LOW',
+        location: null,
+        description: null,
+        feePaise: 0,
+      });
+      const cleared = await http()
+        .patch(`/api/v1/requirements/${created.body.id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ feePaise: null })
+        .expect(200);
+      expect(cleared.body.feePaise).toBeNull();
+    });
+
+    it('shows feePaise to the Owner, Manager and TL; a Recruiter response has no feePaise key', async () => {
+      const { boss, manager, tl, rec, client } = await branch();
+      const managerCookie = await sessionFor(manager);
+      const created = await post(managerCookie, {
+        clientId: client.id,
+        title: 'Telecaller',
+        openings: 1,
+        feePaise: 2_000_000,
+      });
+      const id = (created.body as RequirementResponse).id;
+      expect(created.body.feePaise).toBe(2_000_000);
+      await assign(managerCookie, id, tl.id);
+      const tlCookie = await sessionFor(tl);
+      const byTl = await assign(tlCookie, id, rec.id);
+      expect(byTl.body.feePaise).toBe(2_000_000);
+
+      for (const user of [boss, manager, tl]) {
+        const cookie = await sessionFor(user);
+        const one = await http()
+          .get(`/api/v1/requirements/${id}`)
+          .set('Cookie', cookie)
+          .expect(200);
+        expect(one.body.feePaise).toBe(2_000_000);
+        const list = await http()
+          .get('/api/v1/requirements')
+          .query({ clientId: client.id })
+          .set('Cookie', cookie)
+          .expect(200);
+        expect(list.body.items[0].feePaise).toBe(2_000_000);
+      }
+
+      const recCookie = await sessionFor(rec);
+      const one = await http()
+        .get(`/api/v1/requirements/${id}`)
+        .set('Cookie', recCookie)
+        .expect(200);
+      expect(one.body).not.toHaveProperty('feePaise');
+      expect(one.body).toMatchObject({ priority: 'MEDIUM', location: null });
+      const list = await http()
+        .get('/api/v1/requirements')
+        .set('Cookie', recCookie)
+        .expect(200);
+      expect(list.body.items[0].id).toBe(id);
+      expect(list.body.items[0]).not.toHaveProperty('feePaise');
+    });
+
+    it('validates the details (400)', async () => {
+      const { boss, client } = await branch();
+      const cookie = await sessionFor(boss);
+      const base = { clientId: client.id, title: 'Telecaller', openings: 1 };
+      const res = await post(
+        cookie,
+        {
+          ...base,
+          priority: 'URGENT',
+          feePaise: -1,
+          location: 'x'.repeat(81),
+        },
+        400,
+      );
+      expect(res.body.message).toEqual(
+        expect.arrayContaining([
+          'Choose low, medium or high.',
+          'The fee cannot be negative.',
+        ]),
+      );
+      const fraction = await post(cookie, { ...base, feePaise: 1.5 }, 400);
+      expect(fraction.body.message).toEqual(['Enter the fee in whole paise.']);
+      const noPriority = await post(cookie, { ...base, priority: null }, 400);
+      expect(noPriority.body.message).toEqual(['Choose low, medium or high.']);
+
+      const created = await post(cookie, base);
+      await http()
+        .patch(`/api/v1/requirements/${created.body.id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ priority: null })
+        .expect(400);
+    });
+  });
 });

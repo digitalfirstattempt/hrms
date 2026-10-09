@@ -455,6 +455,32 @@
             }
           },
           {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH"
+              ]
+            }
+          },
+          {
+            "name": "location",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Pune",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
             "name": "assigneeId",
             "required": false,
             "in": "query",
@@ -2679,6 +2705,10 @@
           "salaryPaise"
         ]
       },
+      "Object": {
+        "type": "object",
+        "properties": {}
+      },
       "RequirementClientSummary": {
         "type": "object",
         "properties": {
@@ -2770,6 +2800,27 @@
               "CLOSED"
             ]
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "feePaise": {
+            "type": "integer",
+            "nullable": true,
+            "description": "This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles."
+          },
           "client": {
             "$ref": "#/components/schemas/RequirementClientSummary"
           },
@@ -2795,6 +2846,9 @@
           "title",
           "openings",
           "status",
+          "priority",
+          "location",
+          "description",
           "client",
           "assignments",
           "createdAt",
@@ -2851,6 +2905,30 @@
               "ON_HOLD",
               "CLOSED"
             ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "default": "MEDIUM"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
           }
         },
         "required": [
@@ -2879,6 +2957,30 @@
               "ON_HOLD",
               "CLOSED"
             ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "default": "MEDIUM"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
           }
         }
       },

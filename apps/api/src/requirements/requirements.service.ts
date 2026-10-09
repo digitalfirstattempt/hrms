@@ -1,3 +1,4 @@
+import { canSeeRequirementFee } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -39,13 +40,19 @@ const STAFF_SELECT = {
   select: { id: true, name: true, role: true },
 } as const;
 
-/** The fields of `RequirementResponse`. */
+/**
+ * The fields of `RequirementResponse` every role may read. `feePaise` is added per caller by
+ * `requirementSelect`.
+ */
 const REQUIREMENT_SELECT = {
   id: true,
   code: true,
   title: true,
   openings: true,
   status: true,
+  priority: true,
+  location: true,
+  description: true,
   createdAt: true,
   archivedAt: true,
   client: { select: { id: true, code: true, name: true } },
@@ -56,8 +63,20 @@ const REQUIREMENT_SELECT = {
   },
 } satisfies Prisma.RequirementSelect;
 
+/**
+ * What this caller may read about a requirement: `REQUIREMENT_SELECT`, plus `feePaise` for
+ * `REQUIREMENT_FEE_ROLES` only (T-206, D-022). Not selected means the key is absent from the
+ * response. Every requirement response uses it.
+ */
+export function requirementSelect(caller: Pick<Caller, 'role'>) {
+  return {
+    ...REQUIREMENT_SELECT,
+    feePaise: canSeeRequirementFee(caller.role),
+  } satisfies Prisma.RequirementSelect;
+}
+
 type RequirementRow = Prisma.RequirementGetPayload<{
-  select: typeof REQUIREMENT_SELECT;
+  select: ReturnType<typeof requirementSelect>;
 }>;
 
 function toResponse(row: RequirementRow): RequirementResponse {
@@ -123,20 +142,30 @@ export class RequirementsService {
     ];
     if (query.clientId) filters.push({ clientId: query.clientId });
     if (query.status) filters.push({ status: query.status });
+    if (query.priority) filters.push({ priority: query.priority });
+    if (query.location) {
+      filters.push({
+        location: { contains: query.location, mode: 'insensitive' },
+      });
+    }
     if (query.assigneeId) {
       filters.push({ assignments: { some: { userId: query.assigneeId } } });
     }
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({
-        OR: [{ title: contains }, { client: { name: contains } }],
+        OR: [
+          { title: contains },
+          { client: { name: contains } },
+          { location: contains },
+        ],
       });
     }
     const where: Prisma.RequirementWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.requirement.findMany({
         where,
-        select: REQUIREMENT_SELECT,
+        select: requirementSelect(caller),
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
@@ -154,7 +183,7 @@ export class RequirementsService {
   async findOne(caller: Caller, id: string): Promise<RequirementResponse> {
     const row = await this.prisma.requirement.findFirst({
       where: { AND: [{ id }, requirementScope(caller)] },
-      select: REQUIREMENT_SELECT,
+      select: requirementSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return toResponse(row);
@@ -178,8 +207,18 @@ export class RequirementsService {
       );
     }
     const row = await this.prisma.requirement.create({
-      data: { ...dto, createdById: caller.id },
-      select: REQUIREMENT_SELECT,
+      data: {
+        clientId: client.id,
+        title: dto.title,
+        openings: dto.openings,
+        status: dto.status,
+        priority: dto.priority,
+        location: dto.location,
+        description: dto.description,
+        feePaise: dto.feePaise,
+        createdById: caller.id,
+      },
+      select: requirementSelect(caller),
     });
     return toResponse(row);
   }
@@ -193,7 +232,7 @@ export class RequirementsService {
     const row = await this.prisma.requirement.update({
       where: { id },
       data: dto,
-      select: REQUIREMENT_SELECT,
+      select: requirementSelect(caller),
     });
     return toResponse(row);
   }
@@ -204,7 +243,7 @@ export class RequirementsService {
     const row = await this.prisma.requirement.update({
       where: { id },
       data: { archivedAt: new Date() },
-      select: REQUIREMENT_SELECT,
+      select: requirementSelect(caller),
     });
     return toResponse(row);
   }
@@ -260,7 +299,7 @@ export class RequirementsService {
         throw error;
       }
     });
-    return this.read(id);
+    return this.read(caller, id);
   }
 
   /** Takes someone off a requirement: deletes the assignment row (D-015). */
@@ -280,7 +319,7 @@ export class RequirementsService {
     await this.prisma.requirementAssignment.delete({
       where: { id: assignment.id },
     });
-    return this.read(id);
+    return this.read(caller, id);
   }
 
   /**
@@ -297,12 +336,12 @@ export class RequirementsService {
 
   /**
    * The requirement after a change the caller just made. Read by id: a TL who takes their
-   * team off a requirement still gets the result of that change.
+   * team off a requirement still gets the result of that change. Columns follow the caller.
    */
-  private async read(id: string): Promise<RequirementResponse> {
+  private async read(caller: Caller, id: string): Promise<RequirementResponse> {
     const row = await this.prisma.requirement.findFirstOrThrow({
       where: { id },
-      select: REQUIREMENT_SELECT,
+      select: requirementSelect(caller),
     });
     return toResponse(row);
   }
