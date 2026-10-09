@@ -18,6 +18,7 @@ import { hashPassword } from '../auth/password.js';
 import { userEditScope } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
@@ -80,6 +81,8 @@ const MANAGER_ASSIGNABLE: readonly Role[] = ['TL', 'RECRUITER'];
 
 const HAS_REPORTS =
   "Move this person's reports to someone else first, then try again.";
+
+const EMAIL_TAKEN = 'Someone with this email already exists.';
 
 export type LineManager = { id: string; role: Role; archivedAt: Date | null };
 
@@ -243,16 +246,23 @@ export class EmployeesService {
     await this.assertEmailFree(dto.email);
     await this.assertValidLine(caller, { role: dto.role }, dto.reportsToId);
     const { password, joiningDate, ...fields } = dto;
-    const row = await this.prisma.user.create({
-      data: {
-        ...fields,
-        reportsToId: dto.reportsToId ?? null,
-        joiningDate: toDbDate(joiningDate),
-        passwordHash: await hashPassword(password),
-      },
-      select: employeeSelect(caller),
-    });
-    return toResponse(row);
+    const passwordHash = await hashPassword(password);
+    try {
+      const row = await this.prisma.user.create({
+        data: {
+          ...fields,
+          reportsToId: dto.reportsToId ?? null,
+          joiningDate: toDbDate(joiningDate),
+          passwordHash,
+        },
+        select: employeeSelect(caller),
+      });
+      return toResponse(row);
+    } catch (error) {
+      // A write racing the email pre-check hits the unique index; email is the only unique column.
+      if (isUniqueViolation(error)) throw new ConflictException(EMAIL_TAKEN);
+      throw error;
+    }
   }
 
   /** Edits a profile, role or reporting line (moving a recruiter is `{ reportsToId }`). */
@@ -283,12 +293,18 @@ export class EmployeesService {
     if (dto.email !== undefined) await this.assertEmailFree(dto.email, id);
 
     const { joiningDate, ...fields } = dto;
-    const row = await this.prisma.user.update({
-      where: { id },
-      data: { ...fields, joiningDate: toDbDate(joiningDate) },
-      select: employeeSelect(caller),
-    });
-    return toResponse(row);
+    try {
+      const row = await this.prisma.user.update({
+        where: { id },
+        data: { ...fields, joiningDate: toDbDate(joiningDate) },
+        select: employeeSelect(caller),
+      });
+      return toResponse(row);
+    } catch (error) {
+      // A write racing the email pre-check hits the unique index; email is the only unique column.
+      if (isUniqueViolation(error)) throw new ConflictException(EMAIL_TAKEN);
+      throw error;
+    }
   }
 
   /** Archives a person (never deletes). Their sessions stop working at once (D-007). */
@@ -371,9 +387,7 @@ export class EmployeesService {
       where: { email, ...(exceptId ? { id: { not: exceptId } } : {}) },
       select: { id: true },
     });
-    if (taken) {
-      throw new ConflictException('Someone with this email already exists.');
-    }
+    if (taken) throw new ConflictException(EMAIL_TAKEN);
   }
 
   /**

@@ -11,6 +11,7 @@ import {
   userEditScope,
 } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
@@ -31,6 +32,8 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 export const MAX_ASSIGNEES = 50;
 
 const NOT_FOUND = 'This requirement was not found.';
+
+const ALREADY_ASSIGNED = 'This person is already assigned to this requirement.';
 
 const STAFF_SELECT = {
   select: { id: true, name: true, role: true },
@@ -212,7 +215,7 @@ export class RequirementsService {
     id: string,
     dto: AssignRequirementDto,
   ): Promise<RequirementResponse> {
-    const requirement = await this.editable(caller, id);
+    await this.editable(caller, id);
     const user = await this.prisma.user.findFirst({
       where: {
         AND: [
@@ -228,18 +231,34 @@ export class RequirementsService {
       where: { requirementId: id, userId: user.id },
       select: { id: true },
     });
-    if (existing) {
-      throw new ConflictException(
-        'This person is already assigned to this requirement.',
-      );
-    }
-    if (requirement.assignees >= MAX_ASSIGNEES) {
-      throw new BadRequestException(
-        `A requirement can have at most ${MAX_ASSIGNEES} people assigned.`,
-      );
-    }
-    await this.prisma.requirementAssignment.create({
-      data: { requirementId: id, userId: user.id, assignedById: caller.id },
+    if (existing) throw new ConflictException(ALREADY_ASSIGNED);
+    await this.prisma.$transaction(async (tx) => {
+      // Row lock: Prisma can't express FOR UPDATE. Two assigns at once would otherwise both count
+      // the same number of people and pass `MAX_ASSIGNEES` together.
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "requirements"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!locked) throw new NotFoundException(NOT_FOUND);
+      const assignees = await tx.requirementAssignment.count({
+        where: { requirementId: id },
+      });
+      if (assignees >= MAX_ASSIGNEES) {
+        throw new BadRequestException(
+          `A requirement can have at most ${MAX_ASSIGNEES} people assigned.`,
+        );
+      }
+      try {
+        await tx.requirementAssignment.create({
+          data: { requirementId: id, userId: user.id, assignedById: caller.id },
+        });
+      } catch (error) {
+        // The same person assigned twice at once: the unique (requirement, user) index stops it.
+        if (isUniqueViolation(error)) {
+          throw new ConflictException(ALREADY_ASSIGNED);
+        }
+        throw error;
+      }
     });
     return this.read(id);
   }
@@ -271,10 +290,9 @@ export class RequirementsService {
   private async editable(caller: Caller, id: string) {
     const row = await this.prisma.requirement.findFirst({
       where: { AND: [{ id }, requirementScope(caller), { archivedAt: null }] },
-      select: { id: true, _count: { select: { assignments: true } } },
+      select: { id: true },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return { id: row.id, assignees: row._count.assignments };
   }
 
   /**

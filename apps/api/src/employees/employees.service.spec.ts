@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   buildOrgTree,
@@ -120,6 +121,12 @@ describe('buildOrgTree', () => {
   });
 });
 
+const uniqueViolation = () =>
+  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: '7.10.0',
+  });
+
 describe('EmployeesService rules', () => {
   const BOSS = { id: id(1), role: 'BOSS' as const };
   const MANAGER = { id: id(2), role: 'MANAGER' as const };
@@ -215,6 +222,35 @@ describe('EmployeesService rules', () => {
     };
     expect(data).not.toHaveProperty('password');
     expect(String(data.passwordHash)).toMatch(/^\$argon2id\$/);
+  });
+
+  it('loses an email race on create with the same clear 409', async () => {
+    findFirst
+      .mockResolvedValueOnce(null) // email free
+      .mockResolvedValueOnce({ ...manager('TL'), reportsToId: id(2) })
+      .mockResolvedValueOnce({ reportsToId: id(1) })
+      .mockResolvedValueOnce({ reportsToId: null });
+    create.mockRejectedValueOnce(uniqueViolation());
+    await expect(service.create(BOSS, newRecruiter)).rejects.toThrow(
+      new ConflictException('Someone with this email already exists.'),
+    );
+  });
+
+  it('loses an email race on update with the same clear 409', async () => {
+    findFirst
+      .mockResolvedValueOnce({
+        id: id(5),
+        role: 'RECRUITER',
+        reportsToId: id(3),
+        _count: { reports: 0 },
+      })
+      .mockResolvedValueOnce(null); // email free
+    update.mockRejectedValueOnce(uniqueViolation());
+    await expect(
+      service.update(BOSS, id(5), { email: 'deepa@example.test' }),
+    ).rejects.toThrow(
+      new ConflictException('Someone with this email already exists.'),
+    );
   });
 
   it('an edit outside the scope is a 404', async () => {

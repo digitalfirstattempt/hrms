@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   assignableScope,
@@ -64,18 +65,19 @@ describe('RequirementsService rules', () => {
       ReturnType<typeof vi.fn>
     >;
     requirementAssignment: Record<
-      'findFirst' | 'create' | 'delete',
+      'findFirst' | 'count' | 'create' | 'delete',
       ReturnType<typeof vi.fn>
     >;
+    $queryRaw: ReturnType<typeof vi.fn>;
+    $transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>;
   };
   let service: RequirementsService;
 
-  /** `editable` finds the requirement with this many people on it. */
-  const editable = (assignments = 0) =>
-    prisma.requirement.findFirst.mockResolvedValueOnce({
-      id: id(20),
-      _count: { assignments },
-    });
+  /** `editable` finds the requirement; the locked count inside `assign` sees this many people. */
+  const editable = (assignments = 0) => {
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    prisma.requirementAssignment.count.mockResolvedValueOnce(assignments);
+  };
 
   beforeEach(() => {
     prisma = {
@@ -89,9 +91,13 @@ describe('RequirementsService rules', () => {
       },
       requirementAssignment: {
         findFirst: vi.fn(),
+        count: vi.fn(),
         create: vi.fn(),
         delete: vi.fn(),
       },
+      $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
+      // The interactive transaction runs on the same mocks.
+      $transaction: (fn) => fn(prisma),
     };
     service = new RequirementsService(prisma as unknown as PrismaService);
   });
@@ -153,6 +159,10 @@ describe('RequirementsService rules', () => {
         },
       }),
     );
+    expect(prisma.$queryRaw).toHaveBeenCalledOnce();
+    expect(prisma.requirementAssignment.count).toHaveBeenCalledWith({
+      where: { requirementId: id(20) },
+    });
     expect(prisma.requirementAssignment.create).toHaveBeenCalledWith({
       data: { requirementId: id(20), userId: id(5), assignedById: id(1) },
     });
@@ -178,6 +188,36 @@ describe('RequirementsService rules', () => {
     await expect(
       service.assign(caller('BOSS'), id(20), { userId: id(5) }),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('loses a race to assign the same person with the same clear 409', async () => {
+    editable();
+    prisma.user.findFirst.mockResolvedValueOnce({ id: id(5) });
+    prisma.requirementAssignment.findFirst.mockResolvedValueOnce(null);
+    prisma.requirementAssignment.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.0',
+      }),
+    );
+    await expect(
+      service.assign(caller('BOSS'), id(20), { userId: id(5) }),
+    ).rejects.toThrow(
+      new ConflictException(
+        'This person is already assigned to this requirement.',
+      ),
+    );
+  });
+
+  it('a requirement archived before the lock is a 404', async () => {
+    editable();
+    prisma.user.findFirst.mockResolvedValueOnce({ id: id(5) });
+    prisma.requirementAssignment.findFirst.mockResolvedValueOnce(null);
+    prisma.$queryRaw.mockResolvedValueOnce([]);
+    await expect(
+      service.assign(caller('BOSS'), id(20), { userId: id(5) }),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.requirementAssignment.create).not.toHaveBeenCalled();
   });
 
   it(`refuses more than ${MAX_ASSIGNEES} people`, async () => {

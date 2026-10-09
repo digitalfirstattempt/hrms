@@ -1,3 +1,4 @@
+import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { HealthController } from './health.controller.js';
 
@@ -19,14 +20,21 @@ describe('HealthController', () => {
     expect($queryRaw).toHaveBeenCalledOnce();
   });
 
-  it('reports degraded and db down instead of throwing when the database is unreachable', async () => {
+  it('logs and answers 503 with degraded and db down when the database is unreachable', async () => {
+    const logError = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
     const { controller, $queryRaw } = controllerWith(() =>
       Promise.reject(new Error('connect ECONNREFUSED 127.0.0.1:5433')),
     );
-    await expect(controller.check()).resolves.toEqual({
-      status: 'degraded',
-      db: 'down',
+    const failed = controller.check();
+    await expect(failed).rejects.toThrow(ServiceUnavailableException);
+    await failed.catch((error: ServiceUnavailableException) => {
+      expect(error.getStatus()).toBe(503);
+      expect(error.getResponse()).toEqual({ status: 'degraded', db: 'down' });
     });
     expect($queryRaw).toHaveBeenCalledOnce();
+    expect(logError).toHaveBeenCalledOnce();
+    logError.mockRestore();
   });
 });

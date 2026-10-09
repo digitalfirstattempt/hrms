@@ -87,6 +87,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The database is unreachable: `{ status: degraded, db: down }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
           }
         },
         "tags": [
