@@ -31,7 +31,7 @@ describe("navForRole", () => {
     ],
     MANAGER: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
-      "employees", "attendance", "tasks", "performance", "invoices", "payments", "expenses", "payroll",
+      "employees", "attendance", "tasks", "performance", "invoices", "payments", "expenses",
       "announcements", "feedback", "chat", "reports", "ai",
     ],
     TL: [
