@@ -222,6 +222,8 @@ model Candidate {
   code       Int       @unique @default(autoincrement())
   name       String
   phone      String    @unique
+  /// Stored lower-case via normalizeEmail, so a case-only duplicate hits the unique index.
+  /// CHECK candidates_email_lowercase enforces it (D-009, T-110).
   email      String?   @unique
   /// Recruiter in charge. Recruiter data scope filters on it.
   ownerId    String
