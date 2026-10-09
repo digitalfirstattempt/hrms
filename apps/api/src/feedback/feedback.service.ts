@@ -115,8 +115,8 @@ export class FeedbackService {
   }
 
   /**
-   * A TL marks a team member's feedback reviewed, with an optional reply. Outside the team, or
-   * their own, is a 404; reviewing twice is a 409.
+   * A reviewer (TL, Manager or Owner) marks feedback in their `dailyFeedbackScope` reviewed, with
+   * an optional reply. Outside the scope, or their own, is a 404; reviewing twice is a 409.
    */
   async review(
     user: Caller,

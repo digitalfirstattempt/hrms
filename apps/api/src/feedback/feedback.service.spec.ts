@@ -17,6 +17,7 @@ describe('businessDay', () => {
 describe('FeedbackService rules', () => {
   const RECRUITER = { id: id(1), role: 'RECRUITER' as const };
   const TL = { id: id(2), role: 'TL' as const };
+  const MANAGER = { id: id(3), role: 'MANAGER' as const };
   const row = {
     id: id(10),
     date: new Date('2026-10-09T00:00:00Z'),
@@ -83,6 +84,32 @@ describe('FeedbackService rules', () => {
             { id: id(10) },
             { author: { OR: [{ id: TL.id }, { reportsToId: TL.id }] } },
             { authorId: { not: TL.id } },
+          ],
+        },
+      }),
+    );
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('looks the feedback up inside the chain below a Manager, never their own', async () => {
+    findFirst.mockResolvedValueOnce(null);
+    await expect(service.review(MANAGER, id(10), {})).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { id: id(10) },
+            {
+              author: {
+                OR: [
+                  { reportsToId: MANAGER.id },
+                  { reportsTo: { reportsToId: MANAGER.id } },
+                ],
+              },
+            },
+            { authorId: { not: MANAGER.id } },
           ],
         },
       }),

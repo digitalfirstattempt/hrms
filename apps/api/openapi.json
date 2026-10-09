@@ -1656,7 +1656,7 @@
             }
           },
           "404": {
-            "description": "Not found or outside your team."
+            "description": "Not found, outside your scope, or your own."
           },
           "409": {
             "description": "Already reviewed."

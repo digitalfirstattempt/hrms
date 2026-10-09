@@ -25,15 +25,16 @@ import { ReviewFeedbackDto } from './dto/review-feedback.dto.js';
 import { FeedbackService } from './feedback.service.js';
 
 /**
- * Daily feedback (T-404). Recruiters send one update a day; their TL reviews and replies.
- * Roles match the `feedback` NavItem (TL, Recruiter); rows follow `dailyFeedbackScope`.
+ * Daily feedback (T-404, T-412). Recruiters send one update a day; their TL, a Manager above them
+ * or the Owner reviews and replies. Roles match the `feedback` NavItem (Owner, Manager, TL,
+ * Recruiter); rows follow `dailyFeedbackScope`.
  */
 @Controller('feedback')
 export class FeedbackController {
   constructor(private readonly feedback: FeedbackService) {}
 
   @Get()
-  @Roles('TL', 'RECRUITER')
+  @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
   @ApiOkResponse({ type: FeedbackPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -55,10 +56,10 @@ export class FeedbackController {
   }
 
   @Post(':id/review')
-  @Roles('TL')
+  @Roles('BOSS', 'MANAGER', 'TL')
   @HttpCode(200)
   @ApiOkResponse({ type: FeedbackResponse })
-  @ApiNotFoundResponse({ description: 'Not found or outside your team.' })
+  @ApiNotFoundResponse({ description: 'Not found, outside your scope, or your own.' })
   @ApiConflictResponse({ description: 'Already reviewed.' })
   review(
     @CurrentUser() user: SessionUser,

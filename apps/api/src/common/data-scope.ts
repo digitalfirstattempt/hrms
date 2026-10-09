@@ -193,8 +193,8 @@ export function announcementScope(user: Caller): Prisma.AnnouncementWhereInput {
 }
 
 /**
- * Daily feedback (T-404): a Recruiter their own; a TL their team's; a Manager the chain below
- * them (reports and reports' reports); the Owner all. Accounts none.
+ * Daily feedback (T-404), for reading and reviewing (T-412): a Recruiter their own; a TL their
+ * team's; a Manager the chain below them (reports and reports' reports); the Owner all. Accounts none.
  */
 export function dailyFeedbackScope(
   user: Caller,

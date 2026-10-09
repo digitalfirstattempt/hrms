@@ -2452,7 +2452,7 @@ export interface operations {
                     "application/json": components["schemas"]["FeedbackResponse"];
                 };
             };
-            /** @description Not found or outside your team. */
+            /** @description Not found, outside your scope, or your own. */
             404: {
                 headers: {
                     [name: string]: unknown;

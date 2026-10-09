@@ -9,7 +9,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate } from "@/lib/datetime";
 import { useReviewFeedback, type Feedback } from "./queries";
 
-/** A TL reads a team member's update and marks it reviewed, with an optional reply. */
+/** A reviewer (TL, Manager or Owner) reads a recruiter's update and marks it reviewed, with an optional reply. */
 export function ReviewFeedbackSheet({ feedback, onOpenChange }: { feedback: Feedback | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={feedback !== null} onOpenChange={onOpenChange}>

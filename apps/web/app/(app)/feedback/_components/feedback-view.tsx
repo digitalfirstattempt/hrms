@@ -20,7 +20,8 @@ import { ReviewFeedbackSheet } from "./review-feedback-sheet";
 import { SendFeedbackSheet } from "./send-feedback-sheet";
 
 /**
- * Daily feedback (T-404). A recruiter sends one update a day and sees their TL's replies; a TL reviews their team's.
+ * Daily feedback (T-404, T-412). A recruiter sends one update a day and sees the replies; a TL reviews their team's,
+ * a Manager the chain below them, the Owner everyone's.
  * The role checks here only pick the view; the API decides who sees and does what (`dailyFeedbackScope`).
  */
 export function FeedbackView() {
@@ -30,7 +31,7 @@ export function FeedbackView() {
   if (!canAccess(me.role, item)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
-  return me.role === "TL" ? <TeamFeedback title={item.title} /> : <MyFeedback title={item.title} />;
+  return me.role === "RECRUITER" ? <MyFeedback title={item.title} /> : <TeamFeedback title={item.title} />;
 }
 
 /** URL list state: page, search and review tab. An empty value removes the key. */
@@ -65,7 +66,7 @@ function MyFeedback({ title }: { title: string }) {
     <>
       <PageHeader
         title={title}
-        description="Send your end-of-day update. Your team lead reviews it and may reply."
+        description="Send your end-of-day update. Your team lead or manager reviews it and may reply."
         actions={
           <Button onClick={() => setSending(true)} disabled={latest.isPending || sentToday}>
             <Send /> {sentToday ? "Sent for today" : "Send today's feedback"}
@@ -94,7 +95,7 @@ function TeamFeedback({ title }: { title: string }) {
 
   return (
     <>
-      <PageHeader title={title} description="End-of-day updates from your recruiters. Review each one and reply if needed." />
+      <PageHeader title={title} description="End-of-day updates from the recruiters below you. Review each one and reply if needed." />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={status} onValueChange={(v) => setParams({ status: v === "PENDING" ? null : v, page: null })}>
           <TabsList>
@@ -128,7 +129,7 @@ function TeamFeedback({ title }: { title: string }) {
 function emptyTeamState(status: FeedbackStatus, q: string) {
   if (q) return { title: "No feedback matches your search", hint: "Try a different name or word." };
   return status === "PENDING"
-    ? { title: "Nothing to review", hint: "When your recruiters send their end-of-day update, it shows up here." }
+    ? { title: "Nothing to review", hint: "When recruiters below you send their end-of-day update, it shows up here." }
     : { title: "No reviewed feedback yet", hint: "Feedback you review moves here." };
 }
 
