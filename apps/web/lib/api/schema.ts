@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/leads/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LeadsController_importCsv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leads/{id}": {
         parameters: {
             query?: never;
@@ -1432,6 +1448,23 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        LeadImportRejected: {
+            /** @example 4 */
+            row: number;
+            /** @example Deepa */
+            name: string;
+            /** @example 98765 43210 */
+            phone: string;
+            /** @example A lead with this phone number already exists. */
+            reason: string;
+            /** @enum {string} */
+            code?: "INVALID_PHONE" | "PHONE_TAKEN";
+        };
+        LeadImportResponse: {
+            /** @example 3 */
+            imported: number;
+            rejected: components["schemas"]["LeadImportRejected"][];
         };
         CreateLeadDto: {
             /** @example Deepa */
@@ -3079,6 +3112,41 @@ export interface operations {
             };
             /** @description Another lead has this phone number. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeadsController_importCsv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A UTF-8 CSV file, at most 1 MB and 500 rows. Header row required with name, phone and source; optional email, skills, experience_months, location, notes. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Good rows are added as leads you own; the rest are listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadImportResponse"];
+                };
+            };
+            /** @description No file, not a CSV, a required column is missing, or too large or too many rows. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, LEAD_SOURCE_LABEL, LEAD_SOURCES, LEAD_STATUS_LABEL, LEAD_STATUSES, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { Lock, Magnet, Plus, Search } from "lucide-react";
+import { Lock, Magnet, Plus, Search, Upload } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -18,6 +18,7 @@ import { useCurrentUser } from "@/lib/session";
 import { formatExperience } from "./format";
 import { LeadDetailSheet } from "./lead-detail-sheet";
 import { LeadFormSheet } from "./lead-form-sheet";
+import { LeadImportSheet } from "./lead-import-sheet";
 import { LeadStatusBadge } from "./lead-status-badge";
 import { useLeads, type Lead } from "./queries";
 
@@ -52,6 +53,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
   // `"new"` = the add form; a lead = its edit form.
   const [editing, setEditing] = useState<Lead | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const { data, isPending, error, isFetching } = useLeads({ q: q || undefined, source, status, page, pageSize: DEFAULT_PAGE_SIZE });
 
@@ -80,7 +82,18 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
 
   return (
     <>
-      <PageHeader title={title} description={purpose} actions={addButton} />
+      <PageHeader
+        title={title}
+        description={purpose}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setImporting(true)}>
+              <Upload /> Import CSV
+            </Button>
+            {addButton}
+          </>
+        }
+      />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
@@ -192,6 +205,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
           setEditing(null);
         }}
       />
+      <LeadImportSheet open={importing} onOpenChange={setImporting} />
       <LeadDetailSheet
         leadId={openId}
         onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
