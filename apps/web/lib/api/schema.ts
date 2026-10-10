@@ -1108,6 +1108,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DashboardController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2235,6 +2251,35 @@ export interface components {
         RejectLeaveDto: {
             /** @example Two people on the team are already off that week. */
             note: string;
+        };
+        DashboardPeriods: {
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            weekStart: string;
+            /** Format: date */
+            monthStart: string;
+        };
+        DashboardTile: {
+            key: string;
+            label: string;
+            value: number;
+            /** @enum {string} */
+            unit: "COUNT" | "PAISE";
+            of?: number;
+            href?: string;
+        };
+        PipelineStageCount: {
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            count: number;
+        };
+        DashboardResponse: {
+            /** Format: date-time */
+            generatedAt: string;
+            periods: components["schemas"]["DashboardPeriods"];
+            tiles: components["schemas"]["DashboardTile"][];
+            pipeline?: components["schemas"]["PipelineStageCount"][];
         };
     };
     responses: never;
@@ -5132,6 +5177,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    DashboardController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
+                };
             };
         };
     };

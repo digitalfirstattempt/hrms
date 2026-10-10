@@ -1,0 +1,157 @@
+import type { Role } from '@fa/shared';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { DashboardService } from './dashboard.service.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const NOW = new Date('2026-10-14T10:00:00Z'); // Wednesday, 15:30 in India
+
+/** A model whose reads all answer zero, recording the `where` they were given. */
+function model() {
+  return {
+    count: vi.fn().mockResolvedValue(0),
+    groupBy: vi.fn().mockResolvedValue([]),
+    aggregate: vi.fn().mockResolvedValue({ _count: { _all: 0 }, _sum: {} }),
+  };
+}
+
+function setup() {
+  const db = {
+    requirement: model(),
+    submission: model(),
+    interview: model(),
+    joining: model(),
+    attendanceDay: model(),
+    user: model(),
+    leaveRequest: model(),
+    expense: model(),
+    payslip: model(),
+    task: model(),
+  };
+  const prisma = {
+    $transaction: vi.fn((fn: (tx: typeof db) => unknown) => fn(db)),
+  };
+  return {
+    db,
+    service: new DashboardService(prisma as unknown as PrismaService),
+  };
+}
+
+const keysFor = async (role: Role) => {
+  const { service } = setup();
+  const body = await service.get({ id: ME, role }, NOW);
+  return { body, keys: body.tiles.map((t) => t.key) };
+};
+
+describe('DashboardService', () => {
+  it('reads in one repeatable-read transaction', async () => {
+    const { service } = setup();
+    const prisma = (
+      service as unknown as {
+        prisma: { $transaction: ReturnType<typeof vi.fn> };
+      }
+    ).prisma;
+    await service.get({ id: ME, role: 'BOSS' }, NOW);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction.mock.calls[0][1]).toEqual({
+      isolationLevel: 'RepeatableRead',
+    });
+  });
+
+  it('stamps the India periods', async () => {
+    const { body } = await keysFor('MANAGER');
+    expect(body.generatedAt).toBe(NOW.toISOString());
+    expect(body.periods).toEqual({
+      today: '2026-10-14',
+      weekStart: '2026-10-12',
+      monthStart: '2026-10-01',
+    });
+  });
+
+  it('gives the Owner every lead tile plus payroll', async () => {
+    const { keys, body } = await keysFor('BOSS');
+    expect(keys).toEqual([
+      'openRequirements',
+      'submissionsThisWeek',
+      'interviewsToday',
+      'joiningsThisMonth',
+      'teamAttendanceToday',
+      'pendingLeave',
+      'pendingExpenses',
+      'payslipsThisMonth',
+      'payslipsGrossThisMonth',
+    ]);
+    expect(body.pipeline).toHaveLength(8);
+  });
+
+  it('gives a Manager expenses but leaves payroll out', async () => {
+    const { keys } = await keysFor('MANAGER');
+    expect(keys).toContain('pendingExpenses');
+    expect(keys.some((k) => k.startsWith('payslips'))).toBe(false);
+  });
+
+  it('gives a TL neither expenses nor payroll', async () => {
+    const { keys } = await keysFor('TL');
+    expect(keys).not.toContain('pendingExpenses');
+    expect(keys.some((k) => k.startsWith('payslips'))).toBe(false);
+  });
+
+  it('gives a Recruiter their own tiles and the pipeline', async () => {
+    const { keys, body } = await keysFor('RECRUITER');
+    expect(keys).toEqual([
+      'openRequirements',
+      'submissionsThisWeek',
+      'interviewsToday',
+      'joiningsThisMonth',
+      'tasksDue',
+      'followUpsDue',
+      'checkedInToday',
+    ]);
+    expect(body.pipeline).toBeDefined();
+  });
+
+  it('gives Accounts finance tiles and no pipeline, without reading submissions', async () => {
+    const { service, db } = setup();
+    const body = await service.get({ id: ME, role: 'ACCOUNTS' }, NOW);
+    expect(body.pipeline).toBeUndefined();
+    expect(body.tiles.map((t) => t.unit)).toEqual([
+      'COUNT',
+      'PAISE',
+      'COUNT',
+      'PAISE',
+      'COUNT',
+      'PAISE',
+    ]);
+    expect(db.submission.groupBy).not.toHaveBeenCalled();
+  });
+
+  it('counts paise from the sums and turns a missing sum into 0', async () => {
+    const { service, db } = setup();
+    db.expense.aggregate.mockResolvedValueOnce({
+      _count: { _all: 2 },
+      _sum: { amountPaise: 30_000 },
+    });
+    const body = await service.get({ id: ME, role: 'ACCOUNTS' }, NOW);
+    const pending = body.tiles.find((t) => t.key === 'pendingExpensesAmount');
+    expect(pending?.value).toBe(30_000);
+    expect(
+      body.tiles.find((t) => t.key === 'payslipsGrossThisMonth')?.value,
+    ).toBe(0);
+  });
+
+  it('fills every stage in order, with 0 for the empty ones', async () => {
+    const { service, db } = setup();
+    db.submission.groupBy.mockResolvedValue([
+      { stage: 'SELECTED', _count: { _all: 3 } },
+    ]);
+    const body = await service.get({ id: ME, role: 'TL' }, NOW);
+    expect(body.pipeline!.find((p) => p.stage === 'SELECTED')?.count).toBe(3);
+    expect(body.pipeline!.find((p) => p.stage === 'INTERESTED')?.count).toBe(0);
+  });
+
+  it('applies the caller scope with AND on submissions', async () => {
+    const { service, db } = setup();
+    await service.get({ id: ME, role: 'RECRUITER' }, NOW);
+    const where = db.submission.count.mock.calls[0][0].where;
+    expect(where.AND).toContainEqual({ ownerId: ME });
+  });
+});

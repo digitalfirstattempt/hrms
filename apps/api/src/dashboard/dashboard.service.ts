@@ -1,0 +1,399 @@
+import { Injectable } from '@nestjs/common';
+import { STAGES, type Role } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import {
+  attendancePeopleScope,
+  attendanceScope,
+  expenseScope,
+  interviewScope,
+  joiningScope,
+  leaveScope,
+  payslipScope,
+  requirementScope,
+  submissionScope,
+  taskScope,
+} from '../common/data-scope.js';
+import { addDays, toDbDate } from '../common/date-only.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  DashboardResponse,
+  DashboardTile,
+  PipelineStageCount,
+  type TileUnit,
+} from './dto/dashboard.response.js';
+import {
+  indiaDayStart,
+  nextMonthStartOf,
+  periodsAt,
+  type DashboardPeriods,
+} from './periods.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Body = Pick<DashboardResponse, 'tiles' | 'pipeline'>;
+type Db = Prisma.TransactionClient;
+
+/**
+ * A submission counts once it is live: not archived, and neither its candidate nor its
+ * requirement is (the same rule as the pipeline board, D-032).
+ */
+const LIVE_SUBMISSION: Prisma.SubmissionWhereInput = {
+  archivedAt: null,
+  candidate: { archivedAt: null },
+  requirement: { archivedAt: null },
+};
+
+function tile(
+  key: string,
+  label: string,
+  value: number,
+  extra: { unit?: TileUnit; of?: number; href?: string } = {},
+): DashboardTile {
+  return { key, label, value, unit: extra.unit ?? 'COUNT', ...extra };
+}
+
+/** Roles that see the payroll tiles (payslip totals show salaries, D-014, D-027). */
+function seesPayroll(role: Role): boolean {
+  return role === 'BOSS' || role === 'ACCOUNTS';
+}
+
+/**
+ * Role dashboards (T-601, D-036). Every number is counted here, in one repeatable-read
+ * transaction so the tiles agree with each other, and every query composes the caller's data
+ * scope with `AND` (never inside `OR`). Tiles a role may not see are left out, not zeroed.
+ */
+@Injectable()
+export class DashboardService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async get(user: Caller, now = new Date()): Promise<DashboardResponse> {
+    const periods = periodsAt(now);
+    const body = await this.prisma.$transaction(
+      (db) => this.forRole(db, user, periods),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return { generatedAt: now.toISOString(), periods, ...body };
+  }
+
+  private forRole(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<Body> {
+    switch (user.role) {
+      case 'BOSS':
+      case 'MANAGER':
+      case 'TL':
+        return this.lead(db, user, periods);
+      case 'RECRUITER':
+        return this.recruiter(db, user, periods);
+      case 'ACCOUNTS':
+        return this.accounts(db, user, periods);
+      default:
+        return unknownRole(user.role);
+    }
+  }
+
+  /** Owner, Manager and TL: the same tiles over a wider or narrower scope. */
+  private async lead(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<Body> {
+    const tiles = [
+      await this.openRequirements(db, user, 'Open requirements'),
+      await this.submissionsThisWeek(db, user, periods),
+      await this.interviewsToday(db, user, periods),
+      await this.joiningsThisMonth(db, user, periods),
+    ];
+
+    const day = toDbDate(periods.today);
+    const [present, headcount, pendingLeave] = [
+      await db.attendanceDay.count({
+        where: {
+          AND: [attendanceScope(user), { day }, { user: { archivedAt: null } }],
+        },
+      }),
+      await db.user.count({
+        where: { AND: [attendancePeopleScope(user), { archivedAt: null }] },
+      }),
+      // The leave the caller may decide: the same rule as `GET /leaves?toDecide`.
+      await db.leaveRequest.count({
+        where: {
+          AND: [
+            leaveScope(user),
+            { status: 'PENDING' },
+            user.role === 'BOSS' ? {} : { user: { reportsToId: user.id } },
+          ],
+        },
+      }),
+    ];
+    tiles.push(
+      tile('teamAttendanceToday', 'Checked in today', present, {
+        of: headcount,
+        href: '/attendance?tab=team',
+      }),
+      tile('pendingLeave', 'Leave to approve', pendingLeave, {
+        href: '/attendance?tab=leave&view=decide',
+      }),
+    );
+
+    if (user.role === 'BOSS' || user.role === 'MANAGER') {
+      const pending = await db.expense.count({
+        where: this.pendingExpenses(user),
+      });
+      tiles.push(
+        tile('pendingExpenses', 'Pending expenses', pending, {
+          href: '/expenses?status=PENDING',
+        }),
+      );
+    }
+    if (seesPayroll(user.role)) {
+      tiles.push(...(await this.payslipTiles(db, user, periods)));
+    }
+    return { tiles, pipeline: await this.pipeline(db, user) };
+  }
+
+  private async recruiter(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<Body> {
+    const due: Prisma.TaskWhereInput = {
+      AND: [
+        taskScope(user),
+        { assigneeId: user.id, archivedAt: null, status: { not: 'DONE' } },
+        { dueDate: { lte: toDbDate(periods.today) } },
+      ],
+    };
+    const tiles = [
+      await this.openRequirements(db, user, 'My open requirements'),
+      await this.submissionsThisWeek(
+        db,
+        user,
+        periods,
+        'My submissions this week',
+      ),
+      await this.interviewsToday(db, user, periods, 'My interviews today'),
+      await this.joiningsThisMonth(db, user, periods, 'My joinings this month'),
+      tile(
+        'tasksDue',
+        'My tasks due or overdue',
+        await db.task.count({ where: { AND: [due, { kind: 'TASK' }] } }),
+        { href: '/tasks' },
+      ),
+      tile(
+        'followUpsDue',
+        'Follow-ups due or overdue',
+        await db.task.count({ where: { AND: [due, { kind: 'FOLLOW_UP' }] } }),
+        { href: '/follow-ups' },
+      ),
+      tile(
+        'checkedInToday',
+        'Checked in today',
+        await db.attendanceDay.count({
+          where: {
+            AND: [attendanceScope(user), { day: toDbDate(periods.today) }],
+          },
+        }),
+        { href: '/attendance' },
+      ),
+    ];
+    return { tiles, pipeline: await this.pipeline(db, user) };
+  }
+
+  /** Accounts: finance only. Their submission and requirement scopes are empty, so no pipeline. */
+  private async accounts(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<Body> {
+    const pending = await db.expense.aggregate({
+      where: this.pendingExpenses(user),
+      _count: { _all: true },
+      _sum: { amountPaise: true },
+    });
+    const approved = await db.expense.aggregate({
+      where: {
+        AND: [
+          expenseScope(user),
+          { archivedAt: null, status: 'APPROVED' },
+          {
+            statusChanges: {
+              some: {
+                toStatus: 'APPROVED',
+                createdAt: {
+                  gte: indiaDayStart(periods.monthStart),
+                  lt: indiaDayStart(nextMonthStartOf(periods.monthStart)),
+                },
+              },
+            },
+          },
+        ],
+      },
+      _count: { _all: true },
+      _sum: { amountPaise: true },
+    });
+    const expensesHref = '/expenses?status=PENDING';
+    return {
+      tiles: [
+        tile('pendingExpenses', 'Pending expenses', pending._count._all, {
+          href: expensesHref,
+        }),
+        tile(
+          'pendingExpensesAmount',
+          'Pending expense amount',
+          pending._sum.amountPaise ?? 0,
+          { unit: 'PAISE', href: expensesHref },
+        ),
+        tile(
+          'approvedExpensesThisMonth',
+          'Expenses approved this month',
+          approved._count._all,
+          { href: '/expenses?status=APPROVED' },
+        ),
+        tile(
+          'approvedExpensesAmountThisMonth',
+          'Approved this month',
+          approved._sum.amountPaise ?? 0,
+          { unit: 'PAISE', href: '/expenses?status=APPROVED' },
+        ),
+        ...(await this.payslipTiles(db, user, periods)),
+      ],
+    };
+  }
+
+  private pendingExpenses(user: Caller): Prisma.ExpenseWhereInput {
+    return {
+      AND: [expenseScope(user), { archivedAt: null, status: 'PENDING' }],
+    };
+  }
+
+  private async payslipTiles(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<DashboardTile[]> {
+    const month = periods.monthStart.slice(0, 7);
+    const payslips = await db.payslip.aggregate({
+      where: {
+        AND: [
+          payslipScope(user),
+          { archivedAt: null, month: toDbDate(periods.monthStart) },
+        ],
+      },
+      _count: { _all: true },
+      _sum: { grossPaise: true },
+    });
+    const href = `/payroll?month=${month}`;
+    return [
+      tile('payslipsThisMonth', 'Payslips this month', payslips._count._all, {
+        href,
+      }),
+      tile(
+        'payslipsGrossThisMonth',
+        'Gross pay this month',
+        payslips._sum.grossPaise ?? 0,
+        { unit: 'PAISE', href },
+      ),
+    ];
+  }
+
+  private async openRequirements(
+    db: Db,
+    user: Caller,
+    label: string,
+  ): Promise<DashboardTile> {
+    const count = await db.requirement.count({
+      where: {
+        AND: [requirementScope(user), { archivedAt: null, status: 'OPEN' }],
+      },
+    });
+    return tile('openRequirements', label, count, {
+      href: '/requirements?status=OPEN',
+    });
+  }
+
+  /** Submission rows created since Monday 00:00 India time. */
+  private async submissionsThisWeek(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+    label = 'Submissions this week',
+  ): Promise<DashboardTile> {
+    const count = await db.submission.count({
+      where: {
+        AND: [
+          submissionScope(user),
+          LIVE_SUBMISSION,
+          { createdAt: { gte: indiaDayStart(periods.weekStart) } },
+        ],
+      },
+    });
+    return tile('submissionsThisWeek', label, count);
+  }
+
+  /** Interviews on today's India day that were not cancelled. */
+  private async interviewsToday(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+    label = 'Interviews today',
+  ): Promise<DashboardTile> {
+    const count = await db.interview.count({
+      where: {
+        AND: [
+          interviewScope(user),
+          { submission: LIVE_SUBMISSION },
+          { status: { not: 'CANCELLED' } },
+          {
+            scheduledAt: {
+              gte: indiaDayStart(periods.today),
+              lt: indiaDayStart(addDays(periods.today, 1)),
+            },
+          },
+        ],
+      },
+    });
+    return tile('interviewsToday', label, count);
+  }
+
+  /** Joinings whose joining date falls in this India calendar month. */
+  private async joiningsThisMonth(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+    label = 'Joinings this month',
+  ): Promise<DashboardTile> {
+    const count = await db.joining.count({
+      where: {
+        AND: [
+          joiningScope(user),
+          { submission: LIVE_SUBMISSION },
+          {
+            joiningDate: {
+              gte: toDbDate(periods.monthStart),
+              lt: toDbDate(nextMonthStartOf(periods.monthStart)),
+            },
+          },
+        ],
+      },
+    });
+    return tile('joiningsThisMonth', label, count);
+  }
+
+  /** Live submissions in scope per stage; every stage appears, in `STAGES` order. */
+  private async pipeline(db: Db, user: Caller): Promise<PipelineStageCount[]> {
+    const groups = await db.submission.groupBy({
+      by: ['stage'],
+      where: { AND: [submissionScope(user), LIVE_SUBMISSION] },
+      _count: { _all: true },
+    });
+    const counts = new Map(groups.map((g) => [g.stage, g._count._all]));
+    return STAGES.map((stage) => ({ stage, count: counts.get(stage) ?? 0 }));
+  }
+}
+
+function unknownRole(role: never): never {
+  throw new Error(`No dashboard for role ${String(role)}.`);
+}
