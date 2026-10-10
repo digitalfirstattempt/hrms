@@ -19,3 +19,7 @@ graphify-out/cache/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Playwright browser suite output (T-023)
+apps/web/test-results/
+apps/web/playwright-report/
