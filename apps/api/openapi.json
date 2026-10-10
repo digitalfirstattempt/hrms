@@ -3652,6 +3652,49 @@
         ]
       }
     },
+    "/attendance/month": {
+      "get": {
+        "operationId": "AttendanceController_month",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceMonthResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person is outside your scope."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
     "/attendance/team": {
       "get": {
         "operationId": "AttendanceController_team",
@@ -7539,6 +7582,116 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "AttendanceMonthDay": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CHECKED_IN",
+              "CHECKED_IN",
+              "CHECKED_OUT",
+              "ON_LEAVE"
+            ]
+          },
+          "future": {
+            "type": "boolean"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "lateMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "checkInAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "checkOutAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "workedMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "onLeave": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "future",
+          "late",
+          "lateMinutes",
+          "checkInAt",
+          "checkOutAt",
+          "workedMinutes",
+          "onLeave"
+        ]
+      },
+      "AttendanceMonthSummary": {
+        "type": "object",
+        "properties": {
+          "daysPresent": {
+            "type": "number"
+          },
+          "daysLate": {
+            "type": "number"
+          },
+          "daysOnLeave": {
+            "type": "number"
+          },
+          "openDays": {
+            "type": "number"
+          },
+          "workedMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "daysPresent",
+          "daysLate",
+          "daysOnLeave",
+          "openDays",
+          "workedMinutes"
+        ]
+      },
+      "AttendanceMonthResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceMonthDay"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AttendanceMonthSummary"
+          }
+        },
+        "required": [
+          "month",
+          "person",
+          "days",
+          "summary"
         ]
       },
       "TeamAttendanceRow": {

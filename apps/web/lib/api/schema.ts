@@ -1012,6 +1012,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attendance/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_month"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attendance/team": {
         parameters: {
             query?: never;
@@ -2118,6 +2134,35 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        AttendanceMonthDay: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
+            future: boolean;
+            late: boolean;
+            lateMinutes: number | null;
+            /** Format: date-time */
+            checkInAt: string | null;
+            /** Format: date-time */
+            checkOutAt: string | null;
+            workedMinutes: number | null;
+            onLeave: boolean;
+        };
+        AttendanceMonthSummary: {
+            daysPresent: number;
+            daysLate: number;
+            daysOnLeave: number;
+            openDays: number;
+            workedMinutes: number;
+        };
+        AttendanceMonthResponse: {
+            /** @example 2026-10 */
+            month: string;
+            person: components["schemas"]["PersonSummary"];
+            days: components["schemas"]["AttendanceMonthDay"][];
+            summary: components["schemas"]["AttendanceMonthSummary"];
         };
         TeamAttendanceRow: {
             person: components["schemas"]["PersonSummary"];
@@ -4817,6 +4862,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AttendancePage"];
                 };
+            };
+        };
+    };
+    AttendanceController_month: {
+        parameters: {
+            query: {
+                month: string;
+                userId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthResponse"];
+                };
+            };
+            /** @description The person is outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

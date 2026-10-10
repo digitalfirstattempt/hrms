@@ -5,6 +5,7 @@ import { CalendarClock } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { formatTime } from "@/lib/dates";
@@ -12,18 +13,40 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { useListParams } from "./use-list-params";
 import { formatMinutes, lateLabel } from "./format";
+import { MonthCalendar } from "./month-calendar";
 import { useAttendanceDays } from "./queries";
 import { TodayCard } from "./today-card";
 
-/** Today's check-in card over the caller's own days, newest first. */
+/**
+ * Today's check-in card, then the caller's own days as a month calendar (default) or a newest-first list
+ * (`?view=list`, T-421).
+ */
 export function MyAttendance() {
   const me = useCurrentUser();
-  const { page, setParams } = useListParams();
-  const { data, isPending, error, isFetching } = useAttendanceDays({ userId: me.id, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { get, setParams } = useListParams();
+  const view = get("view") === "list" ? "list" : "month";
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <TodayCard />
+      <Tabs value={view} onValueChange={(v) => setParams({ view: v === "month" ? null : v, month: null, page: null })}>
+        <TabsList>
+          <TabsTrigger value="month">Month</TabsTrigger>
+          <TabsTrigger value="list">List</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {view === "month" ? <MonthCalendar userId={me.id} /> : <AttendanceHistory userId={me.id} />}
+    </div>
+  );
+}
+
+/** The caller's days, newest first, paginated. */
+function AttendanceHistory({ userId }: { userId: string }) {
+  const { page, setParams } = useListParams();
+  const { data, isPending, error, isFetching } = useAttendanceDays({ userId, page, pageSize: DEFAULT_PAGE_SIZE });
+
+  return (
+    <>
       <h2 className="text-overline text-muted-foreground uppercase">History</h2>
       {error ? (
         <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -72,6 +95,6 @@ export function MyAttendance() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

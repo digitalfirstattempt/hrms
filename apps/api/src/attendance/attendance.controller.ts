@@ -2,6 +2,7 @@ import { Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
 import { ATTENDANCE_LEAD_ROLES } from '@fa/shared';
@@ -10,10 +11,12 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { AttendanceService } from './attendance.service.js';
 import {
+  AttendanceMonthResponse,
   AttendancePage,
   TeamAttendancePage,
   TodayAttendanceResponse,
 } from './dto/attendance.response.js';
+import { MonthAttendanceQuery } from './dto/month-attendance.query.js';
 import {
   ListAttendanceQuery,
   TeamAttendanceQuery,
@@ -57,6 +60,20 @@ export class AttendanceController {
     @Query() query: ListAttendanceQuery,
   ): Promise<AttendancePage> {
     return this.attendance.list(user, query);
+  }
+
+  /**
+   * One person's calendar month. Not paginated: the response is bounded to the month's 28 to 31
+   * days (D-035).
+   */
+  @Get('month')
+  @ApiOkResponse({ type: AttendanceMonthResponse })
+  @ApiNotFoundResponse({ description: 'The person is outside your scope.' })
+  month(
+    @CurrentUser() user: SessionUser,
+    @Query() query: MonthAttendanceQuery,
+  ): Promise<AttendanceMonthResponse> {
+    return this.attendance.month(user, query);
   }
 
   @Get('team')

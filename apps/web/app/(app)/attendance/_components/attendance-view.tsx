@@ -47,7 +47,7 @@ export function AttendanceView() {
           </Button>
         }
       />
-      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "mine" ? null : v, page: null, q: null, view: null })} className="mb-4">
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "mine" ? null : v, page: null, q: null, view: null, month: null })} className="mb-4">
         <TabsList>
           <TabsTrigger value="mine">My attendance</TabsTrigger>
           {lead && <TabsTrigger value="team">Team</TabsTrigger>}
@@ -60,7 +60,7 @@ export function AttendanceView() {
       <LeaveFormSheet
         open={asking}
         onOpenChange={setAsking}
-        onDone={() => setParams({ tab: "leave", view: null, page: null, q: null })}
+        onDone={() => setParams({ tab: "leave", view: null, month: null, page: null, q: null })}
       />
     </>
   );
