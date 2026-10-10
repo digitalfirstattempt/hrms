@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -16,6 +17,7 @@ import type {
   PayrollRunResponse,
   PayslipPage,
   PayslipResponse,
+  PayslipVoidResponse,
 } from './dto/payslip.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
@@ -25,6 +27,16 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
  * instead of paying only some, and must move to batches (D-027, like `ORG_TREE_MAX` in D-013).
  */
 export const PAYROLL_RUN_MAX = 2000;
+
+/** A void's audit row, with the voided payslip it records (T-507, D-030). */
+const VOID_SELECT = {
+  reason: true,
+  createdAt: true,
+  voidedBy: { select: PERSON_SELECT },
+  payslip: { select: { code: true, month: true, grossPaise: true } },
+} satisfies Prisma.PayslipVoidSelect;
+
+type VoidRow = Prisma.PayslipVoidGetPayload<{ select: typeof VOID_SELECT }>;
 
 const PAYSLIP_SELECT = {
   id: true,
@@ -72,13 +84,28 @@ export function monthBounds(month: string): { first: Date; last: Date } {
   return { first, last };
 }
 
-function toResponse(row: PayslipRow): PayslipResponse {
+function toVoidResponse(row: VoidRow): PayslipVoidResponse {
+  const { payslip, createdAt, ...fields } = row;
+  return {
+    ...fields,
+    code: payslip.code,
+    month: payslip.month.toISOString().slice(0, 7),
+    grossPaise: payslip.grossPaise,
+    voidedAt: createdAt.toISOString(),
+  };
+}
+
+function toResponse(
+  row: PayslipRow,
+  replaces: VoidRow | undefined,
+): PayslipResponse {
   const { user, month, createdAt, ...fields } = row;
   return {
     ...fields,
     month: month.toISOString().slice(0, 7),
     createdAt: createdAt.toISOString(),
     employee: { ...user, joiningDate: fromDbDate(user.joiningDate) },
+    replaces: replaces ? toVoidResponse(replaces) : null,
   };
 }
 
@@ -86,8 +113,12 @@ function toResponse(row: PayslipRow): PayslipResponse {
 export class PayrollService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Payslips in force: voided ones are hidden (T-507). */
   async list(caller: Caller, query: ListPayslipsQuery): Promise<PayslipPage> {
-    const filters: Prisma.PayslipWhereInput[] = [payslipScope(caller)];
+    const filters: Prisma.PayslipWhereInput[] = [
+      payslipScope(caller),
+      { archivedAt: null },
+    ];
     if (query.month) {
       filters.push({ month: monthBounds(query.month).first });
     }
@@ -107,7 +138,7 @@ export class PayrollService {
       this.prisma.payslip.aggregate({ where, _sum: { grossPaise: true } }),
     ]);
     return {
-      items: rows.map(toResponse),
+      items: await this.withReplaces(rows),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -115,14 +146,33 @@ export class PayrollService {
     };
   }
 
-  /** A payslip in the caller's scope, or 404. */
+  /** A payslip in the caller's scope, or 404. A voided payslip is a 404 too (T-507). */
   async findOne(caller: Caller, id: string): Promise<PayslipResponse> {
     const row = await this.prisma.payslip.findFirst({
-      where: { AND: [{ id }, payslipScope(caller)] },
+      where: { AND: [{ id }, payslipScope(caller), { archivedAt: null }] },
       select: PAYSLIP_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row);
+    const [response] = await this.withReplaces([row]);
+    return response;
+  }
+
+  /**
+   * The responses, each with the void it re-issues (T-507). Read in a second query, by the page's
+   * ids: as a nested select inside the list's transaction Prisma runs it in parallel on one connection.
+   */
+  private async withReplaces(rows: PayslipRow[]): Promise<PayslipResponse[]> {
+    const voids =
+      rows.length > 0
+        ? await this.prisma.payslipVoid.findMany({
+            where: { replacementId: { in: rows.map((row) => row.id) } },
+            select: { replacementId: true, ...VOID_SELECT },
+          })
+        : [];
+    const byReplacement = new Map(
+      voids.map(({ replacementId, ...audit }) => [replacementId, audit]),
+    );
+    return rows.map((row) => toResponse(row, byReplacement.get(row.id)));
   }
 
   /**
@@ -130,6 +180,8 @@ export class PayrollService {
    * month's last day (or has no joining date) and has a salary above zero, unless they already
    * have one for that month. The amount is their salary now. Running it again only adds the
    * people still missing, so it is safe to repeat (also when two runs race: duplicates are skipped).
+   * A voided payslip doesn't count (T-507, D-030): the run writes the person's payslip again and
+   * records it on the void's audit row as the replacement.
    */
   async run(
     caller: Caller,
@@ -151,7 +203,14 @@ export class PayrollService {
       select: {
         id: true,
         salaryPaise: true,
-        payslips: { where: { month: first }, select: { id: true } },
+        // The month's payslips, voided ones too; at most one is in force (partial unique index).
+        payslips: {
+          where: { month: first },
+          select: {
+            archivedAt: true,
+            voided: { select: { id: true, replacementId: true } },
+          },
+        },
       },
       orderBy: { id: 'asc' },
       take: PAYROLL_RUN_MAX + 1,
@@ -165,24 +224,94 @@ export class PayrollService {
     let alreadyGenerated = 0;
     let missingSalary = 0;
     const data: Prisma.PayslipCreateManyInput[] = [];
+    /** Per person, the void of their month's payslip that nothing replaces yet. */
+    const openVoids = new Map<string, string>();
     for (const person of people) {
-      if (person.payslips.length > 0) alreadyGenerated += 1;
-      else if (!person.salaryPaise || person.salaryPaise <= 0)
+      if (person.payslips.some((slip) => slip.archivedAt === null)) {
+        alreadyGenerated += 1;
+        continue;
+      }
+      if (!person.salaryPaise || person.salaryPaise <= 0) {
         missingSalary += 1;
-      else
-        data.push({
-          userId: person.id,
-          month: first,
-          grossPaise: person.salaryPaise,
-          generatedById: caller.id,
-        });
+        continue;
+      }
+      data.push({
+        userId: person.id,
+        month: first,
+        grossPaise: person.salaryPaise,
+        generatedById: caller.id,
+      });
+      const open = person.payslips.find(
+        (slip) => slip.voided !== null && slip.voided.replacementId === null,
+      )?.voided;
+      if (open) openVoids.set(person.id, open.id);
     }
-    const { count } =
-      data.length > 0
-        ? await this.prisma.payslip.createMany({ data, skipDuplicates: true })
-        : { count: 0 };
+    if (data.length === 0) {
+      return { month, created: 0, alreadyGenerated, missingSalary };
+    }
+    const created = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.payslip.createManyAndReturn({
+        data,
+        skipDuplicates: true,
+        select: { id: true, userId: true },
+      });
+      for (const row of rows) {
+        const voidId = openVoids.get(row.userId);
+        if (voidId) {
+          await tx.payslipVoid.update({
+            where: { id: voidId },
+            data: { replacementId: row.id },
+          });
+        }
+      }
+      return rows.length;
+    });
     // A payslip another run wrote in the meantime was skipped: it already exists.
-    alreadyGenerated += data.length - count;
-    return { month, created: count, alreadyGenerated, missingSalary };
+    alreadyGenerated += data.length - created;
+    return { month, created, alreadyGenerated, missingSalary };
+  }
+
+  /**
+   * Voids a wrong payslip (T-507, D-030): archives it and writes the audit row (who, when, why) in
+   * one transaction. The month is then free, so the next payroll run writes the person's payslip
+   * again from their salary at that time. 404 outside the caller's scope, 409 when it is already
+   * void (also when two people void it at once).
+   */
+  async void(
+    caller: Caller,
+    id: string,
+    reason: string,
+  ): Promise<PayslipVoidResponse> {
+    const row = await this.prisma.payslip.findFirst({
+      where: { AND: [{ id }, payslipScope(caller)] },
+      select: { archivedAt: true },
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    if (row.archivedAt) {
+      throw new ConflictException('This payslip is already void.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      // Only a payslip still in force changes, so a second void racing this one gets 409.
+      const { count } = await tx.payslip.updateMany({
+        where: { id, archivedAt: null },
+        data: { archivedAt: now },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Someone else just voided this payslip. Refresh to see it.',
+        );
+      }
+      await tx.payslipVoid.create({
+        data: { payslipId: id, reason, voidedById: caller.id, createdAt: now },
+        select: { id: true },
+      });
+    });
+    // Read back outside the transaction, like `withReplaces`.
+    const audit = await this.prisma.payslipVoid.findUniqueOrThrow({
+      where: { payslipId: id },
+      select: VOID_SELECT,
+    });
+    return toVoidResponse(audit);
   }
 }

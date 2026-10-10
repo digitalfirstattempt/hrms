@@ -29,6 +29,19 @@ export function useRunPayroll() {
   });
 }
 
+/**
+ * Voids a wrong payslip (`POST /payslips/{id}/void`, T-507): it is hidden, and the next run for the
+ * month writes it again from the salary at that time.
+ */
+export function useVoidPayslip() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(api.POST("/payslips/{id}/void", { params: { path: { id } }, body: { reason } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+  });
+}
+
 /** Fetches the payslip PDF through the API client and hands it to the browser as a download. */
 export function useDownloadPayslip() {
   return useMutation({

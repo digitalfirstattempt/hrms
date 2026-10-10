@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
@@ -69,11 +70,39 @@ describe('PayrollService', () => {
     createdAt: CREATED.toISOString(),
     employee: { ...row.user, joiningDate: '2026-01-05' },
     generatedBy: row.generatedBy,
+    replaces: null,
+  };
+  const voidRow = {
+    reason: 'Salary was raised before the run.',
+    createdAt: CREATED,
+    voidedBy: { id: ME, name: 'Deepa', role: 'ACCOUNTS' },
+    payslip: {
+      code: 2,
+      month: new Date('2026-10-01T00:00:00.000Z'),
+      grossPaise: 3_000_000,
+    },
+  };
+  const voidResponse = {
+    code: 2,
+    month: '2026-10',
+    grossPaise: 3_000_000,
+    reason: 'Salary was raised before the run.',
+    voidedBy: voidRow.voidedBy,
+    voidedAt: CREATED.toISOString(),
   };
 
   let prisma: {
     payslip: Record<
-      'findMany' | 'count' | 'aggregate' | 'findFirst' | 'createMany',
+      | 'findMany'
+      | 'count'
+      | 'aggregate'
+      | 'findFirst'
+      | 'createManyAndReturn'
+      | 'updateMany',
+      ReturnType<typeof vi.fn>
+    >;
+    payslipVoid: Record<
+      'create' | 'update' | 'findUniqueOrThrow' | 'findMany',
       ReturnType<typeof vi.fn>
     >;
     user: { findMany: ReturnType<typeof vi.fn> };
@@ -90,16 +119,28 @@ describe('PayrollService', () => {
           .fn()
           .mockResolvedValue({ _sum: { grossPaise: 3_500_000 } }),
         findFirst: vi.fn().mockResolvedValue(row),
-        createMany: vi.fn(),
+        createManyAndReturn: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      payslipVoid: {
+        create: vi.fn().mockResolvedValue({ id: 'v' }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(voidRow),
+        findMany: vi.fn().mockResolvedValue([]),
+        update: vi.fn(),
       },
       user: { findMany: vi.fn().mockResolvedValue([]) },
-      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+      // An array of queries, or an interactive transaction run against the same mocks.
+      $transaction: vi.fn((arg: unknown) =>
+        typeof arg === 'function'
+          ? (arg as (tx: unknown) => Promise<unknown>)(prisma)
+          : Promise.all(arg as Promise<unknown>[]),
+      ),
     };
     service = new PayrollService(prisma as unknown as PrismaService);
   });
 
   describe('list', () => {
-    it('pages payslips with the total, filtered by month and name or email', async () => {
+    it('pages payslips in force with the total, filtered by month and name or email', async () => {
       const page = await service.list(as('ACCOUNTS'), {
         page: 2,
         pageSize: 10,
@@ -110,6 +151,7 @@ describe('PayrollService', () => {
       const where = {
         AND: [
           {},
+          { archivedAt: null },
           { month: new Date('2026-10-01T00:00:00.000Z') },
           { user: { OR: [{ name: contains }, { email: contains }] } },
         ],
@@ -123,6 +165,9 @@ describe('PayrollService', () => {
         }),
       );
       expect(prisma.payslip.count).toHaveBeenCalledWith({ where });
+      expect(prisma.payslip.aggregate).toHaveBeenCalledWith(
+        expect.objectContaining({ where }),
+      );
       expect(page).toEqual({
         items: [response],
         total: 1,
@@ -135,7 +180,9 @@ describe('PayrollService', () => {
     it('matches nothing for a role outside payroll, even if a route forgot @Roles', async () => {
       await service.list(as('MANAGER'), { page: 1, pageSize: 10 });
       expect(prisma.payslip.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { AND: [NOTHING] } }),
+        expect.objectContaining({
+          where: { AND: [NOTHING, { archivedAt: null }] },
+        }),
       );
     });
 
@@ -148,19 +195,38 @@ describe('PayrollService', () => {
       const page = await service.list(as('BOSS'), { page: 1, pageSize: 10 });
       expect(page.totalGrossPaise).toBe(0);
     });
+
+    it('shows which voided payslip a re-issue replaces, read by the page ids', async () => {
+      prisma.payslipVoid.findMany.mockResolvedValue([
+        { replacementId: SLIP, ...voidRow },
+      ]);
+      const page = await service.list(as('BOSS'), { page: 1, pageSize: 10 });
+      expect(prisma.payslipVoid.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { replacementId: { in: [SLIP] } } }),
+      );
+      expect(page.items[0].replaces).toEqual(voidResponse);
+    });
+
+    it("doesn't look for voids when the page is empty", async () => {
+      prisma.payslip.findMany.mockResolvedValue([]);
+      await service.list(as('BOSS'), { page: 1, pageSize: 10 });
+      expect(prisma.payslipVoid.findMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('findOne', () => {
-    it('reads the payslip inside the scope', async () => {
+    it('reads the payslip in force inside the scope', async () => {
       await expect(service.findOne(as('BOSS'), SLIP)).resolves.toEqual(
         response,
       );
       expect(prisma.payslip.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { AND: [{ id: SLIP }, {}] } }),
+        expect.objectContaining({
+          where: { AND: [{ id: SLIP }, {}, { archivedAt: null }] },
+        }),
       );
     });
 
-    it('is 404 when missing or out of scope', async () => {
+    it('is 404 when missing, voided or out of scope', async () => {
       prisma.payslip.findFirst.mockResolvedValue(null);
       await expect(service.findOne(as('TL'), SLIP)).rejects.toBeInstanceOf(
         NotFoundException,
@@ -169,11 +235,22 @@ describe('PayrollService', () => {
   });
 
   describe('run', () => {
-    const person = (id: string, salaryPaise: number | null, paid = false) => ({
+    type Slip = {
+      archivedAt: Date | null;
+      voided: { id: string; replacementId: string | null } | null;
+    };
+    const IN_FORCE: Slip = { archivedAt: null, voided: null };
+    const person = (
+      id: string,
+      salaryPaise: number | null,
+      ...payslips: Slip[]
+    ) => ({
       id,
       salaryPaise,
-      payslips: paid ? [{ id: SLIP }] : [],
+      payslips,
     });
+    const created = (...userIds: string[]) =>
+      userIds.map((userId) => ({ id: `slip-${userId}`, userId }));
 
     it('reads active monthly staff who joined by the month end', async () => {
       await service.run(as('ACCOUNTS'), '2026-09', NOW);
@@ -197,11 +274,11 @@ describe('PayrollService', () => {
         person('a', 3_500_000),
         person('b', null),
         person('c', 0),
-        person('d', 2_000_000, true),
+        person('d', 2_000_000, IN_FORCE),
       ]);
-      prisma.payslip.createMany.mockResolvedValue({ count: 1 });
+      prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
       const result = await service.run(as('BOSS'), '2026-10', NOW);
-      expect(prisma.payslip.createMany).toHaveBeenCalledWith({
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith({
         data: [
           {
             userId: 'a',
@@ -211,7 +288,9 @@ describe('PayrollService', () => {
           },
         ],
         skipDuplicates: true,
+        select: { id: true, userId: true },
       });
+      expect(prisma.payslipVoid.update).not.toHaveBeenCalled();
       expect(result).toEqual({
         month: '2026-10',
         created: 1,
@@ -220,20 +299,51 @@ describe('PayrollService', () => {
       });
     });
 
+    it('writes a voided payslip again from the salary now and links it to the void', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        person(
+          'a',
+          4_000_000,
+          { archivedAt: CREATED, voided: { id: 'v1', replacementId: 'old' } },
+          { archivedAt: CREATED, voided: { id: 'v2', replacementId: null } },
+        ),
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+      const result = await service.run(as('ACCOUNTS'), '2026-10', NOW);
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({ userId: 'a', grossPaise: 4_000_000 }),
+          ],
+        }),
+      );
+      expect(prisma.payslipVoid.update).toHaveBeenCalledTimes(1);
+      expect(prisma.payslipVoid.update).toHaveBeenCalledWith({
+        where: { id: 'v2' },
+        data: { replacementId: 'slip-a' },
+      });
+      expect(result).toMatchObject({ created: 1, alreadyGenerated: 0 });
+    });
+
     it('counts a payslip written by a racing run as already generated', async () => {
       prisma.user.findMany.mockResolvedValue([
         person('a', 100),
-        person('b', 200),
+        person('b', 200, {
+          archivedAt: CREATED,
+          voided: { id: 'v', replacementId: null },
+        }),
       ]);
-      prisma.payslip.createMany.mockResolvedValue({ count: 1 });
+      prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
       const result = await service.run(as('BOSS'), '2026-10', NOW);
       expect(result).toMatchObject({ created: 1, alreadyGenerated: 1 });
+      // The racing run wrote b's payslip and links the void itself.
+      expect(prisma.payslipVoid.update).not.toHaveBeenCalled();
     });
 
     it('writes nothing when nobody is due', async () => {
-      prisma.user.findMany.mockResolvedValue([person('a', 100, true)]);
+      prisma.user.findMany.mockResolvedValue([person('a', 100, IN_FORCE)]);
       const result = await service.run(as('BOSS'), '2026-10', NOW);
-      expect(prisma.payslip.createMany).not.toHaveBeenCalled();
+      expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
       expect(result).toEqual({
         month: '2026-10',
         created: 0,
@@ -258,7 +368,66 @@ describe('PayrollService', () => {
       await expect(
         service.run(as('BOSS'), '2026-10', NOW),
       ).rejects.toBeInstanceOf(InternalServerErrorException);
-      expect(prisma.payslip.createMany).not.toHaveBeenCalled();
+      expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('void', () => {
+    const REASON = 'Salary was raised before the run.';
+
+    it('archives the payslip and writes the audit row in one transaction', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({ archivedAt: null });
+      const result = await service.void(as('ACCOUNTS'), SLIP, REASON);
+      expect(prisma.payslip.findFirst).toHaveBeenCalledWith({
+        where: { AND: [{ id: SLIP }, {}] },
+        select: { archivedAt: true },
+      });
+      const [{ data }] = prisma.payslip.updateMany.mock.calls[0] as [
+        { data: { archivedAt: Date } },
+      ];
+      expect(prisma.payslip.updateMany).toHaveBeenCalledWith({
+        where: { id: SLIP, archivedAt: null },
+        data: { archivedAt: expect.any(Date) },
+      });
+      expect(prisma.payslipVoid.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            payslipId: SLIP,
+            reason: REASON,
+            voidedById: ME,
+            createdAt: data.archivedAt,
+          },
+        }),
+      );
+      expect(prisma.payslipVoid.findUniqueOrThrow).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { payslipId: SLIP } }),
+      );
+      expect(result).toEqual(voidResponse);
+    });
+
+    it('is 404 when missing or out of scope', async () => {
+      prisma.payslip.findFirst.mockResolvedValue(null);
+      await expect(
+        service.void(as('MANAGER'), SLIP, REASON),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.payslip.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('is 409 when the payslip is already void', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({ archivedAt: CREATED });
+      await expect(
+        service.void(as('BOSS'), SLIP, REASON),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(prisma.payslip.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('is 409 when someone else voids it at the same time', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({ archivedAt: null });
+      prisma.payslip.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.void(as('BOSS'), SLIP, REASON),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(prisma.payslipVoid.create).not.toHaveBeenCalled();
     });
   });
 });

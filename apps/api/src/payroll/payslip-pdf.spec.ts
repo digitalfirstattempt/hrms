@@ -30,6 +30,7 @@ const PAYSLIP: PayslipResponse = {
     name: 'Deepa',
     role: 'ACCOUNTS',
   },
+  replaces: null,
 };
 
 describe('pdfString', () => {

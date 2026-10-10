@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { Banknote, Download, Lock, Play, Search } from "lucide-react";
+import { Ban, Banknote, Download, Lock, Play, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,12 +18,14 @@ import { useCurrentUser } from "@/lib/session";
 import { formatMonth, payslipCode } from "./format";
 import { useDownloadPayslip, usePayslips, type Payslip } from "./queries";
 import { RunPayrollDialog } from "./run-payroll-dialog";
+import { VoidPayslipDialog } from "./void-payslip-dialog";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
  * Payroll (T-504): run a month's payroll, list payslips with the month's gross total, download a
- * payslip PDF. Owner and Accounts only (D-027); the API checks it again. Search, month and page live in the URL.
+ * payslip PDF, void a wrong one (T-507). Owner and Accounts only (D-027); the API checks it again.
+ * Search, month and page live in the URL.
  */
 export function PayrollView() {
   const me = useCurrentUser();
@@ -46,6 +48,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   const [running, setRunning] = useState(false);
+  const [voiding, setVoiding] = useState<Payslip | null>(null);
   const download = useDownloadPayslip();
 
   const { data, isPending, error, isFetching } = usePayslips({ q: q || undefined, month: month || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
@@ -138,19 +141,34 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                       <span className="block text-xs text-muted-foreground">
                         <span className="font-mono">{payslipCode(payslip.code)}</span> · {payslip.employee.designation ?? ROLE_LABEL[payslip.employee.role]}
                       </span>
+                      {payslip.replaces && (
+                        <span className="block text-xs text-muted-foreground" title={`Voided: ${payslip.replaces.reason}`}>
+                          Re-issues <span className="font-mono">{payslipCode(payslip.replaces.code)}</span>, voided by {payslip.replaces.voidedBy.name}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{formatMonth(payslip.month)}</TableCell>
                     <TableCell className="tabular text-right font-medium whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onDownload(payslip)}
-                        disabled={download.isPending && download.variables?.id === payslip.id}
-                        aria-label={`Download payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${formatMonth(payslip.month)}`}
-                      >
-                        <Download /> PDF
-                      </Button>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onDownload(payslip)}
+                          disabled={download.isPending && download.variables?.id === payslip.id}
+                          aria-label={`Download payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${formatMonth(payslip.month)}`}
+                        >
+                          <Download /> PDF
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setVoiding(payslip)}
+                          aria-label={`Void payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${formatMonth(payslip.month)}`}
+                        >
+                          <Ban /> Void
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -162,6 +180,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
           </div>
         )}
       </div>
+      <VoidPayslipDialog payslip={voiding} onOpenChange={(open) => !open && setVoiding(null)} />
       <RunPayrollDialog open={running} onOpenChange={setRunning} onDone={(m) => setParams({ month: m, q: null, page: null })} />
     </>
   );

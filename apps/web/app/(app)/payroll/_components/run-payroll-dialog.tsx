@@ -18,7 +18,7 @@ export function RunPayrollDialog({ open, onOpenChange, onDone }: { open: boolean
         <DialogHeader>
           <DialogTitle>Run payroll</DialogTitle>
           <DialogDescription>
-            Writes a payslip for everyone paid monthly, from their salary today. People who already have a payslip for the month keep it.
+            Writes a payslip for everyone paid monthly, from their salary today. People who already have a payslip for the month keep it; a voided one is written again.
           </DialogDescription>
         </DialogHeader>
         {open && (
