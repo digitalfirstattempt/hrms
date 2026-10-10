@@ -1242,6 +1242,50 @@
         ]
       }
     },
+    "/leads/import": {
+      "post": {
+        "operationId": "LeadsController_importCsv",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A UTF-8 CSV file, at most 1 MB and 500 rows. Header row required with name, phone and source; optional email, skills, experience_months, location, notes.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Good rows are added as leads you own; the rest are listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a CSV, a required column is missing, or too large or too many rows."
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      }
+    },
     "/leads/{id}": {
       "get": {
         "operationId": "LeadsController_findOne",
@@ -5204,6 +5248,59 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "LeadImportRejected": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number",
+            "example": 4
+          },
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "98765 43210"
+          },
+          "reason": {
+            "type": "string",
+            "example": "A lead with this phone number already exists."
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_PHONE",
+              "PHONE_TAKEN"
+            ]
+          }
+        },
+        "required": [
+          "row",
+          "name",
+          "phone",
+          "reason"
+        ]
+      },
+      "LeadImportResponse": {
+        "type": "object",
+        "properties": {
+          "imported": {
+            "type": "number",
+            "example": 3
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeadImportRejected"
+            }
+          }
+        },
+        "required": [
+          "imported",
+          "rejected"
         ]
       },
       "CreateLeadDto": {

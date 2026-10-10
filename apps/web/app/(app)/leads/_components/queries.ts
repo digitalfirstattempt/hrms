@@ -6,6 +6,7 @@ import type { components, operations } from "@/lib/api/schema";
 export type Lead = components["schemas"]["LeadResponse"];
 export type CreateLeadBody = components["schemas"]["CreateLeadDto"];
 export type UpdateLeadBody = components["schemas"]["UpdateLeadDto"];
+export type LeadImportResult = components["schemas"]["LeadImportResponse"];
 export type LeadListParams = NonNullable<operations["LeadsController_list"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open lead. */
@@ -60,5 +61,25 @@ export function useConvertLead() {
     mutationFn: (id: string) => unwrap(api.POST("/leads/{id}/convert", { params: { path: { id } } })),
     onSuccess: () =>
       Promise.all([queryClient.invalidateQueries({ queryKey: [LEADS] }), queryClient.invalidateQueries({ queryKey: ["candidates"] })]),
+  });
+}
+
+/** Imports leads from a CSV file (`POST /leads/import`, multipart field `file`). Rejected rows come back in the result, not as an error. */
+export function useImportLeads() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.POST("/leads/import", {
+          // The generated type only knows the field exists; the real body is the form below. No Content-Type: the browser adds the boundary.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [LEADS] }),
   });
 }

@@ -8,9 +8,13 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -20,10 +24,12 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { CreateLeadDto } from './dto/create-lead.dto.js';
+import { LeadImportResponse } from './dto/lead-import.response.js';
 import { LeadPage, LeadResponse } from './dto/lead.response.js';
 import { ListLeadsQuery } from './dto/list-leads.query.js';
 import { UpdateLeadDto } from './dto/update-lead.dto.js';
-import { LeadsService } from './leads.service.js';
+import { LeadImportInterceptor } from './lead-import.interceptor.js';
+import { LeadsService, type UploadedCsv } from './leads.service.js';
 
 /**
  * Leads, the sourcing inbox (T-306, D-031). Open to the `leads` `NavItem` roles (Owner, Manager,
@@ -42,6 +48,35 @@ export class LeadsController {
     @Query() query: ListLeadsQuery,
   ): Promise<LeadPage> {
     return this.leads.list(user, query);
+  }
+
+  /** Before the `:id` routes, so `import` is not read as an id. */
+  @Post('import')
+  @HttpCode(200)
+  @UseInterceptors(LeadImportInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description:
+      'A UTF-8 CSV file, at most 1 MB and 500 rows. Header row required with name, phone and source; optional email, skills, experience_months, location, notes.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({
+    type: LeadImportResponse,
+    description: 'Good rows are added as leads you own; the rest are listed.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'No file, not a CSV, a required column is missing, or too large or too many rows.',
+  })
+  importCsv(
+    @CurrentUser() user: SessionUser,
+    @UploadedFile() file: UploadedCsv | undefined,
+  ): Promise<LeadImportResponse> {
+    return this.leads.importCsv(user, file);
   }
 
   @Get(':id')

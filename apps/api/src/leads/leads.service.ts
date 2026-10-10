@@ -1,22 +1,56 @@
+import { randomUUID } from 'node:crypto';
+import { LEAD_SOURCE_LABEL, LEAD_SOURCES, type LeadSource } from '@fa/shared';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
-import { normalizePhone } from '../candidates/phone.js';
+import { normalizePhone, PHONE_MESSAGE } from '../candidates/phone.js';
 import { leadScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CreateLeadDto } from './dto/create-lead.dto.js';
+import { CreateLeadDto } from './dto/create-lead.dto.js';
+import type {
+  LeadImportRejected,
+  LeadImportResponse,
+} from './dto/lead-import.response.js';
 import type { LeadPage, LeadResponse } from './dto/lead.response.js';
 import type { ListLeadsQuery } from './dto/list-leads.query.js';
 import type { UpdateLeadDto } from './dto/update-lead.dto.js';
+import { LeadCsvError, type LeadCsvRow, parseLeadCsv } from './lead-csv.js';
+
+/** The part of a multer upload the import reads (memory storage). */
+export type UploadedCsv = {
+  originalname: string;
+  size: number;
+  buffer: Buffer;
+};
+
+export const LEAD_IMPORT_NO_FILE = 'Choose a CSV file to import.';
+
+const SOURCE_BY_TEXT = new Map<string, LeadSource>(
+  LEAD_SOURCES.flatMap((source) => [
+    [source.toLowerCase(), source] as const,
+    [LEAD_SOURCE_LABEL[source].toLowerCase(), source] as const,
+  ]),
+);
+const SOURCE_MESSAGE = `Source must be one of: ${LEAD_SOURCES.map((s) => LEAD_SOURCE_LABEL[s]).join(', ')}.`;
+
+/** A source cell as its enum value: the value or its label, ignoring case; else `null`. */
+export function sourceFromCell(cell: string): LeadSource | null {
+  return SOURCE_BY_TEXT.get(cell.trim().toLowerCase()) ?? null;
+}
+
+type ParsedRow = { row: LeadCsvRow; dto: CreateLeadDto };
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
@@ -247,6 +281,148 @@ export class LeadsService {
       });
       return toResponse(row);
     });
+  }
+
+  /**
+   * Adds the good rows of a CSV file as leads owned by the caller (T-308, D-034) and reports the
+   * rest. A row is refused for an invalid field, a phone another lead has (any scope, archived
+   * too) or a phone an earlier row of the same file has. The file as a whole is 400 when it
+   * isn't readable CSV, lacks a required column or has too many rows. Rows are inserted in one
+   * transaction with `skipDuplicates`; a phone another request adds in the meantime is read back
+   * as missing and reported like any other taken phone.
+   */
+  async importCsv(
+    caller: Caller,
+    file: UploadedCsv | undefined,
+  ): Promise<LeadImportResponse> {
+    if (!file) throw new BadRequestException(LEAD_IMPORT_NO_FILE);
+    let rows: LeadCsvRow[];
+    try {
+      rows = parseLeadCsv(file.buffer);
+    } catch (error) {
+      if (error instanceof LeadCsvError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+
+    const rejected: LeadImportRejected[] = [];
+    const reject = (
+      row: LeadCsvRow,
+      reason: string,
+      code?: LeadImportRejected['code'],
+    ) =>
+      rejected.push({
+        row: row.line,
+        name: row.cells.name,
+        phone: row.rawPhone,
+        reason,
+        ...(code ? { code } : {}),
+      });
+
+    const valid: ParsedRow[] = [];
+    const firstLineOfPhone = new Map<string, number>();
+    for (const row of rows) {
+      const parsed = await this.validateRow(row);
+      if ('reason' in parsed) {
+        reject(row, parsed.reason, parsed.code);
+        continue;
+      }
+      const firstLine = firstLineOfPhone.get(parsed.dto.phone);
+      if (firstLine !== undefined) {
+        reject(
+          row,
+          `This phone number is already on row ${firstLine} of this file.`,
+          'PHONE_TAKEN',
+        );
+        continue;
+      }
+      firstLineOfPhone.set(parsed.dto.phone, row.line);
+      valid.push(parsed);
+    }
+
+    const existing = await this.prisma.lead.findMany({
+      where: { phone: { in: [...firstLineOfPhone.keys()] } },
+      select: { phone: true },
+    });
+    const taken = new Set(existing.map((lead) => lead.phone));
+    const fresh: (ParsedRow & { id: string })[] = [];
+    for (const item of valid) {
+      if (taken.has(item.dto.phone)) {
+        reject(item.row, LEAD_PHONE_TAKEN, 'PHONE_TAKEN');
+      } else {
+        fresh.push({ ...item, id: randomUUID() });
+      }
+    }
+
+    let imported = 0;
+    if (fresh.length > 0) {
+      const savedIds = await this.prisma.$transaction(async (tx) => {
+        await tx.lead.createMany({
+          data: fresh.map(({ id, dto }) => ({
+            ...dto,
+            id,
+            ownerId: caller.id,
+          })),
+          skipDuplicates: true,
+        });
+        const saved = await tx.lead.findMany({
+          where: { id: { in: fresh.map((item) => item.id) } },
+          select: { id: true },
+        });
+        return new Set(saved.map((lead) => lead.id));
+      });
+      for (const item of fresh) {
+        if (savedIds.has(item.id)) imported += 1;
+        else reject(item.row, LEAD_PHONE_TAKEN, 'PHONE_TAKEN');
+      }
+    }
+    rejected.sort((a, b) => a.row - b.row);
+    return { imported, rejected };
+  }
+
+  /** One file row through `CreateLeadDto`; the first problem becomes the reason. */
+  private async validateRow(
+    row: LeadCsvRow,
+  ): Promise<
+    | { row: LeadCsvRow; dto: CreateLeadDto }
+    | { reason: string; code?: LeadImportRejected['code'] }
+  > {
+    const { cells } = row;
+    const source = sourceFromCell(cells.source);
+    if (!source) {
+      return {
+        reason: cells.source
+          ? `"${cells.source}" is not a known source. ${SOURCE_MESSAGE}`
+          : `The source is empty. ${SOURCE_MESSAGE}`,
+      };
+    }
+    const dto = plainToInstance(CreateLeadDto, {
+      name: cells.name,
+      phone: cells.phone,
+      source,
+      email: cells.email,
+      skills: cells.skills,
+      experienceMonths:
+        cells.experience_months === ''
+          ? undefined
+          : Number(cells.experience_months),
+      location: cells.location,
+      notes: cells.notes,
+    });
+    const errors = await validate(dto);
+    if (errors.length === 0) return { row, dto };
+    const [first] = errors;
+    const reason =
+      first.constraints?.isInt ??
+      Object.values(first.constraints ?? {})[0] ??
+      'This row has a value that is not valid.';
+    return {
+      reason,
+      ...(first.property === 'phone' && reason === PHONE_MESSAGE
+        ? { code: 'INVALID_PHONE' as const }
+        : {}),
+    };
   }
 
   /** An active lead the caller can see, or 404 (out of scope looks like missing). */
