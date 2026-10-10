@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payslips/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayrollController_void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payslips/{id}": {
         parameters: {
             query?: never;
@@ -1346,6 +1362,16 @@ export interface components {
             /** @enum {string} */
             role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
         };
+        PayslipVoidResponse: {
+            code: number;
+            /** @example 2026-10 */
+            month: string;
+            grossPaise: number;
+            reason: string;
+            voidedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            voidedAt: string;
+        };
         PayslipResponse: {
             /** Format: uuid */
             id: string;
@@ -1357,6 +1383,7 @@ export interface components {
             generatedBy: components["schemas"]["PersonSummary"];
             /** Format: date-time */
             createdAt: string;
+            replaces: components["schemas"]["PayslipVoidResponse"] | null;
         };
         PayslipPage: {
             items: components["schemas"]["PayslipResponse"][];
@@ -1375,6 +1402,10 @@ export interface components {
             created: number;
             alreadyGenerated: number;
             missingSalary: number;
+        };
+        VoidPayslipDto: {
+            /** @example Salary was raised before the run. */
+            reason: string;
         };
         AnnouncementAuthor: {
             /** Format: uuid */
@@ -2996,6 +3027,52 @@ export interface operations {
             };
             /** @description A bad month, or a month that has not started. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollController_void: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidPayslipDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayslipVoidResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payslip was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payslip is already void. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
