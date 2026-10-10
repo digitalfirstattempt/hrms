@@ -1,0 +1,203 @@
+"use client";
+
+import { LEAD_SOURCE_LABEL } from "@fa/shared";
+import { Archive, Pencil, UserCheck } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { formatDateTime } from "@/lib/datetime";
+import { useCurrentUser } from "@/lib/session";
+import { candidateCode, formatExperience } from "./format";
+import { useArchiveLead, useConvertLead, useLead, type Lead } from "./queries";
+import { LeadStatusBadge } from "./lead-status-badge";
+
+/** One lead in a right-hand sheet: every field, and edit, convert to candidate and archive while it is active. */
+export function LeadDetailSheet({
+  leadId,
+  onOpenChange,
+  onEdit,
+}: {
+  leadId: string | null;
+  onOpenChange: (open: boolean) => void;
+  onEdit: (lead: Lead) => void;
+}) {
+  return (
+    <Sheet open={leadId !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        {leadId && <LeadDetail key={leadId} leadId={leadId} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function LeadDetail({ leadId, onClose, onEdit }: { leadId: string; onClose: () => void; onEdit: (lead: Lead) => void }) {
+  const me = useCurrentUser();
+  const { data: lead, error } = useLead(leadId);
+  const archive = useArchiveLead();
+  const convert = useConvertLead();
+  const [confirm, setConfirm] = useState<"archive" | "convert" | null>(null);
+
+  if (error) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle>Lead</SheetTitle>
+          <SheetDescription className="sr-only">The lead could not be loaded.</SheetDescription>
+        </SheetHeader>
+        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(error)}
+        </p>
+      </>
+    );
+  }
+  if (!lead) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle className="sr-only">Loading lead</SheetTitle>
+          <SheetDescription className="sr-only">Loading the lead.</SheetDescription>
+          <Skeleton className="h-6 w-48" />
+        </SheetHeader>
+        <div className="grid gap-2 px-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-8" />
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  const active = lead.archivedAt === null;
+  const open = active && lead.candidate === null;
+  const who = (person: { id: string; name: string }) => (person.id === me.id ? `${person.name} (you)` : person.name);
+
+  const onArchive = () => {
+    archive.mutate(lead.id, {
+      onSuccess: (saved) => {
+        toast.success(`${saved.name} archived.`);
+        setConfirm(null);
+        onClose();
+      },
+      onError: (e) => toast.error(errorMessage(e)),
+    });
+  };
+
+  const onConvert = () => {
+    convert.mutate(lead.id, {
+      onSuccess: (saved) => {
+        toast.success(saved.candidate ? `${saved.name} is now candidate ${candidateCode(saved.candidate.code)}.` : `${saved.name} converted.`);
+        setConfirm(null);
+      },
+      onError: (e) => {
+        toast.error(errorMessage(e));
+        setConfirm(null);
+      },
+    });
+  };
+
+  const fields: [string, React.ReactNode][] = [
+    ["Mobile", <span key="phone" className="font-mono">{lead.phone}</span>],
+    ["Email", lead.email],
+    ["Source", LEAD_SOURCE_LABEL[lead.source]],
+    ["Skills", lead.skills],
+    ["Experience", formatExperience(lead.experienceMonths)],
+    ["Location", lead.location],
+    ["Added", `${formatDateTime(lead.createdAt)} by ${who(lead.owner)}`],
+  ];
+
+  return (
+    <>
+      <SheetHeader className="pr-12">
+        <div className="flex flex-wrap items-center gap-2">
+          <SheetTitle>{lead.name}</SheetTitle>
+          <LeadStatusBadge lead={lead} />
+        </div>
+        <SheetDescription>{[LEAD_SOURCE_LABEL[lead.source], lead.location].filter(Boolean).join(" · ")}</SheetDescription>
+        {open && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={() => setConfirm("convert")}>
+              <UserCheck /> Convert to candidate
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(lead)}>
+              <Pencil /> Edit
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirm("archive")}>
+              <Archive /> Archive
+            </Button>
+          </div>
+        )}
+        {active && lead.candidate && (
+          <div className="mt-2 flex gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirm("archive")}>
+              <Archive /> Archive
+            </Button>
+          </div>
+        )}
+      </SheetHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+        {lead.archivedAt && (
+          <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+            Archived on {formatDateTime(lead.archivedAt)}. It is hidden from the list and can no longer be changed.
+          </p>
+        )}
+        {lead.candidate && lead.convertedAt && lead.convertedBy && (
+          <p className="rounded-md bg-success-soft px-3 py-2 text-sm text-success">
+            Converted into candidate <span className="font-mono">{candidateCode(lead.candidate.code)}</span> on {formatDateTime(lead.convertedAt)} by{" "}
+            {who(lead.convertedBy)}. Edit their details in Candidates.
+          </p>
+        )}
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          {fields.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
+            </div>
+          ))}
+        </dl>
+        <section aria-labelledby="notes-heading" className="grid gap-2">
+          <h3 id="notes-heading" className="text-sm font-semibold">
+            Notes
+          </h3>
+          {lead.notes ? <p className="text-sm break-words whitespace-pre-line">{lead.notes}</p> : <p className="text-sm text-muted-foreground">No notes yet.</p>}
+        </section>
+      </div>
+      <Dialog open={confirm === "convert"} onOpenChange={(isOpen) => !isOpen && setConfirm(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Convert {lead.name} into a candidate?</DialogTitle>
+            <DialogDescription>
+              They are added to Candidates with this name, mobile number, email, experience, location, skills and notes, with you as the owner. The lead
+              stays here, marked as a candidate.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirm(null)}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={convert.isPending} onClick={onConvert}>
+              {convert.isPending ? "Converting…" : "Convert to candidate"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ArchiveDialog
+        open={confirm === "archive"}
+        onOpenChange={(isOpen) => !isOpen && setConfirm(null)}
+        title={`Archive ${lead.name}?`}
+        description={
+          lead.candidate
+            ? "The lead leaves the list. The candidate it became stays in Candidates."
+            : "The lead leaves the list and can no longer be edited or converted. Its mobile number stays taken by this lead."
+        }
+        confirmLabel="Archive lead"
+        pending={archive.isPending}
+        onConfirm={onArchive}
+      />
+    </>
+  );
+}

@@ -1,0 +1,205 @@
+"use client";
+
+import { DEFAULT_PAGE_SIZE, LEAD_SOURCE_LABEL, LEAD_SOURCES, LEAD_STATUS_LABEL, LEAD_STATUSES, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { Lock, Magnet, Plus, Search } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate, kolkataDay } from "@/lib/dates";
+import { useCurrentUser } from "@/lib/session";
+import { formatExperience } from "./format";
+import { LeadDetailSheet } from "./lead-detail-sheet";
+import { LeadFormSheet } from "./lead-form-sheet";
+import { LeadStatusBadge } from "./lead-status-badge";
+import { useLeads, type Lead } from "./queries";
+
+const ALL = "all";
+
+/**
+ * Leads and sourcing inbox (T-306): people sourced from portals, referrals and walk-ins, waiting to
+ * be screened and converted into candidates. Search, source, status and page live in the URL. The
+ * API limits rows to the caller's reporting line (D-029).
+ */
+export function LeadsView() {
+  const me = useCurrentUser();
+  const item = findNavItem("leads", me.role);
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
+  return <LeadList title={item.title} purpose={item.purpose} />;
+}
+
+/** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
+function LeadList({ title, purpose }: { title: string; purpose: string }) {
+  const me = useCurrentUser();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const q = searchParams.get("q") ?? "";
+  const source = LEAD_SOURCES.find((s) => s === searchParams.get("source"));
+  const status = LEAD_STATUSES.find((s) => s === searchParams.get("status"));
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
+
+  // `"new"` = the add form; a lead = its edit form.
+  const [editing, setEditing] = useState<Lead | "new" | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const { data, isPending, error, isFetching } = useLeads({ q: q || undefined, source, status, page, pageSize: DEFAULT_PAGE_SIZE });
+
+  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
+  const setParams = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    const query = next.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
+
+  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
+  };
+
+  const filtered = Boolean(q || source || status);
+  const addButton = (
+    <Button onClick={() => setEditing("new")}>
+      <Plus /> Add lead
+    </Button>
+  );
+
+  return (
+    <>
+      <PageHeader title={title} description={purpose} actions={addButton} />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input key={q} name="q" defaultValue={q} placeholder="Search name, skill, place or phone" aria-label="Search leads" className="pl-8" />
+          </form>
+          <Select value={source ?? ALL} onValueChange={(v) => setParams({ source: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by source">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All sources</SelectItem>
+              {LEAD_SOURCES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {LEAD_SOURCE_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All statuses</SelectItem>
+              {LEAD_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {LEAD_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {error ? (
+          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+            {errorMessage(error)}
+          </p>
+        ) : isPending ? (
+          <div className="grid gap-2 rounded-xl border bg-card p-4">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-10" />
+            ))}
+          </div>
+        ) : data.items.length === 0 ? (
+          <EmptyState
+            icon={Magnet}
+            title={filtered ? "No leads match these filters" : "No leads yet"}
+            hint={filtered ? "Try another source, status or search." : "Add people you sourced from job portals, referrals or walk-ins, then convert them into candidates."}
+            action={filtered ? undefined : addButton}
+          />
+        ) : (
+          <div className="rounded-xl border bg-card">
+            <Table aria-busy={isFetching}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-overline uppercase">Lead</TableHead>
+                  <TableHead className="text-overline uppercase">Source</TableHead>
+                  <TableHead className="text-overline uppercase">Skills</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Experience</TableHead>
+                  <TableHead className="text-overline uppercase">Location</TableHead>
+                  <TableHead className="text-overline uppercase">Added</TableHead>
+                  <TableHead className="text-overline uppercase">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.items.map((lead) => (
+                  <TableRow key={lead.id}>
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(lead.id)}
+                        className="rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <span className="block font-medium hover:underline">{lead.name}</span>
+                        <span className="block font-mono text-xs text-muted-foreground">{lead.phone}</span>
+                      </button>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{LEAD_SOURCE_LABEL[lead.source]}</TableCell>
+                    <TableCell className="max-w-56 truncate">{lead.skills ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">
+                      {formatExperience(lead.experienceMonths) ?? <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell>{lead.location ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <span className="block">{formatBusinessDate(kolkataDay(lead.createdAt))}</span>
+                      <span className="block text-xs text-muted-foreground">{lead.owner.id === me.id ? "By you" : `By ${lead.owner.name}`}</span>
+                    </TableCell>
+                    <TableCell>
+                      <LeadStatusBadge lead={lead} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div className="border-t px-4 py-3">
+              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+            </div>
+          </div>
+        )}
+      </div>
+      <LeadFormSheet
+        lead={editing === "new" ? null : editing}
+        open={editing !== null}
+        onOpenChange={(isOpen) => !isOpen && setEditing(null)}
+        onSaved={(saved) => {
+          // After an add or an edit, show the lead, where it can be converted.
+          setOpenId(saved.id);
+          setEditing(null);
+        }}
+      />
+      <LeadDetailSheet
+        leadId={openId}
+        onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
+        onEdit={(lead) => {
+          setOpenId(null);
+          setEditing(lead);
+        }}
+      />
+    </>
+  );
+}
