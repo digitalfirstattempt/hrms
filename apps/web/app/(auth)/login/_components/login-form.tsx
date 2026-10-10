@@ -28,10 +28,7 @@ export function LoginForm({ next }: { next: string }) {
         <Input id="email" name="email" type="email" placeholder="name@company.com" autoComplete="email" required />
       </div>
       <div className="grid gap-2">
-        <div className="flex items-center justify-between">
-          <Label htmlFor="password">Password</Label>
-          <span className="text-xs text-muted-foreground">Forgot password?</span>
-        </div>
+        <Label htmlFor="password">Password</Label>
         <Input id="password" name="password" type="password" autoComplete="current-password" required />
       </div>
       {login.isError && (
