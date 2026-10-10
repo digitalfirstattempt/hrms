@@ -148,6 +148,9 @@ model User {
   feedbackReviewed       DailyFeedback[]         @relation("FeedbackReviewedBy")
   payslips               Payslip[]               @relation("PayslipEmployee")
   payslipsGenerated      Payslip[]               @relation("PayslipGeneratedBy")
+  attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
+  leaveRequests          LeaveRequest[]          @relation("LeaveRequester")
+  leaveStatusChanges     LeaveStatusChange[]     @relation("LeaveStatusChangeBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -699,4 +702,81 @@ model Payslip {
   @@index([month])
   @@index([generatedById])
   @@map("payslips")
+}
+
+/// Where a leave request is (T-402, D-029). Matches `LEAVE_STATUSES` in @fa/shared.
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// One person's attendance on one business day (T-402, D-029): an explicit check-in, then a
+/// check-out. Signing in never writes one. One row per person per day.
+model AttendanceDay {
+  id          String    @id @default(uuid())
+  userId      String
+  /// Business day in Asia/Kolkata. For an overnight shift, the day the shift started.
+  day         DateTime  @db.Date
+  checkInAt   DateTime
+  /// Null while checked in, or when they never checked out. CHECK: after `checkInAt`.
+  checkOutAt  DateTime?
+  /// Minutes after the person's shift start at check-in (0 = on time), worked out from
+  /// `users.shiftStartMinute` at that moment. Null when no shift applied (none set, or the Owner).
+  lateMinutes Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation("AttendanceUser", fields: [userId], references: [id])
+
+  @@unique([userId, day])
+  @@index([day])
+  @@map("attendance_days")
+}
+
+/// Leave on whole calendar days, approved one level up the reporting line (T-402, D-029).
+model LeaveRequest {
+  id        String      @id @default(uuid())
+  /// Human code, shown as LV-0001.
+  code      Int         @unique @default(autoincrement())
+  /// Whose leave it is: the session user who asked. Scope and approver follow their reporting line.
+  userId    String
+  /// First and last day off, both included. CHECK: end on or after start, at most 31 days.
+  startDate DateTime    @db.Date
+  endDate   DateTime    @db.Date
+  reason    String
+  /// Every change writes a `leave_status_changes` row in the same transaction.
+  status    LeaveStatus @default(PENDING)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  user          User                @relation("LeaveRequester", fields: [userId], references: [id])
+  statusChanges LeaveStatusChange[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([startDate])
+  @@index([endDate])
+  @@map("leave_requests")
+}
+
+/// Audit log of a leave request: asked (from null), approved, rejected or cancelled; who, when, why.
+model LeaveStatusChange {
+  id             String       @id @default(uuid())
+  leaveRequestId String
+  /// Null for the first row, when the leave is asked for.
+  fromStatus     LeaveStatus?
+  toStatus       LeaveStatus
+  changedById    String
+  note           String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  leaveRequest LeaveRequest @relation(fields: [leaveRequestId], references: [id])
+  changedBy    User         @relation("LeaveStatusChangeBy", fields: [changedById], references: [id])
+
+  @@index([leaveRequestId])
+  @@index([changedById])
+  @@map("leave_status_changes")
 }
