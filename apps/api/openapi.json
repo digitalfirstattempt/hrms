@@ -1159,7 +1159,22 @@
             "required": false,
             "in": "query",
             "schema": {
-              "$ref": "#/components/schemas/Object"
+              "type": "string",
+              "enum": [
+                "NAUKRI",
+                "LINKEDIN",
+                "INDEED",
+                "APNA",
+                "WORK_INDIA",
+                "SHINE",
+                "FOUNDIT",
+                "INSTAGRAM",
+                "FACEBOOK",
+                "WHATSAPP",
+                "REFERRAL",
+                "WALK_IN",
+                "OTHER"
+              ]
             }
           },
           {
@@ -1167,7 +1182,11 @@
             "required": false,
             "in": "query",
             "schema": {
-              "$ref": "#/components/schemas/Object"
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "CONVERTED"
+              ]
             }
           }
         ],
@@ -4344,7 +4363,22 @@
             "nullable": true
           },
           "source": {
-            "type": "object"
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
           },
           "skills": {
             "type": "string",
@@ -4459,7 +4493,22 @@
             "example": "deepa@example.test"
           },
           "source": {
-            "type": "object"
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
           },
           "skills": {
             "type": "string",
@@ -4504,7 +4553,22 @@
             "example": "deepa@example.test"
           },
           "source": {
-            "type": "object"
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
           },
           "skills": {
             "type": "string",

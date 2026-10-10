@@ -1203,7 +1203,8 @@ export interface components {
             /** @example 9876543210 */
             phone: string;
             email: string | null;
-            source: Record<string, never>;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
             skills: string | null;
             experienceMonths: number | null;
             location: string | null;
@@ -1231,7 +1232,8 @@ export interface components {
             phone: string;
             /** @example deepa@example.test */
             email?: string | null;
-            source: Record<string, never>;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
             skills?: string | null;
             experienceMonths?: number | null;
             /** @example Pune */
@@ -1245,7 +1247,8 @@ export interface components {
             phone?: string;
             /** @example deepa@example.test */
             email?: string | null;
-            source?: Record<string, never>;
+            /** @enum {string} */
+            source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
             skills?: string | null;
             experienceMonths?: number | null;
             /** @example Pune */
@@ -2633,8 +2636,8 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                source?: components["schemas"]["Object"];
-                status?: components["schemas"]["Object"];
+                source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+                status?: "OPEN" | "CONVERTED";
             };
             header?: never;
             path?: never;
