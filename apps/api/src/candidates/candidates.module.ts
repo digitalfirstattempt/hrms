@@ -6,5 +6,6 @@ import { CandidatesService } from './candidates.service.js';
 @Module({
   controllers: [CandidatesController],
   providers: [CandidatesService, FileStorageService],
+  exports: [CandidatesService],
 })
 export class CandidatesModule {}

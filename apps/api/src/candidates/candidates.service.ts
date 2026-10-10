@@ -243,14 +243,18 @@ export class CandidatesService {
     };
   }
 
-  /** Adds a candidate owned by the caller. A taken phone or email is 409. */
+  /**
+   * Adds a candidate owned by the caller. A taken phone or email is 409. Pass `db` to write inside
+   * the caller's `$transaction` (lead conversion, T-306); the duplicate check runs either way.
+   */
   async create(
     caller: Caller,
     dto: CreateCandidateDto,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<CandidateResponse> {
     await this.assertUnique(dto.phone, dto.email);
     try {
-      const row = await this.prisma.candidate.create({
+      const row = await db.candidate.create({
         data: { ...dto, ownerId: caller.id },
         select: CANDIDATE_SELECT,
       });

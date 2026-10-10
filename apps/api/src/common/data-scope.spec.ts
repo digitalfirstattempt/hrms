@@ -8,6 +8,7 @@ import {
   expenseScope,
   interviewScope,
   joiningScope,
+  leadScope,
   meetingScope,
   payslipScope,
   peopleScope,
@@ -206,6 +207,29 @@ describe('data scope', () => {
       ['ACCOUNTS', NOTHING],
     ])('%s', (role, where) => {
       expect(dailyFeedbackScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('leadScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      [
+        'MANAGER',
+        {
+          owner: {
+            OR: [
+              { id: ME },
+              { reportsToId: ME },
+              { reportsTo: { reportsToId: ME } },
+            ],
+          },
+        },
+      ],
+      ['TL', { owner: TEAM }],
+      ['RECRUITER', NOTHING],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(leadScope(as(role))).toEqual(where);
     });
   });
 
