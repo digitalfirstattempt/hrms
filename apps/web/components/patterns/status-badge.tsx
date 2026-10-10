@@ -10,7 +10,8 @@ const TONES = {
   info: "bg-info-soft text-info",
 } as const;
 
-const STAGE_DOT: Record<Stage, string> = {
+/** Dot colour per pipeline stage (`stage-*` tokens), for `StageBadge` and the pipeline board. */
+export const STAGE_DOT: Record<Stage, string> = {
   INTERESTED: "bg-stage-interested",
   CV_SUBMITTED: "bg-stage-cv-submitted",
   SCREENING: "bg-stage-screening",
