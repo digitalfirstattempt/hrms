@@ -142,7 +142,7 @@ function ImportResult({ result }: { result: LeadImportResult }) {
                   <TableCell className="tabular text-right">{row.row}</TableCell>
                   <TableCell>{row.name || <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className="font-mono text-xs whitespace-nowrap">{row.phone || <span className="text-muted-foreground">—</span>}</TableCell>
-                  <TableCell className="text-danger">{row.reason}</TableCell>
+                  <TableCell className="min-w-56 whitespace-normal text-danger">{row.reason}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
