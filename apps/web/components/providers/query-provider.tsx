@@ -2,7 +2,7 @@
 
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, isOutsideShift } from "@/lib/api/errors";
 import { SESSION_KEY } from "@/lib/session";
 
 // A 4xx will not change on retry; only network and server errors are retried.
@@ -12,9 +12,11 @@ function shouldRetry(failureCount: number, error: unknown) {
 }
 
 // A 401 on any query or mutation (other than the session query itself) means the session ended:
-// re-check it, and SessionGate sends the user to /login.
+// re-check it, and SessionGate sends the user to /login. An OUTSIDE_SHIFT 403 (D-024) re-checks it
+// too, and SessionGate shows the shift message instead of the app.
 function endSessionOn401(queryClient: QueryClient, error: unknown, queryKey?: QueryKey) {
-  if (error instanceof ApiError && error.status === 401 && queryKey?.[0] !== SESSION_KEY[0]) {
+  const ended = (error instanceof ApiError && error.status === 401) || isOutsideShift(error);
+  if (ended && queryKey?.[0] !== SESSION_KEY[0]) {
     void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
   }
 }

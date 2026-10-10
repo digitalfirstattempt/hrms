@@ -2,28 +2,35 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
+import { Clock, TriangleAlert } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, errorMessage } from "@/lib/api/errors";
-import { useSession } from "@/lib/session";
+import { ApiError, errorMessage, isOutsideShift } from "@/lib/api/errors";
+import { useLogout, useSession } from "@/lib/session";
 
 /**
  * Renders the staff app only once `GET /auth/me` returns the user; with no session it sends the
  * browser to `/login?next=<this page>`. This is a UX redirect, not security: the API checks the
- * session on every request (D-006, D-008).
+ * session on every request (D-006, D-008). Outside the user's shift (403 `OUTSIDE_SHIFT`, D-024)
+ * it shows the API's message with the shift times instead of the app, never a silent sign-out.
  */
 export function SessionGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { data, error, refetch, isRefetching } = useSession();
   const signedOut = error instanceof ApiError && error.status === 401;
+  const outsideShift = isOutsideShift(error);
 
   useEffect(() => {
     if (!signedOut) return;
     const next = window.location.pathname + window.location.search;
     router.replace(`/login?next=${encodeURIComponent(next)}`);
   }, [signedOut, router]);
+
+  // A failed re-check keeps the old `data`, so test the error first.
+  if (outsideShift) {
+    return <OutsideShift message={errorMessage(error)} onRetry={() => refetch()} retrying={isRefetching} />;
+  }
 
   if (data && !signedOut) return children;
 
@@ -45,6 +52,30 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
   }
 
   return <ShellSkeleton />;
+}
+
+/** Full screen in place of the app while the user is outside their shift. */
+function OutsideShift({ message, onRetry, retrying }: { message: string; onRetry: () => void; retrying: boolean }) {
+  const logout = useLogout();
+  return (
+    <main className="flex min-h-svh items-center justify-center bg-background p-4">
+      <EmptyState
+        icon={Clock}
+        title="You're outside your shift"
+        hint={`${message} You are still signed in: the app opens again when your shift starts.`}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button onClick={onRetry} disabled={retrying}>
+              Try again
+            </Button>
+            <Button variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>
+              Sign out
+            </Button>
+          </div>
+        }
+      />
+    </main>
+  );
 }
 
 function ShellSkeleton() {
