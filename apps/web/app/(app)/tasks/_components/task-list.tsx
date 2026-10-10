@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
 import { useArchiveTask, useTasks, useUpdateTask, type Task, type TaskView } from "./queries";
+import { isUpdatingTask } from "./task-writes";
 
 const VIEW_LABEL: Record<TaskView, string> = {
   MINE: "Assigned to me",
@@ -74,7 +75,7 @@ export function TaskList({
 
   const setStatus = (task: Task, value: string) => {
     const next = TASK_STATUSES.find((s) => s === value);
-    if (!next || next === task.status) return;
+    if (!next || next === task.status || isUpdatingTask(update, task.id)) return;
     update.mutate(
       { id: task.id, body: { status: next } },
       {
@@ -190,7 +191,7 @@ export function TaskList({
                             <DropdownMenuLabel>Status</DropdownMenuLabel>
                             <DropdownMenuRadioGroup value={task.status} onValueChange={(v) => setStatus(task, v)}>
                               {TASK_STATUSES.map((s) => (
-                                <DropdownMenuRadioItem key={s} value={s}>
+                                <DropdownMenuRadioItem key={s} value={s} disabled={isUpdatingTask(update, task.id)}>
                                   {TASK_STATUS_LABEL[s]}
                                 </DropdownMenuRadioItem>
                               ))}
