@@ -36,7 +36,7 @@ function uniqueName(): string {
   return `Deepa ${randomUUID().slice(0, 8)}`;
 }
 
-// T-304 (D-029): pipeline stages; every move writes a stage-log row.
+// T-304 (D-032): pipeline stages; every move writes a stage-log row.
 describe('Submissions (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

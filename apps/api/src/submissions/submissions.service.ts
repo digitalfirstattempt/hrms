@@ -96,7 +96,7 @@ export function submissionSearch(q: string): Prisma.SubmissionWhereInput {
 }
 
 /**
- * The candidate pipeline (T-304, D-029). A submission is one candidate put forward for one
+ * The candidate pipeline (T-304, D-032). A submission is one candidate put forward for one
  * requirement; its `stage` is the candidate's place in the pipeline for that job. Every stage
  * change writes a `submission_stage_changes` row in the same transaction.
  */

@@ -30,7 +30,7 @@ import {
 import { SubmissionsService } from './submissions.service.js';
 
 /**
- * The candidate pipeline (T-304, D-029), shown as the board inside Candidates. Open to the
+ * The candidate pipeline (T-304, D-032), shown as the board inside Candidates. Open to the
  * `candidates` `NavItem` roles (Owner, Manager, TL, Recruiter); rows follow `submissionScope`
  * (out of scope = 404). Anyone who sees a submission may move it.
  */
