@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiProduces,
@@ -25,14 +26,16 @@ import {
   PayrollRunResponse,
   PayslipPage,
   PayslipResponse,
+  PayslipVoidResponse,
 } from './dto/payslip.response.js';
 import { RunPayrollDto } from './dto/run-payroll.dto.js';
+import { VoidPayslipDto } from './dto/void-payslip.dto.js';
 import { PayrollService } from './payroll.service.js';
 import { payslipFileName, payslipPdf } from './payslip-pdf.js';
 
 /**
- * Payroll and payslips (T-504, D-027). Payslips show salaries, so only `SALARY_ROLES` (Owner,
- * Accounts; the `payroll` NavItem) may call these routes, and rows follow `payslipScope`.
+ * Payroll and payslips (T-504, D-027; void T-507, D-029). Payslips show salaries, so only
+ * `SALARY_ROLES` (Owner, Accounts; the `payroll` NavItem) may call these routes, and rows follow `payslipScope`.
  */
 @Controller('payslips')
 @Roles(...SALARY_ROLES)
@@ -59,6 +62,20 @@ export class PayrollController {
     @Body() body: RunPayrollDto,
   ): Promise<PayrollRunResponse> {
     return this.payroll.run(user, body.month);
+  }
+
+  @Post(':id/void')
+  @HttpCode(200)
+  @ApiOkResponse({ type: PayslipVoidResponse })
+  @ApiBadRequestResponse({ description: 'No reason given.' })
+  @ApiNotFoundResponse({ description: 'This payslip was not found.' })
+  @ApiConflictResponse({ description: 'This payslip is already void.' })
+  void(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: VoidPayslipDto,
+  ): Promise<PayslipVoidResponse> {
+    return this.payroll.void(user, id, body.reason);
   }
 
   @Get(':id')

@@ -1918,6 +1918,55 @@
         ]
       }
     },
+    "/payslips/{id}/void": {
+      "post": {
+        "operationId": "PayrollController_void",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidPayslipDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayslipVoidResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This payslip was not found."
+          },
+          "409": {
+            "description": "This payslip is already void."
+          }
+        },
+        "tags": [
+          "Payroll"
+        ]
+      }
+    },
     "/payslips/{id}": {
       "get": {
         "operationId": "PayrollController_findOne",
@@ -4780,6 +4829,39 @@
           "role"
         ]
       },
+      "PayslipVoidResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "number"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "grossPaise": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "voidedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "voidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "code",
+          "month",
+          "grossPaise",
+          "reason",
+          "voidedBy",
+          "voidedAt"
+        ]
+      },
       "PayslipResponse": {
         "type": "object",
         "properties": {
@@ -4806,6 +4888,15 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "replaces": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayslipVoidResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -4815,7 +4906,8 @@
           "grossPaise",
           "employee",
           "generatedBy",
-          "createdAt"
+          "createdAt",
+          "replaces"
         ]
       },
       "PayslipPage": {
@@ -4883,6 +4975,19 @@
           "created",
           "alreadyGenerated",
           "missingSalary"
+        ]
+      },
+      "VoidPayslipDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Salary was raised before the run.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "AnnouncementAuthor": {

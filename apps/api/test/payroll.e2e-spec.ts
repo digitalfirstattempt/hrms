@@ -16,6 +16,9 @@ const PASSWORD = 'correct-horse-battery';
  */
 const MONTH = '2001-01';
 const MONTH_DATE = new Date('2001-01-01T00:00:00.000Z');
+/** The void tests (T-507) run payroll for their own month, so they don't change the one above. */
+const VOID_MONTH = '2001-03';
+const VOID_MONTH_DATE = new Date('2001-03-01T00:00:00.000Z');
 
 type TestUser = { id: string; email: string; role: Role };
 
@@ -80,7 +83,10 @@ describe('Payroll (e2e)', () => {
       .send(body);
     // Payslips the run wrote for other spec files' people go at once, so their cleanup isn't blocked.
     await prisma.payslip.deleteMany({
-      where: { month: MONTH_DATE, userId: { notIn: userIds } },
+      where: {
+        month: { in: [MONTH_DATE, VOID_MONTH_DATE] },
+        userId: { notIn: userIds },
+      },
     });
     return res;
   }
@@ -137,6 +143,9 @@ describe('Payroll (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.payslipVoid.deleteMany({
+      where: { voidedById: { in: userIds } },
+    });
     await prisma.payslip.deleteMany({
       where: {
         OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
@@ -305,6 +314,137 @@ describe('Payroll (e2e)', () => {
         .get(`/api/v1/payslips/${randomUUID()}/pdf`)
         .set('Cookie', await sessionFor(accounts))
         .expect(404);
+    });
+  });
+
+  describe('POST /payslips/:id/void', () => {
+    const REASON = 'Salary was raised before the run.';
+    const voidSlip = async (user: TestUser, id: string, body: object) =>
+      http()
+        .post(`/api/v1/payslips/${id}/void`)
+        .set('Cookie', await sessionFor(user))
+        .set('X-Requested-With', 'fetch')
+        .send(body);
+
+    it('a voided payslip is hidden and the next run writes a new one with the current salary', async () => {
+      const deepa = await createDeepa('RECRUITER', {
+        reportsToId: manager.id,
+        salaryPaise: 2_000_000,
+        joiningDate: '2000-06-01',
+      });
+      expect((await run(accounts, { month: VOID_MONTH })).status).toBe(200);
+      const wrong = await prisma.payslip.findFirstOrThrow({
+        where: { userId: deepa.id, month: VOID_MONTH_DATE },
+        select: { id: true, code: true },
+      });
+
+      const voided = await voidSlip(accounts, wrong.id, {
+        reason: ` ${REASON} `,
+      });
+      expect(voided.status, JSON.stringify(voided.body)).toBe(200);
+      expect(voided.body).toMatchObject({
+        code: wrong.code,
+        month: VOID_MONTH,
+        grossPaise: 2_000_000,
+        reason: REASON,
+        voidedBy: { id: accounts.id, role: 'ACCOUNTS' },
+      });
+
+      // Hidden from the list, the detail and the PDF.
+      const cookie = await sessionFor(accounts);
+      const list = await http()
+        .get('/api/v1/payslips')
+        .query({ month: VOID_MONTH, q: deepa.email.slice(6, 42) })
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(list.body).toMatchObject({ total: 0, totalGrossPaise: 0 });
+      await http()
+        .get(`/api/v1/payslips/${wrong.id}`)
+        .set('Cookie', cookie)
+        .expect(404);
+      await http()
+        .get(`/api/v1/payslips/${wrong.id}/pdf`)
+        .set('Cookie', cookie)
+        .expect(404);
+
+      // Voiding it again is a conflict.
+      const again = await voidSlip(boss, wrong.id, { reason: REASON });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('This payslip is already void.');
+
+      // The salary is corrected, and the next run re-issues the payslip from it.
+      await prisma.user.update({
+        where: { id: deepa.id },
+        data: { salaryPaise: 2_500_000 },
+      });
+      const rerun = await run(boss, { month: VOID_MONTH });
+      expect(rerun.status).toBe(200);
+      expect(rerun.body.created).toBeGreaterThanOrEqual(1);
+
+      const reissued = await http()
+        .get('/api/v1/payslips')
+        .query({ month: VOID_MONTH, q: deepa.email.slice(6, 42) })
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(reissued.body.total).toBe(1);
+      expect(reissued.body.items[0]).toMatchObject({
+        grossPaise: 2_500_000,
+        generatedBy: { id: boss.id },
+        replaces: {
+          code: wrong.code,
+          grossPaise: 2_000_000,
+          reason: REASON,
+          voidedBy: { id: accounts.id },
+        },
+      });
+      expect(reissued.body.items[0].id).not.toBe(wrong.id);
+
+      // The audit row: who, when, from (the voided payslip), to (its replacement).
+      const audit = await prisma.payslipVoid.findUniqueOrThrow({
+        where: { payslipId: wrong.id },
+        select: { voidedById: true, replacementId: true, createdAt: true },
+      });
+      expect(audit).toMatchObject({
+        voidedById: accounts.id,
+        replacementId: reissued.body.items[0].id,
+      });
+      const archived = await prisma.payslip.findUniqueOrThrow({
+        where: { id: wrong.id },
+        select: { archivedAt: true },
+      });
+      expect(archived.archivedAt).toEqual(audit.createdAt);
+    });
+
+    it.each([
+      [{}],
+      [{ reason: '   ' }],
+      [{ reason: 'x'.repeat(501) }],
+      [{ reason: REASON, extra: 1 }],
+    ])('rejects a bad body %j (400)', async (body) => {
+      const res = await voidSlip(accounts, payslipId, body);
+      expect(res.status).toBe(400);
+    });
+
+    it('is 404 for an unknown payslip and 400 for a bad id', async () => {
+      expect(
+        (await voidSlip(boss, randomUUID(), { reason: REASON })).status,
+      ).toBe(404);
+      expect(
+        (await voidSlip(boss, 'not-a-uuid', { reason: REASON })).status,
+      ).toBe(400);
+    });
+
+    it.each<[string, () => TestUser]>([
+      ['Manager', () => manager],
+      ['Recruiter', () => recruiter],
+    ])('refuses a %s (403) and leaves the payslip in force', async (_, who) => {
+      const res = await voidSlip(who(), payslipId, { reason: REASON });
+      expect(res.status).toBe(403);
+      const slip = await prisma.payslip.findUniqueOrThrow({
+        where: { id: payslipId },
+        select: { archivedAt: true },
+      });
+      expect(slip.archivedAt).toBeNull();
     });
   });
 });

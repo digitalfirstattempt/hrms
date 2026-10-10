@@ -41,6 +41,33 @@ export class PayslipEmployee {
   joiningDate: string | null;
 }
 
+/**
+ * A void's audit row (T-507, D-029): which payslip, who voided it, when and why. The body of
+ * `POST /payslips/:id/void`, and `replaces` on the payslip a later run wrote in its place.
+ */
+export class PayslipVoidResponse {
+  /** The voided payslip, shown as PAY-0001. */
+  @ApiProperty()
+  code: number;
+
+  /** The month it paid for, `YYYY-MM`. */
+  @ApiProperty({ example: '2026-10' })
+  month: string;
+
+  /** The voided payslip's gross pay, integer paise. */
+  @ApiProperty()
+  grossPaise: number;
+
+  @ApiProperty()
+  reason: string;
+
+  @ApiProperty({ type: PersonSummary })
+  voidedBy: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  voidedAt: string;
+}
+
 /** A payslip in the list, and the body of `GET /payslips/:id`. */
 export class PayslipResponse {
   @ApiProperty({ format: 'uuid' })
@@ -66,6 +93,10 @@ export class PayslipResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+
+  /** The voided payslip this one re-issues, or null when nothing was voided before it (T-507). */
+  @ApiProperty({ type: PayslipVoidResponse, nullable: true })
+  replaces: PayslipVoidResponse | null;
 }
 
 export class PayslipPage implements Page<PayslipResponse> {
@@ -96,7 +127,7 @@ export class PayrollRunResponse {
   @ApiProperty()
   created: number;
 
-  /** People paid monthly who already had a payslip for the month (left unchanged). */
+  /** People paid monthly who already had a payslip for the month (left unchanged). A voided one doesn't count. */
   @ApiProperty()
   alreadyGenerated: number;
 
