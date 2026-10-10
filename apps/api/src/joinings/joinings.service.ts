@@ -1,0 +1,279 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { joiningScope, submissionScope } from '../common/data-scope.js';
+import { fromDbDate, toDbDate } from '../common/date-only.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateJoiningDto } from './dto/create-joining.dto.js';
+import type {
+  JoiningChangePage,
+  JoiningPage,
+  JoiningResponse,
+} from './dto/joining.response.js';
+import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
+import type { UpdateJoiningDto } from './dto/update-joining.dto.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+const NOT_FOUND = 'This joining was not found.';
+export const NO_SUBMISSION = 'This candidate was not found in the pipeline.';
+export const NOT_SELECTED =
+  'Only a selected candidate can be given a joining date.';
+export const ALREADY_SCHEDULED =
+  'This candidate already has a joining date. Change it instead.';
+export const SAME_DATE = 'This is already the joining date.';
+export const CHANGED_MEANWHILE =
+  'Someone else just changed this joining date. Refresh to see it.';
+
+const PERSON = { select: { id: true, name: true } } as const;
+
+const JOINING_SELECT = {
+  id: true,
+  joiningDate: true,
+  submission: {
+    select: {
+      id: true,
+      stage: true,
+      candidate: {
+        select: { id: true, code: true, name: true, currentCompany: true },
+      },
+      requirement: {
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          client: { select: { id: true, name: true } },
+        },
+      },
+    },
+  },
+  createdBy: PERSON,
+  createdAt: true,
+} satisfies Prisma.JoiningSelect;
+
+type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
+
+const ACTIVE_SUBMISSION: Prisma.SubmissionWhereInput = {
+  archivedAt: null,
+  candidate: { archivedAt: null },
+  requirement: { archivedAt: null },
+};
+
+function toResponse(row: JoiningRow): JoiningResponse {
+  return {
+    ...row,
+    joiningDate: fromDbDate(row.joiningDate) as string,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** The `joiningDate` filter for `month`, or `from` and `to` (both days included). */
+export function dateFilter(
+  query: Pick<ListJoiningsQuery, 'month' | 'from' | 'to'>,
+): Prisma.DateTimeFilter | undefined {
+  const where: Prisma.DateTimeFilter = {};
+  if (query.month) {
+    const [year, month] = query.month.split('-').map(Number);
+    where.gte = toDbDate(`${query.month}-01`);
+    where.lt = new Date(Date.UTC(year, month, 1));
+  }
+  if (query.from) {
+    const from = toDbDate(query.from);
+    where.gte = where.gte && where.gte > from ? where.gte : from;
+  }
+  if (query.to) {
+    const day = toDbDate(query.to);
+    const next = new Date(day.getTime() + 24 * 60 * 60 * 1000);
+    where.lt = where.lt && where.lt < next ? where.lt : next;
+  }
+  return Object.keys(where).length > 0 ? where : undefined;
+}
+
+/**
+ * Joining dates (T-305, D-034). A joining is scheduled for a candidate at Selected and can be
+ * moved; each date change writes a `joining_changes` row. Whether the candidate joined stays a
+ * manual stage move to Joined (`POST /submissions/:id/move`).
+ */
+@Injectable()
+export class JoiningsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(caller: Caller, query: ListJoiningsQuery): Promise<JoiningPage> {
+    const filters: Prisma.JoiningWhereInput[] = [
+      joiningScope(caller),
+      { submission: ACTIVE_SUBMISSION },
+    ];
+    const date = dateFilter(query);
+    if (date) filters.push({ joiningDate: date });
+    if (query.submissionId) filters.push({ submissionId: query.submissionId });
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        submission: {
+          OR: [
+            { candidate: { name: contains } },
+            { requirement: { title: contains } },
+            { requirement: { client: { name: contains } } },
+          ],
+        },
+      });
+    }
+    const where: Prisma.JoiningWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.joining.findMany({
+        where,
+        select: JOINING_SELECT,
+        orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.joining.count({ where }),
+    ]);
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  async findOne(caller: Caller, id: string): Promise<JoiningResponse> {
+    return toResponse(await this.visible(caller, id));
+  }
+
+  /**
+   * Gives a selected candidate a joining date, and writes the first change-log row with it.
+   * 404 outside the caller's scope, 400 unless the stage is Selected, 409 when the candidate
+   * already has one. The stage is not changed: Joined stays a manual move.
+   */
+  async create(
+    caller: Caller,
+    dto: CreateJoiningDto,
+  ): Promise<JoiningResponse> {
+    const submission = await this.prisma.submission.findFirst({
+      where: {
+        AND: [
+          { id: dto.submissionId },
+          submissionScope(caller),
+          ACTIVE_SUBMISSION,
+        ],
+      },
+      select: { id: true, stage: true, joining: { select: { id: true } } },
+    });
+    if (!submission) throw new NotFoundException(NO_SUBMISSION);
+    if (submission.stage !== 'SELECTED') {
+      throw new BadRequestException(NOT_SELECTED);
+    }
+    if (submission.joining) throw new ConflictException(ALREADY_SCHEDULED);
+    const joiningDate = toDbDate(dto.joiningDate);
+    try {
+      const created = await this.prisma.joining.create({
+        data: {
+          submissionId: submission.id,
+          joiningDate,
+          createdById: caller.id,
+          changes: {
+            create: {
+              fromDate: null,
+              toDate: joiningDate,
+              changedById: caller.id,
+              note: dto.note,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      return await this.findOne(caller, created.id);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(ALREADY_SCHEDULED);
+      }
+      throw error;
+    }
+  }
+
+  /** Moves the joining date (a re-done date) and logs who, when, from, to and why. */
+  async update(
+    caller: Caller,
+    id: string,
+    dto: UpdateJoiningDto,
+  ): Promise<JoiningResponse> {
+    const current = await this.visible(caller, id);
+    const joiningDate = toDbDate(dto.joiningDate);
+    if (joiningDate.getTime() === current.joiningDate.getTime()) {
+      throw new BadRequestException(SAME_DATE);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.joining.updateMany({
+        where: { id, joiningDate: current.joiningDate },
+        data: { joiningDate },
+      });
+      if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
+      await tx.joiningChange.create({
+        data: {
+          joiningId: id,
+          fromDate: current.joiningDate,
+          toDate: joiningDate,
+          changedById: caller.id,
+          note: dto.note ?? null,
+        },
+      });
+    });
+    return this.findOne(caller, id);
+  }
+
+  /** The change log of one joining, newest first, paginated. */
+  async changes(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<JoiningChangePage> {
+    await this.visible(caller, id);
+    const where: Prisma.JoiningChangeWhereInput = { joiningId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.joiningChange.findMany({
+        where,
+        select: {
+          id: true,
+          fromDate: true,
+          toDate: true,
+          note: true,
+          changedBy: PERSON,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.joiningChange.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        ...row,
+        fromDate: fromDbDate(row.fromDate),
+        toDate: fromDbDate(row.toDate) as string,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** A joining of an active submission in the caller's scope, or 404. */
+  private async visible(caller: Caller, id: string): Promise<JoiningRow> {
+    const row = await this.prisma.joining.findFirst({
+      where: {
+        AND: [{ id }, joiningScope(caller), { submission: ACTIVE_SUBMISSION }],
+      },
+      select: JOINING_SELECT,
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return row;
+  }
+}

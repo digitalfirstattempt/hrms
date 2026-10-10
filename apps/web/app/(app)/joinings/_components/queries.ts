@@ -1,0 +1,46 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import { unwrap } from "@/lib/api/errors";
+import type { components } from "@/lib/api/schema";
+
+export type Joining = components["schemas"]["JoiningResponse"];
+export type CreateJoiningBody = components["schemas"]["CreateJoiningDto"];
+export type UpdateJoiningBody = components["schemas"]["UpdateJoiningDto"];
+
+/** Every key of this module starts with the slug. */
+const JOININGS = "joinings";
+
+/** One page of joinings in a month (`GET /joinings?month=YYYY-MM`), soonest date first. */
+export function useJoinings(month: string, page: number, pageSize: number, enabled = true) {
+  return useQuery({
+    queryKey: [JOININGS, "list", { month, page, pageSize }],
+    queryFn: () => unwrap(api.GET("/joinings", { params: { query: { month, page, pageSize } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** The change log of one joining, newest first (`GET /joinings/:id/changes`). */
+export function useJoiningChanges(id: string) {
+  return useQuery({
+    queryKey: [JOININGS, "changes", id],
+    queryFn: () => unwrap(api.GET("/joinings/{id}/changes", { params: { path: { id }, query: { page: 1, pageSize: 20 } } })),
+  });
+}
+
+export function useScheduleJoining() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateJoiningBody) => unwrap(api.POST("/joinings", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/** Moves the joining date (`PATCH /joinings/:id`). */
+export function useMoveJoining() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateJoiningBody }) => unwrap(api.PATCH("/joinings/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}

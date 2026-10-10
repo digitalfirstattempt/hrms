@@ -10,6 +10,8 @@ import { EmployeesModule } from './employees/employees.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { HealthModule } from './health/health.module.js';
+import { InterviewsModule } from './interviews/interviews.module.js';
+import { JoiningsModule } from './joinings/joinings.module.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MeetingsModule } from './meetings/meetings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -42,6 +44,8 @@ import { TasksModule } from './tasks/tasks.module.js';
     MeetingsModule,
     NotificationsModule,
     AttendanceModule,
+    InterviewsModule,
+    JoiningsModule,
   ],
 })
 export class AppModule implements NestModule {

@@ -1,0 +1,41 @@
+import { INTERVIEW_STATUSES, type InterviewStatus } from '@fa/shared';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
+import { PaginationQuery } from '../../common/pagination.query.js';
+
+/** Today: the India day. Upcoming: from now, soonest first. Past: before now, latest first. */
+export const INTERVIEW_WHEN = ['TODAY', 'UPCOMING', 'PAST'] as const;
+export type InterviewWhen = (typeof INTERVIEW_WHEN)[number];
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * `q` matches the candidate's name, the job title or the client's name. `from` and `to` are
+ * India days (`YYYY-MM-DD`, both included). Without `when`, newest first.
+ */
+export class ListInterviewsQuery extends PaginationQuery {
+  @ApiPropertyOptional({ enum: INTERVIEW_WHEN })
+  @IsOptional()
+  @IsIn(INTERVIEW_WHEN, { message: 'Choose today, upcoming or past.' })
+  when?: InterviewWhen;
+
+  @ApiPropertyOptional({ enum: INTERVIEW_STATUSES })
+  @IsOptional()
+  @IsIn(INTERVIEW_STATUSES, { message: 'Choose a valid status.' })
+  status?: InterviewStatus;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a candidate from the pipeline.' })
+  submissionId?: string;
+
+  @ApiPropertyOptional({ example: '2026-10-01' })
+  @IsOptional()
+  @Matches(DAY, { message: 'Enter the first day as YYYY-MM-DD.' })
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-10-31' })
+  @IsOptional()
+  @Matches(DAY, { message: 'Enter the last day as YYYY-MM-DD.' })
+  to?: string;
+}

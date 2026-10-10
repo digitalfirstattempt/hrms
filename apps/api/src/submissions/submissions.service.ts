@@ -15,6 +15,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { MOVED_MEANWHILE, moveStage } from './stage-move.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
@@ -32,8 +33,7 @@ export const NO_REQUIREMENT = 'Choose a requirement you work on.';
 export const NOT_OPEN = 'This requirement is not open.';
 export const ALREADY_SUBMITTED =
   'This candidate is already in the pipeline for this requirement.';
-export const MOVED_MEANWHILE =
-  'Someone else just moved this candidate. Refresh to see the new stage.';
+export { MOVED_MEANWHILE };
 
 const PERSON = { select: { id: true, name: true } } as const;
 
@@ -221,19 +221,12 @@ export class SubmissionsService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.submission.updateMany({
-        where: { id, stage: current.stage },
-        data: { stage: dto.stage },
-      });
-      if (count === 0) throw new ConflictException(MOVED_MEANWHILE);
-      await tx.submissionStageChange.create({
-        data: {
-          submissionId: id,
-          fromStage: current.stage,
-          toStage: dto.stage,
-          changedById: caller.id,
-          note: dto.note ?? null,
-        },
+      await moveStage(tx, {
+        submissionId: id,
+        from: current.stage,
+        to: dto.stage,
+        changedById: caller.id,
+        note: dto.note,
       });
     });
     return this.findOne(caller, id);

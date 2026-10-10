@@ -1,0 +1,91 @@
+import { STAGES, type Page, type Stage } from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  SubmissionCandidateSummary,
+  SubmissionPerson,
+  SubmissionRequirementSummary,
+} from '../../submissions/dto/submission.response.js';
+
+/** The pipeline card the joining is for. */
+export class JoiningSubmissionSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: STAGES })
+  stage: Stage;
+
+  @ApiProperty({ type: SubmissionCandidateSummary })
+  candidate: SubmissionCandidateSummary;
+
+  @ApiProperty({ type: SubmissionRequirementSummary })
+  requirement: SubmissionRequirementSummary;
+}
+
+/** The joining date of a selected candidate, and the body of create and update. */
+export class JoiningResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** `YYYY-MM-DD`. */
+  @ApiProperty({ example: '2026-11-03' })
+  joiningDate: string;
+
+  @ApiProperty({ type: JoiningSubmissionSummary })
+  submission: JoiningSubmissionSummary;
+
+  @ApiProperty({ type: SubmissionPerson })
+  createdBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class JoiningPage implements Page<JoiningResponse> {
+  @ApiProperty({ type: [JoiningResponse] })
+  items: JoiningResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** One row of a joining's change log: who set or moved the date, from what to what. */
+export class JoiningChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Null on the first row, when the date was set. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-11-03' })
+  fromDate: string | null;
+
+  @ApiProperty({ example: '2026-11-10' })
+  toDate: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: SubmissionPerson })
+  changedBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class JoiningChangePage implements Page<JoiningChangeResponse> {
+  @ApiProperty({ type: [JoiningChangeResponse] })
+  items: JoiningChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

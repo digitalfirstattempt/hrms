@@ -1076,6 +1076,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/interviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InterviewsController_list"];
+        put?: never;
+        post: operations["InterviewsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/interviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InterviewsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["InterviewsController_update"];
+        trace?: never;
+    };
+    "/interviews/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InterviewsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/joinings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JoiningsController_list"];
+        put?: never;
+        post: operations["JoiningsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/joinings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JoiningsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["JoiningsController_update"];
+        trace?: never;
+    };
+    "/joinings/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JoiningsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2157,6 +2253,132 @@ export interface components {
         RejectLeaveDto: {
             /** @example Two people on the team are already off that week. */
             note: string;
+        };
+        InterviewSubmissionSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            candidate: components["schemas"]["SubmissionCandidateSummary"];
+            requirement: components["schemas"]["SubmissionRequirementSummary"];
+        };
+        InterviewResponse: {
+            /** Format: uuid */
+            id: string;
+            round: number;
+            /** Format: date-time */
+            scheduledAt: string;
+            /** @enum {string} */
+            status: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+            location: string | null;
+            interviewerName: string | null;
+            notes: string | null;
+            submission: components["schemas"]["InterviewSubmissionSummary"];
+            createdBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        InterviewPage: {
+            items: components["schemas"]["InterviewResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        InterviewChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            fromScheduledAt: string | null;
+            /** Format: date-time */
+            toScheduledAt: string;
+            /** @enum {string|null} */
+            fromStatus: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED" | null;
+            /** @enum {string} */
+            toStatus: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+            note: string | null;
+            changedBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        InterviewChangePage: {
+            items: components["schemas"]["InterviewChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateInterviewDto: {
+            /** Format: uuid */
+            submissionId: string;
+            /** Format: date-time */
+            scheduledAt: string;
+            round?: number;
+            location?: string | null;
+            interviewerName?: string | null;
+            notes?: string | null;
+        };
+        UpdateInterviewDto: {
+            /** Format: date-time */
+            scheduledAt?: string;
+            location?: string | null;
+            interviewerName?: string | null;
+            notes?: string | null;
+            /** @enum {string} */
+            status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+            note?: string | null;
+        };
+        JoiningSubmissionSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            candidate: components["schemas"]["SubmissionCandidateSummary"];
+            requirement: components["schemas"]["SubmissionRequirementSummary"];
+        };
+        JoiningResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            submission: components["schemas"]["JoiningSubmissionSummary"];
+            createdBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        JoiningPage: {
+            items: components["schemas"]["JoiningResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        JoiningChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example 2026-11-03 */
+            fromDate: string | null;
+            /** @example 2026-11-10 */
+            toDate: string;
+            note: string | null;
+            changedBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        JoiningChangePage: {
+            items: components["schemas"]["JoiningChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateJoiningDto: {
+            /** Format: uuid */
+            submissionId: string;
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            note?: string | null;
+        };
+        UpdateJoiningDto: {
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            note?: string | null;
         };
     };
     responses: never;
@@ -4986,6 +5208,365 @@ export interface operations {
             };
             /** @description Already decided, cancelled or started. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InterviewsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                when?: "TODAY" | "UPCOMING" | "PAST";
+                status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+                submissionId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewPage"];
+                };
+            };
+        };
+    };
+    InterviewsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInterviewDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewResponse"];
+                };
+            };
+            /** @description Invalid input, or a dropped candidate. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The candidate is not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That round already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InterviewsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InterviewsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInterviewDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone changed it meanwhile. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InterviewsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JoiningsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                month?: string;
+                from?: string;
+                to?: string;
+                submissionId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningPage"];
+                };
+            };
+        };
+    };
+    JoiningsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateJoiningDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningResponse"];
+                };
+            };
+            /** @description Invalid input, or the candidate is not selected. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The candidate is not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The candidate already has a date. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JoiningsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JoiningsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateJoiningDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningResponse"];
+                };
+            };
+            /** @description Invalid input, or the same date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone changed it meanwhile. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JoiningsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

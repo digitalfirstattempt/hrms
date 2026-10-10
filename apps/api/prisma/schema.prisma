@@ -140,6 +140,8 @@ model User {
   stageChanges           SubmissionStageChange[] @relation("StageChangeBy")
   createdInterviews      Interview[]             @relation("InterviewCreatedBy")
   createdJoinings        Joining[]               @relation("JoiningCreatedBy")
+  interviewChanges       InterviewChange[]       @relation("InterviewChangeBy")
+  joiningChanges         JoiningChange[]         @relation("JoiningChangeBy")
   salaryChanges          SalaryChange[]          @relation("SalaryChangeUser")
   salaryChangesMade      SalaryChange[]          @relation("SalaryChangeBy")
   submittedExpenses      Expense[]               @relation("ExpenseSubmittedBy")
@@ -403,23 +405,50 @@ model SubmissionStageChange {
 }
 
 model Interview {
-  id           String          @id @default(uuid())
-  submissionId String
-  round        Int             @default(1)
-  scheduledAt  DateTime
-  status       InterviewStatus @default(SCHEDULED)
-  createdById  String
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  id              String          @id @default(uuid())
+  submissionId    String
+  round           Int             @default(1)
+  scheduledAt     DateTime
+  status          InterviewStatus @default(SCHEDULED)
+  /// Room or video-call link (T-305, D-034).
+  location        String?
+  interviewerName String?
+  notes           String?
+  createdById     String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
-  submission Submission @relation(fields: [submissionId], references: [id])
-  createdBy  User       @relation("InterviewCreatedBy", fields: [createdById], references: [id])
+  submission Submission        @relation(fields: [submissionId], references: [id])
+  createdBy  User              @relation("InterviewCreatedBy", fields: [createdById], references: [id])
+  changes    InterviewChange[]
 
   @@index([submissionId])
   @@index([scheduledAt])
   @@index([status])
   @@index([createdById])
   @@map("interviews")
+}
+
+/// Audit log: one row per change of an interview's time or status, so a re-done round keeps its history (T-305, D-034).
+model InterviewChange {
+  id              String           @id @default(uuid())
+  interviewId     String
+  /// Null on the first row, when the interview is scheduled.
+  fromScheduledAt DateTime?
+  toScheduledAt   DateTime
+  fromStatus      InterviewStatus?
+  toStatus        InterviewStatus
+  changedById     String
+  note            String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  interview Interview @relation(fields: [interviewId], references: [id])
+  changedBy User      @relation("InterviewChangeBy", fields: [changedById], references: [id])
+
+  @@index([interviewId])
+  @@index([changedById])
+  @@map("interview_changes")
 }
 
 /// Joining for a selected submission. Whether the candidate joined is the submission stage.
@@ -431,12 +460,33 @@ model Joining {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  submission Submission @relation(fields: [submissionId], references: [id])
-  createdBy  User       @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+  submission Submission      @relation(fields: [submissionId], references: [id])
+  createdBy  User            @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+  changes    JoiningChange[]
 
   @@index([joiningDate])
   @@index([createdById])
   @@map("joinings")
+}
+
+/// Audit log: one row per change of a joining date, so a re-done date keeps its history (T-305, D-034).
+model JoiningChange {
+  id          String    @id @default(uuid())
+  joiningId   String
+  /// Null on the first row, when the joining is scheduled.
+  fromDate    DateTime? @db.Date
+  toDate      DateTime  @db.Date
+  changedById String
+  note        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  joining   Joining @relation(fields: [joiningId], references: [id])
+  changedBy User    @relation("JoiningChangeBy", fields: [changedById], references: [id])
+
+  @@index([joiningId])
+  @@index([changedById])
+  @@map("joining_changes")
 }
 
 /// A business expense, logged by Owner, Manager or Accounts and approved or rejected (T-503).
