@@ -1,6 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AnnouncementsModule } from './announcements/announcements.module.js';
+import { AttendanceModule } from './attendance/attendance.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CandidatesModule } from './candidates/candidates.module.js';
 import { ClientsModule } from './clients/clients.module.js';
@@ -36,6 +37,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     TasksModule,
     MeetingsModule,
     NotificationsModule,
+    AttendanceModule,
   ],
 })
 export class AppModule implements NestModule {

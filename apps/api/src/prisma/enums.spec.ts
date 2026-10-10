@@ -5,6 +5,7 @@ import {
   EXPENSE_CATEGORIES,
   EXPENSE_STATUSES,
   INTERVIEW_STATUSES,
+  LEAVE_STATUSES,
   NOTIFICATION_KINDS,
   PAYMENT_FREQUENCIES,
   REQUIREMENT_PRIORITIES,
@@ -21,6 +22,7 @@ import {
   ExpenseCategory,
   ExpenseStatus,
   InterviewStatus,
+  LeaveStatus,
   NotificationKind,
   PaymentFrequency,
   RequirementPriority,
@@ -48,6 +50,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['TaskKind', TaskKind, TASK_KINDS],
     ['TaskStatus', TaskStatus, TASK_STATUSES],
     ['NotificationKind', NotificationKind, NOTIFICATION_KINDS],
+    ['LeaveStatus', LeaveStatus, LEAVE_STATUSES],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });

@@ -1,0 +1,72 @@
+import { Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import {
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { ATTENDANCE_LEAD_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { AttendanceService } from './attendance.service.js';
+import {
+  AttendancePage,
+  TeamAttendancePage,
+  TodayAttendanceResponse,
+} from './dto/attendance.response.js';
+import {
+  ListAttendanceQuery,
+  TeamAttendanceQuery,
+} from './dto/list-attendance.query.js';
+
+/**
+ * Attendance (T-402, D-029). Every role checks itself in and out and reads its own days (the
+ * `attendance` NavItem is open to all); leads (`ATTENDANCE_LEAD_ROLES`) also see their people's.
+ * Rows follow `attendanceScope`.
+ */
+@Controller('attendance')
+export class AttendanceController {
+  constructor(private readonly attendance: AttendanceService) {}
+
+  @Get('today')
+  @ApiOkResponse({ type: TodayAttendanceResponse })
+  today(@CurrentUser() user: SessionUser): Promise<TodayAttendanceResponse> {
+    return this.attendance.today(user);
+  }
+
+  @Post('check-in')
+  @HttpCode(200)
+  @ApiOkResponse({ type: TodayAttendanceResponse })
+  @ApiConflictResponse({ description: 'Already checked in today.' })
+  checkIn(@CurrentUser() user: SessionUser): Promise<TodayAttendanceResponse> {
+    return this.attendance.checkIn(user);
+  }
+
+  @Post('check-out')
+  @HttpCode(200)
+  @ApiOkResponse({ type: TodayAttendanceResponse })
+  @ApiConflictResponse({ description: 'Not checked in, or already out.' })
+  checkOut(@CurrentUser() user: SessionUser): Promise<TodayAttendanceResponse> {
+    return this.attendance.checkOut(user);
+  }
+
+  @Get()
+  @ApiOkResponse({ type: AttendancePage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListAttendanceQuery,
+  ): Promise<AttendancePage> {
+    return this.attendance.list(user, query);
+  }
+
+  @Get('team')
+  @Roles(...ATTENDANCE_LEAD_ROLES)
+  @ApiOkResponse({ type: TeamAttendancePage })
+  @ApiForbiddenResponse({ description: 'Only leads see a team board.' })
+  team(
+    @CurrentUser() user: SessionUser,
+    @Query() query: TeamAttendanceQuery,
+  ): Promise<TeamAttendancePage> {
+    return this.attendance.team(user, query);
+  }
+}

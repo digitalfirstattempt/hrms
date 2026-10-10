@@ -1,6 +1,8 @@
 import type { Role } from '@fa/shared';
 import {
   announcementScope,
+  attendancePeopleScope,
+  attendanceScope,
   candidateScope,
   dailyFeedbackScope,
   clientContactScope,
@@ -8,6 +10,7 @@ import {
   expenseScope,
   interviewScope,
   joiningScope,
+  leaveScope,
   meetingScope,
   payslipScope,
   peopleScope,
@@ -293,6 +296,38 @@ describe('data scope', () => {
     );
   });
 
+  describe('attendancePeopleScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      [
+        'MANAGER',
+        {
+          OR: [
+            { id: ME },
+            { reportsToId: ME },
+            { reportsTo: { reportsToId: ME } },
+          ],
+        },
+      ],
+      ['TL', TEAM],
+      ['RECRUITER', { id: ME }],
+      ['ACCOUNTS', { id: ME }],
+    ])('%s', (role, where) => {
+      expect(attendancePeopleScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('attendance and leave follow their person', () => {
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s',
+      (role) => {
+        const user = attendancePeopleScope(as(role));
+        expect(attendanceScope(as(role))).toEqual({ user });
+        expect(leaveScope(as(role))).toEqual({ user });
+      },
+    );
+  });
+
   it('fails closed for a role it does not know', () => {
     const stranger = as('VENDOR' as unknown as Role);
     expect(() => submissionScope(stranger)).toThrow();
@@ -314,6 +349,9 @@ describe('data scope', () => {
     ['peopleScope', peopleScope],
     ['taskScope', taskScope],
     ['meetingScope', meetingScope],
+    ['attendancePeopleScope', attendancePeopleScope],
+    ['attendanceScope', attendanceScope],
+    ['leaveScope', leaveScope],
   ] as const)('%s names the unknown role when it throws', (_name, scope) => {
     const stranger = as('VENDOR' as unknown as Role);
     expect(() => scope(stranger)).toThrow(

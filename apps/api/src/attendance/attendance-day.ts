@@ -1,0 +1,55 @@
+import { isShiftExempt, type AttendanceStatus, type Role } from '@fa/shared';
+import {
+  isWithinShift,
+  kolkataMinuteOfDay,
+  type ShiftMinutes,
+} from '../auth/shift.js';
+import { addDays, indiaDay } from '../common/date-only.js';
+
+const MINUTES_PER_DAY = 24 * 60;
+
+/**
+ * The business day a check-in or check-out at `now` belongs to, `YYYY-MM-DD` (T-402, D-029): the
+ * India date, except in the after-midnight part of an overnight shift (22:00 to 06:00 at 02:00),
+ * which belongs to the day the shift started.
+ */
+export function attendanceDay(shift: ShiftMinutes, now: Date): string {
+  const today = indiaDay(now);
+  const { shiftStartMinute: start, shiftEndMinute: end } = shift;
+  if (start === null || end === null || end > start) return today;
+  return kolkataMinuteOfDay(now) < end ? addDays(today, -1) : today;
+}
+
+/**
+ * Minutes after the shift start at a check-in at `now`; 0 means on time (D-029: no grace yet).
+ * Null when no shift applies: none set, the Owner (never held to a shift, D-028), or `now` outside
+ * the shift (only the Owner can be signed in then).
+ */
+export function lateMinutes(
+  user: ShiftMinutes & { role: Role },
+  now: Date,
+): number | null {
+  const { shiftStartMinute: start, shiftEndMinute: end } = user;
+  if (start === null || end === null || isShiftExempt(user.role)) return null;
+  const minute = kolkataMinuteOfDay(now);
+  if (!isWithinShift(start, end, minute)) return null;
+  return (minute - start + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+}
+
+/** Whole minutes between check-in and check-out; null while still checked in. */
+export function workedMinutes(
+  checkInAt: Date,
+  checkOutAt: Date | null,
+): number | null {
+  if (!checkOutAt) return null;
+  return Math.floor((checkOutAt.getTime() - checkInAt.getTime()) / 60_000);
+}
+
+/** Where someone is on a day: a check-in wins over approved leave (they came in after all). */
+export function attendanceStatus(
+  record: { checkOutAt: Date | null } | null,
+  onLeave: boolean,
+): AttendanceStatus {
+  if (record) return record.checkOutAt ? 'CHECKED_OUT' : 'CHECKED_IN';
+  return onLeave ? 'ON_LEAVE' : 'NOT_CHECKED_IN';
+}

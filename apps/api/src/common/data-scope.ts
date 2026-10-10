@@ -59,7 +59,9 @@ export function clientScope(user: ClientCaller): Prisma.ClientWhereInput {
     case 'MANAGER':
       return { managerId: user.id };
     case 'TL': {
-      const viaRequirements = { requirements: { some: requirementScope(user) } };
+      const viaRequirements = {
+        requirements: { some: requirementScope(user) },
+      };
       return user.reportsToId
         ? { OR: [{ managerId: user.reportsToId }, viaRequirements] }
         : viaRequirements;
@@ -321,6 +323,44 @@ export function meetingScope(user: Caller): Prisma.MeetingWhereInput {
     default:
       return unknownRole(user.role);
   }
+}
+
+/**
+ * Whose attendance and leave a caller sees (T-402, D-029). Everyone sees their own. A TL also their
+ * direct reports; a Manager the chain below them (their reports, Accounts included, and their
+ * reports' reports); the Owner everyone. Who may approve leave is a separate rule:
+ * `canDecideLeave` in the leaves service. Services add the `archivedAt` filter for people.
+ */
+export function attendancePeopleScope(user: Caller): Prisma.UserWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return {
+        OR: [
+          { id: user.id },
+          { reportsToId: user.id },
+          { reportsTo: { reportsToId: user.id } },
+        ],
+      };
+    case 'TL':
+      return team(user);
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return { id: user.id };
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Attendance days follow their person (`attendancePeopleScope`). */
+export function attendanceScope(user: Caller): Prisma.AttendanceDayWhereInput {
+  return { user: attendancePeopleScope(user) };
+}
+
+/** Leave requests follow their person (`attendancePeopleScope`). */
+export function leaveScope(user: Caller): Prisma.LeaveRequestWhereInput {
+  return { user: attendancePeopleScope(user) };
 }
 
 /** Interviews follow their submission. */
