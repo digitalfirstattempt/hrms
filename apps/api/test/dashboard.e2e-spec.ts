@@ -83,17 +83,59 @@ describe('Dashboard (e2e, T-601)', () => {
   const stageCounts = (body: DashboardResponse) =>
     Object.fromEntries(body.pipeline!.map((p) => [p.stage, p.count]));
 
-  /** Retries `check` a few times: the Owner and Accounts read tables other specs write to. */
+  /** The Owner and Accounts checks wait for a moment when no other spec is writing (T-042). */
+  const WAIT_FOR_QUIET = 120_000;
+
+  /**
+   * What the Owner and Accounts tiles count, as one comparable value: a row count and the newest
+   * `updatedAt` per table. Other specs write to the same tables while this one runs.
+   */
+  async function fingerprint() {
+    const tables = [
+      prisma.submission,
+      prisma.expense,
+      prisma.leaveRequest,
+      prisma.interview,
+      prisma.joining,
+      prisma.payslip,
+      prisma.requirement,
+      prisma.attendanceDay,
+      prisma.user,
+    ];
+    const rows = await Promise.all(
+      tables.map((table) =>
+        (table as typeof prisma.user).aggregate({
+          _count: { _all: true },
+          _max: { updatedAt: true },
+        }),
+      ),
+    );
+    return JSON.stringify(rows);
+  }
+
+  /**
+   * Runs `check`, which compares a dashboard response with direct counts. The Owner and Accounts
+   * read tables other specs write to, so a mismatch only counts when nothing changed while `check`
+   * ran; otherwise it runs again (T-042).
+   */
   async function settled(check: () => Promise<void>) {
     let last: unknown;
-    for (let attempt = 0; attempt < 5; attempt++) {
+    for (let attempt = 0; attempt < 1000; attempt++) {
+      const before = await fingerprint();
+      let failure: unknown;
       try {
-        return await check();
+        await check();
       } catch (error) {
-        last = error;
+        failure = error;
       }
+      if ((await fingerprint()) === before) {
+        if (failure) throw failure;
+        return;
+      }
+      last = failure;
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    throw last;
+    throw last ?? new Error('The tables never stopped changing.');
   }
 
   /** Candidate + submission for `owner` on `requirementId`. */
@@ -502,7 +544,7 @@ describe('Dashboard (e2e, T-601)', () => {
         );
       }
     });
-  });
+  }, WAIT_FOR_QUIET);
 
   it('Accounts: finance only, no pipeline', async () => {
     await settled(async () => {
@@ -561,5 +603,5 @@ describe('Dashboard (e2e, T-601)', () => {
         payslips._sum.grossPaise ?? 0,
       );
     });
-  });
+  }, WAIT_FOR_QUIET);
 });
