@@ -26,6 +26,18 @@ describe("paiseToRupeeInput", () => {
     expect(paiseToRupeeInput(0)).toBe("0");
   });
 
+  it("puts one leading minus on negative paise", () => {
+    expect(paiseToRupeeInput(-150)).toBe("-1.50");
+    expect(paiseToRupeeInput(-50)).toBe("-0.50");
+    expect(paiseToRupeeInput(-5)).toBe("-0.05");
+    expect(paiseToRupeeInput(-100)).toBe("-1");
+    expect(paiseToRupeeInput(-3500050)).toBe("-35000.50");
+  });
+
+  it("writes -0 as 0", () => {
+    expect(paiseToRupeeInput(-0)).toBe("0");
+  });
+
   it("round-trips through rupeeInputToPaise", () => {
     for (const paise of [0, 1, 99, 100, 101, 3500050, 1234567899]) {
       expect(rupeeInputToPaise(paiseToRupeeInput(paise))).toBe(paise);

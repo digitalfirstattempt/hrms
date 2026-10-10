@@ -10,11 +10,17 @@ export function formatPaise(paise: number): string {
   return INR.format(paise / 100);
 }
 
-/** Paise as the rupee text a user would type: 3500050 → "35000.50", 3500000 → "35000". */
+/**
+ * Paise as the rupee text a user would type: 3500050 → "35000.50", 3500000 → "35000".
+ * Negative paise keep one leading sign: -150 → "-1.50", -50 → "-0.50". `rupeeInputToPaise`
+ * still rejects that text, since amount fields take zero or more.
+ */
 export function paiseToRupeeInput(paise: number): string {
-  const rupees = Math.trunc(paise / 100);
-  const rest = paise % 100;
-  return rest === 0 ? String(rupees) : `${rupees}.${String(rest).padStart(2, "0")}`;
+  const sign = paise < 0 ? "-" : "";
+  const abs = Math.abs(paise);
+  const rupees = Math.trunc(abs / 100);
+  const rest = abs % 100;
+  return sign + (rest === 0 ? String(rupees) : `${rupees}.${String(rest).padStart(2, "0")}`);
 }
 
 /**
