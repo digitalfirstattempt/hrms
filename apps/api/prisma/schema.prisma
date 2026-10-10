@@ -1,7 +1,9 @@
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "esm"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  moduleFormat    = "esm"
+  /// Partial unique indexes (T-507, D-029): one non-archived payslip per person per month.
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -148,6 +150,7 @@ model User {
   feedbackReviewed       DailyFeedback[]         @relation("FeedbackReviewedBy")
   payslips               Payslip[]               @relation("PayslipEmployee")
   payslipsGenerated      Payslip[]               @relation("PayslipGeneratedBy")
+  payslipsVoided         PayslipVoid[]           @relation("PayslipVoidedBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -678,25 +681,51 @@ model Notification {
 
 /// One employee's pay for one calendar month (T-504, D-027). Written by a payroll run, never edited:
 /// `grossPaise` is a copy of `users.salaryPaise` at the time of the run, so a later raise doesn't change it.
+/// A wrong one is voided (T-507, D-029): archived, with a `payslip_voids` row, and the next run writes it again.
 model Payslip {
-  id            String   @id @default(uuid())
+  id            String    @id @default(uuid())
   /// Human code, shown as PAY-0001.
-  code          Int      @unique @default(autoincrement())
+  code          Int       @unique @default(autoincrement())
   userId        String
   /// First day of the month paid for (business date, `@db.Date`).
-  month         DateTime @db.Date
+  month         DateTime  @db.Date
   /// Gross pay for the month, integer paise, always > 0. Net pay equals it until deductions exist (D-027).
   grossPaise    Int
   /// Who ran the payroll that wrote it (Owner or Accounts).
   generatedById String
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  /// Set when the payslip is voided (T-507). Voided payslips are hidden and free the month for a re-issue.
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  user        User @relation("PayslipEmployee", fields: [userId], references: [id])
-  generatedBy User @relation("PayslipGeneratedBy", fields: [generatedById], references: [id])
+  user        User         @relation("PayslipEmployee", fields: [userId], references: [id])
+  generatedBy User         @relation("PayslipGeneratedBy", fields: [generatedById], references: [id])
+  /// The void of this payslip, when it was voided.
+  voided      PayslipVoid? @relation("PayslipVoided")
+  /// The void this payslip re-issues, when a run wrote it after one.
+  replaces    PayslipVoid? @relation("PayslipReplacement")
 
-  @@unique([userId, month])
+  @@unique([userId, month], where: raw("\"archivedAt\" IS NULL"))
   @@index([month])
   @@index([generatedById])
   @@map("payslips")
+}
+
+/// Audit log: one row per voided payslip (T-507, D-029). Who voided it, when (`createdAt`) and why;
+/// from = the voided payslip, to = the payslip the next run wrote in its place (null until then).
+model PayslipVoid {
+  id            String   @id @default(uuid())
+  payslipId     String   @unique
+  replacementId String?  @unique
+  reason        String
+  voidedById    String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  payslip     Payslip  @relation("PayslipVoided", fields: [payslipId], references: [id])
+  replacement Payslip? @relation("PayslipReplacement", fields: [replacementId], references: [id])
+  voidedBy    User     @relation("PayslipVoidedBy", fields: [voidedById], references: [id])
+
+  @@index([voidedById])
+  @@map("payslip_voids")
 }
