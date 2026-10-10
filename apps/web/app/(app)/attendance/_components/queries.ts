@@ -1,0 +1,83 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import { unwrap } from "@/lib/api/errors";
+import type { components, operations } from "@/lib/api/schema";
+
+export type TodayAttendance = components["schemas"]["TodayAttendanceResponse"];
+export type AttendanceDay = components["schemas"]["AttendanceResponse"];
+export type TeamAttendanceRow = components["schemas"]["TeamAttendanceRow"];
+export type Leave = components["schemas"]["LeaveResponse"];
+export type CreateLeaveBody = components["schemas"]["CreateLeaveDto"];
+export type AttendanceListParams = NonNullable<operations["AttendanceController_list"]["parameters"]["query"]>;
+export type TeamAttendanceParams = NonNullable<operations["AttendanceController_team"]["parameters"]["query"]>;
+export type LeaveListParams = NonNullable<operations["LeavesController_list"]["parameters"]["query"]>;
+
+/** Every key of this module starts with the slug, so one invalidation refreshes check-ins, the board and leave. */
+const ATTENDANCE = "attendance";
+
+/** The caller's day (`GET /attendance/today`): shift, status and today's check-in. */
+export function useTodayAttendance() {
+  return useQuery({
+    queryKey: [ATTENDANCE, "today"],
+    queryFn: () => unwrap(api.GET("/attendance/today")),
+  });
+}
+
+/** Check in or out. Both answer the new `today`. */
+export function useCheck() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: "in" | "out") =>
+      action === "in" ? unwrap(api.POST("/attendance/check-in")) : unwrap(api.POST("/attendance/check-out")),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+  });
+}
+
+/** One page of attendance days (`GET /attendance`). */
+export function useAttendanceDays(params: AttendanceListParams) {
+  return useQuery({
+    queryKey: [ATTENDANCE, "days", params],
+    queryFn: () => unwrap(api.GET("/attendance", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the team board for a day (`GET /attendance/team`). Leads only. */
+export function useTeamAttendance(params: TeamAttendanceParams) {
+  return useQuery({
+    queryKey: [ATTENDANCE, "team", params],
+    queryFn: () => unwrap(api.GET("/attendance/team", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of leave requests (`GET /leaves`). */
+export function useLeaves(params: LeaveListParams) {
+  return useQuery({
+    queryKey: [ATTENDANCE, "leaves", params],
+    queryFn: () => unwrap(api.GET("/leaves", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCreateLeave() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateLeaveBody) => unwrap(api.POST("/leaves", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+  });
+}
+
+/** Approve (note optional), reject (note required) or cancel (own leave, note optional). */
+export function useChangeLeave() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action, note }: { id: string; action: "approve" | "reject" | "cancel"; note: string }) => {
+      const params = { path: { id } };
+      if (action === "reject") return unwrap(api.POST("/leaves/{id}/reject", { params, body: { note } }));
+      if (action === "approve") return unwrap(api.POST("/leaves/{id}/approve", { params, body: { note: note || null } }));
+      return unwrap(api.POST("/leaves/{id}/cancel", { params, body: { note: note || null } }));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+  });
+}

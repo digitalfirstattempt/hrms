@@ -1,0 +1,67 @@
+"use client";
+
+import { ROLE_LABEL, canAccess, findNavItem, isAttendanceLead } from "@fa/shared";
+import { CalendarPlus, Lock } from "lucide-react";
+import { useState } from "react";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { PageHeader } from "@/components/patterns/page-header";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCurrentUser } from "@/lib/session";
+import { LeaveFormSheet } from "./leave-form-sheet";
+import { LeaveList } from "./leave-list";
+import { MyAttendance } from "./my-attendance";
+import { TeamBoard } from "./team-board";
+import { useListParams } from "./use-list-params";
+
+const TABS = ["mine", "team", "leave"] as const;
+type Tab = (typeof TABS)[number];
+
+/**
+ * Attendance (T-402, D-029): an explicit check-in and check-out (signing in never checks anyone in), the day's late
+ * mark from the shift (D-028), the team board for leads, and leave with approval one level up. Every role opens it;
+ * the role checks here only pick the tabs, the API decides who sees and does what.
+ */
+export function AttendanceView() {
+  const me = useCurrentUser();
+  const item = findNavItem("attendance", me.role);
+  const { get, setParams } = useListParams();
+  const [asking, setAsking] = useState(false);
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
+
+  const lead = isAttendanceLead(me.role);
+  const requested = TABS.find((t) => t === get("tab")) ?? "mine";
+  const tab: Tab = requested === "team" && !lead ? "mine" : requested;
+
+  return (
+    <>
+      <PageHeader
+        title={item.title}
+        description="Check in when you start work and check out when you finish. Ask for leave here too."
+        actions={
+          <Button onClick={() => setAsking(true)}>
+            <CalendarPlus /> Ask for leave
+          </Button>
+        }
+      />
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "mine" ? null : v, page: null, q: null, view: null })} className="mb-4">
+        <TabsList>
+          <TabsTrigger value="mine">My attendance</TabsTrigger>
+          {lead && <TabsTrigger value="team">Team</TabsTrigger>}
+          <TabsTrigger value="leave">Leave</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {tab === "mine" && <MyAttendance />}
+      {tab === "team" && <TeamBoard />}
+      {tab === "leave" && <LeaveList lead={lead} />}
+      <LeaveFormSheet
+        open={asking}
+        onOpenChange={setAsking}
+        onDone={() => setParams({ tab: "leave", view: null, page: null, q: null })}
+      />
+    </>
+  );
+}
