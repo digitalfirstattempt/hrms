@@ -1,0 +1,1510 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { ROLES, type Role } from '@fa/shared';
+import request from 'supertest';
+import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/app.setup.js';
+import { hashPassword } from './../src/auth/password.js';
+import {
+  announcementScope,
+  attendancePeopleScope,
+  attendanceScope,
+  candidateScope,
+  clientContactScope,
+  clientScope,
+  dailyFeedbackScope,
+  expenseScope,
+  interviewScope,
+  joiningScope,
+  leadScope,
+  leaveScope,
+  meetingScope,
+  payslipScope,
+  peopleScope,
+  requirementScope,
+  stageChangeScope,
+  submissionScope,
+  taskScope,
+  userEditScope,
+} from './../src/common/data-scope.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+
+const PASSWORD = 'correct-horse-battery';
+
+type TestUser = { id: string; email: string; role: Role };
+
+/** A random Indian mobile number in its stored form (10 digits). */
+function randomPhone(): string {
+  return `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+}
+
+/** What a call answers: success (200 or 201), 403 (route `@Roles`) or 404 (outside the scope). */
+type Exp = 'OK' | 403 | 404;
+/** One entry per role, in `ROLE_ORDER`: Owner, Manager, Team Lead, Recruiter, Accounts. */
+type Row = readonly [Exp, Exp, Exp, Exp, Exp];
+/** The ids a role sees in a list (labels of fixture rows), 403 when `@Roles` keeps it out, or 'ANY' when only the 200 is checked. */
+type Visible = readonly string[] | 403 | 'ANY';
+type ListRow = readonly [Visible, Visible, Visible, Visible, Visible];
+
+const ROLE_ORDER = [
+  'BOSS',
+  'MANAGER',
+  'TL',
+  'RECRUITER',
+  'ACCOUNTS',
+] as const satisfies readonly Role[];
+
+const NO = 403;
+const OK = 'OK';
+
+// T-024: every role against every scoped model, read and write, through the HTTP routes, then
+// every builder of `common/data-scope.ts` directly (including the ones with no route).
+describe('Data scope role matrix (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  const TAG = randomUUID().slice(0, 8);
+  const DAY = '2001-02-03';
+  const MONTH = '2001-02';
+  const DAY_DATE = new Date(`${DAY}T00:00:00.000Z`);
+
+  const userIds: string[] = [];
+
+  async function createDeepa(
+    role: Role,
+    reportsToId: string | null = null,
+  ): Promise<TestUser> {
+    const user = await prisma.user.create({
+      data: {
+        name: 'Deepa',
+        email: `deepa+${randomUUID()}@example.test`,
+        passwordHash: await hashPassword(PASSWORD),
+        role,
+        reportsToId,
+      },
+      select: { id: true, email: true, role: true },
+    });
+    userIds.push(user.id);
+    return user;
+  }
+
+  /** Signs in as this user and returns the `fa_session=...` cookie. */
+  async function sessionFor(user: TestUser) {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email: user.email, password: PASSWORD })
+      .expect(200);
+    const header = res.headers['set-cookie'] as unknown as string[];
+    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
+  }
+
+  const http = () => request(app.getHttpServer());
+
+  function get(cookie: string, path: string) {
+    return http().get(`/api/v1${path}`).set('Cookie', cookie);
+  }
+
+  function post(cookie: string, path: string, body: object = {}) {
+    return http()
+      .post(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  }
+
+  function patch(cookie: string, path: string, body: object) {
+    return http()
+      .patch(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  }
+
+  // ---- fixtures -------------------------------------------------------------------------------
+
+  type UserKey =
+    | 'boss'
+    | 'mgrA'
+    | 'mgrB'
+    | 'tlA'
+    | 'tlB'
+    | 'tlNoLine'
+    | 'recA'
+    | 'recB'
+    | 'recNoTl'
+    | 'acc';
+  const USER_KEYS: readonly UserKey[] = [
+    'boss',
+    'mgrA',
+    'mgrB',
+    'tlA',
+    'tlB',
+    'tlNoLine',
+    'recA',
+    'recB',
+    'recNoTl',
+    'acc',
+  ];
+
+  type SessionLike = { id: string; role: Role; reportsToId: string | null };
+  let users: Record<UserKey, SessionLike>;
+  /** The caller for each role in the HTTP matrix: the Owner, Manager A, TL A, recruiter A, Accounts. */
+  let actor: Record<Role, UserKey>;
+  let cookies: Record<Role, string>;
+
+  /** Fixture ids by label, per model. Labels: A is inside Manager A's chain, B outside. */
+  let fx: Record<string, string> = {};
+  let fixtureIdsOf: (prefix: string) => string[];
+
+  /** Rows the writes in the matrix change, so the cleanup and the resets can find them. */
+  const created = {
+    leaveIds: [] as string[],
+    submissionIds: [] as string[],
+  };
+
+  beforeAll(async () => {
+    const moduleRef: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.listen(0, '127.0.0.1');
+    prisma = app.get(PrismaService);
+
+    const boss = await createDeepa('BOSS');
+    const mgrA = await createDeepa('MANAGER', boss.id);
+    const mgrB = await createDeepa('MANAGER', boss.id);
+    const tlA = await createDeepa('TL', mgrA.id);
+    const tlB = await createDeepa('TL', mgrB.id);
+    const tlNoLine = await createDeepa('TL', null);
+    const recA = await createDeepa('RECRUITER', tlA.id);
+    const recB = await createDeepa('RECRUITER', tlB.id);
+    const recNoTl = await createDeepa('RECRUITER', null);
+    const acc = await createDeepa('ACCOUNTS', mgrA.id);
+    const byKey: Record<UserKey, TestUser> = {
+      boss,
+      mgrA,
+      mgrB,
+      tlA,
+      tlB,
+      tlNoLine,
+      recA,
+      recB,
+      recNoTl,
+      acc,
+    };
+    const lines: Record<UserKey, string | null> = {
+      boss: null,
+      mgrA: boss.id,
+      mgrB: boss.id,
+      tlA: mgrA.id,
+      tlB: mgrB.id,
+      tlNoLine: null,
+      recA: tlA.id,
+      recB: tlB.id,
+      recNoTl: null,
+      acc: mgrA.id,
+    };
+    users = Object.fromEntries(
+      USER_KEYS.map((k) => [
+        k,
+        { id: byKey[k].id, role: byKey[k].role, reportsToId: lines[k] },
+      ]),
+    ) as Record<UserKey, SessionLike>;
+    actor = {
+      BOSS: 'boss',
+      MANAGER: 'mgrA',
+      TL: 'tlA',
+      RECRUITER: 'recA',
+      ACCOUNTS: 'acc',
+    };
+    cookies = Object.fromEntries(
+      await Promise.all(
+        ROLE_ORDER.map(
+          async (role) => [role, await sessionFor(byKey[actor[role]])] as const,
+        ),
+      ),
+    ) as Record<Role, string>;
+
+    const f = fx;
+
+    // Clients and contacts: A is Manager A's, B is Manager B's.
+    const clientA = await prisma.client.create({
+      data: {
+        name: `Deepa client A ${TAG}`,
+        managerId: mgrA.id,
+        createdById: boss.id,
+      },
+    });
+    const clientB = await prisma.client.create({
+      data: {
+        name: `Deepa client B ${TAG}`,
+        managerId: mgrB.id,
+        createdById: boss.id,
+      },
+    });
+    f.clientA = clientA.id;
+    f.clientB = clientB.id;
+    f.contactA = (
+      await prisma.clientContact.create({
+        data: { clientId: clientA.id, name: `Deepa contact A ${TAG}` },
+      })
+    ).id;
+    f.contactB = (
+      await prisma.clientContact.create({
+        data: { clientId: clientB.id, name: `Deepa contact B ${TAG}` },
+      })
+    ).id;
+
+    // Requirements, assigned to the A and B recruiters.
+    const reqA = await prisma.requirement.create({
+      data: {
+        clientId: clientA.id,
+        title: `Deepa requirement A ${TAG}`,
+        createdById: mgrA.id,
+        assignments: {
+          create: { userId: recA.id, assignedById: mgrA.id },
+        },
+      },
+    });
+    const reqB = await prisma.requirement.create({
+      data: {
+        clientId: clientB.id,
+        title: `Deepa requirement B ${TAG}`,
+        createdById: mgrB.id,
+        assignments: {
+          create: { userId: recB.id, assignedById: mgrB.id },
+        },
+      },
+    });
+    f.reqA = reqA.id;
+    f.reqB = reqB.id;
+
+    // Candidates and submissions. candM is Manager A's own, with no submission.
+    const candA = await prisma.candidate.create({
+      data: {
+        name: `Deepa candidate A ${TAG}`,
+        phone: randomPhone(),
+        ownerId: recA.id,
+      },
+    });
+    const candB = await prisma.candidate.create({
+      data: {
+        name: `Deepa candidate B ${TAG}`,
+        phone: randomPhone(),
+        ownerId: recB.id,
+      },
+    });
+    const candM = await prisma.candidate.create({
+      data: {
+        name: `Deepa candidate M ${TAG}`,
+        phone: randomPhone(),
+        ownerId: mgrA.id,
+      },
+    });
+    f.candA = candA.id;
+    f.candB = candB.id;
+    f.candM = candM.id;
+    const subA = await prisma.submission.create({
+      data: { candidateId: candA.id, requirementId: reqA.id, ownerId: recA.id },
+    });
+    const subB = await prisma.submission.create({
+      data: { candidateId: candB.id, requirementId: reqB.id, ownerId: recB.id },
+    });
+    f.subA = subA.id;
+    f.subB = subB.id;
+    created.submissionIds.push(subA.id, subB.id);
+
+    // Interviews, joinings and stage-change log rows hang off the submissions.
+    f.interviewA = (
+      await prisma.interview.create({
+        data: {
+          submissionId: subA.id,
+          scheduledAt: new Date('2099-01-01T05:00:00.000Z'),
+          createdById: recA.id,
+        },
+      })
+    ).id;
+    f.interviewB = (
+      await prisma.interview.create({
+        data: {
+          submissionId: subB.id,
+          scheduledAt: new Date('2099-01-01T05:00:00.000Z'),
+          createdById: recB.id,
+        },
+      })
+    ).id;
+    f.joiningA = (
+      await prisma.joining.create({
+        data: {
+          submissionId: subA.id,
+          joiningDate: DAY_DATE,
+          createdById: recA.id,
+        },
+      })
+    ).id;
+    f.joiningB = (
+      await prisma.joining.create({
+        data: {
+          submissionId: subB.id,
+          joiningDate: DAY_DATE,
+          createdById: recB.id,
+        },
+      })
+    ).id;
+    f.stageA = (
+      await prisma.submissionStageChange.create({
+        data: {
+          submissionId: subA.id,
+          toStage: 'INTERESTED',
+          changedById: recA.id,
+        },
+      })
+    ).id;
+    f.stageB = (
+      await prisma.submissionStageChange.create({
+        data: {
+          submissionId: subB.id,
+          toStage: 'INTERESTED',
+          changedById: recB.id,
+        },
+      })
+    ).id;
+
+    // Leads: A is a TL A lead, B a Manager B lead.
+    f.leadA = (
+      await prisma.lead.create({
+        data: {
+          name: `Deepa lead A ${TAG}`,
+          phone: randomPhone(),
+          source: 'NAUKRI',
+          ownerId: tlA.id,
+        },
+      })
+    ).id;
+    f.leadB = (
+      await prisma.lead.create({
+        data: {
+          name: `Deepa lead B ${TAG}`,
+          phone: randomPhone(),
+          source: 'NAUKRI',
+          ownerId: mgrB.id,
+        },
+      })
+    ).id;
+
+    // Expenses: A is logged by Accounts (Manager A's report), B by Manager B.
+    f.expenseA = (
+      await prisma.expense.create({
+        data: {
+          title: `Deepa expense A ${TAG}`,
+          category: 'OTHER',
+          amountPaise: 100,
+          spentOn: DAY_DATE,
+          submittedById: acc.id,
+        },
+      })
+    ).id;
+    f.expenseB = (
+      await prisma.expense.create({
+        data: {
+          title: `Deepa expense B ${TAG}`,
+          category: 'OTHER',
+          amountPaise: 100,
+          spentOn: DAY_DATE,
+          submittedById: mgrB.id,
+        },
+      })
+    ).id;
+
+    f.payslipA = (
+      await prisma.payslip.create({
+        data: {
+          userId: recA.id,
+          month: new Date(`${MONTH}-01T00:00:00.000Z`),
+          grossPaise: 100,
+          generatedById: boss.id,
+        },
+      })
+    ).id;
+
+    // Announcements by the Owner, Manager A, TL A and Manager B.
+    const announce = async (authorId: string, label: string) =>
+      (
+        await prisma.announcement.create({
+          data: {
+            title: `Deepa announcement ${label} ${TAG}`,
+            body: 'Deepa',
+            createdById: authorId,
+          },
+        })
+      ).id;
+    f.annBoss = await announce(boss.id, 'boss');
+    f.annMgrA = await announce(mgrA.id, 'mgrA');
+    f.annTlA = await announce(tlA.id, 'tlA');
+    f.annMgrB = await announce(mgrB.id, 'mgrB');
+
+    // Daily feedback by recruiter A, recruiter B and TL A.
+    const feedback = async (authorId: string, label: string) =>
+      (
+        await prisma.dailyFeedback.create({
+          data: { authorId, date: DAY_DATE, body: `Deepa ${label} ${TAG}` },
+        })
+      ).id;
+    f.feedbackA = await feedback(recA.id, 'recA');
+    f.feedbackB = await feedback(recB.id, 'recB');
+    f.feedbackT = await feedback(tlA.id, 'tlA');
+
+    // Tasks: given to the A and B recruiters by their Managers.
+    f.taskA = (
+      await prisma.task.create({
+        data: {
+          title: `Deepa task A ${TAG}`,
+          assigneeId: recA.id,
+          createdById: mgrA.id,
+        },
+      })
+    ).id;
+    f.taskB = (
+      await prisma.task.create({
+        data: {
+          title: `Deepa task B ${TAG}`,
+          assigneeId: recB.id,
+          createdById: mgrB.id,
+        },
+      })
+    ).id;
+
+    // Meetings: organised by the TLs, attended by their recruiters.
+    f.meetingA = (
+      await prisma.meeting.create({
+        data: {
+          title: `Deepa meeting A ${TAG}`,
+          startsAt: new Date('2099-01-01T05:00:00.000Z'),
+          endsAt: new Date('2099-01-01T06:00:00.000Z'),
+          organizerId: tlA.id,
+          attendees: { create: { userId: recA.id } },
+        },
+      })
+    ).id;
+    f.meetingB = (
+      await prisma.meeting.create({
+        data: {
+          title: `Deepa meeting B ${TAG}`,
+          startsAt: new Date('2099-01-01T05:00:00.000Z'),
+          endsAt: new Date('2099-01-01T06:00:00.000Z'),
+          organizerId: tlB.id,
+          attendees: { create: { userId: recB.id } },
+        },
+      })
+    ).id;
+
+    // Attendance and leave: recruiter A, recruiter B and Accounts.
+    const attendance = async (userId: string) =>
+      (
+        await prisma.attendanceDay.create({
+          data: {
+            userId,
+            day: DAY_DATE,
+            checkInAt: new Date(`${DAY}T04:00:00Z`),
+          },
+        })
+      ).id;
+    f.attendanceRecA = await attendance(recA.id);
+    f.attendanceRecB = await attendance(recB.id);
+    f.attendanceAcc = await attendance(acc.id);
+    const leave = async (userId: string, label: string) => {
+      const id = (
+        await prisma.leaveRequest.create({
+          data: {
+            userId,
+            startDate: DAY_DATE,
+            endDate: DAY_DATE,
+            reason: `Deepa leave ${label} ${TAG}`,
+          },
+        })
+      ).id;
+      created.leaveIds.push(id);
+      return id;
+    };
+    f.leaveA = await leave(recA.id, 'A');
+    f.leaveB = await leave(recB.id, 'B');
+    f.leaveAcc = await leave(acc.id, 'acc');
+
+    // Users are rows too (employee edits, people scopes).
+    for (const key of USER_KEYS) f[`user_${key}`] = users[key].id;
+
+    fixtureIdsOf = (prefix) =>
+      Object.entries(fx)
+        .filter(([label]) => label.startsWith(prefix))
+        .map(([, id]) => id);
+  });
+
+  afterAll(async () => {
+    const leaveIds = created.leaveIds;
+    const where = (field: string, list: string[]) => ({
+      where: { [field]: { in: list } },
+    });
+    await prisma.notification.deleteMany(where('userId', userIds));
+    await prisma.leaveStatusChange.deleteMany(
+      where('leaveRequestId', leaveIds),
+    );
+    await prisma.leaveRequest.deleteMany(where('id', leaveIds));
+    await prisma.attendanceDay.deleteMany(where('userId', userIds));
+    await prisma.meetingAttendee.deleteMany(where('userId', userIds));
+    await prisma.meeting.deleteMany(where('organizerId', userIds));
+    await prisma.task.deleteMany(where('createdById', userIds));
+    await prisma.dailyFeedback.deleteMany(where('authorId', userIds));
+    await prisma.announcement.deleteMany(where('createdById', userIds));
+    await prisma.payslipVoid.deleteMany(where('voidedById', userIds));
+    await prisma.payslip.deleteMany(where('userId', userIds));
+    await prisma.expenseStatusChange.deleteMany(where('changedById', userIds));
+    await prisma.expense.deleteMany(where('submittedById', userIds));
+    await prisma.lead.deleteMany(where('ownerId', userIds));
+    await prisma.joining.deleteMany(where('createdById', userIds));
+    await prisma.interview.deleteMany(where('createdById', userIds));
+    await prisma.submissionStageChange.deleteMany(
+      where('submissionId', created.submissionIds),
+    );
+    await prisma.submission.deleteMany(where('id', created.submissionIds));
+    await prisma.candidate.deleteMany(where('ownerId', userIds));
+    await prisma.requirementAssignment.deleteMany(
+      where('assignedById', userIds),
+    );
+    await prisma.requirement.deleteMany(where('createdById', userIds));
+    await prisma.clientContact.deleteMany(
+      where('clientId', [fx.clientA, fx.clientB].filter(Boolean)),
+    );
+    await prisma.client.deleteMany(where('createdById', userIds));
+    await prisma.user.updateMany({
+      where: { id: { in: userIds } },
+      data: { reportsToId: null },
+    });
+    await prisma.user.deleteMany(where('id', userIds));
+    await app.close();
+  });
+
+  // ---- matrix helpers --------------------------------------------------------------------------
+
+  function assertStatus(status: number, expected: Exp, body: unknown) {
+    const message = JSON.stringify(body);
+    if (expected === 'OK') {
+      expect([200, 201], message).toContain(status);
+    } else {
+      expect(status, message).toBe(expected);
+    }
+  }
+
+  const rowCases = (row: Row) =>
+    ROLE_ORDER.map((role, i) => [role, row[i]] as const);
+
+  /** List: each role sees exactly the labelled rows (fixtures only), or gets 403. */
+  function listMatrix(
+    model: string,
+    path: () => string,
+    labels: readonly string[],
+    visible: ListRow,
+    idOf: (item: Record<string, unknown>) => string = (item) =>
+      item.id as string,
+  ) {
+    it.each(ROLE_ORDER.map((role, i) => [role, visible[i]] as const))(
+      `${model}: list as %s`,
+      async (role, expected) => {
+        const res = await get(cookies[role], path());
+        if (expected === 403) {
+          expect(res.status, JSON.stringify(res.body)).toBe(403);
+          return;
+        }
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        if (expected === 'ANY') return;
+        const mine = new Map(labels.map((label) => [fx[label], label]));
+        const seen = (res.body.items as Record<string, unknown>[])
+          .map((item) => mine.get(idOf(item)))
+          .filter((label): label is string => label !== undefined);
+        expect(seen.sort()).toEqual([...expected].sort());
+      },
+    );
+  }
+
+  /** Read one row by id: A is in Manager A's chain, B is not. */
+  function readMatrix(
+    model: string,
+    path: (id: string) => string,
+    targets: { A: string; B: string },
+    A: Row,
+    B: Row,
+  ) {
+    for (const [which, expected] of [
+      ['A', A],
+      ['B', B],
+    ] as const) {
+      it.each(rowCases(expected))(
+        `${model}: read ${which} as %s -> %s`,
+        async (role, exp) => {
+          const res = await get(cookies[role], path(fx[targets[which]]));
+          assertStatus(res.status, exp, res.body);
+        },
+      );
+    }
+  }
+
+  /** Write one row: 403 from `@Roles`, 404 outside the scope, success otherwise. */
+  function writeMatrix(
+    model: string,
+    call: (cookie: string, id: string) => request.Test,
+    targets: { A: string; B: string },
+    A: Row,
+    B: Row,
+    reset: () => Promise<void> = async () => {},
+  ) {
+    for (const [which, expected] of [
+      ['A', A],
+      ['B', B],
+    ] as const) {
+      it.each(rowCases(expected))(
+        `${model}: write ${which} as %s -> %s`,
+        async (role, exp) => {
+          await reset();
+          const res = await call(cookies[role], fx[targets[which]]);
+          assertStatus(res.status, exp, res.body);
+        },
+      );
+    }
+  }
+
+  // ---- HTTP matrix -----------------------------------------------------------------------------
+
+  describe('clients and contacts', () => {
+    listMatrix(
+      'clients',
+      () => `/clients?pageSize=100&q=${TAG}`,
+      ['clientA', 'clientB'],
+      [
+        ['clientA', 'clientB'],
+        ['clientA'],
+        ['clientA'],
+        NO,
+        ['clientA', 'clientB'],
+      ],
+    );
+    readMatrix(
+      'clients',
+      (id) => `/clients/${id}`,
+      { A: 'clientA', B: 'clientB' },
+      [OK, OK, OK, 403, OK],
+      [OK, 404, 404, 403, OK],
+    );
+    writeMatrix(
+      'clients',
+      (cookie, id) => patch(cookie, `/clients/${id}`, { industry: 'Deepa' }),
+      { A: 'clientA', B: 'clientB' },
+      [OK, OK, 403, 403, 403],
+      [OK, 404, 403, 403, 403],
+    );
+    readMatrix(
+      'client contacts',
+      (id) => `/clients/${id}/contacts`,
+      { A: 'clientA', B: 'clientB' },
+      [OK, OK, OK, 403, OK],
+      [OK, 404, 404, 403, OK],
+    );
+    writeMatrix(
+      'client contacts',
+      (cookie, id) => {
+        const clientId = id === fx.contactA ? fx.clientA : fx.clientB;
+        return patch(cookie, `/clients/${clientId}/contacts/${id}`, {
+          designation: 'Deepa',
+        });
+      },
+      { A: 'contactA', B: 'contactB' },
+      [OK, OK, 403, 403, 403],
+      [OK, 404, 403, 403, 403],
+    );
+  });
+
+  describe('requirements', () => {
+    listMatrix(
+      'requirements',
+      () => `/requirements?pageSize=100&q=${TAG}`,
+      ['reqA', 'reqB'],
+      [['reqA', 'reqB'], ['reqA'], ['reqA'], ['reqA'], NO],
+    );
+    readMatrix(
+      'requirements',
+      (id) => `/requirements/${id}`,
+      { A: 'reqA', B: 'reqB' },
+      [OK, OK, OK, OK, 403],
+      [OK, 404, 404, 404, 403],
+    );
+    writeMatrix(
+      'requirements',
+      (cookie, id) =>
+        patch(cookie, `/requirements/${id}`, { location: 'Deepa' }),
+      { A: 'reqA', B: 'reqB' },
+      [OK, OK, 403, 403, 403],
+      [OK, 404, 403, 403, 403],
+    );
+  });
+
+  describe('candidates', () => {
+    listMatrix(
+      'candidates',
+      () => `/candidates?pageSize=100&q=${TAG}`,
+      ['candA', 'candB', 'candM'],
+      [
+        ['candA', 'candB', 'candM'],
+        ['candA', 'candM'],
+        ['candA'],
+        ['candA'],
+        NO,
+      ],
+    );
+    readMatrix(
+      'candidates',
+      (id) => `/candidates/${id}`,
+      { A: 'candA', B: 'candB' },
+      [OK, OK, OK, OK, 403],
+      [OK, 404, 404, 404, 403],
+    );
+    writeMatrix(
+      'candidates',
+      (cookie, id) => patch(cookie, `/candidates/${id}`, { notes: 'Deepa' }),
+      { A: 'candA', B: 'candB' },
+      [OK, OK, OK, OK, 403],
+      [OK, 404, 404, 404, 403],
+    );
+  });
+
+  describe('submissions', () => {
+    const resetSubmissions = async () => {
+      await prisma.submission.updateMany({
+        where: { id: { in: created.submissionIds } },
+        data: { stage: 'INTERESTED' },
+      });
+      await prisma.submissionStageChange.deleteMany({
+        where: {
+          submissionId: { in: created.submissionIds },
+          id: { notIn: [fx.stageA, fx.stageB] },
+        },
+      });
+    };
+    listMatrix(
+      'submissions',
+      () => `/submissions?pageSize=100&q=${TAG}`,
+      ['subA', 'subB'],
+      [['subA', 'subB'], ['subA'], ['subA'], ['subA'], NO],
+    );
+    readMatrix(
+      'submissions',
+      (id) => `/submissions/${id}`,
+      { A: 'subA', B: 'subB' },
+      [OK, OK, OK, OK, 403],
+      [OK, 404, 404, 404, 403],
+    );
+    readMatrix(
+      'submission stage changes',
+      (id) => `/submissions/${id}/stage-changes`,
+      { A: 'subA', B: 'subB' },
+      [OK, OK, OK, OK, 403],
+      [OK, 404, 404, 404, 403],
+    );
+    writeMatrix(
+      'submissions',
+      (cookie, id) =>
+        post(cookie, `/submissions/${id}/move`, { stage: 'CV_SUBMITTED' }),
+      { A: 'subA', B: 'subB' },
+      [OK, OK, OK, OK, 403],
+      [OK, 404, 404, 404, 403],
+      resetSubmissions,
+    );
+  });
+
+  describe('leads', () => {
+    listMatrix(
+      'leads',
+      () => `/leads?pageSize=100&q=${TAG}`,
+      ['leadA', 'leadB'],
+      [['leadA', 'leadB'], ['leadA'], ['leadA'], NO, NO],
+    );
+    readMatrix(
+      'leads',
+      (id) => `/leads/${id}`,
+      { A: 'leadA', B: 'leadB' },
+      [OK, OK, OK, 403, 403],
+      [OK, 404, 404, 403, 403],
+    );
+    writeMatrix(
+      'leads',
+      (cookie, id) => patch(cookie, `/leads/${id}`, { notes: 'Deepa' }),
+      { A: 'leadA', B: 'leadB' },
+      [OK, OK, OK, 403, 403],
+      [OK, 404, 404, 403, 403],
+    );
+  });
+
+  describe('expenses', () => {
+    const resetExpenses = async () => {
+      await prisma.expenseStatusChange.deleteMany({
+        where: { expenseId: { in: [fx.expenseA, fx.expenseB] } },
+      });
+      await prisma.expense.updateMany({
+        where: { id: { in: [fx.expenseA, fx.expenseB] } },
+        data: { status: 'PENDING' },
+      });
+    };
+    listMatrix(
+      'expenses',
+      () => `/expenses?pageSize=100&q=${TAG}`,
+      ['expenseA', 'expenseB'],
+      [
+        ['expenseA', 'expenseB'],
+        ['expenseA'],
+        NO,
+        NO,
+        ['expenseA', 'expenseB'],
+      ],
+    );
+    readMatrix(
+      'expenses',
+      (id) => `/expenses/${id}`,
+      { A: 'expenseA', B: 'expenseB' },
+      [OK, OK, 403, 403, OK],
+      [OK, 404, 403, 403, OK],
+    );
+    writeMatrix(
+      'expenses',
+      (cookie, id) => post(cookie, `/expenses/${id}/approve`, {}),
+      { A: 'expenseA', B: 'expenseB' },
+      [OK, OK, 403, 403, 403],
+      [OK, 404, 403, 403, 403],
+      resetExpenses,
+    );
+  });
+
+  describe('payslips', () => {
+    // Only the Owner and Accounts have a payslip route, so a 404 for another role is unreachable
+    // over HTTP: `payslipScope` giving every other role no row is checked in the builder section.
+    const resetPayslip = async () => {
+      await prisma.payslipVoid.deleteMany({
+        where: { payslipId: fx.payslipA },
+      });
+      await prisma.payslip.update({
+        where: { id: fx.payslipA },
+        data: { archivedAt: null },
+      });
+    };
+    listMatrix(
+      'payslips',
+      () => `/payslips?pageSize=100&month=${MONTH}`,
+      ['payslipA'],
+      [['payslipA'], NO, NO, NO, ['payslipA']],
+    );
+    readMatrix(
+      'payslips',
+      (id) => `/payslips/${id}`,
+      { A: 'payslipA', B: 'payslipA' },
+      [OK, 403, 403, 403, OK],
+      [OK, 403, 403, 403, OK],
+    );
+    writeMatrix(
+      'payslips',
+      (cookie, id) => post(cookie, `/payslips/${id}/void`, { reason: 'Deepa' }),
+      { A: 'payslipA', B: 'payslipA' },
+      [OK, 403, 403, 403, OK],
+      [OK, 403, 403, 403, OK],
+      resetPayslip,
+    );
+  });
+
+  describe('announcements', () => {
+    const resetAnnouncements = async () => {
+      await prisma.announcement.updateMany({
+        where: { id: { in: fixtureIdsOf('ann') } },
+        data: { archivedAt: null },
+      });
+    };
+    const all = ['annBoss', 'annMgrA', 'annTlA', 'annMgrB'];
+    const chainA = ['annBoss', 'annMgrA', 'annTlA'];
+    listMatrix(
+      'announcements',
+      () => `/announcements?pageSize=100&q=${TAG}`,
+      all,
+      [all, ['annBoss', 'annMgrA'], chainA, chainA, ['annBoss', 'annMgrA']],
+    );
+    // Archive: the author or the Owner. TL A wrote `annTlA`; nobody in the matrix wrote `annMgrB`.
+    writeMatrix(
+      'announcements',
+      (cookie, id) => post(cookie, `/announcements/${id}/archive`, {}),
+      { A: 'annTlA', B: 'annMgrB' },
+      [OK, 404, OK, 403, 403],
+      [OK, 404, 404, 403, 403],
+      resetAnnouncements,
+    );
+  });
+
+  describe('daily feedback', () => {
+    const resetFeedback = async () => {
+      await prisma.dailyFeedback.updateMany({
+        where: { id: { in: fixtureIdsOf('feedback') } },
+        data: { reply: null, reviewedAt: null, reviewedById: null },
+      });
+    };
+    listMatrix(
+      'feedback',
+      () => `/feedback?pageSize=100&q=${TAG}`,
+      ['feedbackA', 'feedbackB', 'feedbackT'],
+      [
+        ['feedbackA', 'feedbackB', 'feedbackT'],
+        ['feedbackA', 'feedbackT'],
+        ['feedbackA', 'feedbackT'],
+        ['feedbackA'],
+        NO,
+      ],
+    );
+    writeMatrix(
+      'feedback',
+      (cookie, id) =>
+        post(cookie, `/feedback/${id}/review`, { reply: 'Deepa' }),
+      { A: 'feedbackA', B: 'feedbackB' },
+      [OK, OK, OK, 403, 403],
+      [OK, 404, 404, 403, 403],
+      resetFeedback,
+    );
+  });
+
+  describe('tasks', () => {
+    const resetTasks = async () => {
+      await prisma.task.updateMany({
+        where: { id: { in: [fx.taskA, fx.taskB] } },
+        data: { status: 'TODO', completedAt: null },
+      });
+    };
+    listMatrix(
+      'tasks',
+      () => `/tasks?pageSize=100&q=${TAG}`,
+      ['taskA', 'taskB'],
+      [['taskA', 'taskB'], ['taskA'], ['taskA'], ['taskA'], NO],
+    );
+    // Task A: Manager A made it for recruiter A. TL A sees it but neither made nor owns it, so
+    // the task's own rule answers 403, not 404. The assignee may change the status only.
+    writeMatrix(
+      'tasks',
+      (cookie, id) => patch(cookie, `/tasks/${id}`, { status: 'IN_PROGRESS' }),
+      { A: 'taskA', B: 'taskB' },
+      [OK, OK, 403, OK, 403],
+      [OK, 404, 404, 404, 403],
+      resetTasks,
+    );
+  });
+
+  describe('meetings', () => {
+    listMatrix(
+      'meetings',
+      () => `/meetings?pageSize=100&q=${TAG}`,
+      ['meetingA', 'meetingB'],
+      [['meetingA', 'meetingB'], ['meetingA'], ['meetingA'], ['meetingA'], NO],
+    );
+    // Meeting A: TL A organises it. Manager A sees it but did not set it up: the meeting's own
+    // rule answers 403.
+    writeMatrix(
+      'meetings',
+      (cookie, id) => patch(cookie, `/meetings/${id}`, { notes: 'Deepa' }),
+      { A: 'meetingA', B: 'meetingB' },
+      [OK, 403, OK, 403, 403],
+      [OK, 404, 404, 403, 403],
+    );
+  });
+
+  describe('attendance and leave', () => {
+    const resetLeaves = async () => {
+      await prisma.leaveStatusChange.deleteMany({
+        where: { leaveRequestId: { in: created.leaveIds } },
+      });
+      await prisma.leaveRequest.updateMany({
+        where: { id: { in: created.leaveIds } },
+        data: { status: 'PENDING' },
+      });
+    };
+    const days = ['attendanceRecA', 'attendanceRecB', 'attendanceAcc'];
+    listMatrix(
+      'attendance',
+      () => `/attendance?pageSize=100&from=${DAY}&to=${DAY}`,
+      days,
+      [
+        days,
+        ['attendanceRecA', 'attendanceAcc'],
+        ['attendanceRecA'],
+        ['attendanceRecA'],
+        ['attendanceAcc'],
+      ],
+      (item) => item.id as string,
+    );
+    // The team board lists people, so ids are compared against the user fixtures. The Owner's
+    // board holds every active user (other suites' too), so it is only checked for 200.
+    listMatrix(
+      'attendance team',
+      () => `/attendance/team?pageSize=100&date=${DAY}`,
+      ['user_mgrA', 'user_tlA', 'user_acc', 'user_recA', 'user_recB'],
+      [
+        'ANY',
+        ['user_mgrA', 'user_tlA', 'user_acc', 'user_recA'],
+        ['user_tlA', 'user_recA'],
+        NO,
+        NO,
+      ],
+      (item) => (item.person as { id: string }).id,
+    );
+    const leaves = ['leaveA', 'leaveB', 'leaveAcc'];
+    listMatrix('leaves', () => `/leaves?pageSize=100&q=${TAG}`, leaves, [
+      leaves,
+      ['leaveA', 'leaveAcc'],
+      ['leaveA'],
+      ['leaveA'],
+      ['leaveAcc'],
+    ]);
+    // Leave A is recruiter A's, whose manager is TL A: Manager A sees it (two levels down) but
+    // may not decide it, and that answers 403.
+    writeMatrix(
+      'leaves',
+      (cookie, id) => post(cookie, `/leaves/${id}/approve`, {}),
+      { A: 'leaveA', B: 'leaveB' },
+      [OK, 403, OK, 403, 403],
+      [OK, 404, 404, 403, 403],
+      resetLeaves,
+    );
+  });
+
+  describe('staff (user edit scope)', () => {
+    readMatrix(
+      'employees',
+      (id) => `/employees/${id}`,
+      { A: 'user_recA', B: 'user_recB' },
+      [OK, OK, OK, OK, OK],
+      [OK, OK, OK, OK, OK],
+    );
+    writeMatrix(
+      'employees',
+      (cookie, id) =>
+        patch(cookie, `/employees/${id}`, { designation: 'Deepa' }),
+      { A: 'user_recA', B: 'user_recB' },
+      [OK, OK, 403, 403, 403],
+      [OK, 404, 403, 403, 403],
+    );
+  });
+
+  // ---- builders, directly ----------------------------------------------------------------------
+
+  describe('builders on the database', () => {
+    const none: readonly string[] = [];
+
+    /** Visible fixture labels per user, from `docs/data-model.md` → Data scope. Omitted = none. */
+    type Expected = Partial<Record<UserKey, readonly string[]>>;
+    const cases: {
+      name: string;
+      prefix: string;
+      expected: Expected;
+      run: (scope: SessionLike, ids: string[]) => Promise<{ id: string }[]>;
+    }[] = [];
+
+    const add = (
+      name: string,
+      prefix: string,
+      expected: Expected,
+      run: (scope: SessionLike, ids: string[]) => Promise<{ id: string }[]>,
+    ) => cases.push({ name, prefix, expected, run });
+
+    add(
+      'clientScope',
+      'client',
+      {
+        boss: ['clientA', 'clientB'],
+        mgrA: ['clientA'],
+        mgrB: ['clientB'],
+        tlA: ['clientA'],
+        tlB: ['clientB'],
+        recA: ['clientA'],
+        recB: ['clientB'],
+        acc: ['clientA', 'clientB'],
+      },
+      (u, ids) =>
+        prisma.client.findMany({
+          where: { AND: [clientScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'clientContactScope',
+      'contact',
+      {
+        boss: ['contactA', 'contactB'],
+        mgrA: ['contactA'],
+        mgrB: ['contactB'],
+        tlA: ['contactA'],
+        tlB: ['contactB'],
+        recA: ['contactA'],
+        recB: ['contactB'],
+        acc: ['contactA', 'contactB'],
+      },
+      (u, ids) =>
+        prisma.clientContact.findMany({
+          where: { AND: [clientContactScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'requirementScope',
+      'req',
+      {
+        boss: ['reqA', 'reqB'],
+        mgrA: ['reqA'],
+        mgrB: ['reqB'],
+        tlA: ['reqA'],
+        tlB: ['reqB'],
+        recA: ['reqA'],
+        recB: ['reqB'],
+      },
+      (u, ids) =>
+        prisma.requirement.findMany({
+          where: { AND: [requirementScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'candidateScope',
+      'cand',
+      {
+        boss: ['candA', 'candB', 'candM'],
+        mgrA: ['candA', 'candM'],
+        mgrB: ['candB'],
+        tlA: ['candA'],
+        tlB: ['candB'],
+        recA: ['candA'],
+        recB: ['candB'],
+      },
+      (u, ids) =>
+        prisma.candidate.findMany({
+          where: { AND: [candidateScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    const viaSubmission: Expected = {
+      boss: ['A', 'B'],
+      mgrA: ['A'],
+      mgrB: ['B'],
+      tlA: ['A'],
+      tlB: ['B'],
+      recA: ['A'],
+      recB: ['B'],
+    };
+    const named = (prefix: string): Expected =>
+      Object.fromEntries(
+        Object.entries(viaSubmission).map(([key, labels]) => [
+          key,
+          labels.map((l) => `${prefix}${l}`),
+        ]),
+      );
+    add('submissionScope', 'sub', named('sub'), (u, ids) =>
+      prisma.submission.findMany({
+        where: { AND: [submissionScope(u), { id: { in: ids } }] },
+        select: { id: true },
+      }),
+    );
+    add('interviewScope', 'interview', named('interview'), (u, ids) =>
+      prisma.interview.findMany({
+        where: { AND: [interviewScope(u), { id: { in: ids } }] },
+        select: { id: true },
+      }),
+    );
+    add('joiningScope', 'joining', named('joining'), (u, ids) =>
+      prisma.joining.findMany({
+        where: { AND: [joiningScope(u), { id: { in: ids } }] },
+        select: { id: true },
+      }),
+    );
+    add('stageChangeScope', 'stage', named('stage'), (u, ids) =>
+      prisma.submissionStageChange.findMany({
+        where: { AND: [stageChangeScope(u), { id: { in: ids } }] },
+        select: { id: true },
+      }),
+    );
+    add(
+      'leadScope',
+      'lead',
+      {
+        boss: ['leadA', 'leadB'],
+        mgrA: ['leadA'],
+        mgrB: ['leadB'],
+        tlA: ['leadA'],
+      },
+      (u, ids) =>
+        prisma.lead.findMany({
+          where: { AND: [leadScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'expenseScope',
+      'expense',
+      {
+        boss: ['expenseA', 'expenseB'],
+        mgrA: ['expenseA'],
+        mgrB: ['expenseB'],
+        acc: ['expenseA', 'expenseB'],
+      },
+      (u, ids) =>
+        prisma.expense.findMany({
+          where: { AND: [expenseScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'payslipScope',
+      'payslip',
+      { boss: ['payslipA'], acc: ['payslipA'] },
+      (u, ids) =>
+        prisma.payslip.findMany({
+          where: { AND: [payslipScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'announcementScope',
+      'ann',
+      {
+        boss: ['annBoss', 'annMgrA', 'annTlA', 'annMgrB'],
+        mgrA: ['annBoss', 'annMgrA'],
+        mgrB: ['annBoss', 'annMgrB'],
+        tlA: ['annBoss', 'annMgrA', 'annTlA'],
+        tlB: ['annBoss', 'annMgrB'],
+        tlNoLine: ['annBoss'],
+        recA: ['annBoss', 'annMgrA', 'annTlA'],
+        recB: ['annBoss', 'annMgrB'],
+        recNoTl: ['annBoss'],
+        acc: ['annBoss', 'annMgrA'],
+      },
+      (u, ids) =>
+        prisma.announcement.findMany({
+          where: { AND: [announcementScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'dailyFeedbackScope',
+      'feedback',
+      {
+        boss: ['feedbackA', 'feedbackB', 'feedbackT'],
+        mgrA: ['feedbackA', 'feedbackT'],
+        mgrB: ['feedbackB'],
+        tlA: ['feedbackA', 'feedbackT'],
+        tlB: ['feedbackB'],
+        recA: ['feedbackA'],
+        recB: ['feedbackB'],
+      },
+      (u, ids) =>
+        prisma.dailyFeedback.findMany({
+          where: { AND: [dailyFeedbackScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'taskScope',
+      'task',
+      {
+        boss: ['taskA', 'taskB'],
+        mgrA: ['taskA'],
+        mgrB: ['taskB'],
+        tlA: ['taskA'],
+        tlB: ['taskB'],
+        recA: ['taskA'],
+        recB: ['taskB'],
+      },
+      (u, ids) =>
+        prisma.task.findMany({
+          where: { AND: [taskScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'meetingScope',
+      'meeting',
+      {
+        boss: ['meetingA', 'meetingB'],
+        mgrA: ['meetingA'],
+        mgrB: ['meetingB'],
+        tlA: ['meetingA'],
+        tlB: ['meetingB'],
+        recA: ['meetingA'],
+        recB: ['meetingB'],
+      },
+      (u, ids) =>
+        prisma.meeting.findMany({
+          where: { AND: [meetingScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'userEditScope',
+      'user_',
+      {
+        boss: USER_KEYS.map((k) => `user_${k}`),
+        mgrA: ['user_tlA', 'user_recA'],
+        mgrB: ['user_tlB', 'user_recB'],
+      },
+      (u, ids) =>
+        prisma.user.findMany({
+          where: { AND: [userEditScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'peopleScope',
+      'user_',
+      {
+        boss: USER_KEYS.filter((k) => k !== 'acc').map((k) => `user_${k}`),
+        mgrA: ['user_mgrA', 'user_tlA', 'user_recA'],
+        mgrB: ['user_mgrB', 'user_tlB', 'user_recB'],
+        tlA: ['user_tlA', 'user_recA'],
+        tlB: ['user_tlB', 'user_recB'],
+        tlNoLine: ['user_tlNoLine'],
+        recA: ['user_recA'],
+        recB: ['user_recB'],
+        recNoTl: ['user_recNoTl'],
+      },
+      (u, ids) =>
+        prisma.user.findMany({
+          where: { AND: [peopleScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'attendancePeopleScope',
+      'user_',
+      {
+        boss: USER_KEYS.map((k) => `user_${k}`),
+        mgrA: ['user_mgrA', 'user_tlA', 'user_acc', 'user_recA'],
+        mgrB: ['user_mgrB', 'user_tlB', 'user_recB'],
+        tlA: ['user_tlA', 'user_recA'],
+        tlB: ['user_tlB', 'user_recB'],
+        tlNoLine: ['user_tlNoLine'],
+        recA: ['user_recA'],
+        recB: ['user_recB'],
+        recNoTl: ['user_recNoTl'],
+        acc: ['user_acc'],
+      },
+      (u, ids) =>
+        prisma.user.findMany({
+          where: { AND: [attendancePeopleScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    const attendanceExpected: Expected = {
+      boss: ['RecA', 'RecB', 'Acc'],
+      mgrA: ['RecA', 'Acc'],
+      mgrB: ['RecB'],
+      tlA: ['RecA'],
+      tlB: ['RecB'],
+      recA: ['RecA'],
+      recB: ['RecB'],
+      acc: ['Acc'],
+    };
+    const withPrefix = (prefix: string): Expected =>
+      Object.fromEntries(
+        Object.entries(attendanceExpected).map(([key, labels]) => [
+          key,
+          labels.map((l) => `${prefix}${l}`),
+        ]),
+      );
+    add('attendanceScope', 'attendance', withPrefix('attendance'), (u, ids) =>
+      prisma.attendanceDay.findMany({
+        where: { AND: [attendanceScope(u), { id: { in: ids } }] },
+        select: { id: true },
+      }),
+    );
+    add(
+      'leaveScope',
+      'leave',
+      {
+        boss: ['leaveA', 'leaveB', 'leaveAcc'],
+        mgrA: ['leaveA', 'leaveAcc'],
+        mgrB: ['leaveB'],
+        tlA: ['leaveA'],
+        tlB: ['leaveB'],
+        recA: ['leaveA'],
+        recB: ['leaveB'],
+        acc: ['leaveAcc'],
+      },
+      (u, ids) =>
+        prisma.leaveRequest.findMany({
+          where: { AND: [leaveScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+
+    it.each(
+      // Built at collection time from the names; the bodies read `cases` at run time.
+      [
+        'clientScope',
+        'clientContactScope',
+        'requirementScope',
+        'candidateScope',
+        'submissionScope',
+        'interviewScope',
+        'joiningScope',
+        'stageChangeScope',
+        'leadScope',
+        'expenseScope',
+        'payslipScope',
+        'announcementScope',
+        'dailyFeedbackScope',
+        'taskScope',
+        'meetingScope',
+        'userEditScope',
+        'peopleScope',
+        'attendancePeopleScope',
+        'attendanceScope',
+        'leaveScope',
+      ],
+    )('%s shows each user exactly their rows', async (name) => {
+      const entry = cases.find((c) => c.name === name)!;
+      const fixtureIds = fixtureIdsOf(entry.prefix);
+      const labelOf = new Map(
+        Object.entries(fx).map(([label, id]) => [id, label]),
+      );
+      for (const key of USER_KEYS) {
+        const rows = await entry.run(users[key], fixtureIds);
+        const seen = rows.map((row) => labelOf.get(row.id)!).sort();
+        const expected = [...(entry.expected[key] ?? none)].sort();
+        expect(seen, `${name} as ${key}`).toEqual(expected);
+      }
+    });
+
+    it('a role with no case is refused, never matched', () => {
+      const stranger = { id: randomUUID(), role: 'NOPE' as never };
+      const asClient = { ...stranger, reportsToId: null };
+      for (const build of [
+        () => requirementScope(stranger),
+        () => clientScope(asClient),
+        () => submissionScope(stranger),
+        () => candidateScope(stranger),
+        () => userEditScope(stranger),
+        () => expenseScope(stranger),
+        () => payslipScope(stranger),
+        () => announcementScope(stranger),
+        () => dailyFeedbackScope(stranger),
+        () => peopleScope(stranger),
+        () => taskScope(stranger),
+        () => meetingScope(stranger),
+        () => leadScope(stranger),
+        () => attendancePeopleScope(stranger),
+      ]) {
+        expect(build).toThrow('No data scope for role NOPE.');
+      }
+    });
+
+    it('the matrix covers every role', () => {
+      expect([...ROLE_ORDER].sort()).toEqual([...ROLES].sort());
+    });
+  });
+});
