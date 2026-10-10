@@ -41,7 +41,7 @@ type Lead = {
   archivedAt: string | null;
 };
 
-// T-306 (D-029): leads and sourcing inbox; a lead can be converted into a candidate.
+// T-306 (D-031): leads and sourcing inbox; a lead can be converted into a candidate.
 describe('Leads (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

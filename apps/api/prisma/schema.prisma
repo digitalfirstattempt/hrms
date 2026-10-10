@@ -705,7 +705,7 @@ model Payslip {
   @@map("payslips")
 }
 
-/// Where a lead came from (T-306, D-029). Matches `LEAD_SOURCES` in @fa/shared.
+/// Where a lead came from (T-306, D-031). Matches `LEAD_SOURCES` in @fa/shared.
 enum LeadSource {
   NAUKRI
   LINKEDIN
@@ -722,7 +722,7 @@ enum LeadSource {
   OTHER
 }
 
-/// A person sourced from a job portal, referral or walk-in who is not a candidate yet (T-306, D-029):
+/// A person sourced from a job portal, referral or walk-in who is not a candidate yet (T-306, D-031):
 /// the lead bank. The Owner, Managers and TLs screen it, then convert a lead into a candidate or archive it.
 model Lead {
   id               String     @id @default(uuid())

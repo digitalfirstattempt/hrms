@@ -53,7 +53,7 @@ ALTER TABLE "leads" ADD CONSTRAINT "leads_candidateId_fkey" FOREIGN KEY ("candid
 -- AddForeignKey
 ALTER TABLE "leads" ADD CONSTRAINT "leads_convertedById_fkey" FOREIGN KEY ("convertedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Lead rules the API also checks (T-306, D-029): the phone is in its stored 10-digit form (D-025),
+-- Lead rules the API also checks (T-306, D-031): the phone is in its stored 10-digit form (D-025),
 -- the email lower-case (D-009), experience not negative, and a conversion is recorded whole.
 ALTER TABLE "leads" ADD CONSTRAINT "leads_phone_mobile" CHECK ("phone" ~ '^[6-9][0-9]{9}$');
 ALTER TABLE "leads" ADD CONSTRAINT "leads_email_lowercase" CHECK ("email" = lower("email"));

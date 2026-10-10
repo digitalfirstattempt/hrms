@@ -326,7 +326,7 @@ export function meetingScope(user: Caller): Prisma.MeetingWhereInput {
 }
 
 /**
- * Leads (T-306, D-029), by who added them (`ownerId`). Only the roles that open Leads: the Owner
+ * Leads (T-306, D-031), by who added them (`ownerId`). Only the roles that open Leads: the Owner
  * all; a Manager their own and those of the chain below them (reports and reports' reports); a
  * TL their team's. Recruiter and Accounts none.
  */

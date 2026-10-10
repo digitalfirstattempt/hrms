@@ -26,7 +26,7 @@ const ALL = "all";
 /**
  * Leads and sourcing inbox (T-306): people sourced from portals, referrals and walk-ins, waiting to
  * be screened and converted into candidates. Search, source, status and page live in the URL. The
- * API limits rows to the caller's reporting line (D-029).
+ * API limits rows to the caller's reporting line (D-031).
  */
 export function LeadsView() {
   const me = useCurrentUser();

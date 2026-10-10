@@ -99,7 +99,7 @@ export function candidateFromLead(lead: {
 }
 
 /**
- * Leads, the sourcing inbox (T-306, D-029). Every read and write is limited to `leadScope`;
+ * Leads, the sourcing inbox (T-306, D-031). Every read and write is limited to `leadScope`;
  * writes also to leads that are not archived. Anything else is 404. A lead's phone is unique
  * across all leads (409). Converting creates the candidate through `CandidatesService.create`
  * (phone and email duplicate check, D-025) and links it to the lead in the same transaction.

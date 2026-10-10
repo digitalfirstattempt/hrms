@@ -1,5 +1,5 @@
 /**
- * Where a lead came from (T-306, D-029): the job portal, social channel or route that brought the
+ * Where a lead came from (T-306, D-031): the job portal, social channel or route that brought the
  * person in. The API's Prisma enum `LeadSource` uses this list.
  */
 export const LEAD_SOURCES = [

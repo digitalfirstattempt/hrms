@@ -25,7 +25,7 @@ import {
 import { trim, trimOrNull } from '../../common/text.js';
 
 /**
- * A new lead (T-306, D-029). Name, phone and source are required; the rest can be filled in
+ * A new lead (T-306, D-031). Name, phone and source are required; the rest can be filled in
  * while screening. The owner is the caller (never sent). The phone must not belong to another
  * lead (409); it may belong to a candidate, which converting then refuses.
  */

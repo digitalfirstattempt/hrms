@@ -26,7 +26,7 @@ import { UpdateLeadDto } from './dto/update-lead.dto.js';
 import { LeadsService } from './leads.service.js';
 
 /**
- * Leads, the sourcing inbox (T-306, D-029). Open to the `leads` `NavItem` roles (Owner, Manager,
+ * Leads, the sourcing inbox (T-306, D-031). Open to the `leads` `NavItem` roles (Owner, Manager,
  * TL); rows are limited by `leadScope` (out of scope = 404, archived = 404 on writes). A new lead
  * is owned by the caller; a converted lead's candidate is owned by whoever converted it.
  */
