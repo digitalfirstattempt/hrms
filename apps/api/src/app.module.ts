@@ -15,6 +15,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
+import { SubmissionsModule } from './submissions/submissions.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 
 @Module({
@@ -30,6 +31,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     RequirementsModule,
     CandidatesModule,
     LeadsModule,
+    SubmissionsModule,
     ClientsModule,
     ExpensesModule,
     PayrollModule,

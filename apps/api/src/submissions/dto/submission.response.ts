@@ -1,0 +1,126 @@
+import { STAGES, type Page, type Stage } from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+
+/** The candidate put forward. `code` is shown as CAND-0001. */
+export class SubmissionCandidateSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentCompany: string | null;
+}
+
+/** The client of the requirement. */
+export class SubmissionClientSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** The job opening. `code` is shown as REQ-0001. */
+export class SubmissionRequirementSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty({ type: SubmissionClientSummary })
+  client: SubmissionClientSummary;
+}
+
+/** A staff member named on a submission: its owner, or who moved it. */
+export class SubmissionPerson {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** A candidate put forward for one requirement, at one pipeline stage. */
+export class SubmissionResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: STAGES })
+  stage: Stage;
+
+  /** When it reached its current stage (the latest stage-log row). */
+  @ApiProperty({ type: String, format: 'date-time' })
+  stageSince: string;
+
+  @ApiProperty({ type: SubmissionCandidateSummary })
+  candidate: SubmissionCandidateSummary;
+
+  @ApiProperty({ type: SubmissionRequirementSummary })
+  requirement: SubmissionRequirementSummary;
+
+  /** Who works it: the person who put the candidate forward. */
+  @ApiProperty({ type: SubmissionPerson })
+  owner: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class SubmissionPage implements Page<SubmissionResponse> {
+  @ApiProperty({ type: [SubmissionResponse] })
+  items: SubmissionResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** One stage-log row: who moved the submission from which stage to which, and when. */
+export class StageChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Null on the first row, when the candidate was put forward. */
+  @ApiProperty({ enum: STAGES, nullable: true })
+  fromStage: Stage | null;
+
+  @ApiProperty({ enum: STAGES })
+  toStage: Stage;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: SubmissionPerson })
+  changedBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class StageChangePage implements Page<StageChangeResponse> {
+  @ApiProperty({ type: [StageChangeResponse] })
+  items: StageChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

@@ -1,0 +1,102 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { CreateSubmissionDto } from './dto/create-submission.dto.js';
+import { ListSubmissionsQuery } from './dto/list-submissions.query.js';
+import { MoveSubmissionDto } from './dto/move-submission.dto.js';
+import {
+  StageChangePage,
+  SubmissionPage,
+  SubmissionResponse,
+} from './dto/submission.response.js';
+import { SubmissionsService } from './submissions.service.js';
+
+/**
+ * The candidate pipeline (T-304, D-032), shown as the board inside Candidates. Open to the
+ * `candidates` `NavItem` roles (Owner, Manager, TL, Recruiter); rows follow `submissionScope`
+ * (out of scope = 404). Anyone who sees a submission may move it.
+ */
+@Controller('submissions')
+@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
+export class SubmissionsController {
+  constructor(private readonly submissions: SubmissionsService) {}
+
+  @Get()
+  @ApiOkResponse({ type: SubmissionPage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListSubmissionsQuery,
+  ): Promise<SubmissionPage> {
+    return this.submissions.list(user, query);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  findOne(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.findOne(user, id);
+  }
+
+  @Get(':id/stage-changes')
+  @ApiOkResponse({ type: StageChangePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  stageChanges(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<StageChangePage> {
+    return this.submissions.stageChanges(user, id, query);
+  }
+
+  @Post()
+  @ApiCreatedResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid input, or the candidate or requirement is not one of yours or not open.',
+  })
+  @ApiConflictResponse({
+    description:
+      'The candidate is already in the pipeline for this requirement.',
+  })
+  create(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateSubmissionDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.create(user, body);
+  }
+
+  @Post(':id/move')
+  @HttpCode(200)
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({ description: 'Invalid stage, or the same stage.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Someone else moved it meanwhile.' })
+  move(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: MoveSubmissionDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.move(user, id, body);
+  }
+}

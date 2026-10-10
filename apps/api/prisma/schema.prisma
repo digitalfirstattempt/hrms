@@ -374,6 +374,8 @@ model Submission {
   @@index([requirementId])
   @@index([ownerId])
   @@index([stage])
+  /// Pipeline board (T-304): one column per stage, most recently changed first.
+  @@index([stage, updatedAt])
   @@map("submissions")
 }
 

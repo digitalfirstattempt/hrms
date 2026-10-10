@@ -1,0 +1,383 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Role, Stage } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import {
+  ALREADY_SUBMITTED,
+  MOVED_MEANWHILE,
+  NO_CANDIDATE,
+  NO_REQUIREMENT,
+  NOT_OPEN,
+  SubmissionsService,
+  submissionSearch,
+} from './submissions.service.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const CANDIDATE = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+const REQUIREMENT = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
+const as = (role: Role) => ({ id: ME, role });
+
+const ACTIVE = {
+  archivedAt: null,
+  candidate: { archivedAt: null },
+  requirement: { archivedAt: null },
+};
+
+describe('submissionSearch', () => {
+  it('matches the candidate name, requirement title or client name, any case', () => {
+    const contains = { contains: 'deepa', mode: 'insensitive' };
+    expect(submissionSearch('deepa')).toEqual({
+      OR: [
+        { candidate: { name: contains } },
+        { requirement: { title: contains } },
+        { requirement: { client: { name: contains } } },
+      ],
+    });
+  });
+});
+
+describe('SubmissionsService', () => {
+  const CREATED = new Date('2026-10-09T10:00:00Z');
+  const MOVED = new Date('2026-10-10T08:30:00Z');
+  const row = (stage: Stage = 'INTERESTED', moved: Date[] = [MOVED]) => ({
+    id: SUBMISSION,
+    stage,
+    createdAt: CREATED,
+    candidate: {
+      id: CANDIDATE,
+      code: 12,
+      name: 'Deepa',
+      currentCompany: null,
+    },
+    requirement: {
+      id: REQUIREMENT,
+      code: 3,
+      title: 'Telecaller',
+      client: { id: OTHER, name: 'Deepa Textiles' },
+    },
+    owner: { id: ME, name: 'Deepa' },
+    stageChanges: moved.map((createdAt) => ({ createdAt })),
+  });
+
+  let prisma: {
+    submission: Record<
+      'findMany' | 'count' | 'findFirst' | 'create',
+      ReturnType<typeof vi.fn>
+    >;
+    submissionStageChange: Record<
+      'findMany' | 'count',
+      ReturnType<typeof vi.fn>
+    >;
+    candidate: { findFirst: ReturnType<typeof vi.fn> };
+    requirement: { findFirst: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+  };
+  let tx: {
+    submission: { updateMany: ReturnType<typeof vi.fn> };
+    submissionStageChange: { create: ReturnType<typeof vi.fn> };
+  };
+  let service: SubmissionsService;
+
+  beforeEach(() => {
+    tx = {
+      submission: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      submissionStageChange: { create: vi.fn() },
+    };
+    prisma = {
+      submission: {
+        findMany: vi.fn().mockResolvedValue([row()]),
+        count: vi.fn().mockResolvedValue(1),
+        findFirst: vi.fn().mockResolvedValue(row()),
+        create: vi.fn().mockResolvedValue(row('INTERESTED', [CREATED])),
+      },
+      submissionStageChange: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
+      requirement: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ id: REQUIREMENT, status: 'OPEN' }),
+      },
+      $transaction: vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
+    };
+    service = new SubmissionsService(prisma as unknown as PrismaService);
+  });
+
+  describe('list', () => {
+    it('pages one stage of the caller’s submissions, most recently changed first', async () => {
+      const page = await service.list(as('RECRUITER'), {
+        stage: 'SCREENING',
+        q: 'deepa',
+        page: 2,
+        pageSize: 10,
+      });
+      const where = {
+        AND: [
+          { ownerId: ME },
+          ACTIVE,
+          { stage: 'SCREENING' },
+          submissionSearch('deepa'),
+        ],
+      };
+      expect(prisma.submission.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where,
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+          skip: 10,
+          take: 10,
+        }),
+      );
+      expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+      expect(page).toEqual({
+        items: [
+          {
+            id: SUBMISSION,
+            stage: 'INTERESTED',
+            stageSince: MOVED.toISOString(),
+            createdAt: CREATED.toISOString(),
+            candidate: {
+              id: CANDIDATE,
+              code: 12,
+              name: 'Deepa',
+              currentCompany: null,
+            },
+            requirement: {
+              id: REQUIREMENT,
+              code: 3,
+              title: 'Telecaller',
+              client: { id: OTHER, name: 'Deepa Textiles' },
+            },
+            owner: { id: ME, name: 'Deepa' },
+          },
+        ],
+        total: 1,
+        page: 2,
+        pageSize: 10,
+      });
+    });
+
+    it('falls back to the creation time when a row has no stage log', async () => {
+      prisma.submission.findMany.mockResolvedValueOnce([row('SELECTED', [])]);
+      const page = await service.list(as('BOSS'), { page: 1, pageSize: 20 });
+      expect(page.items[0].stageSince).toBe(CREATED.toISOString());
+    });
+  });
+
+  describe('create', () => {
+    it('puts the candidate forward at Interested, owned by the caller, with the first log row', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      const res = await service.create(as('TL'), {
+        candidateId: CANDIDATE,
+        requirementId: REQUIREMENT,
+      });
+      expect(prisma.submission.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            candidateId: CANDIDATE,
+            requirementId: REQUIREMENT,
+            ownerId: ME,
+            stage: 'INTERESTED',
+            stageChanges: {
+              create: {
+                fromStage: null,
+                toStage: 'INTERESTED',
+                changedById: ME,
+              },
+            },
+          },
+        }),
+      );
+      expect(res.stage).toBe('INTERESTED');
+    });
+
+    it('refuses a candidate outside the caller’s scope (400)', async () => {
+      prisma.candidate.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.create(as('RECRUITER'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new BadRequestException(NO_CANDIDATE));
+    });
+
+    it('refuses a requirement outside the caller’s scope (400)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.create(as('RECRUITER'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new BadRequestException(NO_REQUIREMENT));
+    });
+
+    it('refuses a requirement that is not open (400)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({
+        id: REQUIREMENT,
+        status: 'ON_HOLD',
+      });
+      await expect(
+        service.create(as('BOSS'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new BadRequestException(NOT_OPEN));
+    });
+
+    it('refuses a second submission of the same pair, also when it races (409)', async () => {
+      const body = { candidateId: CANDIDATE, requirementId: REQUIREMENT };
+      await expect(service.create(as('BOSS'), body)).rejects.toThrow(
+        new ConflictException(ALREADY_SUBMITTED),
+      );
+
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      prisma.submission.create.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(service.create(as('BOSS'), body)).rejects.toThrow(
+        new ConflictException(ALREADY_SUBMITTED),
+      );
+    });
+  });
+
+  describe('move', () => {
+    it('changes the stage and logs who, from, to and the note in one transaction', async () => {
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(row('INTERESTED'))
+        .mockResolvedValueOnce(row('SCREENING'));
+      const res = await service.move(as('MANAGER'), SUBMISSION, {
+        stage: 'SCREENING',
+        note: 'Spoke on the phone.',
+      });
+      expect(prisma.submission.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { id: SUBMISSION },
+              { requirement: { client: { managerId: ME } } },
+              ACTIVE,
+            ],
+          },
+        }),
+      );
+      expect(tx.submission.updateMany).toHaveBeenCalledWith({
+        where: { id: SUBMISSION, stage: 'INTERESTED' },
+        data: { stage: 'SCREENING' },
+      });
+      expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+        data: {
+          submissionId: SUBMISSION,
+          fromStage: 'INTERESTED',
+          toStage: 'SCREENING',
+          changedById: ME,
+          note: 'Spoke on the phone.',
+        },
+      });
+      expect(res.stage).toBe('SCREENING');
+    });
+
+    it('allows a move back to an earlier stage', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(row('DROPPED'));
+      await service.move(as('BOSS'), SUBMISSION, { stage: 'INTERESTED' });
+      expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStage: 'DROPPED',
+          toStage: 'INTERESTED',
+          note: null,
+        }),
+      });
+    });
+
+    it('refuses the stage it is already at (400) and writes nothing', async () => {
+      await expect(
+        service.move(as('BOSS'), SUBMISSION, { stage: 'INTERESTED' }),
+      ).rejects.toThrow(
+        new BadRequestException('This candidate is already at Interested.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('is a 404 outside the caller’s scope', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.move(as('RECRUITER'), SUBMISSION, { stage: 'JOINED' }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('answers 409 and logs nothing when someone moved it meanwhile', async () => {
+      tx.submission.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        service.move(as('BOSS'), SUBMISSION, { stage: 'JOINED' }),
+      ).rejects.toThrow(new ConflictException(MOVED_MEANWHILE));
+      expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('stageChanges', () => {
+    it('checks the submission is visible, then pages its log newest first', async () => {
+      prisma.submissionStageChange.findMany.mockResolvedValueOnce([
+        {
+          id: OTHER,
+          fromStage: null,
+          toStage: 'INTERESTED',
+          note: null,
+          changedBy: { id: ME, name: 'Deepa' },
+          createdAt: CREATED,
+        },
+      ]);
+      prisma.submissionStageChange.count.mockResolvedValueOnce(1);
+      const page = await service.stageChanges(as('TL'), SUBMISSION, {
+        page: 1,
+        pageSize: 20,
+      });
+      expect(prisma.submissionStageChange.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { submissionId: SUBMISSION },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: 0,
+          take: 20,
+        }),
+      );
+      expect(page).toEqual({
+        items: [
+          {
+            id: OTHER,
+            fromStage: null,
+            toStage: 'INTERESTED',
+            note: null,
+            changedBy: { id: ME, name: 'Deepa' },
+            createdAt: CREATED.toISOString(),
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+      });
+    });
+
+    it('is a 404 outside the caller’s scope', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.stageChanges(as('RECRUITER'), SUBMISSION, {
+          page: 1,
+          pageSize: 20,
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    });
+  });
+});

@@ -1,0 +1,407 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { ROLES, type Role, type Stage } from '@fa/shared';
+import request from 'supertest';
+import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/app.setup.js';
+import { hashPassword } from './../src/auth/password.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+
+const PASSWORD = 'correct-horse-battery';
+
+type TestUser = { id: string; email: string; role: Role };
+type Submission = {
+  id: string;
+  stage: Stage;
+  stageSince: string;
+  candidate: { id: string; name: string };
+  requirement: { id: string; title: string; client: { name: string } };
+  owner: { id: string; name: string };
+};
+type StageChange = {
+  fromStage: Stage | null;
+  toStage: Stage;
+  note: string | null;
+  changedBy: { id: string };
+};
+
+/** A random Indian mobile number in its stored form (10 digits). */
+function randomPhone(): string {
+  return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+}
+
+/** A name no other test uses, so searches only find this test's rows. */
+function uniqueName(): string {
+  return `Deepa ${randomUUID().slice(0, 8)}`;
+}
+
+// T-304 (D-032): pipeline stages; every move writes a stage-log row.
+describe('Submissions (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const userIds: string[] = [];
+
+  async function createDeepa(
+    role: Role,
+    reportsToId: string | null = null,
+  ): Promise<TestUser> {
+    const user = await prisma.user.create({
+      data: {
+        name: 'Deepa',
+        email: `deepa+${randomUUID()}@example.test`,
+        passwordHash: await hashPassword(PASSWORD),
+        role,
+        reportsToId,
+      },
+      select: { id: true, email: true, role: true },
+    });
+    userIds.push(user.id);
+    return user;
+  }
+
+  /** Signs in as this user and returns the `fa_session=...` cookie. */
+  async function sessionFor(user: TestUser) {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email: user.email, password: PASSWORD })
+      .expect(200);
+    const header = res.headers['set-cookie'] as unknown as string[];
+    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
+  }
+
+  const http = () => request(app.getHttpServer());
+
+  function get(cookie: string, path: string) {
+    return http().get(`/api/v1${path}`).set('Cookie', cookie);
+  }
+
+  function post(cookie: string, path: string, body: object = {}) {
+    return http()
+      .post(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  }
+
+  /**
+   * An Owner, a Manager with one client and an open requirement, the Manager's TL with a
+   * recruiter assigned to it, a second recruiter outside the team and Accounts, all signed in.
+   */
+  async function branch() {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const tl = await createDeepa('TL', manager.id);
+    const rec = await createDeepa('RECRUITER', tl.id);
+    const otherRec = await createDeepa('RECRUITER', manager.id);
+    const accounts = await createDeepa('ACCOUNTS', manager.id);
+    const client = await prisma.client.create({
+      data: {
+        name: `${uniqueName()} Textiles`,
+        managerId: manager.id,
+        createdById: boss.id,
+      },
+      select: { id: true, name: true },
+    });
+    const requirement = await prisma.requirement.create({
+      data: {
+        clientId: client.id,
+        title: `Telecaller ${randomUUID().slice(0, 8)}`,
+        createdById: manager.id,
+        assignments: { create: { userId: rec.id, assignedById: manager.id } },
+      },
+      select: { id: true, title: true },
+    });
+    return {
+      boss,
+      manager,
+      tl,
+      rec,
+      client,
+      requirement,
+      bossCookie: await sessionFor(boss),
+      managerCookie: await sessionFor(manager),
+      tlCookie: await sessionFor(tl),
+      recCookie: await sessionFor(rec),
+      otherCookie: await sessionFor(otherRec),
+      accountsCookie: await sessionFor(accounts),
+    };
+  }
+
+  /** Adds a candidate through the API as this user. */
+  async function addCandidate(cookie: string) {
+    const res = await post(cookie, '/candidates', {
+      name: uniqueName(),
+      phone: randomPhone(),
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body as { id: string; name: string };
+  }
+
+  /** A recruiter's candidate put forward for the branch's requirement. */
+  async function submitted() {
+    const b = await branch();
+    const candidate = await addCandidate(b.recCookie);
+    const res = await post(b.recCookie, '/submissions', {
+      candidateId: candidate.id,
+      requirementId: b.requirement.id,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return { ...b, candidate, submission: res.body as Submission };
+  }
+
+  async function history(cookie: string, id: string) {
+    const res = await get(cookie, `/submissions/${id}/stage-changes`).expect(
+      200,
+    );
+    return res.body as { items: StageChange[]; total: number };
+  }
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    configureApp(app);
+    await app.listen(0, '127.0.0.1');
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    const mine = { candidate: { ownerId: { in: userIds } } };
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: mine },
+    });
+    await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
+    await prisma.requirementAssignment.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.requirement.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.client.deleteMany({ where: { managerId: { in: userIds } } });
+    // Lowest rung first: reportsToId restricts deletes.
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  describe('POST /submissions', () => {
+    it('a recruiter puts their candidate forward at Interested and the first move is logged (201)', async () => {
+      const { rec, candidate, requirement, client, submission, recCookie } =
+        await submitted();
+      expect(submission).toEqual({
+        id: expect.any(String),
+        stage: 'INTERESTED',
+        stageSince: expect.any(String),
+        createdAt: expect.any(String),
+        candidate: {
+          id: candidate.id,
+          code: expect.any(Number),
+          name: candidate.name,
+          currentCompany: null,
+        },
+        requirement: {
+          id: requirement.id,
+          code: expect.any(Number),
+          title: requirement.title,
+          client: { id: client.id, name: client.name },
+        },
+        owner: { id: rec.id, name: 'Deepa' },
+      });
+      const log = await history(recCookie, submission.id);
+      expect(log.total).toBe(1);
+      expect(log.items[0]).toMatchObject({
+        fromStage: null,
+        toStage: 'INTERESTED',
+        changedBy: { id: rec.id },
+      });
+    });
+
+    it('rejects a bad body (400)', async () => {
+      const { recCookie } = await branch();
+      const res = await post(recCookie, '/submissions', {
+        candidateId: 'nope',
+      }).expect(400);
+      expect(res.body.message).toEqual(
+        expect.arrayContaining([
+          'Choose a candidate.',
+          'Choose a requirement.',
+        ]),
+      );
+      await post(recCookie, '/submissions', {
+        candidateId: randomUUID(),
+        requirementId: randomUUID(),
+        ownerId: randomUUID(),
+      }).expect(400);
+    });
+
+    it('refuses a candidate or requirement outside the caller’s scope (400)', async () => {
+      const { recCookie, otherCookie, requirement } = await branch();
+      const candidate = await addCandidate(recCookie);
+      const otherCandidate = await addCandidate(otherCookie);
+      // Another recruiter's candidate.
+      const theirs = await post(otherCookie, '/submissions', {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+      }).expect(400);
+      expect(theirs.body.message).toBe('Choose one of your candidates.');
+      // A requirement they are not assigned to.
+      const notAssigned = await post(otherCookie, '/submissions', {
+        candidateId: otherCandidate.id,
+        requirementId: requirement.id,
+      }).expect(400);
+      expect(notAssigned.body.message).toBe(
+        'Choose a requirement you work on.',
+      );
+    });
+
+    it('refuses a requirement that is not open (400)', async () => {
+      const { recCookie, requirement } = await branch();
+      const candidate = await addCandidate(recCookie);
+      await prisma.requirement.update({
+        where: { id: requirement.id },
+        data: { status: 'ON_HOLD' },
+      });
+      const res = await post(recCookie, '/submissions', {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+      }).expect(400);
+      expect(res.body.message).toBe('This requirement is not open.');
+    });
+
+    it('refuses the same candidate twice for one requirement (409)', async () => {
+      const { candidate, requirement, bossCookie } = await submitted();
+      const res = await post(bossCookie, '/submissions', {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+      }).expect(409);
+      expect(res.body.message).toBe(
+        'This candidate is already in the pipeline for this requirement.',
+      );
+    });
+
+    it('is closed to Accounts (403)', async () => {
+      const { accountsCookie } = await branch();
+      await post(accountsCookie, '/submissions', {
+        candidateId: randomUUID(),
+        requirementId: randomUUID(),
+      }).expect(403);
+      await get(accountsCookie, '/submissions').expect(403);
+    });
+  });
+
+  describe('POST /submissions/:id/move', () => {
+    it('a candidate can be moved between stages, and every move is logged', async () => {
+      const { rec, manager, submission, recCookie, managerCookie } =
+        await submitted();
+      const path = `/submissions/${submission.id}/move`;
+
+      const screened = await post(recCookie, path, {
+        stage: 'SCREENING',
+        note: '  Spoke on the phone. ',
+      }).expect(200);
+      expect(screened.body).toMatchObject({ stage: 'SCREENING' });
+      expect(
+        new Date((screened.body as Submission).stageSince).getTime(),
+      ).toBeGreaterThanOrEqual(new Date(submission.stageSince).getTime());
+
+      // The Manager of the client may move it too; a move back is allowed.
+      await post(managerCookie, path, { stage: 'INTERESTED' }).expect(200);
+      await post(recCookie, path, { stage: 'JOINED', note: '' }).expect(200);
+
+      const log = await history(recCookie, submission.id);
+      expect(log.total).toBe(4);
+      expect(
+        log.items.map((c) => [c.fromStage, c.toStage, c.changedBy.id, c.note]),
+      ).toEqual([
+        ['INTERESTED', 'JOINED', rec.id, null],
+        ['SCREENING', 'INTERESTED', manager.id, null],
+        ['INTERESTED', 'SCREENING', rec.id, 'Spoke on the phone.'],
+        [null, 'INTERESTED', rec.id, null],
+      ]);
+    });
+
+    it('rejects an unknown stage, the current stage and a long note (400)', async () => {
+      const { submission, recCookie } = await submitted();
+      const path = `/submissions/${submission.id}/move`;
+      const bad = await post(recCookie, path, { stage: 'HIRED' }).expect(400);
+      expect(bad.body.message).toEqual(['Choose a valid stage.']);
+      const same = await post(recCookie, path, {
+        stage: 'INTERESTED',
+      }).expect(400);
+      expect(same.body.message).toBe(
+        'This candidate is already at Interested.',
+      );
+      await post(recCookie, path, {
+        stage: 'SCREENING',
+        note: 'x'.repeat(501),
+      }).expect(400);
+      await post(recCookie, '/submissions/not-a-uuid/move', {
+        stage: 'SCREENING',
+      }).expect(400);
+      expect((await history(recCookie, submission.id)).total).toBe(1);
+    });
+
+    it('is a 404 outside the caller’s scope, and 403 for Accounts', async () => {
+      const { submission, otherCookie, accountsCookie, recCookie } =
+        await submitted();
+      const path = `/submissions/${submission.id}/move`;
+      await post(otherCookie, path, { stage: 'SCREENING' }).expect(404);
+      await get(otherCookie, `/submissions/${submission.id}`).expect(404);
+      await get(
+        otherCookie,
+        `/submissions/${submission.id}/stage-changes`,
+      ).expect(404);
+      await post(accountsCookie, path, { stage: 'SCREENING' }).expect(403);
+      expect((await history(recCookie, submission.id)).total).toBe(1);
+    });
+  });
+
+  describe('GET /submissions', () => {
+    it('lists one stage of the board in scope; the TL sees the team’s, others nothing', async () => {
+      const { submission, candidate, recCookie, tlCookie, otherCookie } =
+        await submitted();
+      const query = `?stage=INTERESTED&q=${encodeURIComponent(candidate.name)}`;
+
+      for (const cookie of [recCookie, tlCookie]) {
+        const res = await get(cookie, `/submissions${query}`).expect(200);
+        expect(res.body).toMatchObject({ total: 1, page: 1, pageSize: 20 });
+        expect(res.body.items[0].id).toBe(submission.id);
+      }
+      const other = await get(otherCookie, `/submissions${query}`).expect(200);
+      expect(other.body.total).toBe(0);
+
+      const screening = await get(
+        recCookie,
+        `/submissions?stage=SCREENING&q=${encodeURIComponent(candidate.name)}`,
+      ).expect(200);
+      expect(screening.body.total).toBe(0);
+    });
+
+    it('hides a submission whose candidate is archived', async () => {
+      const { submission, candidate, recCookie } = await submitted();
+      await post(recCookie, `/candidates/${candidate.id}/archive`).expect(200);
+      const res = await get(
+        recCookie,
+        `/submissions?q=${encodeURIComponent(candidate.name)}`,
+      ).expect(200);
+      expect(res.body.total).toBe(0);
+      await post(recCookie, `/submissions/${submission.id}/move`, {
+        stage: 'SCREENING',
+      }).expect(404);
+    });
+
+    it('rejects a bad query (400)', async () => {
+      const { recCookie } = await branch();
+      await get(recCookie, '/submissions?stage=HIRED').expect(400);
+      await get(recCookie, '/submissions?pageSize=1000').expect(400);
+    });
+  });
+});

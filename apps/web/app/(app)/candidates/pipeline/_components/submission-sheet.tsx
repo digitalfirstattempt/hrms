@@ -1,0 +1,161 @@
+"use client";
+
+import { STAGE_LABEL } from "@fa/shared";
+import { MoveRight } from "lucide-react";
+import { useState } from "react";
+import { Pager } from "@/components/patterns/pager";
+import { StageBadge } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ageInDays, formatAge, requirementCode } from "@/app/(app)/requirements/_components/format";
+import { errorMessage } from "@/lib/api/errors";
+import { formatDateTime } from "@/lib/datetime";
+import { candidateCode } from "./format";
+import { useStageChanges, useSubmission, type Submission } from "./queries";
+
+/** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
+export function SubmissionSheet({
+  submissionId,
+  onOpenChange,
+  onMove,
+}: {
+  submissionId: string | null;
+  onOpenChange: (open: boolean) => void;
+  onMove: (submission: Submission) => void;
+}) {
+  return (
+    <Sheet open={submissionId !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        {submissionId && <SubmissionDetail key={submissionId} submissionId={submissionId} onMove={onMove} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMove: (submission: Submission) => void }) {
+  const { data: sub, error } = useSubmission(submissionId);
+
+  if (error) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle>Candidate</SheetTitle>
+          <SheetDescription className="sr-only">The candidate could not be loaded.</SheetDescription>
+        </SheetHeader>
+        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(error)}
+        </p>
+      </>
+    );
+  }
+  if (!sub) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle className="sr-only">Loading candidate</SheetTitle>
+          <SheetDescription className="sr-only">Loading the candidate.</SheetDescription>
+          <Skeleton className="h-6 w-48" />
+        </SheetHeader>
+        <div className="grid gap-2 px-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-8" />
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  const fields: [string, React.ReactNode][] = [
+    [
+      "Requirement",
+      <span key="req">
+        {sub.requirement.title} <span className="font-mono text-xs text-muted-foreground">{requirementCode(sub.requirement.code)}</span>
+      </span>,
+    ],
+    ["Client", sub.requirement.client.name],
+    ["Current company", sub.candidate.currentCompany],
+    ["Worked by", sub.owner.name],
+    ["In this stage", `${formatAge(ageInDays(sub.stageSince))} (since ${formatDateTime(sub.stageSince)})`],
+    ["Put forward", formatDateTime(sub.createdAt)],
+  ];
+
+  return (
+    <>
+      <SheetHeader className="pr-12">
+        <p className="font-mono text-xs text-muted-foreground">{candidateCode(sub.candidate.code)}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <SheetTitle>{sub.candidate.name}</SheetTitle>
+          <StageBadge stage={sub.stage} />
+        </div>
+        <SheetDescription>
+          {sub.requirement.title} · {sub.requirement.client.name}
+        </SheetDescription>
+        <div className="mt-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => onMove(sub)}>
+            <MoveRight /> Move stage
+          </Button>
+        </div>
+      </SheetHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          {fields.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
+            </div>
+          ))}
+        </dl>
+        <StageHistory submissionId={sub.id} />
+      </div>
+    </>
+  );
+}
+
+/** The stage log, newest first, a server page at a time. */
+function StageHistory({ submissionId }: { submissionId: string }) {
+  const [page, setPage] = useState(1);
+  const { data, error, isPending } = useStageChanges(submissionId, page);
+
+  return (
+    <section aria-labelledby="history-heading" className="grid gap-3">
+      <h3 id="history-heading" className="text-sm font-semibold">
+        Stage history
+      </h3>
+      {error ? (
+        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(error)}
+        </p>
+      ) : isPending ? (
+        <div className="grid gap-2">
+          <Skeleton className="h-12" />
+          <Skeleton className="h-12" />
+        </div>
+      ) : (
+        <>
+          <ol className="grid gap-3">
+            {data.items.map((change) => (
+              <li key={change.id} className="grid gap-1 border-l-2 pl-3 text-sm">
+                <p>
+                  {change.fromStage === null ? (
+                    <>Put forward at {STAGE_LABEL[change.toStage]}</>
+                  ) : (
+                    <>
+                      {STAGE_LABEL[change.fromStage]} → {STAGE_LABEL[change.toStage]}
+                    </>
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {change.changedBy.name} · {formatDateTime(change.createdAt)}
+                </p>
+                {change.note && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">{change.note}</p>}
+              </li>
+            ))}
+          </ol>
+          {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+        </>
+      )}
+    </section>
+  );
+}
+
