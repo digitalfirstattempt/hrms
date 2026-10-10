@@ -1,0 +1,104 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { CreateJoiningDto } from './dto/create-joining.dto.js';
+import {
+  JoiningChangePage,
+  JoiningPage,
+  JoiningResponse,
+} from './dto/joining.response.js';
+import { ListJoiningsQuery } from './dto/list-joinings.query.js';
+import { UpdateJoiningDto } from './dto/update-joining.dto.js';
+import { JoiningsService } from './joinings.service.js';
+
+/**
+ * Joining dates (T-305, D-037). Reads follow the `joinings` `NavItem` roles (Owner, Manager,
+ * TL, Accounts); scheduling and moving a date is Owner, Manager and TL. Rows follow
+ * `joiningScope` (out of scope = 404; Accounts has no submissions in scope).
+ */
+@Controller('joinings')
+export class JoiningsController {
+  constructor(private readonly joinings: JoiningsService) {}
+
+  @Get()
+  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @ApiOkResponse({ type: JoiningPage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListJoiningsQuery,
+  ): Promise<JoiningPage> {
+    return this.joinings.list(user, query);
+  }
+
+  @Get(':id')
+  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @ApiOkResponse({ type: JoiningResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  findOne(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<JoiningResponse> {
+    return this.joinings.findOne(user, id);
+  }
+
+  @Get(':id/changes')
+  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @ApiOkResponse({ type: JoiningChangePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<JoiningChangePage> {
+    return this.joinings.changes(user, id, query);
+  }
+
+  @Post()
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiCreatedResponse({ type: JoiningResponse })
+  @ApiBadRequestResponse({
+    description: 'Invalid input, or the candidate is not selected.',
+  })
+  @ApiNotFoundResponse({
+    description: 'The candidate is not found or outside your scope.',
+  })
+  @ApiConflictResponse({ description: 'The candidate already has a date.' })
+  create(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateJoiningDto,
+  ): Promise<JoiningResponse> {
+    return this.joinings.create(user, body);
+  }
+
+  @Patch(':id')
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiOkResponse({ type: JoiningResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input, or the same date.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Someone changed it meanwhile.' })
+  update(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateJoiningDto,
+  ): Promise<JoiningResponse> {
+    return this.joinings.update(user, id, body);
+  }
+}

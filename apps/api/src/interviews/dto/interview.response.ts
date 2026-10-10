@@ -1,0 +1,117 @@
+import {
+  INTERVIEW_STATUSES,
+  STAGES,
+  type InterviewStatus,
+  type Page,
+  type Stage,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  SubmissionCandidateSummary,
+  SubmissionPerson,
+  SubmissionRequirementSummary,
+} from '../../submissions/dto/submission.response.js';
+
+/** The pipeline card the interview is for. */
+export class InterviewSubmissionSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: STAGES })
+  stage: Stage;
+
+  @ApiProperty({ type: SubmissionCandidateSummary })
+  candidate: SubmissionCandidateSummary;
+
+  @ApiProperty({ type: SubmissionRequirementSummary })
+  requirement: SubmissionRequirementSummary;
+}
+
+/** One interview round, and the body of create and update. */
+export class InterviewResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  round: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  scheduledAt: string;
+
+  @ApiProperty({ enum: INTERVIEW_STATUSES })
+  status: InterviewStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  location: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  interviewerName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  notes: string | null;
+
+  @ApiProperty({ type: InterviewSubmissionSummary })
+  submission: InterviewSubmissionSummary;
+
+  @ApiProperty({ type: SubmissionPerson })
+  createdBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class InterviewPage implements Page<InterviewResponse> {
+  @ApiProperty({ type: [InterviewResponse] })
+  items: InterviewResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** One row of an interview's change log: who changed its time or status, from what to what. */
+export class InterviewChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Null on the first row, when the interview was scheduled. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  fromScheduledAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  toScheduledAt: string;
+
+  @ApiProperty({ enum: INTERVIEW_STATUSES, nullable: true })
+  fromStatus: InterviewStatus | null;
+
+  @ApiProperty({ enum: INTERVIEW_STATUSES })
+  toStatus: InterviewStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: SubmissionPerson })
+  changedBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class InterviewChangePage implements Page<InterviewChangeResponse> {
+  @ApiProperty({ type: [InterviewChangeResponse] })
+  items: InterviewChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

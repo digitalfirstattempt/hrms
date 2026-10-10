@@ -1,0 +1,496 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { ROLES, type InterviewStatus, type Role, type Stage } from '@fa/shared';
+import request from 'supertest';
+import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/app.setup.js';
+import { hashPassword } from './../src/auth/password.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+
+const PASSWORD = 'correct-horse-battery';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type TestUser = { id: string; email: string; role: Role };
+type Interview = {
+  id: string;
+  round: number;
+  scheduledAt: string;
+  status: InterviewStatus;
+  location: string | null;
+  interviewerName: string | null;
+  notes: string | null;
+  submission: { id: string; stage: Stage; candidate: { name: string } };
+  createdBy: { id: string };
+};
+type Change = {
+  fromScheduledAt: string | null;
+  toScheduledAt: string;
+  fromStatus: InterviewStatus | null;
+  toStatus: InterviewStatus;
+  note: string | null;
+  changedBy: { id: string };
+};
+type StageChange = { fromStage: Stage | null; toStage: Stage };
+
+function randomPhone(): string {
+  return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+}
+
+function uniqueName(): string {
+  return `Deepa ${randomUUID().slice(0, 8)}`;
+}
+
+// T-305 (D-037): interviews, their stage side effects and the change log.
+describe('Interviews (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const userIds: string[] = [];
+
+  async function createDeepa(
+    role: Role,
+    reportsToId: string | null = null,
+  ): Promise<TestUser> {
+    const user = await prisma.user.create({
+      data: {
+        name: 'Deepa',
+        email: `deepa+${randomUUID()}@example.test`,
+        passwordHash: await hashPassword(PASSWORD),
+        role,
+        reportsToId,
+      },
+      select: { id: true, email: true, role: true },
+    });
+    userIds.push(user.id);
+    return user;
+  }
+
+  async function sessionFor(user: TestUser) {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email: user.email, password: PASSWORD })
+      .expect(200);
+    const header = res.headers['set-cookie'] as unknown as string[];
+    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
+  }
+
+  const http = () => request(app.getHttpServer());
+  const get = (cookie: string, path: string) =>
+    http().get(`/api/v1${path}`).set('Cookie', cookie);
+  const send = (
+    method: 'post' | 'patch',
+    cookie: string,
+    path: string,
+    body: object = {},
+  ) =>
+    http()
+      [method](`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  const post = (cookie: string, path: string, body?: object) =>
+    send('post', cookie, path, body);
+  const patch = (cookie: string, path: string, body?: object) =>
+    send('patch', cookie, path, body);
+
+  /** An Owner, a Manager with a client and open requirement, TL, recruiter, a stranger, Accounts. */
+  async function branch() {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const tl = await createDeepa('TL', manager.id);
+    const rec = await createDeepa('RECRUITER', tl.id);
+    const otherRec = await createDeepa('RECRUITER', manager.id);
+    const accounts = await createDeepa('ACCOUNTS', manager.id);
+    const client = await prisma.client.create({
+      data: {
+        name: `${uniqueName()} Textiles`,
+        managerId: manager.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    const requirement = await prisma.requirement.create({
+      data: {
+        clientId: client.id,
+        title: `Telecaller ${randomUUID().slice(0, 8)}`,
+        createdById: manager.id,
+        assignments: { create: { userId: rec.id, assignedById: manager.id } },
+      },
+      select: { id: true },
+    });
+    return {
+      boss,
+      rec,
+      requirement,
+      bossCookie: await sessionFor(boss),
+      managerCookie: await sessionFor(manager),
+      tlCookie: await sessionFor(tl),
+      recCookie: await sessionFor(rec),
+      otherCookie: await sessionFor(otherRec),
+      accountsCookie: await sessionFor(accounts),
+    };
+  }
+
+  /** A recruiter's candidate put forward for the branch's requirement. */
+  async function submitted() {
+    const b = await branch();
+    const candidate = await post(b.recCookie, '/candidates', {
+      name: uniqueName(),
+      phone: randomPhone(),
+    });
+    expect(candidate.status, JSON.stringify(candidate.body)).toBe(201);
+    const res = await post(b.recCookie, '/submissions', {
+      candidateId: candidate.body.id,
+      requirementId: b.requirement.id,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return { ...b, submissionId: res.body.id as string };
+  }
+
+  async function stageLog(cookie: string, submissionId: string) {
+    const res = await get(
+      cookie,
+      `/submissions/${submissionId}/stage-changes`,
+    ).expect(200);
+    return (res.body.items as StageChange[]).map((c) => c.toStage).reverse();
+  }
+
+  const iso = (offsetMs: number) =>
+    new Date(Date.now() + offsetMs).toISOString();
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    configureApp(app);
+    await app.listen(0, '127.0.0.1');
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    const mine = { candidate: { ownerId: { in: userIds } } };
+    await prisma.interviewChange.deleteMany({
+      where: { interview: { submission: mine } },
+    });
+    await prisma.interview.deleteMany({ where: { submission: mine } });
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: mine },
+    });
+    await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
+    await prisma.requirementAssignment.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.requirement.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.client.deleteMany({ where: { managerId: { in: userIds } } });
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  describe('POST /interviews', () => {
+    it('schedules round 1, moves the candidate to Interview scheduled and logs both (201)', async () => {
+      const { recCookie, rec, submissionId } = await submitted();
+      const res = await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(DAY_MS),
+        location: ' Room 2 ',
+        interviewerName: 'Deepa',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const interview = res.body as Interview;
+      expect(interview).toMatchObject({
+        round: 1,
+        status: 'SCHEDULED',
+        location: 'Room 2',
+        interviewerName: 'Deepa',
+        notes: null,
+        submission: { id: submissionId, stage: 'INTERVIEW_SCHEDULED' },
+        createdBy: { id: rec.id },
+      });
+      expect(await stageLog(recCookie, submissionId)).toEqual([
+        'INTERESTED',
+        'INTERVIEW_SCHEDULED',
+      ]);
+      const changes = await get(
+        recCookie,
+        `/interviews/${interview.id}/changes`,
+      ).expect(200);
+      expect(changes.body.total).toBe(1);
+      expect(changes.body.items[0]).toMatchObject({
+        fromScheduledAt: null,
+        toStatus: 'SCHEDULED',
+        fromStatus: null,
+        changedBy: { id: rec.id },
+      });
+    });
+
+    it('numbers rounds one after the last and accepts a past time (back-fill)', async () => {
+      const { recCookie, submissionId } = await submitted();
+      await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(-7 * DAY_MS),
+      }).expect(201);
+      const second = await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(-1 * DAY_MS),
+      }).expect(201);
+      expect(second.body.round).toBe(2);
+      const taken = await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(DAY_MS),
+        round: 1,
+      }).expect(409);
+      expect(taken.body.message).toBe(
+        'Round 1 already exists for this candidate. Reschedule it instead.',
+      );
+    });
+
+    it('never moves a stage backward when a later round is scheduled', async () => {
+      const { recCookie, submissionId } = await submitted();
+      await post(recCookie, `/submissions/${submissionId}/move`, {
+        stage: 'SELECTED',
+      }).expect(200);
+      await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(DAY_MS),
+      }).expect(201);
+      expect(await stageLog(recCookie, submissionId)).toEqual([
+        'INTERESTED',
+        'SELECTED',
+      ]);
+    });
+
+    it('rejects a bad body (400) and a dropped candidate (400)', async () => {
+      const { recCookie, submissionId } = await submitted();
+      const res = await post(recCookie, '/interviews', {
+        submissionId: 'nope',
+        scheduledAt: '2026-10-12',
+      }).expect(400);
+      expect(res.body.message).toEqual(
+        expect.arrayContaining([
+          'Choose a candidate from the pipeline.',
+          'Give the interview time with a time zone offset.',
+        ]),
+      );
+      await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(DAY_MS),
+        createdById: randomUUID(),
+      }).expect(400);
+      await post(recCookie, `/submissions/${submissionId}/move`, {
+        stage: 'DROPPED',
+      }).expect(200);
+      await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(DAY_MS),
+      }).expect(400);
+    });
+
+    it('is a 404 for a candidate outside the caller’s scope, and 403 for Accounts', async () => {
+      const { otherCookie, accountsCookie, submissionId } = await submitted();
+      const body = { submissionId, scheduledAt: iso(DAY_MS) };
+      await post(otherCookie, '/interviews', body).expect(404);
+      await post(accountsCookie, '/interviews', body).expect(403);
+      await get(accountsCookie, '/interviews').expect(403);
+    });
+  });
+
+  describe('PATCH /interviews/:id', () => {
+    async function scheduled() {
+      const b = await submitted();
+      const res = await post(b.recCookie, '/interviews', {
+        submissionId: b.submissionId,
+        scheduledAt: iso(DAY_MS),
+      }).expect(201);
+      return { ...b, interview: res.body as Interview };
+    }
+
+    it('completing advances to Interview completed and logs the change (200)', async () => {
+      const { recCookie, submissionId, interview } = await scheduled();
+      const res = await patch(recCookie, `/interviews/${interview.id}`, {
+        status: 'COMPLETED',
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        status: 'COMPLETED',
+        submission: { stage: 'INTERVIEW_COMPLETED' },
+      });
+      expect(await stageLog(recCookie, submissionId)).toEqual([
+        'INTERESTED',
+        'INTERVIEW_SCHEDULED',
+        'INTERVIEW_COMPLETED',
+      ]);
+    });
+
+    it('a re-done round keeps its trail: reschedule, cancel, then a new time re-opens it', async () => {
+      const { recCookie, rec, submissionId, interview } = await scheduled();
+      const later = iso(3 * DAY_MS);
+      const moved = await patch(recCookie, `/interviews/${interview.id}`, {
+        scheduledAt: later,
+        note: 'Candidate asked for another day',
+      }).expect(200);
+      expect(moved.body).toMatchObject({ round: 1, status: 'SCHEDULED' });
+      expect(moved.body.scheduledAt).toBe(later);
+
+      const cancelled = await patch(recCookie, `/interviews/${interview.id}`, {
+        status: 'CANCELLED',
+      }).expect(200);
+      expect(cancelled.body.status).toBe('CANCELLED');
+      // Cancelling leaves the stage alone.
+      expect(await stageLog(recCookie, submissionId)).toEqual([
+        'INTERESTED',
+        'INTERVIEW_SCHEDULED',
+      ]);
+
+      const reopened = await patch(recCookie, `/interviews/${interview.id}`, {
+        scheduledAt: iso(5 * DAY_MS),
+      }).expect(200);
+      expect(reopened.body).toMatchObject({ round: 1, status: 'SCHEDULED' });
+
+      const log = await get(
+        recCookie,
+        `/interviews/${interview.id}/changes`,
+      ).expect(200);
+      const items = log.body.items as Change[];
+      expect(items).toHaveLength(4);
+      // Newest first: re-opened, cancelled, rescheduled, scheduled.
+      expect(items.map((c) => [c.fromStatus, c.toStatus])).toEqual([
+        ['CANCELLED', 'SCHEDULED'],
+        ['SCHEDULED', 'CANCELLED'],
+        ['SCHEDULED', 'SCHEDULED'],
+        [null, 'SCHEDULED'],
+      ]);
+      expect(items[2]).toMatchObject({
+        fromScheduledAt: interview.scheduledAt,
+        toScheduledAt: later,
+        note: 'Candidate asked for another day',
+        changedBy: { id: rec.id },
+      });
+    });
+
+    it('a no show leaves the stage alone, and a detail-only edit writes no log row', async () => {
+      const { recCookie, submissionId, interview } = await scheduled();
+      await patch(recCookie, `/interviews/${interview.id}`, {
+        status: 'NO_SHOW',
+      }).expect(200);
+      const edit = await patch(recCookie, `/interviews/${interview.id}`, {
+        notes: 'Call after 5',
+        location: null,
+      }).expect(200);
+      expect(edit.body).toMatchObject({
+        notes: 'Call after 5',
+        location: null,
+      });
+      expect(await stageLog(recCookie, submissionId)).toEqual([
+        'INTERESTED',
+        'INTERVIEW_SCHEDULED',
+      ]);
+      const log = await get(
+        recCookie,
+        `/interviews/${interview.id}/changes`,
+      ).expect(200);
+      expect(log.body.total).toBe(2);
+    });
+
+    it('a completed interview cannot move to another time (400)', async () => {
+      const { recCookie, interview } = await scheduled();
+      await patch(recCookie, `/interviews/${interview.id}`, {
+        status: 'COMPLETED',
+      }).expect(200);
+      const res = await patch(recCookie, `/interviews/${interview.id}`, {
+        scheduledAt: iso(2 * DAY_MS),
+      }).expect(400);
+      expect(res.body.message).toBe(
+        'A completed interview cannot be moved to another time. Set it back to scheduled first.',
+      );
+    });
+
+    it('rejects a bad body (400), an unknown id (404) and an outsider (404)', async () => {
+      const { recCookie, otherCookie, interview } = await scheduled();
+      await patch(recCookie, `/interviews/${interview.id}`, {
+        status: 'DONE',
+        round: 3,
+      }).expect(400);
+      await patch(recCookie, `/interviews/${interview.id}`, {
+        scheduledAt: null,
+      }).expect(400);
+      await patch(recCookie, `/interviews/${randomUUID()}`, {
+        status: 'COMPLETED',
+      }).expect(404);
+      await patch(otherCookie, `/interviews/${interview.id}`, {
+        status: 'COMPLETED',
+      }).expect(404);
+      await get(otherCookie, `/interviews/${interview.id}`).expect(404);
+    });
+  });
+
+  describe('GET /interviews', () => {
+    it('TODAY lists an interview scheduled now; UPCOMING and PAST split by time', async () => {
+      const { recCookie, submissionId } = await submitted();
+      const now = await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(0),
+      }).expect(201);
+      const past = await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(-10 * DAY_MS),
+      }).expect(201);
+      const future = await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(10 * DAY_MS),
+      }).expect(201);
+      const ids = async (query: string) => {
+        const res = await get(
+          recCookie,
+          `/interviews?submissionId=${submissionId}&${query}`,
+        ).expect(200);
+        return (res.body.items as Interview[]).map((i) => i.id);
+      };
+      expect(await ids('when=TODAY')).toEqual([now.body.id]);
+      expect(await ids('when=UPCOMING')).toEqual([future.body.id]);
+      expect(await ids('when=PAST')).toEqual([now.body.id, past.body.id]);
+      expect(await ids('status=CANCELLED')).toEqual([]);
+      const page = await get(
+        recCookie,
+        `/interviews?submissionId=${submissionId}&pageSize=2&page=2`,
+      ).expect(200);
+      expect(page.body).toMatchObject({ total: 3, page: 2, pageSize: 2 });
+      expect(page.body.items).toHaveLength(1);
+    });
+
+    it('follows data scope: the owner’s TL and Manager see it, another recruiter does not', async () => {
+      const { recCookie, tlCookie, managerCookie, otherCookie, submissionId } =
+        await submitted();
+      const created = await post(recCookie, '/interviews', {
+        submissionId,
+        scheduledAt: iso(0),
+      }).expect(201);
+      const has = async (cookie: string) => {
+        const res = await get(
+          cookie,
+          `/interviews?submissionId=${submissionId}`,
+        ).expect(200);
+        return res.body.total as number;
+      };
+      expect(await has(tlCookie)).toBe(1);
+      expect(await has(managerCookie)).toBe(1);
+      expect(await has(otherCookie)).toBe(0);
+      await get(tlCookie, `/interviews/${created.body.id}`).expect(200);
+    });
+
+    it('rejects a bad filter (400)', async () => {
+      const { recCookie } = await submitted();
+      await get(recCookie, '/interviews?when=SOON').expect(400);
+      await get(recCookie, '/interviews?from=yesterday').expect(400);
+      await get(recCookie, '/interviews?pageSize=500').expect(400);
+    });
+  });
+});
