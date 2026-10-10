@@ -92,7 +92,7 @@ function approvedLeaveOn(day: Date): Prisma.LeaveRequestWhereInput {
 }
 
 /**
- * Attendance (T-402, D-029). A check-in is an explicit action (`POST /attendance/check-in`);
+ * Attendance (T-402, D-033). A check-in is an explicit action (`POST /attendance/check-in`);
  * signing in never writes one. One row per person per business day.
  */
 @Injectable()

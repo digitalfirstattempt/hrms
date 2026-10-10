@@ -83,7 +83,7 @@ ALTER TABLE "leave_status_changes" ADD CONSTRAINT "leave_status_changes_leaveReq
 -- AddForeignKey
 ALTER TABLE "leave_status_changes" ADD CONSTRAINT "leave_status_changes_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Rules Prisma can't express (T-402, D-029).
+-- Rules Prisma can't express (T-402, D-033).
 ALTER TABLE "attendance_days" ADD CONSTRAINT "attendance_days_check_out_after_check_in" CHECK ("checkOutAt" IS NULL OR "checkOutAt" > "checkInAt");
 ALTER TABLE "attendance_days" ADD CONSTRAINT "attendance_days_late_minutes_range" CHECK ("lateMinutes" IS NULL OR ("lateMinutes" >= 0 AND "lateMinutes" < 1440));
 ALTER TABLE "leave_requests" ADD CONSTRAINT "leave_requests_end_on_or_after_start" CHECK ("endDate" >= "startDate");

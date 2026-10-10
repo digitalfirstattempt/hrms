@@ -27,7 +27,7 @@ import { ListLeavesQuery } from './dto/list-leaves.query.js';
 import { LeavesService } from './leaves.service.js';
 
 /**
- * Leave (T-402, D-029). Every role asks for and cancels its own leave and reads what
+ * Leave (T-402, D-033). Every role asks for and cancels its own leave and reads what
  * `leaveScope` allows; leads (`ATTENDANCE_LEAD_ROLES`) approve or reject, limited by
  * `canDecideLeave`. Every status change writes an audit row.
  */

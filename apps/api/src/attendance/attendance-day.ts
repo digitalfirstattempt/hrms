@@ -9,7 +9,7 @@ import { addDays, indiaDay } from '../common/date-only.js';
 const MINUTES_PER_DAY = 24 * 60;
 
 /**
- * The business day a check-in or check-out at `now` belongs to, `YYYY-MM-DD` (T-402, D-029): the
+ * The business day a check-in or check-out at `now` belongs to, `YYYY-MM-DD` (T-402, D-033): the
  * India date, except in the after-midnight part of an overnight shift (22:00 to 06:00 at 02:00),
  * which belongs to the day the shift started.
  */
@@ -21,7 +21,7 @@ export function attendanceDay(shift: ShiftMinutes, now: Date): string {
 }
 
 /**
- * Minutes after the shift start at a check-in at `now`; 0 means on time (D-029: no grace yet).
+ * Minutes after the shift start at a check-in at `now`; 0 means on time (D-033: no grace yet).
  * Null when no shift applies: none set, the Owner (never held to a shift, D-028), or `now` outside
  * the shift (only the Owner can be signed in then).
  */

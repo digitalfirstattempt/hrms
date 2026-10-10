@@ -1,7 +1,7 @@
 import type { Role } from "./roles.js";
 
 /**
- * Roles that lead people (T-402, D-029): they see the team attendance board and approve leave for the people who
+ * Roles that lead people (T-402, D-033): they see the team attendance board and approve leave for the people who
  * report to them (the Owner for anyone). Everyone checks in and asks for leave; these roles also look after others.
  */
 export const ATTENDANCE_LEAD_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];

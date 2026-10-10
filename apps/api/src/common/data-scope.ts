@@ -326,7 +326,7 @@ export function meetingScope(user: Caller): Prisma.MeetingWhereInput {
 }
 
 /**
- * Whose attendance and leave a caller sees (T-402, D-029). Everyone sees their own. A TL also their
+ * Whose attendance and leave a caller sees (T-402, D-033). Everyone sees their own. A TL also their
  * direct reports; a Manager the chain below them (their reports, Accounts included, and their
  * reports' reports); the Owner everyone. Who may approve leave is a separate rule:
  * `canDecideLeave` in the leaves service. Services add the `archivedAt` filter for people.

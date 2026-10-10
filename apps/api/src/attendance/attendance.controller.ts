@@ -20,7 +20,7 @@ import {
 } from './dto/list-attendance.query.js';
 
 /**
- * Attendance (T-402, D-029). Every role checks itself in and out and reads its own days (the
+ * Attendance (T-402, D-033). Every role checks itself in and out and reads its own days (the
  * `attendance` NavItem is open to all); leads (`ATTENDANCE_LEAD_ROLES`) also see their people's.
  * Rows follow `attendanceScope`.
  */

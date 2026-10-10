@@ -18,7 +18,7 @@ const TABS = ["mine", "team", "leave"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
- * Attendance (T-402, D-029): an explicit check-in and check-out (signing in never checks anyone in), the day's late
+ * Attendance (T-402, D-033): an explicit check-in and check-out (signing in never checks anyone in), the day's late
  * mark from the shift (D-028), the team board for leads, and leave with approval one level up. Every role opens it;
  * the role checks here only pick the tabs, the API decides who sees and does what.
  */

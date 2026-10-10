@@ -54,7 +54,7 @@ type LeaveRow = Prisma.LeaveRequestGetPayload<{ select: typeof LEAVE_SELECT }>;
 const NOT_FOUND = 'This leave request was not found.';
 
 /**
- * Who may approve or reject leave (T-402, D-029): the person's own manager (one level up the
+ * Who may approve or reject leave (T-402, D-033): the person's own manager (one level up the
  * reporting line), or the Owner for anyone. The Owner has no one above them, so they decide
  * their own; nobody else ever decides their own.
  */
@@ -112,7 +112,7 @@ function toResponse(
   };
 }
 
-/** Leave requests with approval one level up and an audit row per change (T-402, D-029). */
+/** Leave requests with approval one level up and an audit row per change (T-402, D-033). */
 @Injectable()
 export class LeavesService {
   constructor(private readonly prisma: PrismaService) {}

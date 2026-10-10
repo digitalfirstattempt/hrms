@@ -704,7 +704,7 @@ model Payslip {
   @@map("payslips")
 }
 
-/// Where a leave request is (T-402, D-029). Matches `LEAVE_STATUSES` in @fa/shared.
+/// Where a leave request is (T-402, D-033). Matches `LEAVE_STATUSES` in @fa/shared.
 enum LeaveStatus {
   PENDING
   APPROVED
@@ -712,7 +712,7 @@ enum LeaveStatus {
   CANCELLED
 }
 
-/// One person's attendance on one business day (T-402, D-029): an explicit check-in, then a
+/// One person's attendance on one business day (T-402, D-033): an explicit check-in, then a
 /// check-out. Signing in never writes one. One row per person per day.
 model AttendanceDay {
   id          String    @id @default(uuid())
@@ -735,7 +735,7 @@ model AttendanceDay {
   @@map("attendance_days")
 }
 
-/// Leave on whole calendar days, approved one level up the reporting line (T-402, D-029).
+/// Leave on whole calendar days, approved one level up the reporting line (T-402, D-033).
 model LeaveRequest {
   id        String      @id @default(uuid())
   /// Human code, shown as LV-0001.
