@@ -21,6 +21,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
+import { SHIFT_TIME_PATTERN } from '../../auth/shift.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 export class CreateEmployeeDto {
@@ -99,4 +100,25 @@ export class CreateEmployeeDto {
   @ApiProperty({ enum: PAYMENT_FREQUENCIES })
   @IsIn(PAYMENT_FREQUENCIES, { message: 'Choose a payment frequency.' })
   paymentFrequency: PaymentFrequency;
+
+  /**
+   * Shift start, `HH:MM` 24-hour, India time (T-106, D-028). Set both shift times or neither;
+   * no shift means no sign-in window. An end before the start is an overnight shift.
+   */
+  @ApiPropertyOptional({ type: String, nullable: true, example: '10:00' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(SHIFT_TIME_PATTERN, {
+    message: 'Enter the shift start as HH:MM, for example 09:30.',
+  })
+  shiftStart?: string | null;
+
+  /** Shift end, `HH:MM` 24-hour, India time. See `shiftStart`. */
+  @ApiPropertyOptional({ type: String, nullable: true, example: '18:00' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(SHIFT_TIME_PATTERN, {
+    message: 'Enter the shift end as HH:MM, for example 18:30.',
+  })
+  shiftEnd?: string | null;
 }

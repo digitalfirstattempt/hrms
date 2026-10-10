@@ -9,6 +9,7 @@ import {
   TooManyLoginAttemptsException,
 } from './login-throttle.js';
 import { hashPassword } from './password.js';
+import { OutsideShiftException } from './shift.js';
 
 const deepa = {
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
@@ -17,6 +18,12 @@ const deepa = {
   role: 'RECRUITER' as const,
   reportsToId: null,
 };
+
+/** The row the service reads: the session user plus the shift columns. */
+const deepaRow = { ...deepa, shiftStartMinute: null, shiftEndMinute: null };
+
+/** 12:30 UTC = 18:00 in Asia/Kolkata. */
+const SIX_PM_IST = new Date('2026-10-10T12:30:00.000Z');
 
 describe('AuthService', () => {
   const jwt = new JwtService({
@@ -38,7 +45,7 @@ describe('AuthService', () => {
   describe('login', () => {
     it('returns the user without the hash and a token holding only the user id', async () => {
       findFirst.mockResolvedValue({
-        ...deepa,
+        ...deepaRow,
         passwordHash: await hashPassword('s3cret-pass'),
       });
 
@@ -81,7 +88,7 @@ describe('AuthService', () => {
 
     it('rejects a wrong password with the same message as an unknown email', async () => {
       findFirst.mockResolvedValueOnce({
-        ...deepa,
+        ...deepaRow,
         passwordHash: await hashPassword('right'),
       });
       const wrongPassword = service.login(deepa.email, 'wrong', IP);
@@ -97,10 +104,79 @@ describe('AuthService', () => {
     });
   });
 
+  describe('shift window (T-106, D-028)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(SIX_PM_IST);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function withShift(
+      start: number,
+      end: number,
+      role: 'RECRUITER' | 'BOSS' = 'RECRUITER',
+    ) {
+      findFirst.mockResolvedValue({
+        ...deepa,
+        role,
+        shiftStartMinute: start,
+        shiftEndMinute: end,
+        passwordHash: await hashPassword('right'),
+      });
+    }
+
+    it('refuses the right password after the shift ends, with the shift times', async () => {
+      await withShift(600, 1080); // 10:00 to 18:00; 18:00 is outside
+      const attempt = service.login(deepa.email, 'right', IP);
+      await expect(attempt).rejects.toThrow(OutsideShiftException);
+      await expect(service.login(deepa.email, 'right', IP)).rejects.toThrow(
+        'You can use the app only during your shift, 10:00 to 18:00 India time.',
+      );
+    });
+
+    it('signs in inside the shift, including an overnight one', async () => {
+      await withShift(1020, 120); // 17:00 to 02:00
+      await expect(
+        service.login(deepa.email, 'right', IP),
+      ).resolves.toHaveProperty('user', deepa);
+    });
+
+    it('gives a wrong password the usual 401, so the shift never shows', async () => {
+      await withShift(600, 1080);
+      await expect(service.login(deepa.email, 'wrong', IP)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('does not count an outside-shift sign-in as a failed login', async () => {
+      await withShift(600, 1080);
+      const recordFailure = vi.spyOn(throttle, 'recordFailure');
+      await expect(service.login(deepa.email, 'right', IP)).rejects.toThrow(
+        OutsideShiftException,
+      );
+      expect(recordFailure).not.toHaveBeenCalled();
+    });
+
+    it('never holds the Owner to a shift', async () => {
+      await withShift(600, 1080, 'BOSS');
+      await expect(
+        service.login(deepa.email, 'right', IP),
+      ).resolves.toHaveProperty('user.role', 'BOSS');
+    });
+
+    it('stops an open session outside the shift instead of returning no user', async () => {
+      await withShift(600, 1080);
+      const token = await jwt.signAsync({ sub: deepa.id });
+      await expect(service.userFromToken(token)).rejects.toThrow(
+        OutsideShiftException,
+      );
+    });
+  });
+
   describe('login throttle (T-108)', () => {
     async function withPassword(password: string) {
       findFirst.mockResolvedValue({
-        ...deepa,
+        ...deepaRow,
         passwordHash: await hashPassword(password),
       });
     }
@@ -157,7 +233,7 @@ describe('AuthService', () => {
 
   describe('userFromToken', () => {
     it('loads the user named by a valid token from the database', async () => {
-      findFirst.mockResolvedValue(deepa);
+      findFirst.mockResolvedValue(deepaRow);
       const token = await jwt.signAsync({ sub: deepa.id });
 
       await expect(service.userFromToken(token)).resolves.toEqual(deepa);

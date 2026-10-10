@@ -109,6 +109,11 @@ model User {
   /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
   /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
   salaryPaise      Int?
+  /// Shift (T-106, D-028): start and end as minutes after midnight, Asia/Kolkata (600 = 10:00).
+  /// Both set or both null (null = no shift, no sign-in window). End before start = overnight.
+  /// Outside it, everyone but the Owner is refused sign-in and every request (403 `OUTSIDE_SHIFT`).
+  shiftStartMinute Int?
+  shiftEndMinute   Int?
   archivedAt       DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt

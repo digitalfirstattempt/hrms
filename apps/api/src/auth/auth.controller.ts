@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiTooManyRequestsResponse,
@@ -27,6 +28,9 @@ import {
   sessionTtlSeconds,
 } from './session.js';
 
+const OUTSIDE_SHIFT_DOC =
+  "Outside the user's shift (D-028): `code` is `OUTSIDE_SHIFT`, `message` gives the shift times. Every signed-in route answers the same way.";
+
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -40,6 +44,7 @@ export class AuthController {
   @HttpCode(200)
   @ApiOkResponse({ type: SessionUser })
   @ApiUnauthorizedResponse({ description: 'Email or password is incorrect.' })
+  @ApiForbiddenResponse({ description: OUTSIDE_SHIFT_DOC })
   @ApiTooManyRequestsResponse({
     description:
       'Too many failed sign-ins for this email or IP. `Retry-After` gives the wait in seconds.',
@@ -79,6 +84,7 @@ export class AuthController {
   @Get('me')
   @ApiOkResponse({ type: SessionUser })
   @ApiUnauthorizedResponse({ description: 'No valid session.' })
+  @ApiForbiddenResponse({ description: OUTSIDE_SHIFT_DOC })
   me(@CurrentUser() user: SessionUser): SessionUser {
     return user;
   }

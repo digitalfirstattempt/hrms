@@ -21,6 +21,11 @@ function formatDate(value: string | null) {
   return value ? JOINED.format(new Date(`${value}T00:00:00Z`)) : "—";
 }
 
+/** Shift as "10:00–18:00" (India time, D-028), or a dash when none is set. */
+function formatShift(employee: Employee) {
+  return employee.shiftStart && employee.shiftEnd ? `${employee.shiftStart}–${employee.shiftEnd}` : "—";
+}
+
 /** Server-paginated directory: search box, table and pager. Page and search live in the URL. */
 export function EmployeeDirectory({
   q,
@@ -92,6 +97,7 @@ export function EmployeeDirectory({
                 <TableHead className="text-overline uppercase">Designation</TableHead>
                 <TableHead className="text-overline uppercase">Type</TableHead>
                 <TableHead className="text-overline uppercase">Joined</TableHead>
+                <TableHead className="text-overline uppercase">Shift</TableHead>
                 {showSalary && <TableHead className="text-right text-overline uppercase">Salary</TableHead>}
                 <TableHead className="w-10">
                   <span className="sr-only">Actions</span>
@@ -125,6 +131,7 @@ export function EmployeeDirectory({
                     </TableCell>
                     <TableCell>{EMPLOYEE_TYPE_LABEL[employee.employeeType]}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatDate(employee.joiningDate)}</TableCell>
+                    <TableCell className="tabular whitespace-nowrap">{formatShift(employee)}</TableCell>
                     {showSalary && (
                       <TableCell className="text-right whitespace-nowrap">
                         {employee.salaryPaise == null ? (

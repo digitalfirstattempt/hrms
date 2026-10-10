@@ -542,4 +542,87 @@ describe('Employees (e2e)', () => {
       await setSalary(cookie, recA.id, { salaryPaise: 100 }).expect(404);
     });
   });
+
+  describe('Shift (T-106)', () => {
+    const patch = (cookie: string, id: string, body: object) =>
+      http()
+        .patch(`/api/v1/employees/${id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body);
+
+    it('a Manager sets a TL shift; the directory shows it; nulls clear it', async () => {
+      const { manager, tlA } = await branch();
+      const cookie = await sessionFor(manager);
+      const res = await patch(cookie, tlA.id, {
+        shiftStart: '22:00',
+        shiftEnd: '06:00',
+      }).expect(200);
+      expect(res.body).toMatchObject({
+        shiftStart: '22:00',
+        shiftEnd: '06:00',
+      });
+      const row = await prisma.user.findUniqueOrThrow({
+        where: { id: tlA.id },
+        select: { shiftStartMinute: true, shiftEndMinute: true },
+      });
+      expect(row).toEqual({ shiftStartMinute: 1320, shiftEndMinute: 360 });
+
+      const list = await http()
+        .get('/api/v1/employees')
+        .query({ q: tlA.email })
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(list.body.items[0]).toMatchObject({
+        id: tlA.id,
+        shiftStart: '22:00',
+        shiftEnd: '06:00',
+      });
+
+      const cleared = await patch(cookie, tlA.id, {
+        shiftStart: null,
+        shiftEnd: null,
+      }).expect(200);
+      expect(cleared.body).toMatchObject({ shiftStart: null, shiftEnd: null });
+    });
+
+    it('the Owner creates someone with a shift', async () => {
+      const { boss, tlA } = await branch();
+      const res = await http()
+        .post('/api/v1/employees')
+        .set('Cookie', await sessionFor(boss))
+        .set('X-Requested-With', 'fetch')
+        .send({
+          ...newEmployee('RECRUITER', tlA.id),
+          shiftStart: '09:30',
+          shiftEnd: '18:30',
+        })
+        .expect(201);
+      userIds.push(res.body.id);
+      expect(res.body).toMatchObject({
+        shiftStart: '09:30',
+        shiftEnd: '18:30',
+      });
+    });
+
+    it.each([
+      [{ shiftStart: '9:30', shiftEnd: '18:00' }],
+      [{ shiftStart: '09:30', shiftEnd: '24:00' }],
+      [{ shiftStart: '09:30' }],
+      [{ shiftStart: '09:30', shiftEnd: null }],
+      [{ shiftStart: '09:30', shiftEnd: '09:30' }],
+    ])('rejects a bad shift %j (400)', async (body) => {
+      const { boss, recA } = await branch();
+      await patch(await sessionFor(boss), recA.id, body).expect(400);
+    });
+
+    it('a Manager cannot set a shift outside their chain (404)', async () => {
+      const { manager } = await branch();
+      const other = await branch();
+      await patch(await sessionFor(manager), other.recA.id, {
+        shiftStart: '10:00',
+        shiftEnd: '18:00',
+      }).expect(404);
+    });
+  });
 });

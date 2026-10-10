@@ -12,6 +12,7 @@ import {
   employeeSelect,
   EmployeesService,
   reportingLineError,
+  shiftData,
   type LineManager,
 } from './employees.service.js';
 
@@ -70,6 +71,45 @@ describe('reportingLineError', () => {
         id(1),
       ]),
     ).toBe(loop);
+  });
+});
+
+describe('shiftData (T-106)', () => {
+  it('leaves the shift alone when both times are left out', () => {
+    expect(shiftData({})).toEqual({});
+  });
+
+  it('stores HH:MM as minutes after midnight, overnight included', () => {
+    expect(shiftData({ shiftStart: '09:30', shiftEnd: '18:00' })).toEqual({
+      shiftStartMinute: 570,
+      shiftEndMinute: 1080,
+    });
+    expect(shiftData({ shiftStart: '22:00', shiftEnd: '06:00' })).toEqual({
+      shiftStartMinute: 1320,
+      shiftEndMinute: 360,
+    });
+  });
+
+  it('clears both when both are null', () => {
+    expect(shiftData({ shiftStart: null, shiftEnd: null })).toEqual({
+      shiftStartMinute: null,
+      shiftEndMinute: null,
+    });
+  });
+
+  it('refuses one time without the other', () => {
+    expect(() => shiftData({ shiftStart: '09:30' })).toThrow(
+      BadRequestException,
+    );
+    expect(() => shiftData({ shiftStart: null, shiftEnd: '18:00' })).toThrow(
+      'Enter both the shift start and end times, or leave both empty.',
+    );
+  });
+
+  it('refuses a shift that starts and ends at the same time', () => {
+    expect(() => shiftData({ shiftStart: '09:00', shiftEnd: '09:00' })).toThrow(
+      "A shift can't start and end at the same time.",
+    );
   });
 });
 

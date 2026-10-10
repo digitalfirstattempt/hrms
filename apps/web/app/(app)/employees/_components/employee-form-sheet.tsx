@@ -3,6 +3,7 @@
 import {
   EMPLOYEE_TYPE_LABEL,
   EMPLOYEE_TYPES,
+  isShiftExempt,
   PAYMENT_FREQUENCIES,
   PAYMENT_FREQUENCY_LABEL,
   REPORTS_TO,
@@ -96,6 +97,8 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
       designation: text("designation") || null,
       employeeType,
       paymentFrequency,
+      shiftStart: text("shiftStart") || null,
+      shiftEnd: text("shiftEnd") || null,
     };
     const onSuccess = () => {
       toast.success(employee ? "Employee updated." : "Employee added.");
@@ -194,6 +197,22 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
             </Select>
           </Field>
         </div>
+        <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+          <legend className="mb-2 text-sm font-medium">Shift</legend>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+            <Field id="shiftStart" label="Starts">
+              <Input id="shiftStart" name="shiftStart" type="time" defaultValue={employee?.shiftStart ?? ""} />
+            </Field>
+            <Field id="shiftEnd" label="Ends">
+              <Input id="shiftEnd" name="shiftEnd" type="time" defaultValue={employee?.shiftEnd ?? ""} />
+            </Field>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {isShiftExempt(role)
+              ? "India time. The Owner can always sign in, whatever the shift."
+              : "India time. They can sign in and use the app only during it. An end before the start runs overnight. Leave both empty for no limit."}
+          </p>
+        </fieldset>
         {mutation.isError && (
           <p id="employee-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
             {errorMessage(mutation.error)}

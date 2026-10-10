@@ -9,4 +9,5 @@ export * from "./expenses.js";
 export * from "./feedback.js";
 export * from "./announcements.js";
 export * from "./tasks.js";
+export * from "./shifts.js";
 export * from "./pagination.js";

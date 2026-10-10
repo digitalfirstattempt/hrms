@@ -15,6 +15,7 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { hashPassword } from '../auth/password.js';
+import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import { userEditScope } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -48,6 +49,8 @@ const EMPLOYEE_SELECT = {
   designation: true,
   employeeType: true,
   paymentFrequency: true,
+  shiftStartMinute: true,
+  shiftEndMinute: true,
   archivedAt: true,
 } satisfies Prisma.UserSelect;
 
@@ -154,10 +157,43 @@ export function buildOrgTree(
 }
 
 function toResponse(row: EmployeeRow): EmployeeResponse {
+  const { shiftStartMinute, shiftEndMinute, ...rest } = row;
   return {
-    ...row,
+    ...rest,
     joiningDate: fromDbDate(row.joiningDate),
+    shiftStart:
+      shiftStartMinute === null ? null : formatShiftTime(shiftStartMinute),
+    shiftEnd: shiftEndMinute === null ? null : formatShiftTime(shiftEndMinute),
     archivedAt: row.archivedAt?.toISOString() ?? null,
+  };
+}
+
+/**
+ * The shift columns to write for `shiftStart` / `shiftEnd` (T-106, D-028): `{}` when both are
+ * left out, both `null` to clear, both minutes to set. 400 when only one is given or they match.
+ */
+export function shiftData(dto: {
+  shiftStart?: string | null;
+  shiftEnd?: string | null;
+}): { shiftStartMinute?: number | null; shiftEndMinute?: number | null } {
+  const { shiftStart, shiftEnd } = dto;
+  if (shiftStart === undefined && shiftEnd === undefined) return {};
+  if (!shiftStart && !shiftEnd) {
+    return { shiftStartMinute: null, shiftEndMinute: null };
+  }
+  if (!shiftStart || !shiftEnd) {
+    throw new BadRequestException(
+      'Enter both the shift start and end times, or leave both empty.',
+    );
+  }
+  if (shiftStart === shiftEnd) {
+    throw new BadRequestException(
+      "A shift can't start and end at the same time.",
+    );
+  }
+  return {
+    shiftStartMinute: parseShiftTime(shiftStart),
+    shiftEndMinute: parseShiftTime(shiftEnd),
   };
 }
 
@@ -245,12 +281,14 @@ export class EmployeesService {
     assertCanAssignRole(caller, dto.role);
     await this.assertEmailFree(dto.email);
     await this.assertValidLine(caller, { role: dto.role }, dto.reportsToId);
-    const { password, joiningDate, ...fields } = dto;
+    const { password, joiningDate, shiftStart, shiftEnd, ...fields } = dto;
+    const shift = shiftData({ shiftStart, shiftEnd });
     const passwordHash = await hashPassword(password);
     try {
       const row = await this.prisma.user.create({
         data: {
           ...fields,
+          ...shift,
           reportsToId: dto.reportsToId ?? null,
           joiningDate: toDbDate(joiningDate),
           passwordHash,
@@ -292,11 +330,12 @@ export class EmployeesService {
     }
     if (dto.email !== undefined) await this.assertEmailFree(dto.email, id);
 
-    const { joiningDate, ...fields } = dto;
+    const { joiningDate, shiftStart, shiftEnd, ...fields } = dto;
+    const shift = shiftData({ shiftStart, shiftEnd });
     try {
       const row = await this.prisma.user.update({
         where: { id },
-        data: { ...fields, joiningDate: toDbDate(joiningDate) },
+        data: { ...fields, ...shift, joiningDate: toDbDate(joiningDate) },
         select: employeeSelect(caller),
       });
       return toResponse(row);

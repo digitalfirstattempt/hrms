@@ -839,6 +839,10 @@ export interface components {
             paymentFrequency: "MONTHLY" | "WEEKLY";
             /** @description Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles. */
             salaryPaise?: number | null;
+            /** @example 10:00 */
+            shiftStart: string | null;
+            /** @example 18:00 */
+            shiftEnd: string | null;
             /** Format: date-time */
             archivedAt: string | null;
         };
@@ -881,6 +885,10 @@ export interface components {
             employeeType: "FULL_TIME" | "INTERN";
             /** @enum {string} */
             paymentFrequency: "MONTHLY" | "WEEKLY";
+            /** @example 10:00 */
+            shiftStart?: string | null;
+            /** @example 18:00 */
+            shiftEnd?: string | null;
         };
         UpdateEmployeeDto: {
             /** @example Deepa */
@@ -904,6 +912,10 @@ export interface components {
             employeeType?: "FULL_TIME" | "INTERN";
             /** @enum {string} */
             paymentFrequency?: "MONTHLY" | "WEEKLY";
+            /** @example 10:00 */
+            shiftStart?: string | null;
+            /** @example 18:00 */
+            shiftEnd?: string | null;
         };
         SetSalaryDto: {
             /** @example 3500000 */
@@ -1630,6 +1642,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Outside the user's shift (D-028): `code` is `OUTSIDE_SHIFT`, `message` gives the shift times. Every signed-in route answers the same way. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Too many failed sign-ins for this email or IP. `Retry-After` gives the wait in seconds. */
             429: {
                 headers: {
@@ -1675,6 +1694,13 @@ export interface operations {
             };
             /** @description No valid session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Outside the user's shift (D-028): `code` is `OUTSIDE_SHIFT`, `message` gives the shift times. Every signed-in route answers the same way. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
