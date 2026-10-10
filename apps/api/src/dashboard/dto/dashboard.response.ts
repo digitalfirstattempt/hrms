@@ -1,0 +1,69 @@
+import { STAGES, type Stage } from '@fa/shared';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export const TILE_UNITS = ['COUNT', 'PAISE'] as const;
+export type TileUnit = (typeof TILE_UNITS)[number];
+
+/** The India calendar windows the numbers cover. */
+export class DashboardPeriods {
+  /** Today's business day in India, `YYYY-MM-DD`. */
+  @ApiProperty({ type: String, format: 'date' })
+  today: string;
+
+  /** Monday of this week, `YYYY-MM-DD`. */
+  @ApiProperty({ type: String, format: 'date' })
+  weekStart: string;
+
+  /** First day of this month, `YYYY-MM-DD`. */
+  @ApiProperty({ type: String, format: 'date' })
+  monthStart: string;
+}
+
+/** One number on the dashboard, already computed for the caller's role and data scope. */
+export class DashboardTile {
+  /** Stable id of the KPI, e.g. `openRequirements`. */
+  @ApiProperty()
+  key: string;
+
+  @ApiProperty()
+  label: string;
+
+  /** A count, or integer paise when `unit` is `PAISE`. */
+  @ApiProperty()
+  value: number;
+
+  @ApiProperty({ enum: TILE_UNITS })
+  unit: TileUnit;
+
+  /** When set, `value` is a part of this total ("7 of 12 checked in"). */
+  @ApiPropertyOptional()
+  of?: number;
+
+  /** An app page that lists what the tile counts, only when its filter exists. */
+  @ApiPropertyOptional()
+  href?: string;
+}
+
+export class PipelineStageCount {
+  @ApiProperty({ enum: STAGES })
+  stage: Stage;
+
+  @ApiProperty()
+  count: number;
+}
+
+/** `GET /dashboard`: the KPIs for the signed-in role. */
+export class DashboardResponse {
+  @ApiProperty({ type: String, format: 'date-time' })
+  generatedAt: string;
+
+  @ApiProperty({ type: DashboardPeriods })
+  periods: DashboardPeriods;
+
+  @ApiProperty({ type: [DashboardTile] })
+  tiles: DashboardTile[];
+
+  /** Live submissions in scope per stage, every stage in `STAGES` order. Absent for roles without pipeline access. */
+  @ApiPropertyOptional({ type: [PipelineStageCount] })
+  pipeline?: PipelineStageCount[];
+}

@@ -94,9 +94,9 @@ export default function DesignPage() {
 
       <Section title="KPI cards">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Open requirements" value="48" delta={12} />
-          <StatCard label="Interviews today" value="9" delta={-4} />
-          <StatCard label="Revenue (month)" value="₹4,20,000" delta={8} />
+          <StatCard label="Open requirements" value="48" delta={12} deltaLabel="vs last month" />
+          <StatCard label="Interviews today" value="9" delta={-4} deltaLabel="vs last month" />
+          <StatCard label="Revenue (month)" value="₹4,20,000" delta={8} deltaLabel="vs last month" />
           <StatCard label="Loading state" />
         </div>
       </Section>

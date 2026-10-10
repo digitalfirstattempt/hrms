@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CandidatesModule } from './candidates/candidates.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { RequestedWithMiddleware } from './common/requested-with.middleware.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
@@ -42,6 +43,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     MeetingsModule,
     NotificationsModule,
     AttendanceModule,
+    DashboardModule,
   ],
 })
 export class AppModule implements NestModule {

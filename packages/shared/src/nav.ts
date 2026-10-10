@@ -40,7 +40,7 @@ export const NAV: NavSection[] = [
   {
     title: "Overview",
     items: [
-      { slug: "dashboard", title: "Dashboard", icon: "LayoutDashboard", purpose: "Today's numbers for your role: openings, submissions, interviews, joinings and revenue." },
+      { slug: "dashboard", title: "Dashboard", icon: "LayoutDashboard", purpose: "Today's numbers for your role: openings, submissions, interviews and joinings." },
     ],
   },
   {

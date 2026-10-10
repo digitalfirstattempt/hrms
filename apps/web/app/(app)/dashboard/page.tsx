@@ -1,23 +1,16 @@
-import { LayoutDashboard } from "lucide-react";
 import { findNavItem } from "@fa/shared";
-import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
-import { StatCard } from "@/components/patterns/stat-card";
 import { moduleMetadata } from "@/components/patterns/module-placeholder";
+import { DashboardView } from "./_components/dashboard-view";
 
 export const metadata = moduleMetadata("dashboard");
 
+// The server page only draws the header; the numbers depend on the signed-in role, so they load in the client body under `SessionGate` (D-006, D-011).
 export default function DashboardPage() {
   return (
     <>
       <PageHeader title="Dashboard" description={findNavItem("dashboard")?.purpose} />
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Open requirements" />
-        <StatCard label="Submissions this week" />
-        <StatCard label="Interviews today" />
-        <StatCard label="Joinings this month" />
-      </div>
-      <EmptyState icon={LayoutDashboard} title="Your dashboard will appear here" hint="Charts and team activity show up once modules start collecting data." />
+      <DashboardView />
     </>
   );
 }
