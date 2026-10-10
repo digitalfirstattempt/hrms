@@ -53,3 +53,8 @@ export function attendanceStatus(
   if (record) return record.checkOutAt ? 'CHECKED_OUT' : 'CHECKED_IN';
   return onLeave ? 'ON_LEAVE' : 'NOT_CHECKED_IN';
 }
+
+/** The one definition of a late arrival (D-034): any minute after the shift start, no grace. */
+export function isLate(lateMinutes: number | null): boolean {
+  return lateMinutes !== null && lateMinutes > 0;
+}

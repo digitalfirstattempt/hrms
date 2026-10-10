@@ -90,6 +90,80 @@ export class TeamAttendanceRow {
   record: AttendanceRecord | null;
 }
 
+/** One calendar day in a month view (`GET /attendance/month`). */
+export class AttendanceMonthDay {
+  @ApiProperty({ type: String, format: 'date' })
+  day: string;
+
+  /** Checked in/out, on leave (no check-in), or NOT_CHECKED_IN (also weekends and future days). */
+  @ApiProperty({ enum: ATTENDANCE_STATUSES })
+  status: AttendanceStatus;
+
+  /** After today in India: nothing is expected yet. */
+  @ApiProperty()
+  future: boolean;
+
+  /** Checked in after the shift start (`lateMinutes` > 0). */
+  @ApiProperty()
+  late: boolean;
+
+  @ApiProperty({ type: Number, nullable: true })
+  lateMinutes: number | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  checkInAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  checkOutAt: string | null;
+
+  /** Whole minutes between check-in and check-out; null until both exist. */
+  @ApiProperty({ type: Number, nullable: true })
+  workedMinutes: number | null;
+
+  /** Approved leave covers the day, even when they checked in anyway. */
+  @ApiProperty()
+  onLeave: boolean;
+}
+
+/** Totals computed from the same `days` the response carries. */
+export class AttendanceMonthSummary {
+  /** Days with a check-in (a leave day they worked counts here, once). */
+  @ApiProperty()
+  daysPresent: number;
+
+  /** Present days with a late mark. */
+  @ApiProperty()
+  daysLate: number;
+
+  /** Approved-leave days with no check-in. */
+  @ApiProperty()
+  daysOnLeave: number;
+
+  /** Days checked in with no check-out. */
+  @ApiProperty()
+  openDays: number;
+
+  /** Sum of worked minutes over days with a check-out. */
+  @ApiProperty()
+  workedMinutes: number;
+}
+
+/** One person's month (`GET /attendance/month`). */
+export class AttendanceMonthResponse {
+  @ApiProperty({ type: String, example: '2026-10' })
+  month: string;
+
+  @ApiProperty({ type: PersonSummary })
+  person: PersonSummary;
+
+  /** Every calendar day of the month, in order. */
+  @ApiProperty({ type: [AttendanceMonthDay] })
+  days: AttendanceMonthDay[];
+
+  @ApiProperty({ type: AttendanceMonthSummary })
+  summary: AttendanceMonthSummary;
+}
+
 export class TeamAttendancePage implements Page<TeamAttendanceRow> {
   @ApiProperty({ type: [TeamAttendanceRow] })
   items: TeamAttendanceRow[];

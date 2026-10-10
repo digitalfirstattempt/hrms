@@ -8,6 +8,9 @@ export type AttendanceDay = components["schemas"]["AttendanceResponse"];
 export type TeamAttendanceRow = components["schemas"]["TeamAttendanceRow"];
 export type Leave = components["schemas"]["LeaveResponse"];
 export type CreateLeaveBody = components["schemas"]["CreateLeaveDto"];
+export type AttendanceMonth = components["schemas"]["AttendanceMonthResponse"];
+export type AttendanceMonthDay = components["schemas"]["AttendanceMonthDay"];
+export type AttendanceMonthParams = NonNullable<operations["AttendanceController_month"]["parameters"]["query"]>;
 export type AttendanceListParams = NonNullable<operations["AttendanceController_list"]["parameters"]["query"]>;
 export type TeamAttendanceParams = NonNullable<operations["AttendanceController_team"]["parameters"]["query"]>;
 export type LeaveListParams = NonNullable<operations["LeavesController_list"]["parameters"]["query"]>;
@@ -38,6 +41,15 @@ export function useAttendanceDays(params: AttendanceListParams) {
   return useQuery({
     queryKey: [ATTENDANCE, "days", params],
     queryFn: () => unwrap(api.GET("/attendance", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One person's calendar month (`GET /attendance/month`): a day per row plus totals from the same rows. */
+export function useAttendanceMonth(params: AttendanceMonthParams) {
+  return useQuery({
+    queryKey: [ATTENDANCE, "month", params],
+    queryFn: () => unwrap(api.GET("/attendance/month", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

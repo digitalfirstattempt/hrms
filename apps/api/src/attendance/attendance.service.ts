@@ -21,13 +21,16 @@ import {
   lateMinutes,
   workedMinutes,
 } from './attendance-day.js';
+import { foldMonth, monthRange } from './attendance-month.js';
 import type {
+  AttendanceMonthResponse,
   AttendancePage,
   AttendanceRecord,
   AttendanceResponse,
   TeamAttendancePage,
   TodayAttendanceResponse,
 } from './dto/attendance.response.js';
+import type { MonthAttendanceQuery } from './dto/month-attendance.query.js';
 import type {
   ListAttendanceQuery,
   TeamAttendanceQuery,
@@ -269,6 +272,56 @@ export class AttendanceService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * One person's calendar month (D-034): their check-in rows and approved leave overlapping the
+   * month, folded per day with totals from the same rows. 404 when the person isn't in the
+   * caller's scope (or is archived). `userId` defaults to the caller.
+   */
+  async month(
+    caller: Caller,
+    query: MonthAttendanceQuery,
+    now = new Date(),
+  ): Promise<AttendanceMonthResponse> {
+    const person = await this.prisma.user.findFirst({
+      where: {
+        AND: [
+          attendancePeopleScope(caller),
+          { archivedAt: null },
+          { id: query.userId ?? caller.id },
+        ],
+      },
+      select: PERSON_SELECT,
+    });
+    if (!person) throw new NotFoundException('This person was not found.');
+    const range = monthRange(query.month);
+    const first = toDbDate(range.first);
+    const last = toDbDate(range.last);
+    const [records, leaves] = await this.prisma.$transaction([
+      this.prisma.attendanceDay.findMany({
+        where: { userId: person.id, day: { gte: first, lte: last } },
+        select: {
+          day: true,
+          checkInAt: true,
+          checkOutAt: true,
+          lateMinutes: true,
+        },
+        orderBy: { day: 'asc' },
+      }),
+      this.prisma.leaveRequest.findMany({
+        where: {
+          userId: person.id,
+          status: 'APPROVED',
+          startDate: { lte: last },
+          endDate: { gte: first },
+        },
+        select: { startDate: true, endDate: true },
+        take: 40,
+      }),
+    ]);
+    const { days, summary } = foldMonth(range, records, leaves, indiaDay(now));
+    return { month: query.month, person, days, summary };
   }
 
   /** The caller's shift from their row (the session user doesn't carry it). */
