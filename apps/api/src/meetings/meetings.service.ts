@@ -83,7 +83,8 @@ function toResponse(row: MeetingRow): MeetingResponse {
 
 /**
  * Team meetings (T-403, D-019). Visibility is `meetingScope`; attendees must be in the organiser's
- * `peopleScope`. Each newly invited person gets an in-app notification in the same transaction.
+ * `peopleScope`. Each newly invited person gets an in-app notification in the same transaction,
+ * except the caller: nobody is notified of their own action (T-030).
  * Only the organiser (or the Owner) changes or cancels a meeting.
  */
 @Injectable()
@@ -250,14 +251,15 @@ export class MeetingsService {
     meeting: MeetingRow,
     userIds: readonly string[],
   ) {
-    if (userIds.length === 0) return;
+    const recipients = userIds.filter((userId) => userId !== caller.id);
+    if (recipients.length === 0) return;
     const message = invitedMessage(
       caller.name,
       meeting.title,
       meeting.startsAt,
     );
     await tx.notification.createMany({
-      data: userIds.map((userId) => ({
+      data: recipients.map((userId) => ({
         userId,
         kind: 'MEETING_INVITED' as const,
         message,

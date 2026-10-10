@@ -387,6 +387,40 @@ describe('MeetingsService', () => {
       });
     });
 
+    it("the Owner adding themselves to someone else's meeting is not notified", async () => {
+      existing(A, [B]);
+      prisma.user.count.mockResolvedValueOnce(2);
+      tx.meeting.update.mockResolvedValueOnce(row([B, C, ME]));
+      await service.update(as('BOSS'), MEETING, { attendeeIds: [B, C, ME] });
+      expect(tx.meeting.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            attendees: {
+              createMany: { data: [{ userId: C }, { userId: ME }] },
+            },
+          }) as unknown,
+        }),
+      );
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: C,
+            kind: 'MEETING_INVITED',
+            message: invitedMessage('Deepa', 'Weekly review', new Date(START)),
+            meetingId: MEETING,
+          },
+        ],
+      });
+    });
+
+    it('writes no notification when the Owner adds only themselves', async () => {
+      existing(A, [B]);
+      prisma.user.count.mockResolvedValueOnce(1);
+      tx.meeting.update.mockResolvedValueOnce(row([B, ME]));
+      await service.update(as('BOSS'), MEETING, { attendeeIds: [B, ME] });
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
+
     it('rejects an added person outside the scope before writing', async () => {
       existing(ME, [A]);
       prisma.user.count.mockResolvedValueOnce(0);
