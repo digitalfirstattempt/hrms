@@ -1,7 +1,8 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { TASK_WRITE_KEYS } from "./task-writes";
 
 export type Task = components["schemas"]["TaskResponse"];
 export type Meeting = components["schemas"]["MeetingResponse"];
@@ -36,11 +37,16 @@ export function useAssignees(q: string, pageSize: number) {
   });
 }
 
+/** A task write refreshes the Tasks and Follow-ups modules (follow-ups are tasks). */
+function invalidateTaskWrites(queryClient: QueryClient) {
+  return Promise.all(TASK_WRITE_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}
+
 export function useCreateTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateTaskBody) => unwrap(api.POST("/tasks", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [TASKS] }),
+    onSuccess: () => invalidateTaskWrites(queryClient),
   });
 }
 
@@ -49,7 +55,7 @@ export function useUpdateTask() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateTaskBody }) =>
       unwrap(api.PATCH("/tasks/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [TASKS] }),
+    onSuccess: () => invalidateTaskWrites(queryClient),
   });
 }
 
@@ -57,7 +63,7 @@ export function useArchiveTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/tasks/{id}/archive", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [TASKS] }),
+    onSuccess: () => invalidateTaskWrites(queryClient),
   });
 }
 
