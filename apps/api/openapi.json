@@ -1120,6 +1120,277 @@
         ]
       }
     },
+    "/leads": {
+      "get": {
+        "operationId": "LeadsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NAUKRI",
+                "LINKEDIN",
+                "INDEED",
+                "APNA",
+                "WORK_INDIA",
+                "SHINE",
+                "FOUNDIT",
+                "INSTAGRAM",
+                "FACEBOOK",
+                "WHATSAPP",
+                "REFERRAL",
+                "WALK_IN",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "CONVERTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      },
+      "post": {
+        "operationId": "LeadsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "409": {
+            "description": "Another lead has this phone number."
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      }
+    },
+    "/leads/{id}": {
+      "get": {
+        "operationId": "LeadsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      },
+      "patch": {
+        "operationId": "LeadsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLeadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already a candidate, or another lead has this phone number."
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      }
+    },
+    "/leads/{id}/archive": {
+      "post": {
+        "operationId": "LeadsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      }
+    },
+    "/leads/{id}/convert": {
+      "post": {
+        "operationId": "LeadsController_convert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already a candidate, or a candidate has this phone number or email."
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      }
+    },
     "/clients": {
       "get": {
         "operationId": "ClientsController_list",
@@ -3981,6 +4252,296 @@
           }
         }
       },
+      "PersonSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "LeadCandidateSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ]
+      },
+      "LeadResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "integer",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "candidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeadCandidateSummary"
+              }
+            ]
+          },
+          "convertedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "convertedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "email",
+          "source",
+          "skills",
+          "experienceMonths",
+          "location",
+          "notes",
+          "owner",
+          "candidate",
+          "convertedAt",
+          "convertedBy",
+          "createdAt",
+          "archivedAt"
+        ]
+      },
+      "LeadPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeadResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateLeadDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 600
+          },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "source"
+        ]
+      },
+      "UpdateLeadDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 600
+          },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "ClientManager": {
         "type": "object",
         "properties": {
@@ -4751,33 +5312,6 @@
           "employeeType",
           "paymentFrequency",
           "joiningDate"
-        ]
-      },
-      "PersonSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "BOSS",
-              "MANAGER",
-              "TL",
-              "RECRUITER",
-              "ACCOUNTS"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "role"
         ]
       },
       "PayslipResponse": {

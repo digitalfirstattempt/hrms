@@ -308,6 +308,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeadsController_list"];
+        put?: never;
+        post: operations["LeadsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeadsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["LeadsController_update"];
+        trace?: never;
+    };
+    "/leads/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LeadsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leads/{id}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LeadsController_convert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients": {
         parameters: {
             query?: never;
@@ -1104,6 +1168,77 @@ export interface components {
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
         };
+        PersonSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        LeadCandidateSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+        };
+        LeadResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @example 9876543210 */
+            phone: string;
+            email: string | null;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            skills: string | null;
+            experienceMonths: number | null;
+            location: string | null;
+            notes: string | null;
+            owner: components["schemas"]["PersonSummary"];
+            candidate: components["schemas"]["LeadCandidateSummary"] | null;
+            /** Format: date-time */
+            convertedAt: string | null;
+            convertedBy: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        LeadPage: {
+            items: components["schemas"]["LeadResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateLeadDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example +91 98765 43210 */
+            phone: string;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            skills?: string | null;
+            experienceMonths?: number | null;
+            /** @example Pune */
+            location?: string | null;
+            notes?: string | null;
+        };
+        UpdateLeadDto: {
+            /** @example Deepa */
+            name?: string;
+            /** @example +91 98765 43210 */
+            phone?: string;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @enum {string} */
+            source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            skills?: string | null;
+            experienceMonths?: number | null;
+            /** @example Pune */
+            location?: string | null;
+            notes?: string | null;
+        };
         ClientManager: {
             /** Format: uuid */
             id: string;
@@ -1338,13 +1473,6 @@ export interface components {
             paymentFrequency: "MONTHLY" | "WEEKLY";
             /** Format: date */
             joiningDate: string | null;
-        };
-        PersonSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
         };
         PayslipResponse: {
             /** Format: uuid */
@@ -2463,6 +2591,206 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeadsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+                status?: "OPEN" | "CONVERTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadPage"];
+                };
+            };
+        };
+    };
+    LeadsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLeadDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another lead has this phone number. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeadsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeadsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLeadDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already a candidate, or another lead has this phone number. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeadsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeadsController_convert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already a candidate, or a candidate has this phone number or email. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

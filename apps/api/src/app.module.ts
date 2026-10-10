@@ -9,6 +9,7 @@ import { EmployeesModule } from './employees/employees.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { HealthModule } from './health/health.module.js';
+import { LeadsModule } from './leads/leads.module.js';
 import { MeetingsModule } from './meetings/meetings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
@@ -28,6 +29,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     EmployeesModule,
     RequirementsModule,
     CandidatesModule,
+    LeadsModule,
     ClientsModule,
     ExpensesModule,
     PayrollModule,

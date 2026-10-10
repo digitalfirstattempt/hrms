@@ -26,7 +26,7 @@ export const MAX_EXPERIENCE_MONTHS = 600;
 export const MAX_NOTICE_PERIOD_DAYS = 365;
 
 /** Optional email: stored lower-case (D-009); empty clears it. */
-const toEmailOrNull = ({ value }: { value: unknown }) => {
+export const toEmailOrNull = ({ value }: { value: unknown }) => {
   if (typeof value !== 'string') return value;
   const email = normalizeEmail(value);
   return email === '' ? null : email;

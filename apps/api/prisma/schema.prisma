@@ -148,6 +148,8 @@ model User {
   feedbackReviewed       DailyFeedback[]         @relation("FeedbackReviewedBy")
   payslips               Payslip[]               @relation("PayslipEmployee")
   payslipsGenerated      Payslip[]               @relation("PayslipGeneratedBy")
+  ownedLeads             Lead[]                  @relation("LeadOwner")
+  convertedLeads         Lead[]                  @relation("LeadConvertedBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -337,6 +339,8 @@ model Candidate {
 
   owner       User         @relation("CandidateOwner", fields: [ownerId], references: [id])
   submissions Submission[]
+  /// The lead it was converted from (T-306); relation only, no column on candidates.
+  lead        Lead?
 
   @@index([ownerId])
   @@index([currentLocation])
@@ -699,4 +703,60 @@ model Payslip {
   @@index([month])
   @@index([generatedById])
   @@map("payslips")
+}
+
+/// Where a lead came from (T-306, D-029). Matches `LEAD_SOURCES` in @fa/shared.
+enum LeadSource {
+  NAUKRI
+  LINKEDIN
+  INDEED
+  APNA
+  WORK_INDIA
+  SHINE
+  FOUNDIT
+  INSTAGRAM
+  FACEBOOK
+  WHATSAPP
+  REFERRAL
+  WALK_IN
+  OTHER
+}
+
+/// A person sourced from a job portal, referral or walk-in who is not a candidate yet (T-306, D-029):
+/// the lead bank. The Owner, Managers and TLs screen it, then convert a lead into a candidate or archive it.
+model Lead {
+  id               String     @id @default(uuid())
+  name             String
+  /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). Unique across all leads.
+  phone            String     @unique
+  /// Stored lower-case via normalizeEmail (D-009). Not unique: a lead is not an identity.
+  email            String?
+  source           LeadSource
+  /// Free text: what the person does, e.g. "Field sales, BFSI".
+  skills           String?
+  /// Total experience in whole months. CHECK >= 0.
+  experienceMonths Int?
+  location         String?
+  notes            String?
+  /// Who added it (session user). The data scope filters on it.
+  ownerId          String
+  /// The candidate it became. candidateId, convertedAt and convertedById are all set or all null
+  /// (CHECK leads_converted_complete); set once, never cleared.
+  candidateId      String?    @unique
+  convertedAt      DateTime?
+  convertedById    String?
+  archivedAt       DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  owner       User       @relation("LeadOwner", fields: [ownerId], references: [id])
+  candidate   Candidate? @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  convertedBy User?      @relation("LeadConvertedBy", fields: [convertedById], references: [id], onDelete: Restrict)
+
+  @@index([ownerId])
+  @@index([convertedById])
+  @@index([source])
+  @@index([location])
+  @@index([createdAt])
+  @@map("leads")
 }

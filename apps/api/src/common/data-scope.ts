@@ -59,7 +59,9 @@ export function clientScope(user: ClientCaller): Prisma.ClientWhereInput {
     case 'MANAGER':
       return { managerId: user.id };
     case 'TL': {
-      const viaRequirements = { requirements: { some: requirementScope(user) } };
+      const viaRequirements = {
+        requirements: { some: requirementScope(user) },
+      };
       return user.reportsToId
         ? { OR: [{ managerId: user.reportsToId }, viaRequirements] }
         : viaRequirements;
@@ -316,6 +318,35 @@ export function meetingScope(user: Caller): Prisma.MeetingWhereInput {
           { organizer: peopleScope(user) },
         ],
       };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * Leads (T-306, D-029), by who added them (`ownerId`). Only the roles that open Leads: the Owner
+ * all; a Manager their own and those of the chain below them (reports and reports' reports); a
+ * TL their team's. Recruiter and Accounts none.
+ */
+export function leadScope(user: Caller): Prisma.LeadWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return {
+        owner: {
+          OR: [
+            { id: user.id },
+            { reportsToId: user.id },
+            { reportsTo: { reportsToId: user.id } },
+          ],
+        },
+      };
+    case 'TL':
+      return { owner: team(user) };
+    case 'RECRUITER':
     case 'ACCOUNTS':
       return NOTHING;
     default:
