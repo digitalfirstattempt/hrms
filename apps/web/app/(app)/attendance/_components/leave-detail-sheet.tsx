@@ -1,0 +1,130 @@
+"use client";
+
+import { LEAVE_STATUS_LABEL, ROLE_LABEL } from "@fa/shared";
+import { Check, X } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { LEAVE_TONE, leaveCode } from "./format";
+import { useChangeLeave, type Leave } from "./queries";
+
+/** One leave request: dates, reason, the status log, and approve / reject / cancel when the API allows it. */
+export function LeaveDetailSheet({ leave, onOpenChange }: { leave: Leave | null; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Sheet open={leave !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto sm:max-w-md">
+        {leave && <LeaveDetail key={leave.id} leave={leave} onDone={() => onOpenChange(false)} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function LeaveDetail({ leave, onDone }: { leave: Leave; onDone: () => void }) {
+  const change = useChangeLeave();
+  const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const acts = leave.canDecide || leave.canCancel;
+
+  const onAct = (action: "approve" | "reject" | "cancel") => {
+    if (action === "reject" && !note.trim()) {
+      setNoteError("Give a reason for rejecting.");
+      return;
+    }
+    setNoteError(null);
+    change.mutate(
+      { id: leave.id, action, note: note.trim() },
+      {
+        onSuccess: (changed) => {
+          toast.success(`Leave ${leaveCode(changed.code)} ${LEAVE_STATUS_LABEL[changed.status].toLowerCase()}.`);
+          onDone();
+        },
+      },
+    );
+  };
+
+  return (
+    <>
+      <SheetHeader>
+        <p className="font-mono text-xs text-muted-foreground">{leaveCode(leave.code)}</p>
+        <SheetTitle>
+          {formatBusinessDate(leave.startDate)}
+          {leave.endDate !== leave.startDate && ` – ${formatBusinessDate(leave.endDate)}`}
+        </SheetTitle>
+        <SheetDescription>
+          {leave.person.name} · {ROLE_LABEL[leave.person.role]} · {leave.days} {leave.days === 1 ? "day" : "days"}
+        </SheetDescription>
+      </SheetHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm break-words whitespace-pre-line">{leave.reason}</p>
+          <StatusBadge tone={LEAVE_TONE[leave.status]}>{LEAVE_STATUS_LABEL[leave.status]}</StatusBadge>
+        </div>
+        <section aria-labelledby="leave-history">
+          <h3 id="leave-history" className="text-overline mb-2 text-muted-foreground uppercase">
+            History
+          </h3>
+          <ol className="grid gap-3 border-l pl-4">
+            {leave.history.map((step) => (
+              <li key={step.id} className="text-sm">
+                <p>
+                  <span className="font-medium">{step.fromStatus ? LEAVE_STATUS_LABEL[step.toStatus] : "Asked"}</span> by {step.changedBy.name}
+                </p>
+                <p className="text-xs text-muted-foreground">{formatDateTime(step.createdAt)}</p>
+                {step.note && <p className="mt-1 break-words text-muted-foreground">“{step.note}”</p>}
+              </li>
+            ))}
+          </ol>
+        </section>
+        {acts && (
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+            <Label htmlFor="leave-note">Note</Label>
+            <Textarea
+              id="leave-note"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              maxLength={500}
+              placeholder={leave.canDecide ? "Optional to approve, needed to reject" : "Optional"}
+              aria-invalid={noteError ? true : undefined}
+              aria-describedby={noteError ? "leave-note-error" : undefined}
+            />
+            {noteError && (
+              <p id="leave-note-error" className="text-xs text-danger">
+                {noteError}
+              </p>
+            )}
+          </div>
+        )}
+        {change.isError && (
+          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+            {errorMessage(change.error)}
+          </p>
+        )}
+      </div>
+      {acts && (
+        <SheetFooter className="sm:flex-row sm:justify-end">
+          {leave.canCancel && (
+            <Button type="button" variant="outline" disabled={change.isPending} onClick={() => onAct("cancel")}>
+              Cancel leave
+            </Button>
+          )}
+          {leave.canDecide && (
+            <>
+              <Button type="button" variant="outline" disabled={change.isPending} onClick={() => onAct("reject")}>
+                <X /> Reject
+              </Button>
+              <Button type="button" disabled={change.isPending} onClick={() => onAct("approve")}>
+                <Check /> Approve
+              </Button>
+            </>
+          )}
+        </SheetFooter>
+      )}
+    </>
+  );
+}

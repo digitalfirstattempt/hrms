@@ -6,6 +6,7 @@ import {
   EXPENSE_STATUSES,
   INTERVIEW_STATUSES,
   LEAD_SOURCES,
+  LEAVE_STATUSES,
   NOTIFICATION_KINDS,
   PAYMENT_FREQUENCIES,
   REQUIREMENT_PRIORITIES,
@@ -23,6 +24,7 @@ import {
   ExpenseStatus,
   InterviewStatus,
   LeadSource,
+  LeaveStatus,
   NotificationKind,
   PaymentFrequency,
   RequirementPriority,
@@ -51,6 +53,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['TaskStatus', TaskStatus, TASK_STATUSES],
     ['NotificationKind', NotificationKind, NOTIFICATION_KINDS],
     ['LeadSource', LeadSource, LEAD_SOURCES],
+    ['LeaveStatus', LeaveStatus, LEAVE_STATUSES],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });

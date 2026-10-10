@@ -1,0 +1,283 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { formatShiftTime } from '../auth/shift.js';
+import {
+  attendancePeopleScope,
+  attendanceScope,
+} from '../common/data-scope.js';
+import { indiaDay, toDbDate } from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { PERSON_SELECT } from '../common/person-summary.response.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  attendanceDay,
+  attendanceStatus,
+  lateMinutes,
+  workedMinutes,
+} from './attendance-day.js';
+import type {
+  AttendancePage,
+  AttendanceRecord,
+  AttendanceResponse,
+  TeamAttendancePage,
+  TodayAttendanceResponse,
+} from './dto/attendance.response.js';
+import type {
+  ListAttendanceQuery,
+  TeamAttendanceQuery,
+} from './dto/list-attendance.query.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+const ALREADY_IN = 'You have already checked in today.';
+
+/** The fields of `AttendanceRecord`. */
+const RECORD_SELECT = {
+  id: true,
+  day: true,
+  checkInAt: true,
+  checkOutAt: true,
+  lateMinutes: true,
+} satisfies Prisma.AttendanceDaySelect;
+
+type RecordRow = Prisma.AttendanceDayGetPayload<{
+  select: typeof RECORD_SELECT;
+}>;
+
+const SHIFT_SELECT = {
+  shiftStartMinute: true,
+  shiftEndMinute: true,
+} as const;
+
+function toRecord(row: RecordRow): AttendanceRecord {
+  return {
+    id: row.id,
+    day: row.day.toISOString().slice(0, 10),
+    checkInAt: row.checkInAt.toISOString(),
+    checkOutAt: row.checkOutAt?.toISOString() ?? null,
+    lateMinutes: row.lateMinutes,
+    workedMinutes: workedMinutes(row.checkInAt, row.checkOutAt),
+  };
+}
+
+function shiftTimes(shift: {
+  shiftStartMinute: number | null;
+  shiftEndMinute: number | null;
+}) {
+  return {
+    shiftStart:
+      shift.shiftStartMinute === null
+        ? null
+        : formatShiftTime(shift.shiftStartMinute),
+    shiftEnd:
+      shift.shiftEndMinute === null
+        ? null
+        : formatShiftTime(shift.shiftEndMinute),
+  };
+}
+
+/** Approved leave covering `day`, for a relation filter on the person. */
+function approvedLeaveOn(day: Date): Prisma.LeaveRequestWhereInput {
+  return {
+    status: 'APPROVED',
+    startDate: { lte: day },
+    endDate: { gte: day },
+  };
+}
+
+/**
+ * Attendance (T-402, D-033). A check-in is an explicit action (`POST /attendance/check-in`);
+ * signing in never writes one. One row per person per business day.
+ */
+@Injectable()
+export class AttendanceService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** The caller's day: shift, status and today's row, for the check-in button. */
+  async today(
+    caller: Caller,
+    now = new Date(),
+  ): Promise<TodayAttendanceResponse> {
+    const shift = await this.shiftOf(caller);
+    const day = attendanceDay(shift, now);
+    const date = toDbDate(day);
+    const [record, leave] = await this.prisma.$transaction([
+      this.prisma.attendanceDay.findFirst({
+        where: { userId: caller.id, day: date },
+        select: RECORD_SELECT,
+      }),
+      this.prisma.leaveRequest.findFirst({
+        where: { AND: [{ userId: caller.id }, approvedLeaveOn(date)] },
+        select: { id: true },
+      }),
+    ]);
+    return {
+      day,
+      ...shiftTimes(shift),
+      status: attendanceStatus(record, leave !== null),
+      record: record ? toRecord(record) : null,
+    };
+  }
+
+  /**
+   * Checks the caller in for today. 409 when they already did (a racing second click hits the
+   * unique (user, day) index and gets the same sentence). The late mark comes from their shift.
+   */
+  async checkIn(
+    caller: Caller,
+    now = new Date(),
+  ): Promise<TodayAttendanceResponse> {
+    const shift = await this.shiftOf(caller);
+    const date = toDbDate(attendanceDay(shift, now));
+    const existing = await this.prisma.attendanceDay.findFirst({
+      where: { userId: caller.id, day: date },
+      select: { id: true },
+    });
+    if (existing) throw new ConflictException(ALREADY_IN);
+    try {
+      await this.prisma.attendanceDay.create({
+        data: {
+          userId: caller.id,
+          day: date,
+          checkInAt: now,
+          lateMinutes: lateMinutes({ ...shift, role: caller.role }, now),
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException(ALREADY_IN);
+      throw error;
+    }
+    return this.today(caller, now);
+  }
+
+  /** Checks the caller out. 409 before a check-in today, or after they already checked out. */
+  async checkOut(
+    caller: Caller,
+    now = new Date(),
+  ): Promise<TodayAttendanceResponse> {
+    const shift = await this.shiftOf(caller);
+    const date = toDbDate(attendanceDay(shift, now));
+    const record = await this.prisma.attendanceDay.findFirst({
+      where: { userId: caller.id, day: date },
+      select: { id: true, checkOutAt: true },
+    });
+    if (!record) {
+      throw new ConflictException(
+        "You haven't checked in today. Check in first.",
+      );
+    }
+    // Only a still-open row changes, so a second click racing this one gets the same 409.
+    const { count } = await this.prisma.attendanceDay.updateMany({
+      where: { id: record.id, checkOutAt: null },
+      data: { checkOutAt: now },
+    });
+    if (count === 0) {
+      throw new ConflictException('You have already checked out today.');
+    }
+    return this.today(caller, now);
+  }
+
+  /** Attendance days in the caller's scope (`attendanceScope`), newest first. */
+  async list(
+    caller: Caller,
+    query: ListAttendanceQuery,
+  ): Promise<AttendancePage> {
+    const filters: Prisma.AttendanceDayWhereInput[] = [attendanceScope(caller)];
+    if (query.userId) filters.push({ userId: query.userId });
+    if (query.from) filters.push({ day: { gte: toDbDate(query.from) } });
+    if (query.to) filters.push({ day: { lte: toDbDate(query.to) } });
+    if (query.q) {
+      filters.push({
+        user: { name: { contains: query.q, mode: 'insensitive' } },
+      });
+    }
+    const where: Prisma.AttendanceDayWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.attendanceDay.findMany({
+        where,
+        select: { ...RECORD_SELECT, user: { select: PERSON_SELECT } },
+        orderBy: [{ day: 'desc' }, { checkInAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.attendanceDay.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ user, ...row }): AttendanceResponse => ({
+        ...toRecord(row),
+        person: user,
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * Everyone active in the caller's scope (`attendancePeopleScope`) on one day, by name: their
+   * shift, that day's row and whether approved leave covers it.
+   */
+  async team(
+    caller: Caller,
+    query: TeamAttendanceQuery,
+    now = new Date(),
+  ): Promise<TeamAttendancePage> {
+    const date = toDbDate(query.date ?? indiaDay(now));
+    const filters: Prisma.UserWhereInput[] = [
+      attendancePeopleScope(caller),
+      { archivedAt: null },
+    ];
+    if (query.q) {
+      filters.push({ name: { contains: query.q, mode: 'insensitive' } });
+    }
+    const where: Prisma.UserWhereInput = { AND: filters };
+    const [people, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          ...PERSON_SELECT,
+          ...SHIFT_SELECT,
+          // At most one of each: (user, day) is unique, and one approved leave is enough.
+          attendanceDays: { where: { day: date }, select: RECORD_SELECT },
+          leaveRequests: {
+            where: approvedLeaveOn(date),
+            select: { id: true },
+            take: 1,
+          },
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return {
+      items: people.map((person) => {
+        const record = person.attendanceDays[0] ?? null;
+        return {
+          person: { id: person.id, name: person.name, role: person.role },
+          ...shiftTimes(person),
+          status: attendanceStatus(record, person.leaveRequests.length > 0),
+          record: record ? toRecord(record) : null,
+        };
+      }),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** The caller's shift from their row (the session user doesn't carry it). */
+  private async shiftOf(caller: Caller) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: caller.id, archivedAt: null },
+      select: SHIFT_SELECT,
+    });
+    if (!user) throw new NotFoundException('This person was not found.');
+    return user;
+  }
+}

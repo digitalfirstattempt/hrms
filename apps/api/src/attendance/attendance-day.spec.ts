@@ -1,0 +1,103 @@
+import {
+  attendanceDay,
+  attendanceStatus,
+  lateMinutes,
+  workedMinutes,
+} from './attendance-day.js';
+
+const NO_SHIFT = { shiftStartMinute: null, shiftEndMinute: null };
+const DAY_SHIFT = {
+  shiftStartMinute: 9 * 60 + 30,
+  shiftEndMinute: 18 * 60 + 30,
+};
+const NIGHT_SHIFT = { shiftStartMinute: 22 * 60, shiftEndMinute: 6 * 60 };
+
+/** India is UTC+05:30: 04:00 UTC is 09:30 India time. */
+const at = (iso: string) => new Date(iso);
+
+describe('attendanceDay', () => {
+  it('is the India date, not the UTC date', () => {
+    // 20:00 UTC on the 9th is 01:30 on the 10th in India.
+    expect(attendanceDay(NO_SHIFT, at('2026-10-09T20:00:00Z'))).toBe(
+      '2026-10-10',
+    );
+    expect(attendanceDay(DAY_SHIFT, at('2026-10-09T20:00:00Z'))).toBe(
+      '2026-10-10',
+    );
+  });
+
+  it('gives the after-midnight part of an overnight shift to the day it started', () => {
+    // 02:00 India on the 10th, inside a 22:00 to 06:00 shift that began on the 9th.
+    expect(attendanceDay(NIGHT_SHIFT, at('2026-10-09T20:30:00Z'))).toBe(
+      '2026-10-09',
+    );
+    // 23:00 India on the 9th is the same shift's own day.
+    expect(attendanceDay(NIGHT_SHIFT, at('2026-10-09T17:30:00Z'))).toBe(
+      '2026-10-09',
+    );
+  });
+
+  it('starts a new day at the end of an overnight shift', () => {
+    // 06:00 India on the 10th: the night shift is over.
+    expect(attendanceDay(NIGHT_SHIFT, at('2026-10-10T00:30:00Z'))).toBe(
+      '2026-10-10',
+    );
+  });
+});
+
+describe('lateMinutes', () => {
+  it('is 0 at the shift start and counts minutes after it', () => {
+    expect(
+      lateMinutes(
+        { ...DAY_SHIFT, role: 'RECRUITER' },
+        at('2026-10-10T04:00:00Z'),
+      ),
+    ).toBe(0);
+    // 10:15 India is 45 minutes after 09:30.
+    expect(
+      lateMinutes(
+        { ...DAY_SHIFT, role: 'RECRUITER' },
+        at('2026-10-10T04:45:00Z'),
+      ),
+    ).toBe(45);
+  });
+
+  it('counts across midnight for an overnight shift', () => {
+    // 01:00 India is 3 hours after 22:00.
+    expect(
+      lateMinutes({ ...NIGHT_SHIFT, role: 'TL' }, at('2026-10-09T19:30:00Z')),
+    ).toBe(180);
+  });
+
+  it('is null with no shift, for the Owner, and outside the shift', () => {
+    const now = at('2026-10-10T04:45:00Z');
+    expect(lateMinutes({ ...NO_SHIFT, role: 'RECRUITER' }, now)).toBeNull();
+    expect(lateMinutes({ ...DAY_SHIFT, role: 'BOSS' }, now)).toBeNull();
+    // 08:00 India, before a 09:30 start.
+    expect(
+      lateMinutes(
+        { ...DAY_SHIFT, role: 'MANAGER' },
+        at('2026-10-10T02:30:00Z'),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('workedMinutes', () => {
+  it('is whole minutes from check-in to check-out, or null while checked in', () => {
+    const checkIn = at('2026-10-10T04:00:00Z');
+    expect(workedMinutes(checkIn, null)).toBeNull();
+    expect(workedMinutes(checkIn, at('2026-10-10T12:30:59Z'))).toBe(510);
+  });
+});
+
+describe('attendanceStatus', () => {
+  it('follows the row, then leave', () => {
+    expect(attendanceStatus(null, false)).toBe('NOT_CHECKED_IN');
+    expect(attendanceStatus(null, true)).toBe('ON_LEAVE');
+    expect(attendanceStatus({ checkOutAt: null }, true)).toBe('CHECKED_IN');
+    expect(attendanceStatus({ checkOutAt: new Date() }, false)).toBe(
+      'CHECKED_OUT',
+    );
+  });
+});
