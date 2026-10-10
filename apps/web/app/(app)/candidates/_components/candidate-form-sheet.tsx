@@ -1,0 +1,310 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { Field, invalidProps } from "@/components/patterns/field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
+import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { candidateCode, experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem, wholeOrNull } from "./format";
+import { useCheckDuplicates, useCreateCandidate, useUpdateCandidate, useUploadResume, type Candidate, type DuplicateCheck } from "./queries";
+
+type TwoWheeler = "unknown" | "yes" | "no";
+
+const TWO_WHEELER_VALUE: Record<TwoWheeler, boolean | null> = { unknown: null, yes: true, no: false };
+
+function twoWheelerOf(value: boolean | null | undefined): TwoWheeler {
+  return value === true ? "yes" : value === false ? "no" : "unknown";
+}
+
+/** Add an interested candidate (`candidate` null) or edit one, in a right-hand sheet. */
+export function CandidateFormSheet({
+  candidate,
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  candidate: Candidate | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved: (candidate: Candidate) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>{candidate ? "Edit candidate" : "Add candidate"}</SheetTitle>
+          <SheetDescription>{candidate ? candidate.name : "Only the name and mobile number are required. You can fill in the rest later."}</SheetDescription>
+        </SheetHeader>
+        {open && <CandidateForm key={candidate?.id ?? "new"} candidate={candidate} onCancel={() => onOpenChange(false)} onSaved={onSaved} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/**
+ * The sentence under the phone or email field when the check found it taken, or `null`. A match
+ * is a candidate the caller can see; with none, another recruiter's candidate only set the flag.
+ * Editing a candidate never warns about themselves.
+ */
+function duplicateWarning(
+  check: DuplicateCheck,
+  field: "phone" | "email",
+  value: string,
+  selfId: string | undefined,
+): string | null {
+  const taken = field === "phone" ? check.phoneTaken : check.emailTaken;
+  if (!taken) return null;
+  const label = field === "phone" ? "phone number" : "email";
+  const same = (m: DuplicateCheck["matches"][number]) =>
+    field === "phone" ? m.phone === value.replace(/\D/g, "").slice(-10) : m.email === value.trim().toLowerCase();
+  const match = check.matches.find(same);
+  if (match) {
+    if (match.id === selfId) return null;
+    return `${match.name} (${candidateCode(match.code)}) already has this ${label}${match.archivedAt ? " and is archived" : ""}.`;
+  }
+  return `Another recruiter already has a candidate with this ${label}.`;
+}
+
+function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate | null; onCancel: () => void; onSaved: (candidate: Candidate) => void }) {
+  const create = useCreateCandidate();
+  const update = useUpdateCandidate();
+  const upload = useUploadResume();
+  const checkDuplicates = useCheckDuplicates();
+  const save = candidate ? update : create;
+  const experience = monthsToYearsAndMonths(candidate?.experienceMonths ?? null);
+
+  const [twoWheeler, setTwoWheeler] = useState<TwoWheeler>(twoWheelerOf(candidate?.ownsTwoWheeler));
+  const [resume, setResume] = useState<File | null>(null);
+  const [errors, setErrors] = useState<{ experience?: string; currentCtc?: string; expectedCtc?: string; resume?: string }>({});
+  const [warnings, setWarnings] = useState<{ phone?: string; email?: string }>({});
+
+  /** Asks the API whether the phone or email is taken when the field loses focus; a failed check just shows no warning. */
+  const onCheck = (field: "phone" | "email", value: string) => {
+    const typed = value.trim();
+    if (typed === "") return;
+    // Skip a half-typed number; the API would answer 400 and the save reports the real problem.
+    if (field === "phone" && !/^[+\d\s()-]{10,18}$/.test(typed)) return;
+    checkDuplicates.mutate(field === "phone" ? { phone: typed } : { email: typed }, {
+      onSuccess: (check) => setWarnings((w) => ({ ...w, [field]: duplicateWarning(check, field, typed, candidate?.id) ?? undefined })),
+      onError: () => setWarnings((w) => ({ ...w, [field]: undefined })),
+    });
+  };
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const experienceMonths = experienceToMonths(text("expYears"), text("expMonths"));
+    const currentCtcPaise = rupeeInputToPaise(text("currentCtc"));
+    const expectedCtcPaise = rupeeInputToPaise(text("expectedCtc"));
+    const next = {
+      experience: experienceMonths === undefined ? "Enter whole years and months, up to 50 years." : undefined,
+      currentCtc: currentCtcPaise === undefined ? "Enter the amount in rupees, like 450000 or 450000.50." : undefined,
+      expectedCtc: expectedCtcPaise === undefined ? "Enter the amount in rupees, like 450000 or 450000.50." : undefined,
+      resume: resume ? (resumeProblem(resume) ?? undefined) : undefined,
+    };
+    setErrors(next);
+    if (experienceMonths === undefined || currentCtcPaise === undefined || expectedCtcPaise === undefined || next.resume) return;
+
+    const body = {
+      name: text("name"),
+      phone: text("phone"),
+      email: text("email") || null,
+      currentCompany: text("currentCompany") || null,
+      experienceMonths,
+      currentCtcPaise,
+      expectedCtcPaise,
+      noticePeriodDays: wholeOrNull(text("noticePeriodDays")),
+      currentLocation: text("currentLocation") || null,
+      education: text("education") || null,
+      ownsTwoWheeler: TWO_WHEELER_VALUE[twoWheeler],
+      notes: text("notes") || null,
+    };
+
+    const onSuccess = async (saved: Candidate) => {
+      const done = candidate ? `${saved.name} updated.` : `${saved.name} added.`;
+      if (!resume) {
+        toast.success(done);
+        onSaved(saved);
+        return;
+      }
+      // The record is saved before the file goes up, so a failed upload never loses the candidate.
+      try {
+        const uploaded = await upload.mutateAsync({ id: saved.id, file: resume });
+        toast.success(done);
+        onSaved({ ...saved, resume: uploaded });
+      } catch (e) {
+        toast.error(`${done.slice(0, -1)}, but the resume was not uploaded: ${errorMessage(e)} Open the candidate to add it again.`);
+        onSaved(saved);
+      }
+    };
+    if (candidate) update.mutate({ id: candidate.id, body }, { onSuccess });
+    else create.mutate(body, { onSuccess });
+  };
+
+  const busy = save.isPending || upload.isPending;
+
+  return (
+    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+        <Field id="name" label="Full name" required>
+          <Input id="name" name="name" required maxLength={120} defaultValue={candidate?.name} placeholder="Deepa" autoComplete="off" />
+        </Field>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="phone" label="Mobile number" required error={warnings.phone}>
+            <Input
+              id="phone"
+              name="phone"
+              type="tel"
+              required
+              maxLength={20}
+              defaultValue={candidate?.phone}
+              placeholder="98765 43210"
+              autoComplete="off"
+              className="font-mono"
+              onChange={() => setWarnings((w) => ({ ...w, phone: undefined }))}
+              onBlur={(e) => onCheck("phone", e.target.value)}
+              {...invalidProps("phone", warnings.phone ?? null)}
+            />
+          </Field>
+          <Field id="email" label="Email" error={warnings.email}>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              maxLength={254}
+              defaultValue={candidate?.email ?? ""}
+              placeholder="deepa@example.com"
+              autoComplete="off"
+              onChange={() => setWarnings((w) => ({ ...w, email: undefined }))}
+              onBlur={(e) => onCheck("email", e.target.value)}
+              {...invalidProps("email", warnings.email ?? null)}
+            />
+          </Field>
+        </div>
+        <Field id="currentCompany" label="Current company">
+          <Input id="currentCompany" name="currentCompany" maxLength={120} defaultValue={candidate?.currentCompany ?? ""} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
+        </Field>
+        <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+          <legend className="mb-2 text-sm leading-none font-medium">Experience</legend>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+            <Field id="expYears" label="Years" error={errors.experience}>
+              <Input
+                id="expYears"
+                name="expYears"
+                type="number"
+                min={0}
+                max={50}
+                step={1}
+                defaultValue={experience.years}
+                placeholder="2"
+                className="tabular"
+                {...invalidProps("expYears", errors.experience ?? null)}
+              />
+            </Field>
+            <Field id="expMonths" label="Months">
+              <Input id="expMonths" name="expMonths" type="number" min={0} max={11} step={1} defaultValue={experience.months} placeholder="6" className="tabular" />
+            </Field>
+          </div>
+        </fieldset>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="currentCtc" label="Current CTC (₹ a year)" error={errors.currentCtc}>
+            <Input
+              id="currentCtc"
+              name="currentCtc"
+              inputMode="decimal"
+              defaultValue={candidate?.currentCtcPaise == null ? "" : paiseToRupeeInput(candidate.currentCtcPaise)}
+              placeholder="450000"
+              autoComplete="off"
+              className="tabular"
+              {...invalidProps("currentCtc", errors.currentCtc ?? null)}
+            />
+          </Field>
+          <Field id="expectedCtc" label="Expected CTC (₹ a year)" error={errors.expectedCtc}>
+            <Input
+              id="expectedCtc"
+              name="expectedCtc"
+              inputMode="decimal"
+              defaultValue={candidate?.expectedCtcPaise == null ? "" : paiseToRupeeInput(candidate.expectedCtcPaise)}
+              placeholder="550000"
+              autoComplete="off"
+              className="tabular"
+              {...invalidProps("expectedCtc", errors.expectedCtc ?? null)}
+            />
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="noticePeriodDays" label="Notice period (days)">
+            <Input
+              id="noticePeriodDays"
+              name="noticePeriodDays"
+              type="number"
+              min={0}
+              max={365}
+              step={1}
+              defaultValue={candidate?.noticePeriodDays ?? ""}
+              placeholder="30"
+              className="tabular"
+            />
+          </Field>
+          <Field id="currentLocation" label="Current location">
+            <Input id="currentLocation" name="currentLocation" maxLength={80} defaultValue={candidate?.currentLocation ?? ""} placeholder="Pune" />
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="education" label="Education">
+            <Input id="education" name="education" maxLength={120} defaultValue={candidate?.education ?? ""} placeholder="B.Com" autoComplete="off" />
+          </Field>
+          <Field id="twoWheeler" label="Owns a two-wheeler">
+            <Select value={twoWheeler} onValueChange={(v) => setTwoWheeler(v === "yes" || v === "no" ? v : "unknown")}>
+              <SelectTrigger id="twoWheeler" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unknown">Not known</SelectItem>
+                <SelectItem value="yes">Yes</SelectItem>
+                <SelectItem value="no">No</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+        <Field id="notes" label="Notes">
+          <Textarea id="notes" name="notes" maxLength={5000} rows={4} defaultValue={candidate?.notes ?? ""} placeholder="What they are looking for, when to call" />
+        </Field>
+        <Field id="resume" label={candidate?.resume ? "Replace resume" : "Resume"} error={errors.resume}>
+          <Input
+            id="resume"
+            name="resume"
+            type="file"
+            accept={RESUME_ACCEPT}
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              setResume(file);
+              setErrors((prev) => ({ ...prev, resume: file ? (resumeProblem(file) ?? undefined) : undefined }));
+            }}
+            {...invalidProps("resume", errors.resume ?? null)}
+          />
+          <p className="text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB.</p>
+        </Field>
+        {save.isError && (
+          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+            {errorMessage(save.error)}
+          </p>
+        )}
+      </div>
+      <SheetFooter className="sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? "Saving…" : candidate ? "Save changes" : "Add candidate"}
+        </Button>
+      </SheetFooter>
+    </form>
+  );
+}
