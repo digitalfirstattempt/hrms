@@ -32,7 +32,10 @@ export function editableIds(tree: OrgNode[], me: { id: string; role: Role }): Se
   );
 }
 
-/** People a `role` may report to, from the ones the signed-in user may place people under. */
+/**
+ * People a `role` may report to, from the ones the signed-in user may place people under. Only the Owner and
+ * Managers edit anyone (`editableIds`), so every other role gets none.
+ */
 export function managerOptions(
   tree: OrgNode[],
   me: { id: string; role: Role },
@@ -40,7 +43,7 @@ export function managerOptions(
   personId?: string,
 ): OrgNode[] {
   const expected = REPORTS_TO[role];
-  if (!expected) return [];
+  if (!expected || (me.role !== "BOSS" && me.role !== "MANAGER")) return [];
   const allowed = editableIds(tree, me);
   const excluded = personId ? idsBelow(tree, personId).add(personId) : new Set<string>();
   return flattenTree(tree).filter(

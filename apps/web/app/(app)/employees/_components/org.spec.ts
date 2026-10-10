@@ -84,10 +84,8 @@ describe("managerOptions", () => {
     expect(managerOptions(TREE, M1, "MANAGER")).toEqual([]);
   });
 
-  it("offers a team lead only themselves", () => {
-    // Current behaviour: `n.id === me.id` lets a TL place a Recruiter under themselves, though they may edit no
-    // one. Unreachable today (only the Owner and Managers see the forms); filed as T-033.
-    expect(ids(managerOptions(TREE, { id: "t1", role: "TL" }, "RECRUITER"))).toEqual(["t1"]);
+  it("offers a team lead no one, since they may edit no one", () => {
+    expect(managerOptions(TREE, { id: "t1", role: "TL" }, "RECRUITER")).toEqual([]);
     expect(managerOptions(TREE, { id: "t1", role: "TL" }, "TL")).toEqual([]);
   });
 
