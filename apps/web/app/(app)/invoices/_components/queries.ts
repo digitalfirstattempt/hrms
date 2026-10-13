@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invoiceCode } from "@/lib/codes";
 import type { components, operations } from "@/lib/api/schema";
 
 export type InvoiceSummary = components["schemas"]["InvoiceSummary"];
@@ -49,6 +50,22 @@ export function useBillableJoinings(params: BillableParams, enabled: boolean) {
     queryFn: () => unwrap(api.GET("/invoices/billable-joinings", { params: { query: params } })),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** Fetches the invoice's tax-invoice PDF through the API client and hands it to the browser as a download. */
+export function useDownloadInvoice() {
+  return useMutation({
+    mutationFn: async (invoice: Invoice) => {
+      const blob = await unwrap(api.GET("/invoices/{id}/pdf", { params: { path: { id: invoice.id } }, parseAs: "blob" }));
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `invoice-${invoiceCode(invoice.code)}.pdf`;
+      link.click();
+      // Let the click start the download before the URL goes away.
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    },
   });
 }
 

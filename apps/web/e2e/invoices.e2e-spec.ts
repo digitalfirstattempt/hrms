@@ -1,0 +1,160 @@
+import { readFile } from "node:fs/promises";
+import { GST_RATE_PERCENT, INVOICE_STANDING_LABEL, PAYMENT_METHOD_LABEL } from "@fa/shared";
+import { expect, test } from "@playwright/test";
+import { API_URL, WRITE_HEADERS } from "./env";
+import { signInAs } from "./users";
+
+/** First Attempt's own GSTIN and state: the same values every run, so specs running in parallel never fight over them. */
+const COMPANY_GSTIN = "27AAPFU0939F1ZV";
+const COMPANY_STATE = "Maharashtra";
+/** The client's GSTIN: state code 27 like ours, so the tax splits into CGST + SGST. */
+const CLIENT_GSTIN = "27BBBBB1111B1Z5";
+
+/** Phone in its stored form, random so runs never collide on the unique phone. */
+const randomPhone = () => `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}`;
+
+/** Paise as the screen shows them (Indian grouping, no decimals for whole rupees): 4248000 -> "₹42,480". */
+const rupees = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", trailingZeroDisplay: "stripIfInteger" }).format(paise / 100);
+
+/** The agreed fee, the 18% GST on it (CGST = SGST) and the total, all in integer paise. */
+const FEE = 3_600_000;
+const HALF_TAX = (FEE * GST_RATE_PERCENT) / 200;
+const TOTAL = FEE + 2 * HALF_TAX;
+/** A part payment: cash received plus TDS the client withheld. */
+const CASH = 2_000_000;
+const TDS = 360_000;
+const OUTSTANDING = TOTAL - CASH - TDS;
+
+test("the Owner sets the company GST, raises an invoice, records a part payment with TDS, then reverses it", async ({ page }) => {
+  const run = Date.now().toString(36);
+  const clientName = `Deepa Textiles ${run}`;
+  const candidateName = `Deepa Candidate ${run}`;
+  const reference = `UTR${run}`.toUpperCase();
+
+  // A client the Manager runs, with a fixed fee and no billing days, and a candidate who has joined: set up
+  // through the API as the app would, because the invoice is what the spec drives in the browser.
+  await signInAs(page, "MANAGER");
+  const send = async (method: "post" | "get", path: string, data?: object) => {
+    const response = method === "post" ? await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS }) : await page.request.get(`${API_URL}${path}`);
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const me = await send("get", "/auth/me");
+  const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, feePaise: FEE, billingDays: 0, feeModel: "PER_JOINING" });
+  const requirement = await send("post", "/requirements", { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
+  const candidate = await send("post", "/candidates", { name: candidateName, phone: randomPhone() });
+  const submission = await send("post", "/submissions", { candidateId: candidate.id, requirementId: requirement.id });
+  await send("post", `/submissions/${submission.id}/move`, { stage: "SELECTED" });
+  const joiningDate = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
+  await send("post", "/joinings", { submissionId: submission.id, joiningDate });
+  await send("post", `/submissions/${submission.id}/move`, { stage: "JOINED" });
+
+  // The Owner sets First Attempt's GSTIN and state.
+  await signInAs(page, "BOSS");
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "Company GST" }).click();
+  const settings = page.getByRole("dialog", { name: "Company GST details" });
+  await settings.getByLabel("GSTIN").fill(COMPANY_GSTIN);
+  await settings.getByLabel("State").fill(COMPANY_STATE);
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Company GST details saved.")).toBeVisible();
+  await expect(settings).toBeHidden();
+
+  // Raise an invoice from the joined candidate: the sheet adds up the fee, the API adds the tax.
+  await page.getByRole("button", { name: "Raise invoice" }).click();
+  const raise = page.getByRole("dialog", { name: "Raise invoice" });
+  await raise.getByRole("searchbox", { name: "Search joinings to bill" }).fill(candidateName);
+  await raise.getByRole("checkbox", { name: new RegExp(candidateName) }).check();
+  await expect(raise).toContainText(`1 joining chosen · subtotal${rupees(FEE)}`);
+  await raise.getByRole("button", { name: "Raise invoice" }).click();
+  await expect(page.getByText(new RegExp(`INV-\\d{4,} raised for ${clientName}\\.`))).toBeVisible();
+
+  // The invoice opens with its GST split: the same state, so CGST and SGST and no IGST, and the total is fee plus tax.
+  const invoice = page.getByRole("dialog", { name: clientName });
+  const amounts = invoice.getByRole("region", { name: "Amounts" });
+  await expect(amounts).toContainText(`Subtotal${rupees(FEE)}`);
+  await expect(amounts).toContainText(`CGST ${GST_RATE_PERCENT / 2}%${rupees(HALF_TAX)}`);
+  await expect(amounts).toContainText(`SGST ${GST_RATE_PERCENT / 2}%${rupees(HALF_TAX)}`);
+  await expect(amounts).not.toContainText("IGST");
+  await expect(amounts).toContainText(`Total${rupees(TOTAL)}`);
+  await expect(amounts).toContainText(`Outstanding${rupees(TOTAL)}`);
+  await expect(invoice).toContainText(CLIENT_GSTIN);
+  await expect(invoice).toContainText(COMPANY_GSTIN);
+  await expect(invoice).toContainText(INVOICE_STANDING_LABEL.OPEN);
+  const code = (await invoice.locator("p.font-mono").first().textContent())?.trim() ?? "";
+  expect(code).toMatch(/^INV-\d{4,}$/);
+
+  // The PDF downloads as a tax invoice with both GSTINs and the same total (T-510).
+  const [download] = await Promise.all([page.waitForEvent("download"), invoice.getByRole("button", { name: "Download PDF" }).click()]);
+  expect(download.suggestedFilename()).toBe(`invoice-${code}.pdf`);
+  const pdf = (await readFile(await download.path())).toString("latin1");
+  expect(pdf.startsWith("%PDF-")).toBe(true);
+  expect(pdf).toContain("(TAX INVOICE)");
+  expect(pdf).toContain(`(GSTIN ${COMPANY_GSTIN})`);
+  expect(pdf).toContain(`(GSTIN ${CLIENT_GSTIN})`);
+  expect(pdf).toContain(`(INR ${(TOTAL / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })})`);
+
+  // Record a part payment with TDS from the invoice: the form opens on this invoice with the balance as the amount.
+  await invoice.getByRole("link", { name: "Record payment" }).click();
+  await expect(page).toHaveURL(/\/payments\?record=/);
+  const record = page.getByRole("dialog", { name: "Record payment" });
+  await expect(record).toContainText(clientName);
+  await expect(record).toContainText(`${rupees(TOTAL)} outstanding`);
+  await record.getByLabel("Amount received (₹)").fill(String(CASH / 100));
+  await record.getByLabel("TDS withheld (₹)").fill(String(TDS / 100));
+  await record.getByLabel("Reference").fill(reference);
+  await record.getByRole("button", { name: "Record payment" }).click();
+  await expect(page.getByText(`${rupees(CASH)} recorded. ${rupees(OUTSTANDING)} still due on ${code}.`)).toBeVisible();
+  await expect(record).toBeHidden();
+
+  // The Payments list shows the cash and the TDS apart, and the Outstanding tab the lower balance.
+  const search = async (label: string, text: string) => {
+    const box = page.getByRole("textbox", { name: label });
+    await box.fill(text);
+    await box.press("Enter");
+    await expect(page).toHaveURL(/[?&]q=/);
+  };
+  await page.goto("/payments");
+  await search("Search payments", reference);
+  const paymentRow = page.getByRole("row").filter({ hasText: reference });
+  await expect(paymentRow).toHaveCount(1);
+  await expect(paymentRow).toContainText(clientName);
+  await expect(paymentRow).toContainText(PAYMENT_METHOD_LABEL.BANK_TRANSFER);
+  await expect(paymentRow).toContainText(rupees(CASH));
+  await expect(paymentRow).toContainText(rupees(TDS));
+
+  await page.getByRole("tab", { name: "Outstanding" }).click();
+  await search("Search outstanding invoices", clientName);
+  const owingRow = page.getByRole("row").filter({ hasText: code });
+  await expect(owingRow).toHaveCount(1);
+  await expect(owingRow).toContainText(INVOICE_STANDING_LABEL.PART_PAID);
+  await expect(owingRow).toContainText(`${rupees(CASH + TDS)}${rupees(OUTSTANDING)}`);
+
+  // The invoice list agrees.
+  await page.goto("/invoices");
+  await search("Search invoices", clientName);
+  const invoiceRow = page.getByRole("row").filter({ hasText: code });
+  await expect(invoiceRow).toHaveCount(1);
+  await expect(invoiceRow).toContainText(`${rupees(TOTAL)}${rupees(OUTSTANDING)}`);
+  await expect(invoiceRow).toContainText(INVOICE_STANDING_LABEL.PART_PAID);
+
+  // Reverse the payment with a reason: the invoice owes everything again.
+  await page.goto("/payments");
+  await search("Search payments", reference);
+  await page.getByRole("button", { name: new RegExp(`^Reverse payment PMT-\\d{4,} from ${clientName}`) }).click();
+  const reverse = page.getByRole("dialog", { name: /^Reverse payment PMT-\d{4,}\?/ });
+  await reverse.getByLabel("Reason").fill(`Bounced cheque in run ${run}`);
+  await reverse.getByRole("button", { name: "Reverse payment" }).click();
+  await expect(page.getByText(new RegExp(`PMT-\\d{4,} reversed\\. ${code} owes it again\\.`))).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: reference })).toHaveCount(0);
+
+  await page.goto("/invoices");
+  await search("Search invoices", clientName);
+  const afterReverse = page.getByRole("row").filter({ hasText: code });
+  await expect(afterReverse).toContainText(`${rupees(TOTAL)}${rupees(TOTAL)}`);
+  await expect(afterReverse).toContainText(INVOICE_STANDING_LABEL.OPEN);
+  await afterReverse.getByRole("button", { name: new RegExp(clientName) }).click();
+  const reopened = page.getByRole("dialog", { name: clientName });
+  await expect(reopened.getByRole("region", { name: "Amounts" })).toContainText(`Outstanding${rupees(TOTAL)}`);
+  await expect(reopened).toContainText(`Reversed: Bounced cheque in run ${run}`);
+});

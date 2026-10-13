@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -14,17 +15,20 @@ import {
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
 } from '@nestjs/swagger';
 import { INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
 import { BillableJoiningPage } from './dto/billable-joining.response.js';
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import { InvoicePage, InvoiceResponse } from './dto/invoice.response.js';
 import { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
 import { ListInvoicesQuery } from './dto/list-invoices.query.js';
 import { VoidInvoiceDto } from './dto/void-invoice.dto.js';
+import { invoiceFileName, invoicePdf } from './invoice-pdf.js';
 import { InvoicesService } from './invoices.service.js';
 
 /**
@@ -64,6 +68,26 @@ export class InvoicesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<InvoiceResponse> {
     return this.invoices.findOne(user, id);
+  }
+
+  @Get(':id/pdf')
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    description: 'The invoice as a GST tax-invoice PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({ description: 'This invoice was not found.' })
+  async pdf(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    const invoice = await this.invoices.findOne(user, id);
+    const bytes = invoicePdf(invoice);
+    return new StreamableFile(bytes, {
+      type: 'application/pdf',
+      length: bytes.length,
+      disposition: attachmentDisposition(invoiceFileName(invoice)),
+    });
   }
 
   @Post()

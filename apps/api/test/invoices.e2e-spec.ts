@@ -831,6 +831,104 @@ describe('Invoices (e2e)', () => {
     });
   });
 
+  describe('GET /invoices/:id/pdf', () => {
+    const pdfOf = (cookie: string, id: string) =>
+      get(cookie, `/invoices/${id}/pdf`)
+        // A binary body arrives as a Buffer.
+        .responseType('blob');
+
+    it('downloads a tax invoice as a PDF attachment whose total is the invoice total (200)', async () => {
+      const client = await makeClient();
+      const p = await placement(client, { title: 'Telecaller PDF' });
+      const invoice = await raised(client.id, [p.joiningId]);
+      const res = await pdfOf(cookies.accounts, invoice.id).expect(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(res.headers['content-disposition']).toBe(
+        `attachment; filename="invoice-INV-${String(invoice.code).padStart(4, '0')}.pdf"; filename*=UTF-8''invoice-INV-${String(invoice.code).padStart(4, '0')}.pdf`,
+      );
+      const body = res.body as Buffer;
+      expect(Number(res.headers['content-length'])).toBe(body.length);
+      const text = body.toString('latin1');
+      expect(text.startsWith('%PDF-1.4')).toBe(true);
+      expect(text).toContain('(TAX INVOICE)');
+      expect(text).toContain(`(GSTIN ${COMPANY_GSTIN})`);
+      expect(text).toContain(`(GSTIN ${GSTIN_SAME_STATE})`);
+      expect(text).toContain(`(${p.name})`);
+      expect(text).toContain('(Telecaller PDF)');
+      // The 36,000 fee, 9% CGST and SGST of 3,240 each, and 42,480 in all: the stored amounts.
+      expect(invoice.totalPaise).toBe(4_248_000);
+      expect(text).toContain('(INR 36,000.00)');
+      expect(text).toContain('(INR 3,240.00)');
+      expect(text).toContain('(INR 42,480.00)');
+    });
+
+    it('shows one IGST amount for a client in another state', async () => {
+      const client = await makeClient({ gstin: GSTIN_OTHER_STATE });
+      const invoice = await raised(client.id, [
+        (await placement(client)).joiningId,
+      ]);
+      const text = (
+        (await pdfOf(cookies.boss, invoice.id).expect(200)).body as Buffer
+      ).toString('latin1');
+      expect(text).toContain('(IGST 18%)');
+      expect(text).toContain('(INR 6,480.00)');
+      expect(text).not.toContain('(CGST 9%)');
+      expect(text).toContain('(INR 42,480.00)');
+    });
+
+    it('still downloads a void invoice and marks it void', async () => {
+      const client = await makeClient();
+      const invoice = await raised(client.id, [
+        (await placement(client)).joiningId,
+      ]);
+      await post(cookies.accounts, `/invoices/${invoice.id}/void`, {
+        reason: 'Wrong client.',
+      }).expect(200);
+      const text = (
+        (await pdfOf(cookies.accounts, invoice.id).expect(200)).body as Buffer
+      ).toString('latin1');
+      expect(text).toMatch(/\(VOID\. Voided on .* by Deepa: Wrong client\.\)/);
+    });
+
+    it('continues an invoice with many joinings on more pages', async () => {
+      const client = await makeClient({ feePaise: 100_000 });
+      const joiningIds: string[] = [];
+      for (let i = 0; i < 30; i++) {
+        joiningIds.push((await placement(client)).joiningId);
+      }
+      const invoice = await raised(client.id, joiningIds);
+      const text = (
+        (await pdfOf(cookies.accounts, invoice.id).expect(200)).body as Buffer
+      ).toString('latin1');
+      const pages = text.match(/\/Type \/Page /g)?.length ?? 0;
+      expect(pages).toBeGreaterThan(1);
+      expect(text).toContain(`(Page ${pages} of ${pages})`);
+      for (const line of invoice.lines) {
+        expect(text).toContain(`(${line.candidateName})`);
+      }
+    });
+
+    it("limits a Manager to their own clients' invoices (404 otherwise); TL and Recruiter get 403", async () => {
+      const own = await makeClient({ managerId: manager.id });
+      const theirs = await makeClient({ managerId: otherManager.id });
+      const ownInvoice = await raised(own.id, [
+        (await placement(own)).joiningId,
+      ]);
+      const theirInvoice = await raised(theirs.id, [
+        (await placement(theirs)).joiningId,
+      ]);
+      await pdfOf(cookies.manager, ownInvoice.id).expect(200);
+      await pdfOf(cookies.manager, theirInvoice.id).expect(404);
+      await pdfOf(cookies.tl, ownInvoice.id).expect(403);
+      await pdfOf(cookies.recruiter, ownInvoice.id).expect(403);
+    });
+
+    it('404s an unknown invoice and 400s a bad id', async () => {
+      await pdfOf(cookies.accounts, randomUUID()).expect(404);
+      await pdfOf(cookies.accounts, 'not-a-uuid').expect(400);
+    });
+  });
+
   describe('POST /invoices/:id/void', () => {
     it('voids with a reason, frees the joining and writes the audit row (200)', async () => {
       const client = await makeClient();

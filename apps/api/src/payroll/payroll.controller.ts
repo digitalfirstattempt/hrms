@@ -20,7 +20,7 @@ import { SALARY_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { attachmentDisposition } from '../candidates/resume-file.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
 import { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import {
   PayrollRunResponse,

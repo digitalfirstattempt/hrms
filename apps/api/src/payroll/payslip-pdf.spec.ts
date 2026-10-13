@@ -1,7 +1,5 @@
 import type { PayslipResponse } from './dto/payslip.response.js';
-import { pdfString, renderPdf } from './pdf.js';
 import {
-  formatInr,
   monthLabel,
   payslipCode,
   payslipFileName,
@@ -33,51 +31,7 @@ const PAYSLIP: PayslipResponse = {
   replaces: null,
 };
 
-describe('pdfString', () => {
-  it('escapes backslashes and parentheses', () => {
-    expect(pdfString('a (b) \\ c')).toBe('(a \\(b\\) \\\\ c)');
-  });
-
-  it('keeps Latin-1 and replaces what the built-in fonts cannot show', () => {
-    expect(pdfString('José ₹ दीपा')).toBe('(José ? ????)');
-  });
-});
-
-describe('renderPdf', () => {
-  it('writes a PDF whose cross-reference offsets point at its objects', () => {
-    const bytes = renderPdf({
-      texts: [{ x: 10, y: 20, size: 12, text: 'Hello' }],
-      lines: [{ x1: 0, y1: 0, x2: 10, y2: 0 }],
-    });
-    const text = bytes.toString('latin1');
-    expect(text.startsWith('%PDF-1.4\n')).toBe(true);
-    expect(text.endsWith('%%EOF\n')).toBe(true);
-    expect(text).toContain('(Hello) Tj');
-
-    const startxref = Number(/startxref\n(\d+)\n/.exec(text)?.[1]);
-    expect(text.slice(startxref, startxref + 4)).toBe('xref');
-    const offsets = [...text.matchAll(/^(\d{10}) 00000 n $/gm)].map((m) =>
-      Number(m[1]),
-    );
-    expect(offsets).toHaveLength(6);
-    offsets.forEach((offset, i) => {
-      expect(text.slice(offset).startsWith(`${i + 1} 0 obj`)).toBe(true);
-    });
-
-    const length = Number(/\/Length (\d+) >>\nstream\n/.exec(text)?.[1]);
-    const start = text.indexOf('stream\n') + 'stream\n'.length;
-    expect(text.slice(start + length, start + length + 10)).toBe('\nendstream');
-  });
-});
-
 describe('payslip helpers', () => {
-  it('formats paise as INR with Indian grouping, without floats', () => {
-    expect(formatInr(3_512_345)).toBe('INR 35,123.45');
-    expect(formatInr(1_00_00_000_00)).toBe('INR 1,00,00,000.00');
-    expect(formatInr(5)).toBe('INR 0.05');
-    expect(formatInr(0)).toBe('INR 0.00');
-  });
-
   it('names the month, the code and the file', () => {
     expect(monthLabel('2026-10')).toBe('October 2026');
     expect(payslipCode(12)).toBe('PAY-0012');
