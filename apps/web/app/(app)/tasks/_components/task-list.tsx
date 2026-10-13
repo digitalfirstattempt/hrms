@@ -1,6 +1,6 @@
 "use client";
 
-import { TASK_STATUS_LABEL, TASK_STATUSES, type TaskStatus } from "@fa/shared";
+import { TASK_STATUS_LABEL, TASK_STATUSES, isOwner, isRecruiter, type Role, type TaskStatus } from "@fa/shared";
 import { ListChecks, MoreVertical, Pencil, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -49,7 +49,7 @@ export function TaskList({
   onParams,
   onEdit,
 }: {
-  me: { id: string; role: string };
+  me: { id: string; role: Role };
   view: TaskView;
   status: TaskStatus | undefined;
   q: string;
@@ -64,9 +64,9 @@ export function TaskList({
   const [removing, setRemoving] = useState<Task | null>(null);
   const today = todayInIndia();
   // A recruiter sees only their own tasks, so "everything" adds nothing for them.
-  const views: TaskView[] = me.role === "RECRUITER" ? ["MINE", "CREATED"] : ["MINE", "CREATED", "ALL"];
+  const views: TaskView[] = isRecruiter(me.role) ? ["MINE", "CREATED"] : ["MINE", "CREATED", "ALL"];
 
-  const isCreator = (task: Task) => me.role === "BOSS" || task.createdBy.id === me.id;
+  const isCreator = (task: Task) => isOwner(me.role) || task.createdBy.id === me.id;
   const canMove = (task: Task) => isCreator(task) || task.assignee.id === me.id;
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {

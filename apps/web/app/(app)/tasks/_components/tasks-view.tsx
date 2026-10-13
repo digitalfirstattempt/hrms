@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, TASK_STATUSES, canAccess, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, TASK_STATUSES, canAccess, canSchedule, findNavItem } from "@fa/shared";
 import { CalendarPlus, Lock, Plus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -36,7 +36,7 @@ export function TasksView() {
   const q = searchParams.get("q") ?? "";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const meetingPage = Math.max(1, Number(searchParams.get("mpage")) || 1);
-  const canSchedule = me.role === "BOSS" || me.role === "MANAGER" || me.role === "TL";
+  const maySchedule = canSchedule(me.role);
 
   const [taskSheet, setTaskSheet] = useState<{ open: boolean; task?: Task }>({ open: false });
   const [meetingSheet, setMeetingSheet] = useState<{ open: boolean; meeting?: Meeting }>({ open: false });
@@ -68,7 +68,7 @@ export function TasksView() {
               <Plus /> Add task
             </Button>
           ) : (
-            canSchedule && (
+            maySchedule && (
               <Button onClick={() => setMeetingSheet({ open: true })}>
                 <CalendarPlus /> Schedule meeting
               </Button>
@@ -105,7 +105,7 @@ export function TasksView() {
         </TabsContent>
       </Tabs>
       <TaskFormSheet open={taskSheet.open} onOpenChange={(open) => setTaskSheet((s) => ({ ...s, open }))} task={taskSheet.task} meId={me.id} />
-      {canSchedule && (
+      {maySchedule && (
         <MeetingFormSheet
           open={meetingSheet.open}
           onOpenChange={(open) => setMeetingSheet((s) => ({ ...s, open }))}

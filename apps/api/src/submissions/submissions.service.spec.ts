@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Role, Stage } from '@fa/shared';
+import { submissionSearch } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -13,7 +14,6 @@ import {
   NO_REQUIREMENT,
   NOT_OPEN,
   SubmissionsService,
-  submissionSearch,
 } from './submissions.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -28,19 +28,6 @@ const ACTIVE = {
   candidate: { archivedAt: null },
   requirement: { archivedAt: null },
 };
-
-describe('submissionSearch', () => {
-  it('matches the candidate name, requirement title or client name, any case', () => {
-    const contains = { contains: 'deepa', mode: 'insensitive' };
-    expect(submissionSearch('deepa')).toEqual({
-      OR: [
-        { candidate: { name: contains } },
-        { requirement: { title: contains } },
-        { requirement: { client: { name: contains } } },
-      ],
-    });
-  });
-});
 
 describe('SubmissionsService', () => {
   const CREATED = new Date('2026-10-09T10:00:00Z');

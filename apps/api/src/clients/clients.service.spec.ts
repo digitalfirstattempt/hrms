@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { MANAGEMENT_ROLES } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ClientContactsService } from './client-contacts.service.js';
 import {
@@ -105,7 +106,7 @@ describe('ClientsService rules', () => {
       expect.objectContaining({
         where: {
           id: id(5),
-          role: { in: ['MANAGER', 'BOSS'] },
+          role: { in: [...MANAGEMENT_ROLES] },
           archivedAt: null,
         },
       }),

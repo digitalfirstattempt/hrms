@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, FEEDBACK_STATUSES, ROLE_LABEL, canAccess, findNavItem, type FeedbackStatus } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, FEEDBACK_STATUSES, ROLE_LABEL, canAccess, findNavItem, isRecruiter, type FeedbackStatus } from "@fa/shared";
 import { Lock, MessageSquareText, Search, Send } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -31,7 +31,7 @@ export function FeedbackView() {
   if (!canAccess(me.role, item)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
-  return me.role === "RECRUITER" ? <MyFeedback title={item.title} /> : <TeamFeedback title={item.title} />;
+  return isRecruiter(me.role) ? <MyFeedback title={item.title} /> : <TeamFeedback title={item.title} />;
 }
 
 /** URL list state: page, search and review tab. An empty value removes the key. */

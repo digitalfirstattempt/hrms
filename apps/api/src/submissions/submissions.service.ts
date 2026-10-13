@@ -11,6 +11,11 @@ import {
   requirementScope,
   submissionScope,
 } from '../common/data-scope.js';
+import {
+  LIVE_SUBMISSION,
+  SUBMISSION_BRIEF_SELECT,
+  submissionSearch,
+} from '../common/live-submission.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -39,20 +44,8 @@ const PERSON = { select: { id: true, name: true } } as const;
 
 /** The fields of `SubmissionResponse`, plus the latest stage-log row for `stageSince`. */
 const SUBMISSION_SELECT = {
-  id: true,
-  stage: true,
+  ...SUBMISSION_BRIEF_SELECT,
   createdAt: true,
-  candidate: {
-    select: { id: true, code: true, name: true, currentCompany: true },
-  },
-  requirement: {
-    select: {
-      id: true,
-      code: true,
-      title: true,
-      client: { select: { id: true, name: true } },
-    },
-  },
   owner: PERSON,
   stageChanges: {
     select: { createdAt: true },
@@ -65,13 +58,6 @@ type SubmissionRow = Prisma.SubmissionGetPayload<{
   select: typeof SUBMISSION_SELECT;
 }>;
 
-/** Submissions on the board: not archived, and neither is the candidate or the requirement. */
-const ACTIVE: Prisma.SubmissionWhereInput = {
-  archivedAt: null,
-  candidate: { archivedAt: null },
-  requirement: { archivedAt: null },
-};
-
 function toResponse(row: SubmissionRow): SubmissionResponse {
   const { stageChanges, createdAt, ...fields } = row;
   // Every submission gets a log row when it is created, so the fallback is only for old rows.
@@ -80,18 +66,6 @@ function toResponse(row: SubmissionRow): SubmissionResponse {
     ...fields,
     stageSince: since.toISOString(),
     createdAt: createdAt.toISOString(),
-  };
-}
-
-/** The `q` filter: candidate name, requirement title or client name contains the text. */
-export function submissionSearch(q: string): Prisma.SubmissionWhereInput {
-  const contains = { contains: q, mode: 'insensitive' } as const;
-  return {
-    OR: [
-      { candidate: { name: contains } },
-      { requirement: { title: contains } },
-      { requirement: { client: { name: contains } } },
-    ],
   };
 }
 
@@ -110,7 +84,7 @@ export class SubmissionsService {
   ): Promise<SubmissionPage> {
     const filters: Prisma.SubmissionWhereInput[] = [
       submissionScope(caller),
-      ACTIVE,
+      LIVE_SUBMISSION,
     ];
     if (query.stage) filters.push({ stage: query.stage });
     if (query.q) filters.push(submissionSearch(query.q));
@@ -270,7 +244,7 @@ export class SubmissionsService {
   /** An active submission in the caller's scope, or 404 (out of scope looks like missing). */
   private async visible(caller: Caller, id: string): Promise<SubmissionRow> {
     const row = await this.prisma.submission.findFirst({
-      where: { AND: [{ id }, submissionScope(caller), ACTIVE] },
+      where: { AND: [{ id }, submissionScope(caller), LIVE_SUBMISSION] },
       select: SUBMISSION_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);

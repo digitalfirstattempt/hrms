@@ -1,3 +1,8 @@
+import {
+  MANAGER_ASSIGNABLE_ROLES,
+  OWNER_ROLE,
+  RECRUITING_ROLES,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -140,7 +145,7 @@ export function userEditScope(user: Caller): Prisma.UserWhereInput {
       return {};
     case 'MANAGER':
       return {
-        role: { in: ['TL', 'RECRUITER'] },
+        role: { in: [...MANAGER_ASSIGNABLE_ROLES] },
         OR: [{ reportsToId: user.id }, { reportsTo: { reportsToId: user.id } }],
       };
     case 'TL':
@@ -244,7 +249,7 @@ export function announcementScope(user: Caller): Prisma.AnnouncementWhereInput {
       return {
         OR: [
           { createdById: user.id },
-          { createdBy: { role: 'BOSS' } },
+          { createdBy: { role: OWNER_ROLE } },
           { createdBy: { reports: { some: { id: user.id } } } },
           {
             createdBy: {
@@ -298,13 +303,13 @@ export function dailyFeedbackScope(
 export function peopleScope(user: Caller): Prisma.UserWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return { role: { in: ['BOSS', 'MANAGER', 'TL', 'RECRUITER'] } };
+      return { role: { in: [...RECRUITING_ROLES] } };
     case 'MANAGER':
       return {
         OR: [
           { id: user.id },
           {
-            role: { in: ['TL', 'RECRUITER'] },
+            role: { in: [...MANAGER_ASSIGNABLE_ROLES] },
             OR: [
               { reportsToId: user.id },
               { reportsTo: { reportsToId: user.id } },

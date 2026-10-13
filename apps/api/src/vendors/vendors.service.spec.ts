@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { MANAGEMENT_ROLES } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery } from './dto/list-vendors.query.js';
@@ -170,7 +171,7 @@ describe('VendorsService', () => {
       expect.objectContaining({
         where: {
           id: 'tl-1',
-          role: { in: ['MANAGER', 'BOSS'] },
+          role: { in: [...MANAGEMENT_ROLES] },
           archivedAt: null,
         },
       }),

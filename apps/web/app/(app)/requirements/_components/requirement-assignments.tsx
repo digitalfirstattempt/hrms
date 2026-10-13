@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL } from "@fa/shared";
+import { ROLE_LABEL, isOwner } from "@fa/shared";
 import { UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -82,7 +82,7 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
                   By {nameOf(a.assignedBy)} · {formatDateTime(a.assignedAt)}
                 </p>
               </div>
-              {canAssign && (me.role === "BOSS" || assignableIds.has(a.user.id)) && (
+              {canAssign && (isOwner(me.role) || assignableIds.has(a.user.id)) && (
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${a.user.name}`} onClick={() => setRemoving(a)}>
                   <UserMinus />
                 </Button>

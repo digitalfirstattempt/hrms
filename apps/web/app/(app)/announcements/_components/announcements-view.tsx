@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, type Role } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner, type Role } from "@fa/shared";
 import { Lock, Megaphone, Plus, Search, Trash2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -47,7 +47,7 @@ export function AnnouncementsView() {
   }
 
   const audience = AUDIENCE[me.role];
-  const canRemove = (a: Announcement) => audience !== undefined && (me.role === "BOSS" || a.createdBy.id === me.id);
+  const canRemove = (a: Announcement) => audience !== undefined && (isOwner(me.role) || a.createdBy.id === me.id);
 
   /** Updates the URL query; an empty value removes the key. */
   const setParams = (changes: Record<string, string | null>) => {

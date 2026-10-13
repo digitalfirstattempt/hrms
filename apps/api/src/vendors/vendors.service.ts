@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isOwner, MANAGEMENT_ROLES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { hashPassword } from '../auth/password.js';
 import { vendorScope } from '../common/data-scope.js';
@@ -78,7 +79,7 @@ export function ownerIdFor(
   requested: string | undefined,
   current?: string,
 ): string {
-  if (caller.role === 'BOSS') return requested ?? current ?? caller.id;
+  if (isOwner(caller.role)) return requested ?? current ?? caller.id;
   if (requested !== undefined && requested !== caller.id) {
     throw new ForbiddenException(
       'Only the Owner can give a vendor to another manager.',
@@ -274,7 +275,7 @@ export class VendorsService {
   /** A vendor is managed by an active Manager or the Owner. */
   private async assertActiveManager(id: string) {
     const manager = await this.prisma.user.findFirst({
-      where: { id, role: { in: ['MANAGER', 'BOSS'] }, archivedAt: null },
+      where: { id, role: { in: [...MANAGEMENT_ROLES] }, archivedAt: null },
       select: { id: true },
     });
     if (!manager) {

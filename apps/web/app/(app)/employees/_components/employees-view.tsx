@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canSeeSalary, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canManage, canSeeSalary, findNavItem, isOwner } from "@fa/shared";
 import { Lock, UserPlus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -38,7 +38,7 @@ export function EmployeesView() {
   const orgTree = useOrgTree();
   const tree = useMemo(() => orgTree.data ?? [], [orgTree.data]);
   const editable = useMemo(() => editableIds(tree, me), [tree, me]);
-  const canManage = me.role === "BOSS" || me.role === "MANAGER";
+  const mayManage = canManage(me.role);
   const salaryRole = canSeeSalary(me.role);
 
   const [sheet, setSheet] = useState<{ open: boolean; employee?: Employee }>({ open: false });
@@ -67,7 +67,7 @@ export function EmployeesView() {
         title={item.title}
         description={item.purpose}
         actions={
-          canManage && (
+          mayManage && (
             <Button onClick={() => setSheet({ open: true })} disabled={orgTree.isPending}>
               <UserPlus /> Add employee
             </Button>
@@ -91,7 +91,7 @@ export function EmployeesView() {
             onMove={setMoving}
             showSalary={salaryRole}
             // Only the Owner may set their own salary (D-014).
-            canSetSalary={(employee) => salaryRole && (employee.id !== me.id || me.role === "BOSS")}
+            canSetSalary={(employee) => salaryRole && (employee.id !== me.id || isOwner(me.role))}
             onSetSalary={setSalaryFor}
           />
         </TabsContent>
@@ -99,7 +99,7 @@ export function EmployeesView() {
           <OrgTree tree={orgTree.data} isPending={orgTree.isPending} error={orgTree.error} />
         </TabsContent>
       </Tabs>
-      {canManage && (
+      {mayManage && (
         <>
           <EmployeeFormSheet
             open={sheet.open}

@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  isOwner,
   LEAVE_STATUS_LABEL,
   MAX_LEAVE_DAYS,
   type LeaveStatus,
@@ -62,7 +63,7 @@ export function canDecideLeave(
   caller: Caller,
   person: { id: string; reportsToId: string | null },
 ): boolean {
-  if (caller.role === 'BOSS') return true;
+  if (isOwner(caller.role)) return true;
   return person.reportsToId === caller.id;
 }
 
@@ -128,7 +129,7 @@ export class LeavesService {
     if (query.toDecide) {
       // The same rule as `canDecideLeave`, as a `where`.
       filters.push({ status: 'PENDING' });
-      if (caller.role !== 'BOSS') {
+      if (!isOwner(caller.role)) {
         filters.push({ user: { reportsToId: caller.id } });
       }
     }

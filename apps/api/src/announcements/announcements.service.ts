@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isOwner } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { announcementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -53,12 +54,12 @@ type VoteCounts = Map<string, number>;
  * lives here rather than in `data-scope.ts`.
  */
 export function archivableBy(user: Caller): Prisma.AnnouncementWhereInput {
-  return user.role === 'BOSS' ? {} : { createdById: user.id };
+  return isOwner(user.role) ? {} : { createdById: user.id };
 }
 
 /** Poll results (vote counts) are for the author and the Owner only (D-026). */
 export function seesPollResults(user: Caller, authorId: string): boolean {
-  return user.role === 'BOSS' || authorId === user.id;
+  return isOwner(user.role) || authorId === user.id;
 }
 
 function toPoll(

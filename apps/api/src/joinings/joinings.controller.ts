@@ -15,6 +15,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { JOINING_READ_ROLES, JOINING_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -39,7 +40,7 @@ export class JoiningsController {
   constructor(private readonly joinings: JoiningsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @Roles(...JOINING_READ_ROLES)
   @ApiOkResponse({ type: JoiningPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -49,7 +50,7 @@ export class JoiningsController {
   }
 
   @Get(':id')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @Roles(...JOINING_READ_ROLES)
   @ApiOkResponse({ type: JoiningResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   findOne(
@@ -60,7 +61,7 @@ export class JoiningsController {
   }
 
   @Get(':id/changes')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @Roles(...JOINING_READ_ROLES)
   @ApiOkResponse({ type: JoiningChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   changes(
@@ -72,7 +73,7 @@ export class JoiningsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @Roles(...JOINING_WRITE_ROLES)
   @ApiCreatedResponse({ type: JoiningResponse })
   @ApiBadRequestResponse({
     description: 'Invalid input, or the candidate is not selected.',
@@ -89,7 +90,7 @@ export class JoiningsController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @Roles(...JOINING_WRITE_ROLES)
   @ApiOkResponse({ type: JoiningResponse })
   @ApiBadRequestResponse({ description: 'Invalid input, or the same date.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })

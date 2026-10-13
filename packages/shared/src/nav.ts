@@ -1,5 +1,6 @@
 import { SALARY_ROLES } from "./employees.js";
-import type { Role } from "./roles.js";
+import { JOINING_READ_ROLES } from "./joinings.js";
+import { MANAGEMENT_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
 
 /** Icon names are lucide-react component names; apps/web maps them to components. */
 export type NavIcon =
@@ -29,8 +30,8 @@ export interface NavSection {
 // except Attendance and Announcements, which every employee needs, and Employees, which every signed-in user may
 // read (T-401, D-013; only BOSS and MANAGER edit, enforced by the API), and Payroll, which shows salaries and so
 // follows SALARY_ROLES (T-504, D-027).
-const LEADERSHIP: Role[] = ["BOSS", "MANAGER"];
-const RECRUITING: Role[] = [...LEADERSHIP, "TL", "RECRUITER"];
+const LEADERSHIP: Role[] = [...MANAGEMENT_ROLES];
+const RECRUITING: Role[] = [...RECRUITING_ROLES];
 const LEADERSHIP_TL: Role[] = [...LEADERSHIP, "TL"];
 const LEADERSHIP_TL_ACCOUNTS: Role[] = [...LEADERSHIP_TL, "ACCOUNTS"];
 const LEADERSHIP_ACCOUNTS: Role[] = [...LEADERSHIP, "ACCOUNTS"];
@@ -50,7 +51,7 @@ export const NAV: NavSection[] = [
       { slug: "requirements", title: "Requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters.", roles: RECRUITING, labels: { RECRUITER: "My requirements" } },
       { slug: "candidates", title: "Candidates", icon: "Users", purpose: "Candidate database, profiles and the pipeline board from interested to joined.", roles: RECRUITING },
       { slug: "interviews", title: "Interviews", icon: "CalendarDays", purpose: "Interview calendar, scheduling and reminders.", roles: RECRUITING },
-      { slug: "joinings", title: "Joinings", icon: "UserCheck", purpose: "Selected candidates, offer letters and joining dates.", roles: LEADERSHIP_TL_ACCOUNTS },
+      { slug: "joinings", title: "Joinings", icon: "UserCheck", purpose: "Selected candidates, offer letters and joining dates.", roles: [...JOINING_READ_ROLES] },
       { slug: "follow-ups", title: "Follow-ups", icon: "PhoneCall", purpose: "Calls and WhatsApp follow-ups due today, tomorrow and overdue.", roles: ["RECRUITER"] },
       { slug: "leads", title: "Leads & sourcing", icon: "Magnet", purpose: "Raw leads from job portals and referrals, waiting to be screened.", roles: LEADERSHIP_TL, labels: { TL: "Leads & data log" } },
       { slug: "vendors", title: "Vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts.", roles: LEADERSHIP_ACCOUNTS },

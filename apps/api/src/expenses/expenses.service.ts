@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { EXPENSE_STATUS_LABEL, type ExpenseStatus } from '@fa/shared';
+import {
+  EXPENSE_STATUS_LABEL,
+  isManager,
+  isOwner,
+  type ExpenseStatus,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { expenseScope } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
@@ -60,8 +65,8 @@ export function canDecideExpense(
   caller: Caller,
   submitter: { id: string; reportsToId: string | null },
 ): boolean {
-  if (caller.role === 'BOSS') return true;
-  if (caller.role === 'MANAGER') return submitter.reportsToId === caller.id;
+  if (isOwner(caller.role)) return true;
+  if (isManager(caller.role)) return submitter.reportsToId === caller.id;
   return false;
 }
 

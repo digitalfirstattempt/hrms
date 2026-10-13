@@ -12,6 +12,11 @@ import {
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import {
+  LIVE_SUBMISSION,
+  SUBMISSION_BRIEF_SELECT,
+  submissionSearch,
+} from '../common/live-submission.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -42,34 +47,12 @@ const PERSON = { select: { id: true, name: true } } as const;
 const JOINING_SELECT = {
   id: true,
   joiningDate: true,
-  submission: {
-    select: {
-      id: true,
-      stage: true,
-      candidate: {
-        select: { id: true, code: true, name: true, currentCompany: true },
-      },
-      requirement: {
-        select: {
-          id: true,
-          code: true,
-          title: true,
-          client: { select: { id: true, name: true } },
-        },
-      },
-    },
-  },
+  submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
 } satisfies Prisma.JoiningSelect;
 
 type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
-
-const ACTIVE_SUBMISSION: Prisma.SubmissionWhereInput = {
-  archivedAt: null,
-  candidate: { archivedAt: null },
-  requirement: { archivedAt: null },
-};
 
 function toResponse(row: JoiningRow): JoiningResponse {
   return {
@@ -112,22 +95,13 @@ export class JoiningsService {
   async list(caller: Caller, query: ListJoiningsQuery): Promise<JoiningPage> {
     const filters: Prisma.JoiningWhereInput[] = [
       joiningScope(caller),
-      { submission: ACTIVE_SUBMISSION },
+      { submission: LIVE_SUBMISSION },
     ];
     const date = dateFilter(query);
     if (date) filters.push({ joiningDate: date });
     if (query.submissionId) filters.push({ submissionId: query.submissionId });
     if (query.q) {
-      const contains = { contains: query.q, mode: 'insensitive' } as const;
-      filters.push({
-        submission: {
-          OR: [
-            { candidate: { name: contains } },
-            { requirement: { title: contains } },
-            { requirement: { client: { name: contains } } },
-          ],
-        },
-      });
+      filters.push({ submission: submissionSearch(query.q) });
     }
     const where: Prisma.JoiningWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
@@ -165,7 +139,7 @@ export class JoiningsService {
         AND: [
           { id: dto.submissionId },
           submissionScope(caller),
-          ACTIVE_SUBMISSION,
+          LIVE_SUBMISSION,
         ],
       },
       select: { id: true, stage: true, joining: { select: { id: true } } },
@@ -273,7 +247,7 @@ export class JoiningsService {
   private async visible(caller: Caller, id: string): Promise<JoiningRow> {
     const row = await this.prisma.joining.findFirst({
       where: {
-        AND: [{ id }, joiningScope(caller), { submission: ACTIVE_SUBMISSION }],
+        AND: [{ id }, joiningScope(caller), { submission: LIVE_SUBMISSION }],
       },
       select: JOINING_SELECT,
     });

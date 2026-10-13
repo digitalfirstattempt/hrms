@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canWriteVendors, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
 import { Handshake, Lock, Plus, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -42,20 +42,20 @@ export function VendorsView() {
 function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   const canWrite = canWriteVendors(me.role);
-  const isOwner = me.role === "BOSS";
+  const meIsOwner = isOwner(me.role);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
-  const ownerId = isOwner ? (searchParams.get("manager") ?? undefined) : undefined;
+  const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   // `"new"` = the add form; a vendor = its edit form.
   const [editing, setEditing] = useState<Vendor | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const managers = useManagerOptions(isOwner);
+  const managers = useManagerOptions(meIsOwner);
   const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
 
   /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
@@ -103,7 +103,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          {isOwner && (
+          {meIsOwner && (
             <Select value={ownerId ?? ALL} onValueChange={(v) => setParams({ manager: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full sm:w-48" aria-label="Filter by manager">
                 <SelectValue placeholder="All managers" />

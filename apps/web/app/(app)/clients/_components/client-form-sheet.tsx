@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_STATUS_LABEL, CLIENT_STATUSES, ROLE_LABEL, type ClientFeeModel, type ClientStatus } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_STATUS_LABEL, CLIENT_STATUSES, ROLE_LABEL, isOwner, type ClientFeeModel, type ClientStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -46,11 +46,11 @@ function wholeOrNull(text: string) {
 
 function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCancel: () => void; onSaved: (client: Client) => void }) {
   const me = useCurrentUser();
-  const isOwner = me.role === "BOSS";
+  const meIsOwner = isOwner(me.role);
   const create = useCreateClient();
   const update = useUpdateClient();
   const save = client ? update : create;
-  const managers = useManagerOptions(isOwner);
+  const managers = useManagerOptions(meIsOwner);
 
   const [status, setStatus] = useState<ClientStatus>(client?.status ?? "ACTIVE");
   const [feeModel, setFeeModel] = useState<ClientFeeModel>(client?.feeModel ?? "PER_JOINING");
@@ -79,7 +79,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       status,
       feeModel,
       // Only the Owner picks the manager; a Manager's clients are always their own (D-016).
-      ...(isOwner ? { managerId } : {}),
+      ...(meIsOwner ? { managerId } : {}),
       industry: text("industry") || null,
       city: text("city") || null,
       state: text("state") || null,
@@ -123,7 +123,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
             <Input id="industry" name="industry" maxLength={80} defaultValue={client?.industry ?? ""} placeholder="BFSI" />
           </Field>
         </div>
-        {isOwner && (
+        {meIsOwner && (
           <Field id="managerId" label="Manager" required>
             <Select value={managerId} onValueChange={setManagerId}>
               <SelectTrigger id="managerId" className="w-full">

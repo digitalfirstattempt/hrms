@@ -1,4 +1,8 @@
-import { canSeeRequirementFee } from '@fa/shared';
+import {
+  canSeeRequirementFee,
+  isOwner,
+  MANAGER_ASSIGNABLE_ROLES,
+} from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -100,7 +104,9 @@ function toResponse(row: RequirementRow): RequirementResponse {
  * Assigning also needs the person to be active; removing does not.
  */
 export function assignableScope(caller: Caller): Prisma.UserWhereInput {
-  const staff: Prisma.UserWhereInput = { role: { in: ['TL', 'RECRUITER'] } };
+  const staff: Prisma.UserWhereInput = {
+    role: { in: [...MANAGER_ASSIGNABLE_ROLES] },
+  };
   switch (caller.role) {
     case 'BOSS':
       return staff;
@@ -201,7 +207,7 @@ export class RequirementsService {
     });
     if (!client) {
       throw new BadRequestException(
-        caller.role === 'BOSS'
+        isOwner(caller.role)
           ? 'Choose an active client.'
           : 'Choose an active client that you manage.',
       );

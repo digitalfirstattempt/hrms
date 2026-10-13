@@ -1,5 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { STAGES, type Role } from '@fa/shared';
+import {
+  canManage,
+  canSchedule,
+  canSeeSalary,
+  isAccounts,
+  isOwner,
+  isRecruiter,
+  STAGES,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   attendancePeopleScope,
@@ -19,6 +27,7 @@ import {
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -33,16 +42,6 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 type Body = Pick<DashboardResponse, 'tiles' | 'pipeline'>;
 type Db = Prisma.TransactionClient;
 
-/**
- * A submission counts once it is live: not archived, and neither its candidate nor its
- * requirement is (the same rule as the pipeline board, D-032).
- */
-const LIVE_SUBMISSION: Prisma.SubmissionWhereInput = {
-  archivedAt: null,
-  candidate: { archivedAt: null },
-  requirement: { archivedAt: null },
-};
-
 function tile(
   key: string,
   label: string,
@@ -50,11 +49,6 @@ function tile(
   extra: { unit?: TileUnit; of?: number; href?: string } = {},
 ): DashboardTile {
   return { key, label, value, unit: extra.unit ?? 'COUNT', ...extra };
-}
-
-/** Roles that see the payroll tiles (payslip totals show salaries, D-014, D-027). */
-function seesPayroll(role: Role): boolean {
-  return role === 'BOSS' || role === 'ACCOUNTS';
 }
 
 /**
@@ -80,18 +74,10 @@ export class DashboardService {
     user: Caller,
     periods: DashboardPeriods,
   ): Promise<Body> {
-    switch (user.role) {
-      case 'BOSS':
-      case 'MANAGER':
-      case 'TL':
-        return this.lead(db, user, periods);
-      case 'RECRUITER':
-        return this.recruiter(db, user, periods);
-      case 'ACCOUNTS':
-        return this.accounts(db, user, periods);
-      default:
-        return unknownRole(user.role);
-    }
+    if (canSchedule(user.role)) return this.lead(db, user, periods);
+    if (isRecruiter(user.role)) return this.recruiter(db, user, periods);
+    if (isAccounts(user.role)) return this.accounts(db, user, periods);
+    return unknownRole(user.role);
   }
 
   /** Owner, Manager and TL: the same tiles over a wider or narrower scope. */
@@ -123,7 +109,7 @@ export class DashboardService {
           AND: [
             leaveScope(user),
             { status: 'PENDING' },
-            user.role === 'BOSS' ? {} : { user: { reportsToId: user.id } },
+            isOwner(user.role) ? {} : { user: { reportsToId: user.id } },
           ],
         },
       }),
@@ -138,7 +124,7 @@ export class DashboardService {
       }),
     );
 
-    if (user.role === 'BOSS' || user.role === 'MANAGER') {
+    if (canManage(user.role)) {
       const pending = await db.expense.count({
         where: this.pendingExpenses(user),
       });
@@ -148,7 +134,7 @@ export class DashboardService {
         }),
       );
     }
-    if (seesPayroll(user.role)) {
+    if (canSeeSalary(user.role)) {
       tiles.push(...(await this.payslipTiles(db, user, periods)));
     }
     return { tiles, pipeline: await this.pipeline(db, user) };
