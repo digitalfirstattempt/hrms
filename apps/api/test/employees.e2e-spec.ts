@@ -7,6 +7,7 @@ import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
 import type { OrgNode } from './../src/employees/dto/employee.response.js';
+import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
 const PASSWORD = 'correct-horse-battery';
@@ -89,6 +90,12 @@ describe('Employees (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.leaveRequest.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.attendanceDay.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.salaryChange.deleteMany({
       where: {
         OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
@@ -623,6 +630,92 @@ describe('Employees (e2e)', () => {
         shiftStart: '10:00',
         shiftEnd: '18:00',
       }).expect(404);
+    });
+  });
+
+  describe('live attendance status (T-417, F-049)', () => {
+    const post = (cookie: string, path: string) =>
+      http()
+        .post(`/api/v1${path}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send({});
+
+    /** `attendanceStatus` of `person` as `caller` sees the directory (searched by their unique email). */
+    async function statusSeenBy(caller: TestUser, person: TestUser) {
+      const res = await http()
+        .get('/api/v1/employees')
+        .query({ q: person.email })
+        .set('Cookie', await sessionFor(caller))
+        .expect(200);
+      expect(res.body.items).toHaveLength(1);
+      return res.body.items[0].attendanceStatus as string | null;
+    }
+
+    it('shows Checked in for someone who checked in today, then Checked out (acceptance)', async () => {
+      const { manager, tlA, recA } = await branch();
+      expect(await statusSeenBy(tlA, recA)).toBe('NOT_CHECKED_IN');
+      await post(await sessionFor(recA), '/attendance/check-in').expect(200);
+      expect(await statusSeenBy(tlA, recA)).toBe('CHECKED_IN');
+      expect(await statusSeenBy(manager, recA)).toBe('CHECKED_IN');
+      expect(await statusSeenBy(recA, recA)).toBe('CHECKED_IN');
+      await post(await sessionFor(recA), '/attendance/check-out').expect(200);
+      expect(await statusSeenBy(tlA, recA)).toBe('CHECKED_OUT');
+    });
+
+    it('shows On leave for approved leave today, not for pending leave (acceptance)', async () => {
+      const { tlA, recA, recB } = await branch();
+      const today = toDbDate(indiaDay(new Date()));
+      await prisma.leaveRequest.createMany({
+        data: [
+          {
+            userId: recA.id,
+            startDate: today,
+            endDate: today,
+            reason: 'Family function',
+            status: 'APPROVED',
+          },
+          {
+            userId: recB.id,
+            startDate: today,
+            endDate: today,
+            reason: 'Doctor',
+            status: 'PENDING',
+          },
+        ],
+      });
+      expect(await statusSeenBy(tlA, recA)).toBe('ON_LEAVE');
+      // recB reports to the other TL, so the Owner reads it.
+      const boss = await createDeepa('BOSS');
+      expect(await statusSeenBy(boss, recB)).toBe('NOT_CHECKED_IN');
+    });
+
+    it('a check-in wins over approved leave on the same day', async () => {
+      const { tlA, recA } = await branch();
+      const today = toDbDate(indiaDay(new Date()));
+      await prisma.leaveRequest.create({
+        data: {
+          userId: recA.id,
+          startDate: today,
+          endDate: today,
+          reason: 'Family function',
+          status: 'APPROVED',
+        },
+      });
+      await post(await sessionFor(recA), '/attendance/check-in').expect(200);
+      expect(await statusSeenBy(tlA, recA)).toBe('CHECKED_IN');
+    });
+
+    it("is null for people outside the caller's attendance scope", async () => {
+      const { manager, tlA, tlB, recA, recB } = await branch();
+      await post(await sessionFor(recB), '/attendance/check-in').expect(200);
+      // A recruiter reads only their own; a TL not the other team's; a Manager their whole chain.
+      expect(await statusSeenBy(recA, recB)).toBeNull();
+      expect(await statusSeenBy(tlA, recB)).toBeNull();
+      expect(await statusSeenBy(tlA, tlB)).toBeNull();
+      expect(await statusSeenBy(manager, recB)).toBe('CHECKED_IN');
+      const other = await branch();
+      expect(await statusSeenBy(manager, other.recA)).toBeNull();
     });
   });
 });

@@ -1,17 +1,17 @@
 "use client";
 
-import { ATTENDANCE_STATUS_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL } from "@fa/shared";
 import { Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
-import { StatusBadge } from "@/components/patterns/status-badge";
+import { AttendanceStatusBadge } from "@/components/patterns/status-badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { formatTime, todayInIndia } from "@/lib/datetime";
 import { useListParams } from "./use-list-params";
-import { ATTENDANCE_TONE, lateLabel, shiftLabel } from "./format";
+import { lateLabel, shiftLabel } from "./format";
 import { useTeamAttendance } from "./queries";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -77,7 +77,7 @@ export function TeamBoard() {
                     <span className="block text-xs text-muted-foreground">{ROLE_LABEL[row.person.role]}</span>
                   </TableCell>
                   <TableCell>
-                    <StatusBadge tone={ATTENDANCE_TONE[row.status]}>{ATTENDANCE_STATUS_LABEL[row.status]}</StatusBadge>
+                    <AttendanceStatusBadge status={row.status} />
                   </TableCell>
                   <TableCell className="tabular whitespace-nowrap">{row.record ? formatTime(row.record.checkInAt) : "—"}</TableCell>
                   <TableCell className="tabular whitespace-nowrap">{row.record?.checkOutAt ? formatTime(row.record.checkOutAt) : "—"}</TableCell>

@@ -1549,6 +1549,48 @@ export interface components {
             /** @enum {string} */
             role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
         };
+        EmployeeListItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            reportsTo: components["schemas"]["ReportsToSummary"] | null;
+            /** Format: date */
+            joiningDate: string | null;
+            department: string | null;
+            designation: string | null;
+            /** @enum {string} */
+            employeeType: "FULL_TIME" | "INTERN";
+            /** @enum {string} */
+            paymentFrequency: "MONTHLY" | "WEEKLY";
+            /** @description Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles. */
+            salaryPaise?: number | null;
+            /** @example 10:00 */
+            shiftStart: string | null;
+            /** @example 18:00 */
+            shiftEnd: string | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** @enum {string|null} */
+            attendanceStatus: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE" | null;
+        };
+        EmployeePage: {
+            items: components["schemas"]["EmployeeListItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        OrgNode: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            designation: string | null;
+            reports: components["schemas"]["OrgNode"][];
+        };
         EmployeeResponse: {
             /** Format: uuid */
             id: string;
@@ -1573,21 +1615,6 @@ export interface components {
             shiftEnd: string | null;
             /** Format: date-time */
             archivedAt: string | null;
-        };
-        EmployeePage: {
-            items: components["schemas"]["EmployeeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        OrgNode: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
-            designation: string | null;
-            reports: components["schemas"]["OrgNode"][];
         };
         CreateEmployeeDto: {
             /** @example Deepa */

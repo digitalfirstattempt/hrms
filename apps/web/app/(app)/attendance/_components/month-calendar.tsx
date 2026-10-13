@@ -2,13 +2,13 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { ATTENDANCE_TONE, StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, isMonth, todayInIndia } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { ATTENDANCE_TONE, dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shiftMonth } from "./format";
+import { dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shiftMonth } from "./format";
 import { useAttendanceMonth, type AttendanceMonthDay } from "./queries";
 import { useListParams } from "./use-list-params";
 
