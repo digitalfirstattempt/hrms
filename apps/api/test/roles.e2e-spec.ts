@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Controller, Get, INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Role } from '@fa/shared';
@@ -15,6 +15,11 @@ import {
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
 const PASSWORD = 'correct-horse-battery';
+
+/** A random Indian mobile number in its stored form (10 digits, D-025, CHECK candidates_phone_mobile). */
+function randomPhone(): string {
+  return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+}
 
 /** Test-only route. Declared here, not in AppModule, so openapi.json does not change. */
 @Controller('roles-probe')
@@ -173,7 +178,7 @@ describe('Roles and data scope (e2e)', () => {
         const candidate = await prisma.candidate.create({
           data: {
             name: 'Deepa',
-            phone: `+91-${randomUUID()}`,
+            phone: randomPhone(),
             ownerId,
             submissions: { create: { requirementId, ownerId } },
           },

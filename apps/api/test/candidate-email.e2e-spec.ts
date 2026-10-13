@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import { AppModule } from './../src/app.module.js';
@@ -6,6 +6,11 @@ import { configureApp } from './../src/app.setup.js';
 import { normalizeEmail } from './../src/auth/email.js';
 import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+
+/** A random Indian mobile number in its stored form (10 digits, D-025, CHECK candidates_phone_mobile). */
+function randomPhone(): string {
+  return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+}
 
 // T-110 (D-009): candidate emails are stored lower-case. There is no candidates
 // API yet (T-302), so these tests write through Prisma like the API will.
@@ -17,7 +22,7 @@ describe('Candidate email (e2e)', () => {
 
   async function createCandidate(email: string | null) {
     const candidate = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: `t110-${randomUUID()}`, email, ownerId },
+      data: { name: 'Deepa', phone: randomPhone(), email, ownerId },
       select: { id: true, email: true },
     });
     candidateIds.push(candidate.id);

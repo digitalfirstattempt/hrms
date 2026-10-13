@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,11 @@ import { RESUME_MAX_BYTES } from './../src/candidates/resume-file.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
 const PASSWORD = 'correct-horse-battery';
+
+/** A random Indian mobile number in its stored form (10 digits, D-025, CHECK candidates_phone_mobile). */
+function randomPhone(): string {
+  return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+}
 
 type TestUser = { id: string; email: string; role: Role };
 
@@ -66,7 +71,7 @@ describe('Candidate resume (e2e)', () => {
     const candidate = await prisma.candidate.create({
       data: {
         name: 'Deepa',
-        phone: `t301-${randomUUID()}`,
+        phone: randomPhone(),
         ownerId,
         archivedAt: archived ? new Date() : null,
       },
