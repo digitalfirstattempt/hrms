@@ -3,6 +3,7 @@ import { MAX_EXPERIENCE_MONTHS } from "../../leads/_components/format";
 // One copy each: the code format lives with the pipeline board, the experience text with leads (T-306).
 export { candidateCode } from "../pipeline/_components/format";
 export { formatExperience } from "../../leads/_components/format";
+export { vendorCode } from "../../vendors/_components/format";
 
 /** The API's limits on a candidate's resume file (D-025): PDF, DOC or DOCX, at most 2 MB. */
 export const RESUME_MAX_BYTES = 2 * 1024 * 1024;

@@ -1220,6 +1220,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_list"];
+        put?: never;
+        post: operations["VendorsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["VendorsController_update"];
+        trace?: never;
+    };
+    "/vendors/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1440,6 +1488,12 @@ export interface components {
             /** Format: uuid */
             userId: string;
         };
+        CandidateVendorSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
         CandidateResumeResponse: {
             fileName: string;
             /** @enum {string} */
@@ -1470,6 +1524,7 @@ export interface components {
             education: string | null;
             ownsTwoWheeler: boolean | null;
             notes: string | null;
+            vendor: components["schemas"]["CandidateVendorSummary"] | null;
             resume: components["schemas"]["CandidateResumeResponse"] | null;
             owner: components["schemas"]["CandidateOwnerSummary"];
             /** Format: date-time */
@@ -2502,6 +2557,77 @@ export interface components {
             /** @example 2026-11-03 */
             joiningDate: string;
             note?: string | null;
+        };
+        VendorResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            city: string;
+            contactName: string;
+            /** @example 9876543210 */
+            contactPhone: string;
+            contactEmail: string | null;
+            gstin: string | null;
+            payoutTerms: string | null;
+            /** @enum {string} */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            owner: components["schemas"]["PersonSummary"];
+            candidatesCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        VendorPage: {
+            items: components["schemas"]["VendorResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateVendorDto: {
+            /** @example Deepa Staffing Services */
+            name: string;
+            /** @example Pune */
+            city: string;
+            /** @example Deepa */
+            contactName: string;
+            /** @example +91 98765 43210 */
+            contactPhone: string;
+            /** @example contact@agency.example */
+            contactEmail?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            payoutTerms?: string | null;
+            /**
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** Format: uuid */
+            ownerId?: string;
+        };
+        UpdateVendorDto: {
+            /** @example Deepa Staffing Services */
+            name?: string;
+            /** @example Pune */
+            city?: string;
+            /** @example Deepa */
+            contactName?: string;
+            /** @example +91 98765 43210 */
+            contactPhone?: string;
+            /** @example contact@agency.example */
+            contactEmail?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            payoutTerms?: string | null;
+            /**
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** Format: uuid */
+            ownerId?: string;
         };
     };
     responses: never;
@@ -5772,6 +5898,172 @@ export interface operations {
                 };
             };
             /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+                ownerId?: string;
+                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPage"];
+                };
+            };
+        };
+    };
+    VendorsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Invalid input or manager. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager named another manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVendorDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Invalid input or manager. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager named another manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
             404: {
                 headers: {
                     [name: string]: unknown;

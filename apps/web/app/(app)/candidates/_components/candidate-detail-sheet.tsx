@@ -11,7 +11,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { candidateCode, formatExperience } from "./format";
+import { candidateCode, formatExperience, vendorCode } from "./format";
 import { useArchiveCandidate, useCandidate, useDownloadResume, type Candidate } from "./queries";
 
 /** One candidate in a right-hand sheet: every field, the resume, edit and archive. */
@@ -116,6 +116,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ["Education", candidate.education],
     ["Two-wheeler", candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No"],
     ["Owner", candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name],
+    ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],
     ["Notes", candidate.notes],
     ["Added", formatDateTime(candidate.createdAt)],
   ];

@@ -1,0 +1,145 @@
+"use client";
+
+import { canWriteVendors } from "@fa/shared";
+import { Archive, Pencil } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { formatDateTime } from "@/lib/datetime";
+import { useCurrentUser } from "@/lib/session";
+import { vendorCode } from "./format";
+import { useArchiveVendor, useVendor, type Vendor } from "./queries";
+import { VendorStatusBadge } from "./vendor-status-badge";
+
+/** One vendor in a right-hand sheet: every field. Edit and archive for the Owner and Managers. */
+export function VendorDetailSheet({
+  vendorId,
+  onOpenChange,
+  onEdit,
+}: {
+  vendorId: string | null;
+  onOpenChange: (open: boolean) => void;
+  onEdit: (vendor: Vendor) => void;
+}) {
+  return (
+    <Sheet open={vendorId !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        {vendorId && <VendorDetail key={vendorId} vendorId={vendorId} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose: () => void; onEdit: (vendor: Vendor) => void }) {
+  const me = useCurrentUser();
+  const { data: vendor, error } = useVendor(vendorId);
+  const archive = useArchiveVendor();
+  const [confirming, setConfirming] = useState(false);
+
+  if (error) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle>Vendor</SheetTitle>
+          <SheetDescription className="sr-only">The vendor could not be loaded.</SheetDescription>
+        </SheetHeader>
+        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(error)}
+        </p>
+      </>
+    );
+  }
+  if (!vendor) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle className="sr-only">Loading vendor</SheetTitle>
+          <SheetDescription className="sr-only">Loading the vendor.</SheetDescription>
+          <Skeleton className="h-6 w-48" />
+        </SheetHeader>
+        <div className="grid gap-2 px-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-8" />
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  const archived = vendor.archivedAt !== null;
+  const canWrite = canWriteVendors(me.role) && !archived;
+
+  const onArchive = () => {
+    archive.mutate(vendor.id, {
+      onSuccess: (saved) => {
+        toast.success(`${saved.name} archived.`);
+        setConfirming(false);
+        onClose();
+      },
+      onError: (e) => toast.error(errorMessage(e)),
+    });
+  };
+
+  const fields: [string, React.ReactNode][] = [
+    ["Contact person", vendor.contactName],
+    ["Phone", <span key="phone" className="tabular">{vendor.contactPhone}</span>],
+    ["Email", vendor.contactEmail],
+    ["City", vendor.city],
+    ["GSTIN", vendor.gstin && <span className="font-mono">{vendor.gstin}</span>],
+    ["Payout terms", vendor.payoutTerms],
+    ["Manager", vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name],
+    ["Candidates", <span key="count" className="tabular">{vendor.candidatesCount}</span>],
+    ["Added", formatDateTime(vendor.createdAt)],
+  ];
+
+  return (
+    <>
+      <SheetHeader className="pr-12">
+        <p className="font-mono text-xs text-muted-foreground">{vendorCode(vendor.code)}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <SheetTitle>{vendor.name}</SheetTitle>
+          <VendorStatusBadge status={vendor.status} />
+        </div>
+        <SheetDescription>{vendor.city}</SheetDescription>
+        {canWrite && (
+          <div className="mt-2 flex gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(vendor)}>
+              <Pencil /> Edit
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+              <Archive /> Archive
+            </Button>
+          </div>
+        )}
+      </SheetHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+        {vendor.archivedAt && (
+          <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+            Archived on {formatDateTime(vendor.archivedAt)}. It is hidden from the list and can no longer be edited.
+          </p>
+        )}
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          {fields.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-words whitespace-pre-line">{value ?? <span className="text-muted-foreground">—</span>}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <ArchiveDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Archive ${vendor.name}?`}
+        description="It leaves the vendors list and can no longer be edited. The candidates it submitted stay, with its name."
+        confirmLabel="Archive vendor"
+        pending={archive.isPending}
+        onConfirm={onArchive}
+      />
+    </>
+  );
+}
