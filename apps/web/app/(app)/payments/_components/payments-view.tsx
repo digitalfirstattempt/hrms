@@ -18,13 +18,13 @@ import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-bad
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { StatCard } from "@/components/patterns/stat-card";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { errorMessage } from "@/lib/api/errors";
 import { invoiceCode, paymentCode } from "@/lib/codes";
 import { formatBusinessDate, monthRange } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
@@ -181,9 +181,7 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
       </div>
 
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} />
       ) : isPending ? (
         <ListSkeleton />
       ) : data.items.length === 0 ? (
@@ -277,9 +275,7 @@ function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; 
       </div>
 
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} />
       ) : isPending ? (
         <ListSkeleton />
       ) : data.items.length === 0 ? (

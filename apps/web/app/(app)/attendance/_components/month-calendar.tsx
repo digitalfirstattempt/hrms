@@ -3,9 +3,9 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/errors";
 import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, isMonth, todayInIndia } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { ATTENDANCE_TONE, dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shiftMonth } from "./format";
@@ -84,9 +84,7 @@ export function MonthCalendar({ userId }: { userId: string }) {
       </div>
 
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} compact />
       ) : isPending ? (
         <Skeleton className="h-96 rounded-xl" />
       ) : (

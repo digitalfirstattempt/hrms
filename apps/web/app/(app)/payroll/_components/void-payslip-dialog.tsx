@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { formatMonth } from "@/lib/datetime";
 import { payslipCode } from "./format";
 import { useVoidPayslip, type Payslip } from "./queries";
@@ -51,7 +51,7 @@ function VoidForm({ payslip, onDone }: { payslip: Payslip; onDone: () => void })
   };
 
   return (
-    <form className="grid gap-4" onSubmit={onSubmit}>
+    <Form error={voidPayslip.error} className="grid gap-4" onSubmit={onSubmit}>
       <DialogHeader>
         <DialogTitle>Void payslip {code}?</DialogTitle>
         <DialogDescription>
@@ -77,11 +77,7 @@ function VoidForm({ payslip, onDone }: { payslip: Payslip; onDone: () => void })
           </p>
         )}
       </div>
-      {voidPayslip.isError && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(voidPayslip.error)}
-        </p>
-      )}
+      <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -90,6 +86,6 @@ function VoidForm({ payslip, onDone }: { payslip: Payslip; onDone: () => void })
           {voidPayslip.isPending ? "Voiding…" : "Void payslip"}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   );
 }

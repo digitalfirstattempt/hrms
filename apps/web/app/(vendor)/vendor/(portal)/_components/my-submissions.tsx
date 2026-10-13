@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
 import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -63,9 +64,7 @@ export function MySubmissions() {
           <Input key={q} name="q" defaultValue={q} placeholder="Search name, phone or email" aria-label="Search submissions" className="pl-8" />
         </form>
         {error ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(error)}
-          </p>
+          <LoadError error={error} compact />
         ) : isPending ? (
           <div className="grid gap-2">
             {[0, 1, 2].map((i) => (

@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { SubmissionPicker } from "@/components/patterns/submission-picker";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -69,10 +71,10 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "joining-error" : undefined}>
+    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "joining-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         {!joining && (
-          <Field id="candidate-search" label="Selected candidate" required error={pickError}>
+          <Field id="candidate-search" name="submissionId" label="Selected candidate" required error={pickError}>
             <SubmissionPicker
               id="candidate-search"
               error={pickError}
@@ -91,11 +93,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
         <Field id="note" label={joining ? "Reason for the change" : "Note"}>
           <Input id="note" name="note" maxLength={500} autoComplete="off" />
         </Field>
-        {mutation.isError && (
-          <p id="joining-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(mutation.error)}
-          </p>
-        )}
+        <FormErrorNote id="joining-error" />
         {joining && <ChangeLog id={joining.id} />}
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
@@ -106,7 +104,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
           {mutation.isPending ? "Saving…" : joining ? "Save date" : "Schedule joining"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }
 
@@ -117,9 +115,9 @@ function ChangeLog({ id }: { id: string }) {
     <section aria-label="Change history" className="grid gap-2">
       <h3 className="text-overline uppercase text-muted-foreground">History</h3>
       {error ? (
-        <p role="alert" className="text-xs text-danger">
+        <ErrorNote variant="plain" size="xs">
           {errorMessage(error)}
-        </p>
+        </ErrorNote>
       ) : isPending ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : (

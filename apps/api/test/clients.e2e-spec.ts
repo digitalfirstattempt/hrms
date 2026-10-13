@@ -404,6 +404,20 @@ describe('Clients (e2e)', () => {
       await send(manager, 'post', '/clients', body).then((r) => r.expect(400));
     });
 
+    it('names each failed property next to its sentence (`fields`), and keeps `message` flat (T-019)', async () => {
+      const { manager } = await org();
+      const res = await send(manager, 'post', '/clients', {
+        name: '   ',
+        gstin: '27AAPFU0939F1Z',
+      }).then((r) => r.expect(400));
+      const body = res.body as {
+        message: string[];
+        fields: Record<string, string[]>;
+      };
+      expect(Object.keys(body.fields).sort()).toEqual(['gstin', 'name']);
+      expect(body.message).toEqual(Object.values(body.fields).flat());
+    });
+
     it.each<Role>(['ACCOUNTS', 'TL', 'RECRUITER'])(
       'a %s gets 403',
       async (role) => {

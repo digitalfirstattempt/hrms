@@ -7,10 +7,10 @@ import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { AnnouncementPoll } from "./announcement-poll";
@@ -85,9 +85,7 @@ export function AnnouncementsView() {
         </form>
 
         {error ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(error)}
-          </p>
+          <LoadError error={error} />
         ) : isPending ? (
           <div className="grid gap-3">
             {[0, 1, 2].map((i) => (

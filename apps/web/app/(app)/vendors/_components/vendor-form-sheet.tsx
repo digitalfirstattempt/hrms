@@ -4,11 +4,11 @@ import { ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, type VendorStatus } f
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
 import { useCreateVendor, useManagerOptions, useUpdateVendor, type Vendor } from "./queries";
 
@@ -80,7 +80,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <p className="text-overline text-muted-foreground uppercase">Agency details</p>
         <Field id="name" label="Agency name" required>
@@ -160,11 +160,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             </Select>
           </Field>
         )}
-        {save.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(save.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -174,6 +170,6 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
           {save.isPending ? "Saving…" : vendor ? "Save changes" : "Add vendor"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

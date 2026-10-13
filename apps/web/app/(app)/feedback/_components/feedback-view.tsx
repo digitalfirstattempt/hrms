@@ -7,11 +7,11 @@ import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { FeedbackCard } from "./feedback-card";
@@ -150,9 +150,7 @@ function FeedbackList({
 
   if (error) {
     return (
-      <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-        {errorMessage(error)}
-      </p>
+      <LoadError error={error} />
     );
   }
   if (isPending) {

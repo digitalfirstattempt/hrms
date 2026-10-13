@@ -4,12 +4,12 @@ import { LEAD_SOURCE_LABEL, LEAD_SOURCES, type LeadSource } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { experienceInputToMonths, monthsToExperienceInput } from "./format";
 import { useCreateLead, useUpdateLead, type Lead } from "./queries";
 
@@ -75,7 +75,7 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="name" label="Full name" required>
           <Input id="name" name="name" required maxLength={120} defaultValue={lead?.name} placeholder="Deepa" autoComplete="off" />
@@ -103,7 +103,7 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
           <Input id="email" name="email" type="email" maxLength={254} defaultValue={lead?.email ?? ""} placeholder="deepa@example.com" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="experience" label="Experience (years)" error={experienceError}>
+          <Field id="experience" name="experienceMonths" label="Experience (years)" error={experienceError}>
             <Input
               id="experience"
               name="experience"
@@ -125,11 +125,7 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
         <Field id="notes" label="Notes">
           <Textarea id="notes" name="notes" maxLength={5000} rows={4} defaultValue={lead?.notes ?? ""} placeholder="What they are looking for, when to call" />
         </Field>
-        {save.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(save.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -139,6 +135,6 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
           {save.isPending ? "Saving…" : lead ? "Save changes" : "Add lead"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

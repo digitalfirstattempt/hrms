@@ -4,12 +4,12 @@ import { MAX_POLL_OPTIONS, MIN_POLL_OPTIONS, ROLE_LABEL } from "@fa/shared";
 import { ListChecks, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { usePostAnnouncement } from "./queries";
 
 /**
@@ -63,7 +63,7 @@ function PostForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={post.isError ? "announcement-error" : undefined}>
+    <Form error={post.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={post.isError ? "announcement-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <Label htmlFor="announcement-title">
@@ -144,11 +144,7 @@ function PostForm({ onDone }: { onDone: () => void }) {
             <ListChecks /> Add a poll
           </Button>
         )}
-        {post.isError && (
-          <p id="announcement-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(post.error)}
-          </p>
-        )}
+        <FormErrorNote id="announcement-error" />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -158,6 +154,6 @@ function PostForm({ onDone }: { onDone: () => void }) {
           {post.isPending ? "Posting…" : optionKeys ? "Post poll" : "Post announcement"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

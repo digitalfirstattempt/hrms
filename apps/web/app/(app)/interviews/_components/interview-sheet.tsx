@@ -4,7 +4,9 @@ import { INTERVIEW_STATUSES, INTERVIEW_STATUS_LABEL, type InterviewStatus } from
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { SubmissionPicker } from "@/components/patterns/submission-picker";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -76,10 +78,10 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "interview-error" : undefined}>
+    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "interview-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         {!interview && (
-          <Field id="candidate-search" label="Candidate" required error={pickError}>
+          <Field id="candidate-search" name="submissionId" label="Candidate" required error={pickError}>
             <SubmissionPicker
               id="candidate-search"
               error={pickError}
@@ -134,11 +136,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             <Input id="note" name="note" maxLength={500} autoComplete="off" placeholder="Candidate asked for another day" />
           </Field>
         )}
-        {mutation.isError && (
-          <p id="interview-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(mutation.error)}
-          </p>
-        )}
+        <FormErrorNote id="interview-error" />
         {interview && <ChangeLog id={interview.id} />}
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
@@ -149,7 +147,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           {mutation.isPending ? "Saving…" : interview ? "Save changes" : "Schedule interview"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }
 
@@ -160,9 +158,9 @@ function ChangeLog({ id }: { id: string }) {
     <section aria-label="Change history" className="grid gap-2">
       <h3 className="text-overline uppercase text-muted-foreground">History</h3>
       {error ? (
-        <p role="alert" className="text-xs text-danger">
+        <ErrorNote variant="plain" size="xs">
           {errorMessage(error)}
-        </p>
+        </ErrorNote>
       ) : isPending ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : (

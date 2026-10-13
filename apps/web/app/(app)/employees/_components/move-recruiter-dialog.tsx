@@ -3,11 +3,11 @@
 import type { Role } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { errorMessage } from "@/lib/api/errors";
 import { managerOptions } from "./org";
 import { useUpdateEmployee, type Employee, type OrgNode } from "./queries";
 
@@ -57,7 +57,7 @@ function MoveForm({ recruiter, tree, me, onDone }: { recruiter: Employee; tree: 
   };
 
   return (
-    <form className="grid gap-4" onSubmit={onSubmit}>
+    <Form error={update.error} className="grid gap-4" onSubmit={onSubmit}>
       <div className="rounded-lg bg-muted px-3 py-2 text-sm">
         <p className="font-medium">{recruiter.name}</p>
         <p className="text-muted-foreground">Currently reports to {recruiter.reportsTo?.name ?? "no one"}</p>
@@ -83,11 +83,7 @@ function MoveForm({ recruiter, tree, me, onDone }: { recruiter: Employee; tree: 
           </SelectContent>
         </Select>
       </div>
-      {update.isError && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(update.error)}
-        </p>
-      )}
+      <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -96,6 +92,6 @@ function MoveForm({ recruiter, tree, me, onDone }: { recruiter: Employee; tree: 
           {update.isPending ? "Moving…" : "Move recruiter"}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   );
 }

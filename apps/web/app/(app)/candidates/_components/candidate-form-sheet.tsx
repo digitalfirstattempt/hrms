@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -153,7 +154,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
   const busy = save.isPending || upload.isPending;
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="name" label="Full name" required>
           <Input id="name" name="name" required maxLength={120} defaultValue={candidate?.name} placeholder="Deepa" autoComplete="off" />
@@ -196,7 +197,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
         <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
           <legend className="mb-2 text-sm leading-none font-medium">Experience</legend>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-            <Field id="expYears" label="Years" error={errors.experience}>
+            <Field id="expYears" name="experienceMonths" label="Years" error={errors.experience}>
               <Input
                 id="expYears"
                 name="expYears"
@@ -216,7 +217,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
           </div>
         </fieldset>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="currentCtc" label="Current CTC (₹ a year)" error={errors.currentCtc}>
+          <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" error={errors.currentCtc}>
             <Input
               id="currentCtc"
               name="currentCtc"
@@ -228,7 +229,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
               {...invalidProps("currentCtc", errors.currentCtc ?? null)}
             />
           </Field>
-          <Field id="expectedCtc" label="Expected CTC (₹ a year)" error={errors.expectedCtc}>
+          <Field id="expectedCtc" name="expectedCtcPaise" label="Expected CTC (₹ a year)" error={errors.expectedCtc}>
             <Input
               id="expectedCtc"
               name="expectedCtc"
@@ -263,7 +264,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
           <Field id="education" label="Education">
             <Input id="education" name="education" maxLength={120} defaultValue={candidate?.education ?? ""} placeholder="B.Com" autoComplete="off" />
           </Field>
-          <Field id="twoWheeler" label="Owns a two-wheeler">
+          <Field id="twoWheeler" name="ownsTwoWheeler" label="Owns a two-wheeler">
             <Select value={twoWheeler} onValueChange={(v) => setTwoWheeler(v === "yes" || v === "no" ? v : "unknown")}>
               <SelectTrigger id="twoWheeler" className="w-full">
                 <SelectValue />
@@ -310,11 +311,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
           />
           <p className="text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB.</p>
         </Field>
-        {save.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(save.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -324,6 +321,6 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
           {busy ? "Saving…" : candidate ? "Save changes" : "Add candidate"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

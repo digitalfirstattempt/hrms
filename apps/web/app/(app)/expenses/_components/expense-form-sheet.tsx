@@ -3,13 +3,13 @@
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL, type ExpenseCategory } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
 import { strictRupeesToPaise } from "@/lib/money";
 import { useCreateExpense } from "./queries";
@@ -62,7 +62,7 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="title" label="What was it for" required>
           <Input id="title" name="title" required maxLength={200} placeholder="Cab to client office" autoComplete="off" />
@@ -87,7 +87,7 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
           </Select>
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="amount" label="Amount (₹)" required error={amountError}>
+          <Field id="amount" name="amountPaise" label="Amount (₹)" required error={amountError}>
             <Input
               id="amount"
               name="amount"
@@ -107,11 +107,7 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
         <Field id="notes" label="Notes">
           <Textarea id="notes" name="notes" maxLength={1000} placeholder="Receipt number, who it was for" />
         </Field>
-        {create.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(create.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -121,39 +117,6 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
           {create.isPending ? "Saving…" : "Log expense"}
         </Button>
       </SheetFooter>
-    </form>
-  );
-}
-
-function Field({
-  id,
-  label,
-  required,
-  error,
-  children,
-}: {
-  id: string;
-  label: string;
-  required?: boolean;
-  error?: string | null;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <Label htmlFor={id}>
-        {label}
-        {required && (
-          <span className="text-danger" aria-hidden>
-            *
-          </span>
-        )}
-      </Label>
-      {children}
-      {error && (
-        <p id={`${id}-error`} className="text-xs text-danger">
-          {error}
-        </p>
-      )}
-    </div>
+    </Form>
   );
 }

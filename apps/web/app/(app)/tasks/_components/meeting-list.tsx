@@ -12,6 +12,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDay, formatTime, kolkataDay } from "@/lib/datetime";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
+import { LoadError } from "@/components/patterns/load-error";
 import { useCancelMeeting, useMeetings, type Meeting, type MeetingWhen } from "./queries";
 
 const WHEN_LABEL: Record<MeetingWhen, string> = { UPCOMING: "Upcoming", PAST: "Past" };
@@ -72,9 +73,7 @@ export function MeetingList({
       </Select>
 
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} />
       ) : isPending ? (
         <div className="grid gap-2 rounded-xl border bg-card p-4">
           {[0, 1, 2].map((i) => (

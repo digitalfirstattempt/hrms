@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ApiError, errorMessage } from "@/lib/api/errors";
 import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { experienceToMonths, noticeLabel, NOTICE_CHOICES } from "./format";
@@ -27,14 +27,14 @@ export function SubmitCandidateForm() {
   const [notice, setNotice] = useState("");
   const [resume, setResume] = useState<File | null>(null);
   const [errors, setErrors] = useState<Errors>({});
-  const [serverError, setServerError] = useState<string[]>([]);
+  const [serverError, setServerError] = useState<unknown>(null);
 
   const reset = () => {
     setFormKey((k) => k + 1);
     setNotice("");
     setResume(null);
     setErrors({});
-    setServerError([]);
+    setServerError(null);
   };
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -58,7 +58,7 @@ export function SubmitCandidateForm() {
     else next.resume = resumeProblem(resume) ?? undefined;
     if (form.get("consent") !== "on") next.consent = "Confirm that the candidate agreed to be represented by your agency.";
     setErrors(next);
-    setServerError([]);
+    setServerError(null);
     if (Object.values(next).some(Boolean) || !resume) return;
     if (experienceMonths == null || currentCtcPaise == null || expectedCtcPaise === undefined) return;
 
@@ -88,7 +88,7 @@ export function SubmitCandidateForm() {
             reset();
             return;
           }
-          setServerError(error instanceof ApiError ? error.messages : [errorMessage(error)]);
+          setServerError(error);
         },
       },
     );
@@ -101,13 +101,14 @@ export function SubmitCandidateForm() {
         <CardDescription>Fields marked * are required. Send only candidates who agreed to be represented by your agency.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form
+        <Form
+          error={serverError}
           key={formKey}
           aria-label="Submit a candidate"
           onSubmit={onSubmit}
           noValidate
           className="grid grid-cols-[minmax(0,1fr)] gap-4"
-          aria-describedby={serverError.length ? "submit-error" : undefined}
+          aria-describedby={serverError ? "submit-error" : undefined}
         >
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
             <Field id="name" label="Full name" required error={errors.name}>
@@ -128,10 +129,10 @@ export function SubmitCandidateForm() {
             <Field id="email" label="Email">
               <Input id="email" name="email" type="email" maxLength={254} autoComplete="off" placeholder="name@email.com" />
             </Field>
-            <Field id="location" label="Current location" required error={errors.location}>
+            <Field id="location" name="currentLocation" label="Current location" required error={errors.location}>
               <Input id="location" name="location" maxLength={80} autoComplete="off" placeholder="Pune" {...invalidProps("location", errors.location ?? null)} />
             </Field>
-            <Field id="years" label="Total experience" required error={errors.experience}>
+            <Field id="years" name="experienceMonths" label="Total experience" required error={errors.experience}>
               <div className="grid grid-cols-2 gap-2">
                 <Input
                   id="years"
@@ -146,7 +147,7 @@ export function SubmitCandidateForm() {
                 <Input name="months" inputMode="numeric" autoComplete="off" placeholder="Months" aria-label="Experience in months" className="tabular" />
               </div>
             </Field>
-            <Field id="notice" label="Notice period" required error={errors.notice}>
+            <Field id="notice" name="noticePeriodDays" label="Notice period" required error={errors.notice}>
               <Select value={notice} onValueChange={setNotice}>
                 <SelectTrigger id="notice" className="w-full" {...invalidProps("notice", errors.notice ?? null)}>
                   <SelectValue placeholder="Choose" />
@@ -160,7 +161,7 @@ export function SubmitCandidateForm() {
                 </SelectContent>
               </Select>
             </Field>
-            <Field id="currentCtc" label="Current CTC (₹ a year)" required error={errors.currentCtc}>
+            <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" required error={errors.currentCtc}>
               <Input
                 id="currentCtc"
                 name="currentCtc"
@@ -171,7 +172,7 @@ export function SubmitCandidateForm() {
                 {...invalidProps("currentCtc", errors.currentCtc ?? null)}
               />
             </Field>
-            <Field id="expectedCtc" label="Expected CTC (₹ a year)" error={errors.expectedCtc}>
+            <Field id="expectedCtc" name="expectedCtcPaise" label="Expected CTC (₹ a year)" error={errors.expectedCtc}>
               <Input
                 id="expectedCtc"
                 name="expectedCtc"
@@ -211,19 +212,13 @@ export function SubmitCandidateForm() {
               </p>
             )}
           </div>
-          {serverError.length > 0 && (
-            <div id="submit-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-              {serverError.map((message) => (
-                <p key={message}>{message}</p>
-              ))}
-            </div>
-          )}
+          <FormErrorNote id="submit-error" />
           <div className="flex justify-end">
             <Button type="submit" disabled={submit.isPending}>
               {submit.isPending ? "Submitting…" : "Submit candidate"}
             </Button>
           </div>
-        </form>
+        </Form>
       </CardContent>
     </Card>
   );

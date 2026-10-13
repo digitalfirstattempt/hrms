@@ -4,6 +4,7 @@ import { Check, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -179,9 +180,9 @@ function Picker({
         />
       </div>
       {loadError ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger">
+        <ErrorNote size="xs">
           {errorMessage(loadError)}
-        </p>
+        </ErrorNote>
       ) : isPending ? (
         <div className="grid gap-1">
           <Skeleton className="h-10" />

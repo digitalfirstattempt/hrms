@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, errorMessage, unwrap } from "./errors";
+import { ApiError, errorMessage, fieldMessage, isForbidden, unplacedMessages, unwrap } from "./errors";
 
 const FALLBACK = "Something went wrong. Try again.";
 const NETWORK = "Can't reach the server. Check your connection and try again.";
@@ -77,5 +77,56 @@ describe("errorMessage", () => {
     for (const error of [new Error("internal detail"), "oops", undefined, null, { message: "x" }]) {
       expect(errorMessage(error)).toBe(FALLBACK);
     }
+  });
+});
+
+describe("validation fields", () => {
+  const body = {
+    statusCode: 400,
+    message: ["Enter the name.", "Enter a valid email address.", "The email is too long."],
+    error: "Bad Request",
+    fields: { name: ["Enter the name."], email: ["Enter a valid email address.", "The email is too long."] },
+  };
+
+  it("unwrap keeps the API's fields on the error", async () => {
+    const error = await caught(unwrap(result(400, { error: body })));
+    expect(error.messages).toEqual(body.message);
+    expect(error.fields).toEqual(body.fields);
+  });
+
+  it("ignores a fields value that is not a map of sentences", async () => {
+    const error = await caught(unwrap(result(400, { error: { message: ["Bad."], fields: { name: [1] } } })));
+    expect(error.fields).toEqual({});
+    const other = await caught(unwrap(result(400, { error: { message: ["Bad."], fields: "no" } })));
+    expect(other.fields).toEqual({});
+  });
+
+  it("fieldMessage joins one field's sentences, and is null for none or a non-API error", async () => {
+    const error = await caught(unwrap(result(400, { error: body })));
+    expect(fieldMessage(error, "email")).toBe("Enter a valid email address. The email is too long.");
+    expect(fieldMessage(error, "phone")).toBeNull();
+    expect(fieldMessage(new TypeError("x"), "email")).toBeNull();
+  });
+
+  it("unplacedMessages drops what a shown field already shows and keeps the rest", async () => {
+    const error = await caught(unwrap(result(400, { error: body })));
+    expect(unplacedMessages(error, new Set(["name", "email"]))).toEqual([]);
+    expect(unplacedMessages(error, new Set(["name"]))).toEqual(["Enter a valid email address.", "The email is too long."]);
+    expect(unplacedMessages(error, new Set())).toEqual(body.message);
+  });
+
+  it("unplacedMessages keeps a sentence with no field, and a plain error's text", async () => {
+    const conflict = await caught(unwrap(result(409, { error: { message: "Already exists." } })));
+    expect(unplacedMessages(conflict, new Set(["name"]))).toEqual(["Already exists."]);
+    expect(unplacedMessages(new TypeError("x"), new Set())).toEqual([NETWORK]);
+  });
+});
+
+describe("isForbidden", () => {
+  it("is true for a 403 and false for the shift rule or other statuses", () => {
+    expect(isForbidden(new ApiError(403, ["No."]))).toBe(true);
+    expect(isForbidden(new ApiError(403, ["Outside your shift."], "OUTSIDE_SHIFT"))).toBe(false);
+    expect(isForbidden(new ApiError(404, ["No."]))).toBe(false);
+    expect(isForbidden(new Error("x"))).toBe(false);
   });
 });

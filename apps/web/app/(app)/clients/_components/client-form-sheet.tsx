@@ -8,10 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { useCreateClient, useManagerOptions, useUpdateClient, type Client } from "./queries";
 
 /** Add client (`client` null) or edit client, in a right-hand sheet. Owner and Managers only. */
@@ -99,7 +99,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="name" label="Client name" required>
           <Input id="name" name="name" required maxLength={160} defaultValue={client?.name} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
@@ -224,11 +224,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
             />
           </Field>
         </div>
-        {save.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(save.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -238,6 +234,6 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
           {save.isPending ? "Saving…" : client ? "Save changes" : "Add client"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

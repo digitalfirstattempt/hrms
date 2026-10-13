@@ -15,12 +15,12 @@ import {
 } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { errorMessage } from "@/lib/api/errors";
 import { managerOptions } from "./org";
 import { useCreateEmployee, useUpdateEmployee, type Employee, type OrgNode } from "./queries";
 
@@ -109,7 +109,7 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "employee-error" : undefined}>
+    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "employee-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="name" label="Full name" required>
           <Input id="name" name="name" defaultValue={employee?.name} autoComplete="off" required maxLength={120} />
@@ -137,7 +137,7 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
           </Select>
         </Field>
         {needsManager && (
-          <Field id="reportsTo" label="Reports to" required>
+          <Field id="reportsTo" name="reportsToId" label="Reports to" required>
             <Select value={managerId} onValueChange={setReportsToId}>
               <SelectTrigger id="reportsTo" className="w-full">
                 <SelectValue placeholder={managers.length ? `Choose ${/^[aeiou]/.test(managerLabel) ? "an" : "a"} ${managerLabel}` : "No one available"} />
@@ -213,11 +213,7 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
               : "India time. They can sign in and use the app only during it. An end before the start runs overnight. Leave both empty for no limit."}
           </p>
         </fieldset>
-        {mutation.isError && (
-          <p id="employee-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(mutation.error)}
-          </p>
-        )}
+        <FormErrorNote id="employee-error" />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -227,23 +223,6 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
           {mutation.isPending ? "Saving…" : employee ? "Save changes" : "Add employee"}
         </Button>
       </SheetFooter>
-    </form>
-  );
-}
-
-function Field({ id, label, required, hint, children }: { id: string; label: string; required?: boolean; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      <Label htmlFor={id}>
-        {label}
-        {required && (
-          <span className="text-danger" aria-hidden>
-            *
-          </span>
-        )}
-      </Label>
-      {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
+    </Form>
   );
 }

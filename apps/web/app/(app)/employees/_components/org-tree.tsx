@@ -2,9 +2,9 @@
 
 import { Network } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadError } from "@/components/patterns/load-error";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/errors";
 import { RoleBadge } from "./role-badge";
 import type { OrgNode } from "./queries";
 
@@ -21,9 +21,7 @@ export function OrgTree({ tree, isPending, error }: { tree?: OrgNode[]; isPendin
   }
   if (error) {
     return (
-      <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-        {errorMessage(error)}
-      </p>
+      <LoadError error={error} compact />
     );
   }
   if (!tree?.length) {

@@ -4,6 +4,7 @@ import { EXPENSE_CATEGORY_LABEL, EXPENSE_STATUS_LABEL, ROLE_LABEL } from "@fa/sh
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -111,9 +112,9 @@ function ExpenseDetail({ expense, onDone }: { expense: Expense; onDone: () => vo
           </div>
         )}
         {decide.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          <ErrorNote>
             {errorMessage(decide.error)}
-          </p>
+          </ErrorNote>
         )}
       </div>
       {expense.canDecide && (

@@ -5,6 +5,7 @@ import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -101,9 +102,9 @@ function LeaveDetail({ leave, onDone }: { leave: Leave; onDone: () => void }) {
           </div>
         )}
         {change.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          <ErrorNote>
             {errorMessage(change.error)}
-          </p>
+          </ErrorNote>
         )}
       </div>
       {acts && (

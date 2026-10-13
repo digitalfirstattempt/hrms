@@ -3,13 +3,13 @@
 import { MAX_PAGE_SIZE, ROLE_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { isoToKolkataLocal, kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
-import { Field } from "./field";
 import { useAssignees, useCreateMeeting, useUpdateMeeting, type Meeting } from "./queries";
 
 /** Schedule (no `meeting`) or edit form, in a right-hand sheet. Times are Asia/Kolkata. Each new invitee is notified. */
@@ -82,26 +82,26 @@ function MeetingForm({ meeting, meId, onDone }: { meeting?: Meeting; meId: strin
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "meeting-error" : undefined}>
+    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "meeting-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <Field id="meetingTitle" label="Title" required>
+        <Field id="meetingTitle" name="title" label="Title" required>
           <Input id="meetingTitle" name="title" defaultValue={meeting?.title} autoComplete="off" required maxLength={200} placeholder="Weekly team review" />
         </Field>
         <Field id="date" label="Date" required>
           <Input id="date" name="date" type="date" required defaultValue={start.slice(0, 10) || todayInIndia()} />
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field id="startTime" label="Starts" required>
+          <Field id="startTime" name="startsAt" label="Starts" required>
             <Input id="startTime" name="startTime" type="time" required defaultValue={start.slice(11) || "10:00"} />
           </Field>
-          <Field id="endTime" label="Ends" required>
+          <Field id="endTime" name="endsAt" label="Ends" required>
             <Input id="endTime" name="endTime" type="time" required defaultValue={end.slice(11) || "10:30"} />
           </Field>
         </div>
         <Field id="location" label="Place or link">
           <Input id="location" name="location" defaultValue={meeting?.location ?? ""} maxLength={500} placeholder="Conference room or video link" />
         </Field>
-        <Field id="meetingNotes" label="Agenda">
+        <Field id="meetingNotes" name="notes" label="Agenda">
           <Textarea id="meetingNotes" name="notes" defaultValue={meeting?.notes ?? ""} maxLength={2000} rows={3} />
         </Field>
         <fieldset className="grid min-w-0 gap-2">
@@ -136,11 +136,7 @@ function MeetingForm({ meeting, meId, onDone }: { meeting?: Meeting; meId: strin
             )}
           </div>
         </fieldset>
-        {mutation.isError && (
-          <p id="meeting-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(mutation.error)}
-          </p>
-        )}
+        <FormErrorNote id="meeting-error" />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -150,6 +146,6 @@ function MeetingForm({ meeting, meId, onDone }: { meeting?: Meeting; meId: strin
           {mutation.isPending ? "Saving…" : meeting ? "Save changes" : "Schedule meeting"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

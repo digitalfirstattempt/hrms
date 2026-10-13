@@ -3,10 +3,11 @@
 import { canEditCompanySettings, type Role } from "@fa/shared";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { errorMessage } from "@/lib/api/errors";
 import { useCompanySettings, useSaveCompanySettings, type CompanySettings } from "./queries";
 
 /**
@@ -29,9 +30,9 @@ export function CompanySettingsSheet({ open, onOpenChange, role }: { open: boole
           </SheetDescription>
         </SheetHeader>
         {error ? (
-          <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(error)}
-          </p>
+          <div className="mx-4">
+            <LoadError error={error} compact />
+          </div>
         ) : isPending ? (
           <p className="px-4 text-sm text-muted-foreground">Loading…</p>
         ) : canEdit ? (
@@ -68,7 +69,7 @@ function SettingsForm({ settings, onDone }: { settings: CompanySettings; onDone:
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="gstin" label="GSTIN" required>
           <Input id="gstin" name="gstin" required maxLength={15} defaultValue={settings.gstin ?? ""} placeholder="27AAPFU0939F1ZV" autoComplete="off" className="font-mono uppercase" />
@@ -76,11 +77,7 @@ function SettingsForm({ settings, onDone }: { settings: CompanySettings; onDone:
         <Field id="state" label="State" required>
           <Input id="state" name="state" required maxLength={80} defaultValue={settings.state ?? ""} placeholder="Maharashtra" autoComplete="off" />
         </Field>
-        {save.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(save.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -90,6 +87,6 @@ function SettingsForm({ settings, onDone }: { settings: CompanySettings; onDone:
           {save.isPending ? "Saving…" : "Save"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }
