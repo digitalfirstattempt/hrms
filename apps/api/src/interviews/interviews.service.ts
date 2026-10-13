@@ -8,6 +8,11 @@ import type { InterviewStatus, Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { interviewScope, submissionScope } from '../common/data-scope.js';
 import { indiaDay, indiaDayRange } from '../common/date-only.js';
+import {
+  LIVE_SUBMISSION,
+  SUBMISSION_BRIEF_SELECT,
+  submissionSearch,
+} from '../common/live-submission.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -44,23 +49,7 @@ const INTERVIEW_SELECT = {
   location: true,
   interviewerName: true,
   notes: true,
-  submission: {
-    select: {
-      id: true,
-      stage: true,
-      candidate: {
-        select: { id: true, code: true, name: true, currentCompany: true },
-      },
-      requirement: {
-        select: {
-          id: true,
-          code: true,
-          title: true,
-          client: { select: { id: true, name: true } },
-        },
-      },
-    },
-  },
+  submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
 } satisfies Prisma.InterviewSelect;
@@ -69,14 +58,8 @@ type InterviewRow = Prisma.InterviewGetPayload<{
   select: typeof INTERVIEW_SELECT;
 }>;
 
-/** Interviews of submissions on the board: not archived, nor the candidate or requirement. */
-const ACTIVE: Prisma.InterviewWhereInput = {
-  submission: {
-    archivedAt: null,
-    candidate: { archivedAt: null },
-    requirement: { archivedAt: null },
-  },
-};
+/** Interviews of live submissions (on the board). */
+const ACTIVE: Prisma.InterviewWhereInput = { submission: LIVE_SUBMISSION };
 
 function toResponse(row: InterviewRow): InterviewResponse {
   return {
@@ -152,16 +135,7 @@ export class InterviewsService {
     if (query.status) filters.push({ status: query.status });
     if (query.submissionId) filters.push({ submissionId: query.submissionId });
     if (query.q) {
-      const contains = { contains: query.q, mode: 'insensitive' } as const;
-      filters.push({
-        submission: {
-          OR: [
-            { candidate: { name: contains } },
-            { requirement: { title: contains } },
-            { requirement: { client: { name: contains } } },
-          ],
-        },
-      });
+      filters.push({ submission: submissionSearch(query.q) });
     }
     const where: Prisma.InterviewWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
@@ -200,7 +174,7 @@ export class InterviewsService {
         AND: [
           { id: dto.submissionId },
           submissionScope(caller),
-          ACTIVE.submission as Prisma.SubmissionWhereInput,
+          LIVE_SUBMISSION,
         ],
       },
       select: { id: true, stage: true },

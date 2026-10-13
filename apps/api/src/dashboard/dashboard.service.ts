@@ -27,6 +27,7 @@ import {
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -40,16 +41,6 @@ import { periodsAt, type DashboardPeriods } from './periods.js';
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 type Body = Pick<DashboardResponse, 'tiles' | 'pipeline'>;
 type Db = Prisma.TransactionClient;
-
-/**
- * A submission counts once it is live: not archived, and neither its candidate nor its
- * requirement is (the same rule as the pipeline board, D-032).
- */
-const LIVE_SUBMISSION: Prisma.SubmissionWhereInput = {
-  archivedAt: null,
-  candidate: { archivedAt: null },
-  requirement: { archivedAt: null },
-};
 
 function tile(
   key: string,
