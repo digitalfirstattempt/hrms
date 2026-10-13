@@ -179,6 +179,7 @@ describe('Candidates (e2e)', () => {
         education: 'B.Com',
         ownsTwoWheeler: true,
         notes: null,
+        vendor: null,
         resume: null,
         owner: { id: rec.id, name: 'Deepa' },
         createdAt: expect.any(String),

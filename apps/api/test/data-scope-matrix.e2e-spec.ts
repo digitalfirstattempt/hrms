@@ -27,6 +27,7 @@ import {
   submissionScope,
   taskScope,
   userEditScope,
+  vendorScope,
 } from './../src/common/data-scope.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
@@ -395,6 +396,51 @@ describe('Data scope role matrix (e2e)', () => {
       })
     ).id;
 
+    // Vendors (T-307): A is managed by Manager A, B by Manager B. Each has one candidate it
+    // submitted (labels `vendCandA` / `vendCandB`, not `cand…`, so the candidate scope cases ignore them).
+    const vendorA = await prisma.vendor.create({
+      data: {
+        name: `Deepa vendor A ${TAG}`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: randomPhone(),
+        ownerId: mgrA.id,
+        createdById: boss.id,
+      },
+    });
+    const vendorB = await prisma.vendor.create({
+      data: {
+        name: `Deepa vendor B ${TAG}`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: randomPhone(),
+        ownerId: mgrB.id,
+        createdById: boss.id,
+      },
+    });
+    f.vendorA = vendorA.id;
+    f.vendorB = vendorB.id;
+    f.vendCandA = (
+      await prisma.candidate.create({
+        data: {
+          name: 'Deepa vendor candidate A',
+          phone: randomPhone(),
+          ownerId: mgrA.id,
+          vendorId: vendorA.id,
+        },
+      })
+    ).id;
+    f.vendCandB = (
+      await prisma.candidate.create({
+        data: {
+          name: 'Deepa vendor candidate B',
+          phone: randomPhone(),
+          ownerId: mgrB.id,
+          vendorId: vendorB.id,
+        },
+      })
+    ).id;
+
     // Expenses: A is logged by Accounts (Manager A's report), B by Manager B.
     f.expenseA = (
       await prisma.expense.create({
@@ -570,6 +616,7 @@ describe('Data scope role matrix (e2e)', () => {
     );
     await prisma.submission.deleteMany(where('id', created.submissionIds));
     await prisma.candidate.deleteMany(where('ownerId', userIds));
+    await prisma.vendor.deleteMany(where('createdById', userIds));
     await prisma.requirementAssignment.deleteMany(
       where('assignedById', userIds),
     );
@@ -841,6 +888,29 @@ describe('Data scope role matrix (e2e)', () => {
       { A: 'leadA', B: 'leadB' },
       [OK, OK, OK, 403, 403],
       [OK, 404, 404, 403, 403],
+    );
+  });
+
+  describe('vendors (T-307)', () => {
+    listMatrix(
+      'vendors',
+      () => `/vendors?pageSize=100&q=${TAG}`,
+      ['vendorA', 'vendorB'],
+      [['vendorA', 'vendorB'], ['vendorA'], NO, NO, ['vendorA', 'vendorB']],
+    );
+    readMatrix(
+      'vendors',
+      (id) => `/vendors/${id}`,
+      { A: 'vendorA', B: 'vendorB' },
+      [OK, OK, 403, 403, OK],
+      [OK, 404, 403, 403, OK],
+    );
+    writeMatrix(
+      'vendors',
+      (cookie, id) => patch(cookie, `/vendors/${id}`, { city: 'Deepa City' }),
+      { A: 'vendorA', B: 'vendorB' },
+      [OK, OK, 403, 403, 403],
+      [OK, 404, 403, 403, 403],
     );
   });
 
@@ -1245,6 +1315,21 @@ describe('Data scope role matrix (e2e)', () => {
         }),
     );
     add(
+      'vendorScope',
+      'vendor',
+      {
+        boss: ['vendorA', 'vendorB'],
+        mgrA: ['vendorA'],
+        mgrB: ['vendorB'],
+        acc: ['vendorA', 'vendorB'],
+      },
+      (u, ids) =>
+        prisma.vendor.findMany({
+          where: { AND: [vendorScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
       'expenseScope',
       'expense',
       {
@@ -1454,6 +1539,7 @@ describe('Data scope role matrix (e2e)', () => {
         'joiningScope',
         'stageChangeScope',
         'leadScope',
+        'vendorScope',
         'expenseScope',
         'payslipScope',
         'announcementScope',
@@ -1497,6 +1583,7 @@ describe('Data scope role matrix (e2e)', () => {
         () => taskScope(stranger),
         () => meetingScope(stranger),
         () => leadScope(stranger),
+        () => vendorScope(stranger),
         () => attendancePeopleScope(stranger),
       ]) {
         expect(build).toThrow('No data scope for role NOPE.');

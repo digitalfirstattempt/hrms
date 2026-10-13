@@ -63,6 +63,7 @@ const CANDIDATE_SELECT = {
   education: true,
   ownsTwoWheeler: true,
   notes: true,
+  vendor: { select: { id: true, code: true, name: true } },
   resumeFileName: true,
   resumeMimeType: true,
   resumeSizeBytes: true,

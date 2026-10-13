@@ -11,6 +11,19 @@ export class CandidateOwnerSummary {
   name: string;
 }
 
+/** The partner agency that submitted a candidate (T-307). Staff only; vendors never see this class. */
+export class CandidateVendorSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code, shown as VEN-0001. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+}
+
 /** A candidate, in the list and as the body of every write. */
 export class CandidateResponse {
   @ApiProperty({ format: 'uuid' })
@@ -60,6 +73,10 @@ export class CandidateResponse {
 
   @ApiProperty({ type: String, nullable: true })
   notes: string | null;
+
+  /** The vendor that submitted this candidate, or null for one staff added (T-307, D-038). */
+  @ApiProperty({ type: CandidateVendorSummary, nullable: true })
+  vendor: CandidateVendorSummary | null;
 
   /** The current resume; the file itself is `GET /candidates/:id/resume`. */
   @ApiProperty({ type: CandidateResumeResponse, nullable: true })
