@@ -1,7 +1,9 @@
 import {
+  ATTENDANCE_STATUSES,
   EMPLOYEE_TYPES,
   PAYMENT_FREQUENCIES,
   ROLES,
+  type AttendanceStatus,
   type EmployeeType,
   type Page,
   type PaymentFrequency,
@@ -78,9 +80,20 @@ export class EmployeeResponse {
   archivedAt: string | null;
 }
 
-export class EmployeePage implements Page<EmployeeResponse> {
-  @ApiProperty({ type: [EmployeeResponse] })
-  items: EmployeeResponse[];
+/** A directory row: the profile plus today's attendance status (T-417, F-049). */
+export class EmployeeListItem extends EmployeeResponse {
+  /**
+   * Where this person is today (D-033): checked in, checked out, on approved leave or not
+   * checked in yet. Null when the caller may not see this person's attendance (their
+   * attendance scope, golden rule 3): a recruiter sees only their own.
+   */
+  @ApiProperty({ enum: ATTENDANCE_STATUSES, nullable: true })
+  attendanceStatus: AttendanceStatus | null;
+}
+
+export class EmployeePage implements Page<EmployeeListItem> {
+  @ApiProperty({ type: [EmployeeListItem] })
+  items: EmployeeListItem[];
 
   @ApiProperty()
   total: number;

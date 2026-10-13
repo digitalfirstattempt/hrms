@@ -8,14 +8,16 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   canCancelLeave,
   canDecideLeave,
+  leaveAskedMessage,
   leaveDays,
+  leaveDecidedMessage,
   LeavesService,
 } from './leaves.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const LEAVE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
-const as = (role: Role) => ({ id: ME, role });
+const as = (role: Role) => ({ id: ME, name: 'Deepa', role });
 
 describe('canDecideLeave', () => {
   it('lets the Owner decide anyone’s leave, their own included', () => {
@@ -92,6 +94,40 @@ describe('leaveDays', () => {
     const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
     expect(leaveDays(day('2026-10-20'), day('2026-10-20'))).toBe(1);
     expect(leaveDays(day('2026-10-28'), day('2026-11-03'))).toBe(7);
+  });
+});
+
+describe('leave notification sentences (T-418)', () => {
+  it('tells the approver who asked, for which days and how many', () => {
+    expect(leaveAskedMessage('Deepa', '2026-10-20', '2026-10-21', 2)).toBe(
+      'Deepa asked for leave: 20 Oct 2026 to 21 Oct 2026 (2 days)',
+    );
+    expect(leaveAskedMessage('Deepa', '2026-10-20', '2026-10-20', 1)).toBe(
+      'Deepa asked for leave: 20 Oct 2026 (1 day)',
+    );
+  });
+
+  it('tells the person who decided, and the reason when there is one', () => {
+    expect(
+      leaveDecidedMessage(
+        'Deepa',
+        'APPROVED',
+        '2026-10-20',
+        '2026-10-20',
+        null,
+      ),
+    ).toBe('Deepa approved your leave: 20 Oct 2026');
+    expect(
+      leaveDecidedMessage(
+        'Deepa',
+        'REJECTED',
+        '2026-10-20',
+        '2026-10-22',
+        'Quarter end',
+      ),
+    ).toBe(
+      'Deepa rejected your leave: 20 Oct 2026 to 22 Oct 2026. Quarter end',
+    );
   });
 });
 

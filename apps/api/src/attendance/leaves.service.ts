@@ -13,7 +13,7 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { leaveScope } from '../common/data-scope.js';
-import { indiaDay, toDbDate } from '../common/date-only.js';
+import { indiaDay, sentenceDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -23,6 +23,8 @@ import type { LeavePage, LeaveResponse } from './dto/leave.response.js';
 import type { ListLeavesQuery } from './dto/list-leaves.query.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
+/** The person acting, whose name goes in a notification sentence. */
+type Actor = Caller & Pick<SessionUser, 'name'>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -84,6 +86,35 @@ export function canCancelLeave(
 /** Calendar days from `start` to `end`, both included. */
 export function leaveDays(start: Date, end: Date): number {
   return Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1;
+}
+
+/** "14 Oct 2026", or "14 Oct 2026 to 16 Oct 2026" for several days. */
+function leaveRange(start: string, end: string): string {
+  return start === end
+    ? sentenceDay(start)
+    : `${sentenceDay(start)} to ${sentenceDay(end)}`;
+}
+
+/** The sentence for the approver when someone asks for leave (T-418, D-019). */
+export function leaveAskedMessage(
+  by: string,
+  start: string,
+  end: string,
+  days: number,
+): string {
+  return `${by} asked for leave: ${leaveRange(start, end)} (${days} ${days === 1 ? 'day' : 'days'})`;
+}
+
+/** The sentence for the person when their leave is approved or rejected (T-418, D-019). */
+export function leaveDecidedMessage(
+  by: string,
+  to: 'APPROVED' | 'REJECTED',
+  start: string,
+  end: string,
+  note: string | null,
+): string {
+  const base = `${by} ${to === 'APPROVED' ? 'approved' : 'rejected'} your leave: ${leaveRange(start, end)}`;
+  return note ? `${base}. ${note}` : base;
 }
 
 function toResponse(
@@ -164,7 +195,7 @@ export class LeavesService {
    * leave. The caller's row is locked first so two requests at once can't both pass the check.
    */
   async create(
-    caller: Caller,
+    caller: Actor,
     dto: CreateLeaveDto,
     now = new Date(),
   ): Promise<LeaveResponse> {
@@ -197,6 +228,10 @@ export class LeavesService {
           'You already have leave asked for or approved on some of these days.',
         );
       }
+      const me = await tx.user.findUniqueOrThrow({
+        where: { id: caller.id },
+        select: { reportsTo: { select: { id: true, archivedAt: true } } },
+      });
       const row = await tx.leaveRequest.create({
         data: {
           userId: caller.id,
@@ -213,6 +248,22 @@ export class LeavesService {
         },
         select: { id: true },
       });
+      // The approver is the person's direct manager (D-033). The Owner has none; an archived
+      // manager can't read the bell, so nobody is told then.
+      if (me.reportsTo && !me.reportsTo.archivedAt) {
+        await tx.notification.create({
+          data: {
+            userId: me.reportsTo.id,
+            kind: 'LEAVE_ASKED',
+            message: leaveAskedMessage(
+              caller.name,
+              dto.startDate,
+              dto.endDate,
+              leaveDays(start, end),
+            ),
+          },
+        });
+      }
       return row.id;
     });
     return this.findOne(caller, id, now);
@@ -223,7 +274,7 @@ export class LeavesService {
    * not decide it, 409 when it is no longer pending (also when two people decide at once).
    */
   async decide(
-    caller: Caller,
+    caller: Actor,
     id: string,
     to: 'APPROVED' | 'REJECTED',
     note: string | null,
@@ -237,7 +288,22 @@ export class LeavesService {
           : 'Only their manager or the Owner can approve or reject this leave.',
       );
     }
-    await this.move(caller, leave, ['PENDING'], to, note);
+    // Tell the person, unless they decided it themselves (the Owner deciding their own leave).
+    const notify =
+      leave.user.id === caller.id
+        ? undefined
+        : {
+            userId: leave.user.id,
+            kind: 'LEAVE_DECIDED' as const,
+            message: leaveDecidedMessage(
+              caller.name,
+              to,
+              leave.startDate.toISOString().slice(0, 10),
+              leave.endDate.toISOString().slice(0, 10),
+              note,
+            ),
+          };
+    await this.move(caller, leave, ['PENDING'], to, note, notify);
     return this.findOne(caller, id, now);
   }
 
@@ -281,7 +347,8 @@ export class LeavesService {
 
   /**
    * Moves the status from `leave.status` (one of `allowed`) to `to` and writes the audit row, in
-   * one transaction. The update is guarded by the status read, so a racing change gets 409.
+   * one transaction, with the `notify` row when there is one (D-019). The update is guarded by
+   * the status read, so a racing change gets 409.
    */
   private async move(
     caller: Caller,
@@ -289,6 +356,7 @@ export class LeavesService {
     allowed: LeaveStatus[],
     to: LeaveStatus,
     note: string | null,
+    notify?: { userId: string; kind: 'LEAVE_DECIDED'; message: string },
   ): Promise<void> {
     if (!allowed.includes(leave.status)) {
       throw new ConflictException(
@@ -314,6 +382,7 @@ export class LeavesService {
           note,
         },
       });
+      if (notify) await tx.notification.create({ data: notify });
     });
   }
 

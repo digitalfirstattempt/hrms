@@ -1,4 +1,4 @@
-import { STAGE_LABEL, TASK_STATUS_LABEL, type Stage, type TaskStatus } from "@fa/shared";
+import { ATTENDANCE_STATUS_LABEL, STAGE_LABEL, TASK_STATUS_LABEL, type AttendanceStatus, type Stage, type TaskStatus } from "@fa/shared";
 import { cn } from "@/lib/utils";
 
 const TONES = {
@@ -48,4 +48,17 @@ const TASK_STATUS_TONE: Record<TaskStatus, Tone> = {
 /** Task and follow-up progress pill (T-403). */
 export function TaskStatusBadge({ status }: { status: TaskStatus }) {
   return <StatusBadge tone={TASK_STATUS_TONE[status]}>{TASK_STATUS_LABEL[status]}</StatusBadge>;
+}
+
+/** Where someone is on a day (T-402): the attendance board, the calendar and the directory (T-417) share these tones. */
+export const ATTENDANCE_TONE: Record<AttendanceStatus, Tone> = {
+  NOT_CHECKED_IN: "neutral",
+  CHECKED_IN: "success",
+  CHECKED_OUT: "info",
+  ON_LEAVE: "warning",
+};
+
+/** Attendance status pill, "Checked in", "On leave" (T-402, T-417). */
+export function AttendanceStatusBadge({ status }: { status: AttendanceStatus }) {
+  return <StatusBadge tone={ATTENDANCE_TONE[status]}>{ATTENDANCE_STATUS_LABEL[status]}</StatusBadge>;
 }

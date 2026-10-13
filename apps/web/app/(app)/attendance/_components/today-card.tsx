@@ -1,15 +1,14 @@
 "use client";
 
-import { ATTENDANCE_STATUS_LABEL } from "@fa/shared";
 import { LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
-import { StatusBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
+import { AttendanceStatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatTime } from "@/lib/datetime";
-import { ATTENDANCE_TONE, formatMinutes, lateLabel, shiftLabel } from "./format";
+import { formatMinutes, lateLabel, shiftLabel } from "./format";
 import { useCheck, useTodayAttendance } from "./queries";
 
 /** Today's check-in: status, shift, times and the one button that moves the day on. */
@@ -43,7 +42,7 @@ export function TodayCard() {
             <h2 id="today-heading" className="text-base font-semibold">
               {formatBusinessDay(data.day)}
             </h2>
-            <StatusBadge tone={ATTENDANCE_TONE[data.status]}>{ATTENDANCE_STATUS_LABEL[data.status]}</StatusBadge>
+            <AttendanceStatusBadge status={data.status} />
           </div>
           <p className="mt-1 text-sm text-muted-foreground">Shift {shiftLabel(data.shiftStart, data.shiftEnd)}</p>
         </div>

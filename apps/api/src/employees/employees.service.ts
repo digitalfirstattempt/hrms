@@ -11,6 +11,7 @@ import {
   canSeeSalary,
   isOwner,
   REPORTS_TO,
+  type AttendanceStatus,
   ROLE_LABEL,
   ROLES,
   type Role,
@@ -18,8 +19,17 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { hashPassword } from '../auth/password.js';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
-import { userEditScope } from '../common/data-scope.js';
-import { fromDbDate, toDbDate } from '../common/date-only.js';
+import {
+  attendanceDay,
+  attendanceStatus,
+} from '../attendance/attendance-day.js';
+import { attendancePeopleScope, userEditScope } from '../common/data-scope.js';
+import {
+  addDays,
+  fromDbDate,
+  indiaDay,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -233,12 +243,77 @@ export class EmployeesService {
       }),
       this.prisma.user.count({ where }),
     ]);
+    const live = await this.liveStatus(caller, rows);
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => ({
+        ...toResponse(row),
+        attendanceStatus: live.get(row.id) ?? null,
+      })),
       total,
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * Today's attendance status for the people on one directory page (T-417, F-049, D-033), keyed
+   * by user id. Only people in the caller's `attendancePeopleScope` are in the map: everyone
+   * can read the directory, but whether someone came in is attendance data and follows that
+   * scope. "Today" is each person's business day, so someone on an overnight shift at 02:00
+   * still counts for the day they started. One query for the whole page.
+   */
+  private async liveStatus(
+    caller: Caller,
+    rows: readonly {
+      id: string;
+      shiftStartMinute: number | null;
+      shiftEndMinute: number | null;
+    }[],
+    now = new Date(),
+  ): Promise<Map<string, AttendanceStatus>> {
+    const result = new Map<string, AttendanceStatus>();
+    if (rows.length === 0) return result;
+    const today = indiaDay(now);
+    const yesterday = addDays(today, -1);
+    const people = await this.prisma.user.findMany({
+      where: {
+        AND: [
+          { id: { in: rows.map((r) => r.id) } },
+          attendancePeopleScope(caller),
+        ],
+      },
+      select: {
+        id: true,
+        attendanceDays: {
+          where: { day: { in: [toDbDate(yesterday), toDbDate(today)] } },
+          select: { day: true, checkOutAt: true },
+        },
+        leaveRequests: {
+          where: {
+            status: 'APPROVED',
+            startDate: { lte: toDbDate(today) },
+            endDate: { gte: toDbDate(yesterday) },
+          },
+          select: { startDate: true, endDate: true },
+        },
+      },
+    });
+    const shifts = new Map(rows.map((r) => [r.id, r]));
+    for (const person of people) {
+      const shift = shifts.get(person.id) ?? {
+        shiftStartMinute: null,
+        shiftEndMinute: null,
+      };
+      const day = toDbDate(attendanceDay(shift, now));
+      const record = person.attendanceDays.find(
+        (d) => d.day.getTime() === day.getTime(),
+      );
+      const onLeave = person.leaveRequests.some(
+        (l) => l.startDate <= day && l.endDate >= day,
+      );
+      result.set(person.id, attendanceStatus(record ?? null, onLeave));
+    }
+    return result;
   }
 
   async findOne(caller: Caller, id: string): Promise<EmployeeResponse> {

@@ -4,6 +4,7 @@ import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL, isRecruiter } from "@fa/s
 import { ArrowRightLeft, ChevronLeft, ChevronRight, IndianRupee, MoreVertical, Pencil, Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
+import { AttendanceStatusBadge } from "@/components/patterns/status-badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -90,6 +91,7 @@ export function EmployeeDirectory({
                 <TableHead className="text-overline uppercase">Type</TableHead>
                 <TableHead className="text-overline uppercase">Joined</TableHead>
                 <TableHead className="text-overline uppercase">Shift</TableHead>
+                <TableHead className="text-overline uppercase">Today</TableHead>
                 {showSalary && <TableHead className="text-right text-overline uppercase">Salary</TableHead>}
                 <TableHead className="w-10">
                   <span className="sr-only">Actions</span>
@@ -124,6 +126,9 @@ export function EmployeeDirectory({
                     <TableCell>{EMPLOYEE_TYPE_LABEL[employee.employeeType]}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatBusinessDate(employee.joiningDate)}</TableCell>
                     <TableCell className="tabular whitespace-nowrap">{formatShift(employee)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {employee.attendanceStatus ? <AttendanceStatusBadge status={employee.attendanceStatus} /> : "—"}
+                    </TableCell>
                     {showSalary && (
                       <TableCell className="text-right whitespace-nowrap">
                         {employee.salaryPaise == null ? (

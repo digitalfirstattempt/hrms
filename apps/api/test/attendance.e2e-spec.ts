@@ -102,7 +102,10 @@ describe('Attendance and leave (e2e, T-402)', () => {
   });
 
   afterAll(async () => {
-    // Only this spec's rows: audit rows, leave, attendance, then users (lowest rung first).
+    // Only this spec's rows: notifications, audit rows, leave, attendance, then users (lowest rung first).
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.leaveStatusChange.deleteMany({
       where: { leaveRequest: { userId: { in: userIds } } },
     });
@@ -330,6 +333,90 @@ describe('Attendance and leave (e2e, T-402)', () => {
         startDate: '2030-01-15',
         endDate: '2030-01-20',
       }).expect(409);
+    });
+  });
+
+  describe('leave notifications (T-418, D-019)', () => {
+    const notifications = async (user: TestUser) =>
+      (await get(await sessionFor(user), '/notifications').expect(200)).body
+        .items as { kind: string; message: string; readAt: string | null }[];
+
+    it("a recruiter's leave request notifies their TL; the TL's approval notifies the recruiter (acceptance)", async () => {
+      const { tl, recruiter, manager, otherTl } = await org();
+      const leave = await askLeave(recruiter);
+
+      expect(await notifications(tl)).toEqual([
+        expect.objectContaining({
+          kind: 'LEAVE_ASKED',
+          message: 'Deepa asked for leave: 14 Jan 2030 to 15 Jan 2030 (2 days)',
+          readAt: null,
+        }),
+      ]);
+      // Only the approver is told: not the Manager above, not another TL, not the person.
+      expect(await notifications(manager)).toEqual([]);
+      expect(await notifications(otherTl)).toEqual([]);
+      expect(await notifications(recruiter)).toEqual([]);
+
+      await post(await sessionFor(tl), `/leaves/${leave.id}/approve`).expect(
+        200,
+      );
+      expect(await notifications(recruiter)).toEqual([
+        expect.objectContaining({
+          kind: 'LEAVE_DECIDED',
+          message: 'Deepa approved your leave: 14 Jan 2030 to 15 Jan 2030',
+        }),
+      ]);
+      // Deciding is not notified back to the decider.
+      expect(await notifications(tl)).toHaveLength(1);
+    });
+
+    it('a rejection notifies the person with the reason', async () => {
+      const { tl, recruiter } = await org();
+      const leave = await askLeave(recruiter);
+      await post(await sessionFor(tl), `/leaves/${leave.id}/reject`, {
+        note: 'Month end',
+      }).expect(200);
+      const [decided] = await notifications(recruiter);
+      expect(decided).toMatchObject({
+        kind: 'LEAVE_DECIDED',
+        message:
+          'Deepa rejected your leave: 14 Jan 2030 to 15 Jan 2030. Month end',
+      });
+    });
+
+    it("a Manager's leave notifies the Owner; the Owner's own leave notifies nobody and their own decision is not echoed", async () => {
+      const { boss, manager } = await org();
+      const leave = await askLeave(manager);
+      expect(await notifications(boss)).toEqual([
+        expect.objectContaining({ kind: 'LEAVE_ASKED' }),
+      ]);
+      const ownerLeave = await askLeave(boss);
+      await post(
+        await sessionFor(boss),
+        `/leaves/${ownerLeave.id}/approve`,
+      ).expect(200);
+      expect(await notifications(boss)).toHaveLength(1);
+      await post(await sessionFor(boss), `/leaves/${leave.id}/approve`).expect(
+        200,
+      );
+      expect(await notifications(manager)).toEqual([
+        expect.objectContaining({ kind: 'LEAVE_DECIDED' }),
+      ]);
+    });
+
+    it('a refused decision and a cancel write nothing', async () => {
+      const { tl, recruiter, manager } = await org();
+      const leave = await askLeave(recruiter);
+      await post(
+        await sessionFor(manager),
+        `/leaves/${leave.id}/approve`,
+      ).expect(403);
+      await post(
+        await sessionFor(recruiter),
+        `/leaves/${leave.id}/cancel`,
+      ).expect(200);
+      expect(await notifications(recruiter)).toEqual([]);
+      expect(await notifications(tl)).toHaveLength(1);
     });
   });
 

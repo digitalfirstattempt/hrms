@@ -68,3 +68,15 @@ export function indiaDayRange(day: string): { gte: Date; lt: Date } {
     lt: indiaDayStart(addDays(day, 1)),
   };
 }
+
+const SENTENCE_DAY = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** A business date `YYYY-MM-DD` as "12 Nov 2026", for a notification sentence. */
+export function sentenceDay(day: string): string {
+  return SENTENCE_DAY.format(toDbDate(day));
+}

@@ -24,13 +24,6 @@ export function shiftLabel(start: string | null, end: string | null) {
   return start && end ? `${start}–${end}` : "No shift";
 }
 
-export const ATTENDANCE_TONE: Record<AttendanceStatus, Tone> = {
-  NOT_CHECKED_IN: "neutral",
-  CHECKED_IN: "success",
-  CHECKED_OUT: "info",
-  ON_LEAVE: "warning",
-};
-
 export const LEAVE_TONE: Record<LeaveStatus, Tone> = {
   PENDING: "warning",
   APPROVED: "success",

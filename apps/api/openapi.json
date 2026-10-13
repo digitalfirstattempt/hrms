@@ -5886,6 +5886,178 @@
           "role"
         ]
       },
+      "EmployeeListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          },
+          "reportsTo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportsToSummary"
+              }
+            ]
+          },
+          "joiningDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "department": {
+            "type": "string",
+            "nullable": true
+          },
+          "designation": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeeType": {
+            "type": "string",
+            "enum": [
+              "FULL_TIME",
+              "INTERN"
+            ]
+          },
+          "paymentFrequency": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "WEEKLY"
+            ]
+          },
+          "salaryPaise": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles."
+          },
+          "shiftStart": {
+            "type": "string",
+            "nullable": true,
+            "example": "10:00"
+          },
+          "shiftEnd": {
+            "type": "string",
+            "nullable": true,
+            "example": "18:00"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "attendanceStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CHECKED_IN",
+              "CHECKED_IN",
+              "CHECKED_OUT",
+              "ON_LEAVE"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "reportsTo",
+          "joiningDate",
+          "department",
+          "designation",
+          "employeeType",
+          "paymentFrequency",
+          "shiftStart",
+          "shiftEnd",
+          "archivedAt",
+          "attendanceStatus"
+        ]
+      },
+      "EmployeePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeListItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "OrgNode": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          },
+          "designation": {
+            "type": "string",
+            "nullable": true
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgNode"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "designation",
+          "reports"
+        ]
+      },
       "EmployeeResponse": {
         "type": "object",
         "properties": {
@@ -5980,71 +6152,6 @@
           "shiftStart",
           "shiftEnd",
           "archivedAt"
-        ]
-      },
-      "EmployeePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EmployeeResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "OrgNode": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "BOSS",
-              "MANAGER",
-              "TL",
-              "RECRUITER",
-              "ACCOUNTS"
-            ]
-          },
-          "designation": {
-            "type": "string",
-            "nullable": true
-          },
-          "reports": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OrgNode"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "role",
-          "designation",
-          "reports"
         ]
       },
       "CreateEmployeeDto": {
@@ -9145,7 +9252,9 @@
             "enum": [
               "TASK_ASSIGNED",
               "FOLLOW_UP_ASSIGNED",
-              "MEETING_INVITED"
+              "MEETING_INVITED",
+              "LEAVE_ASKED",
+              "LEAVE_DECIDED"
             ]
           },
           "message": {
