@@ -44,6 +44,13 @@ enum ClientFeeModel {
   PER_SELECTION
 }
 
+/// Matches `VENDOR_STATUSES` in @fa/shared (T-307, D-038).
+enum VendorStatus {
+  ACTIVE
+  ON_HOLD
+  INACTIVE
+}
+
 enum RequirementStatus {
   OPEN
   ON_HOLD
@@ -154,6 +161,8 @@ model User {
   payslipsGenerated      Payslip[]               @relation("PayslipGeneratedBy")
   payslipsVoided         PayslipVoid[]           @relation("PayslipVoidedBy")
   ownedLeads             Lead[]                  @relation("LeadOwner")
+  ownedVendors           Vendor[]                @relation("VendorOwner")
+  createdVendors         Vendor[]                @relation("VendorCreatedBy")
   convertedLeads         Lead[]                  @relation("LeadConvertedBy")
   attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
   leaveRequests          LeaveRequest[]          @relation("LeaveRequester")
@@ -341,11 +350,16 @@ model Candidate {
   resumeSizeBytes  Int?
   resumeUploadedAt DateTime?
 
+  /// The partner agency that submitted this candidate (T-307, D-038); null for candidates staff added.
+  /// Set when the vendor submits through the portal (T-701).
+  vendorId String?
+
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
   owner       User         @relation("CandidateOwner", fields: [ownerId], references: [id])
+  vendor      Vendor?      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   submissions Submission[]
   /// The lead it was converted from (T-306); relation only, no column on candidates.
   lead        Lead?
@@ -353,6 +367,7 @@ model Candidate {
   @@index([ownerId])
   @@index([currentLocation])
   @@index([noticePeriodDays])
+  @@index([vendorId])
   @@map("candidates")
 }
 
@@ -920,4 +935,41 @@ model LeaveStatusChange {
   @@index([leaveRequestId])
   @@index([changedById])
   @@map("leave_status_changes")
+}
+
+/// A partner agency that sends us candidates (T-307, D-038). Staff manage it; the agency itself
+/// signs in to the vendor portal through its own login, never as a `User` (T-701).
+model Vendor {
+  id           String       @id @default(uuid())
+  /// Human code, shown as VEN-0001.
+  code         Int          @unique @default(autoincrement())
+  /// Agency name.
+  name         String
+  city         String
+  contactName  String
+  /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). Not unique.
+  contactPhone String
+  contactEmail String?
+  /// GST number as given (15 characters); the API DTO checks the format.
+  gstin        String?
+  /// Free text, e.g. "8.33% of CTC, 30 days after joining". Payouts are not tracked (a later task).
+  payoutTerms  String?
+  status       VendorStatus @default(ACTIVE)
+  /// The staff member who manages this vendor: an active Manager or the Owner. Manager data scope
+  /// filters on it, and the candidates this vendor submits are owned by them.
+  ownerId      String
+  createdById  String
+  archivedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  owner      User        @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy  User        @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  candidates Candidate[]
+
+  @@index([ownerId])
+  @@index([createdById])
+  @@index([status])
+  @@index([createdAt])
+  @@map("vendors")
 }
