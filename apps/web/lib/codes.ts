@@ -17,3 +17,13 @@ export function candidateCode(code: number) {
 export function requirementCode(code: number) {
   return padded("REQ", code);
 }
+
+/** "INV-0001". */
+export function invoiceCode(code: number) {
+  return padded("INV", code);
+}
+
+/** "PMT-0001". */
+export function paymentCode(code: number) {
+  return padded("PMT", code);
+}

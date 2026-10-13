@@ -1,0 +1,103 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { INVOICE_WRITE_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { BillableJoiningPage } from './dto/billable-joining.response.js';
+import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
+import { InvoicePage, InvoiceResponse } from './dto/invoice.response.js';
+import { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
+import { ListInvoicesQuery } from './dto/list-invoices.query.js';
+import { VoidInvoiceDto } from './dto/void-invoice.dto.js';
+import { InvoicesService } from './invoices.service.js';
+
+/**
+ * Invoices raised from joinings (T-501, D-038). The Owner, Accounts and Managers read (the
+ * `invoices` NavItem; a Manager only their own clients', `invoiceScope`); only the Owner and
+ * Accounts raise and void. Out of scope = 404.
+ */
+@Controller('invoices')
+@Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+export class InvoicesController {
+  constructor(private readonly invoices: InvoicesService) {}
+
+  @Get()
+  @ApiOkResponse({ type: InvoicePage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListInvoicesQuery,
+  ): Promise<InvoicePage> {
+    return this.invoices.list(user, query);
+  }
+
+  // Declared before `:id`, which would otherwise take the path as an id.
+  @Get('billable-joinings')
+  @ApiOkResponse({ type: BillableJoiningPage })
+  billable(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListBillableJoiningsQuery,
+  ): Promise<BillableJoiningPage> {
+    return this.invoices.billable(user, query);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: InvoiceResponse })
+  @ApiNotFoundResponse({ description: 'This invoice was not found.' })
+  findOne(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<InvoiceResponse> {
+    return this.invoices.findOne(user, id);
+  }
+
+  @Post()
+  @Roles(...INVOICE_WRITE_ROLES)
+  @ApiCreatedResponse({ type: InvoiceResponse })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid input, or a joining that cannot be billed (not joined, still in its billing period, no fee) or a client or company GSTIN missing.',
+  })
+  @ApiNotFoundResponse({
+    description: 'The client or a joining was not found.',
+  })
+  @ApiConflictResponse({
+    description: 'A joining is already on a live invoice.',
+  })
+  raise(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateInvoiceDto,
+  ): Promise<InvoiceResponse> {
+    return this.invoices.raise(user, body);
+  }
+
+  @Post(':id/void')
+  @Roles(...INVOICE_WRITE_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: InvoiceResponse })
+  @ApiBadRequestResponse({ description: 'No reason given.' })
+  @ApiNotFoundResponse({ description: 'This invoice was not found.' })
+  @ApiConflictResponse({ description: 'This invoice is already void.' })
+  void(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: VoidInvoiceDto,
+  ): Promise<InvoiceResponse> {
+    return this.invoices.void(user, id, body.reason);
+  }
+}

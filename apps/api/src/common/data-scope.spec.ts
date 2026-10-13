@@ -3,16 +3,20 @@ import {
   announcementScope,
   attendancePeopleScope,
   attendanceScope,
+  billableJoiningScope,
   candidateScope,
   dailyFeedbackScope,
   clientContactScope,
   clientScope,
   expenseScope,
   interviewScope,
+  invoiceClientScope,
+  invoiceScope,
   joiningScope,
   leadScope,
   leaveScope,
   meetingScope,
+  paymentScope,
   payslipScope,
   peopleScope,
   requirementScope,
@@ -167,6 +171,34 @@ describe('data scope', () => {
       ['RECRUITER', NOTHING],
     ])('%s', (role, where) => {
       expect(payslipScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('invoiceClientScope (T-501, D-038)', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', { managerId: ME }],
+      ['TL', NOTHING],
+      ['RECRUITER', NOTHING],
+    ])('%s', (role, where) => {
+      expect(invoiceClientScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('invoiceScope, paymentScope and billableJoiningScope follow the client', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', { managerId: ME }],
+      ['TL', NOTHING],
+      ['RECRUITER', NOTHING],
+    ])('%s', (role, client) => {
+      expect(invoiceScope(as(role))).toEqual({ client });
+      expect(paymentScope(as(role))).toEqual({ invoice: { client } });
+      expect(billableJoiningScope(as(role))).toEqual({
+        submission: { requirement: { client } },
+      });
     });
   });
 
@@ -368,6 +400,10 @@ describe('data scope', () => {
     ['joiningScope', joiningScope],
     ['stageChangeScope', stageChangeScope],
     ['expenseScope', expenseScope],
+    ['invoiceClientScope', invoiceClientScope],
+    ['invoiceScope', invoiceScope],
+    ['paymentScope', paymentScope],
+    ['billableJoiningScope', billableJoiningScope],
     ['announcementScope', announcementScope],
     ['dailyFeedbackScope', dailyFeedbackScope],
     ['peopleScope', peopleScope],

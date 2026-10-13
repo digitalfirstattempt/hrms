@@ -1,0 +1,88 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import { unwrap } from "@/lib/api/errors";
+import type { components, operations } from "@/lib/api/schema";
+
+export type InvoiceSummary = components["schemas"]["InvoiceSummary"];
+export type Invoice = components["schemas"]["InvoiceResponse"];
+export type RaiseInvoiceBody = components["schemas"]["CreateInvoiceDto"];
+export type BillableJoining = components["schemas"]["BillableJoiningResponse"];
+export type CompanySettings = components["schemas"]["CompanySettingsResponse"];
+export type InvoiceListParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
+export type BillableParams = NonNullable<operations["InvoicesController_billable"]["parameters"]["query"]>;
+
+/** Every key of this module starts with the slug, so one invalidation refreshes the list, the open invoice and the billable list. */
+const INVOICES = "invoices";
+
+/** Payments shown in an invoice's sheet; the Payments page lists them all. */
+export const PAYMENTS_SHOWN = 20;
+
+/** One page of invoices (`GET /invoices`) with the invoiced and outstanding totals of every match. */
+export function useInvoices(params: InvoiceListParams) {
+  return useQuery({
+    queryKey: [INVOICES, "list", params],
+    queryFn: () => unwrap(api.GET("/invoices", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One invoice with its lines (`GET /invoices/:id`). */
+export function useInvoice(id: string) {
+  return useQuery({
+    queryKey: [INVOICES, "detail", id],
+    queryFn: () => unwrap(api.GET("/invoices/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** An invoice's payments, reversed ones included (`GET /payments?invoiceId=&includeReversed=true`), latest first. */
+export function useInvoicePayments(invoiceId: string) {
+  return useQuery({
+    queryKey: [INVOICES, "payments", invoiceId],
+    queryFn: () => unwrap(api.GET("/payments", { params: { query: { invoiceId, includeReversed: true, page: 1, pageSize: PAYMENTS_SHOWN } } })),
+  });
+}
+
+/** Joined candidates ready to invoice (`GET /invoices/billable-joinings`), oldest first. */
+export function useBillableJoinings(params: BillableParams, enabled: boolean) {
+  return useQuery({
+    queryKey: [INVOICES, "billable", params],
+    queryFn: () => unwrap(api.GET("/invoices/billable-joinings", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useRaiseInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RaiseInvoiceBody) => unwrap(api.POST("/invoices", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+  });
+}
+
+/** Voids an invoice (`POST /invoices/:id/void`): its joinings can be billed again. */
+export function useVoidInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(api.POST("/invoices/{id}/void", { params: { path: { id } }, body: { reason } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+  });
+}
+
+/** First Attempt's own GSTIN and state (`GET /company-settings`); only the Owner and Accounts may read it. */
+export function useCompanySettings(enabled: boolean) {
+  return useQuery({
+    queryKey: [INVOICES, "company-settings"],
+    queryFn: () => unwrap(api.GET("/company-settings")),
+    enabled,
+  });
+}
+
+export function useSaveCompanySettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { gstin: string; state: string }) => unwrap(api.PUT("/company-settings", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [INVOICES, "company-settings"] }),
+  });
+}

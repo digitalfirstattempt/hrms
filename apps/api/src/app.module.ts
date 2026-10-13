@@ -6,16 +6,19 @@ import { AuthModule } from './auth/auth.module.js';
 import { CandidatesModule } from './candidates/candidates.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { RequestedWithMiddleware } from './common/requested-with.middleware.js';
+import { CompanySettingsModule } from './company-settings/company-settings.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InterviewsModule } from './interviews/interviews.module.js';
+import { InvoicesModule } from './invoices/invoices.module.js';
 import { JoiningsModule } from './joinings/joinings.module.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MeetingsModule } from './meetings/meetings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
@@ -48,6 +51,9 @@ import { TasksModule } from './tasks/tasks.module.js';
     DashboardModule,
     InterviewsModule,
     JoiningsModule,
+    CompanySettingsModule,
+    InvoicesModule,
+    PaymentsModule,
   ],
 })
 export class AppModule implements NestModule {

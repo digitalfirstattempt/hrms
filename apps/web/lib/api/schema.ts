@@ -1220,6 +1220,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/company-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CompanySettingsController_get"];
+        put: operations["CompanySettingsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoicesController_list"];
+        put?: never;
+        post: operations["InvoicesController_raise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/billable-joinings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoicesController_billable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoicesController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoicesController_void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentsController_list"];
+        put?: never;
+        post: operations["PaymentsController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2502,6 +2630,227 @@ export interface components {
             /** @example 2026-11-03 */
             joiningDate: string;
             note?: string | null;
+        };
+        CompanySettingsResponse: {
+            gstin: string | null;
+            state: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        UpdateCompanySettingsDto: {
+            /** @example 27AAPFU0939F1ZV */
+            gstin: string;
+            /** @example Maharashtra */
+            state: string;
+        };
+        InvoiceClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        InvoiceFirstLine: {
+            candidateName: string;
+            requirementTitle: string;
+        };
+        InvoiceSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            client: components["schemas"]["InvoiceClient"];
+            /** Format: date */
+            invoiceDate: string;
+            /** Format: date */
+            dueDate: string;
+            subtotalPaise: number;
+            cgstPaise: number;
+            sgstPaise: number;
+            igstPaise: number;
+            totalPaise: number;
+            settledPaise: number;
+            outstandingPaise: number;
+            /** @enum {string} */
+            status: "ISSUED" | "VOID";
+            /** @enum {string} */
+            standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
+            lineCount: number;
+            firstLine: components["schemas"]["InvoiceFirstLine"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        InvoicePage: {
+            items: components["schemas"]["InvoiceSummary"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            invoicedPaise: number;
+            outstandingPaise: number;
+        };
+        BillableCandidate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        BillableRequirement: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
+        BillableClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            billingDays: number | null;
+        };
+        BillableJoiningResponse: {
+            /** Format: uuid */
+            joiningId: string;
+            /** Format: date */
+            joiningDate: string;
+            /** Format: date */
+            billableFrom: string;
+            candidate: components["schemas"]["BillableCandidate"];
+            requirement: components["schemas"]["BillableRequirement"];
+            client: components["schemas"]["BillableClient"];
+            feePaise: number | null;
+            blockedReason: string | null;
+        };
+        BillableJoiningPage: {
+            items: components["schemas"]["BillableJoiningResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        InvoiceLineResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            joiningId: string;
+            candidateName: string;
+            requirementTitle: string;
+            /** Format: date */
+            joiningDate: string;
+            feePaise: number;
+        };
+        InvoiceVoidResponse: {
+            reason: string;
+            voidedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            voidedAt: string;
+        };
+        InvoiceResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            client: components["schemas"]["InvoiceClient"];
+            /** Format: date */
+            invoiceDate: string;
+            /** Format: date */
+            dueDate: string;
+            subtotalPaise: number;
+            cgstPaise: number;
+            sgstPaise: number;
+            igstPaise: number;
+            totalPaise: number;
+            settledPaise: number;
+            outstandingPaise: number;
+            /** @enum {string} */
+            status: "ISSUED" | "VOID";
+            /** @enum {string} */
+            standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
+            lineCount: number;
+            firstLine: components["schemas"]["InvoiceFirstLine"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            receivedPaise: number;
+            tdsPaise: number;
+            clientGstin: string;
+            companyGstin: string;
+            interState: boolean;
+            gstRatePercent: number;
+            notes: string | null;
+            createdBy: components["schemas"]["PersonSummary"];
+            lines: components["schemas"]["InvoiceLineResponse"][];
+            voided: components["schemas"]["InvoiceVoidResponse"] | null;
+        };
+        CreateInvoiceDto: {
+            /** Format: uuid */
+            clientId: string;
+            /** @description The joinings to bill, from `GET /invoices/billable-joinings`. */
+            joiningIds: string[];
+            /** Format: date */
+            invoiceDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            notes?: string | null;
+        };
+        VoidInvoiceDto: {
+            /** @example Billed at the wrong fee. */
+            reason: string;
+        };
+        PaymentClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PaymentInvoice: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            client: components["schemas"]["PaymentClient"];
+            totalPaise: number;
+            outstandingPaise: number;
+        };
+        PaymentReversalResponse: {
+            reason: string;
+            reversedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            reversedAt: string;
+        };
+        PaymentResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            invoice: components["schemas"]["PaymentInvoice"];
+            amountPaise: number;
+            tdsPaise: number;
+            /** Format: date */
+            receivedOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference: string | null;
+            notes: string | null;
+            recordedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            reversed: components["schemas"]["PaymentReversalResponse"] | null;
+        };
+        PaymentPage: {
+            items: components["schemas"]["PaymentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totalAmountPaise: number;
+            totalTdsPaise: number;
+        };
+        RecordPaymentDto: {
+            /** Format: uuid */
+            invoiceId: string;
+            /** @example 4500000 */
+            amountPaise: number;
+            tdsPaise?: number | null;
+            /**
+             * Format: date
+             * @example 2026-10-13
+             */
+            receivedOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference?: string | null;
+            notes?: string | null;
+        };
+        ReversePaymentDto: {
+            /** @example Cheque bounced. */
+            reason: string;
         };
     };
     responses: never;
@@ -5773,6 +6122,389 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CompanySettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySettingsResponse"];
+                };
+            };
+            /** @description Only the Owner and Accounts read them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CompanySettingsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCompanySettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySettingsResponse"];
+                };
+            };
+            /** @description Invalid GSTIN or state. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner sets them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoicesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+                standing?: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
+                outstanding?: boolean;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePage"];
+                };
+            };
+        };
+    };
+    InvoicesController_raise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvoiceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description Invalid input, or a joining that cannot be billed (not joined, still in its billing period, no fee) or a client or company GSTIN missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client or a joining was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A joining is already on a live invoice. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoicesController_billable: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillableJoiningPage"];
+                };
+            };
+        };
+    };
+    InvoicesController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description This invoice was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoicesController_void: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInvoiceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This invoice was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This invoice is already void. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                invoiceId?: string;
+                clientId?: string;
+                method?: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+                from?: string;
+                to?: string;
+                includeReversed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentPage"];
+                };
+            };
+        };
+    };
+    PaymentsController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPaymentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            /** @description Invalid input, a date in the future, or more than is still due on the invoice. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This invoice was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The invoice is void. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            /** @description This payment was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReversePaymentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payment was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payment is already reversed. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

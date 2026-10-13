@@ -191,6 +191,43 @@ export function payslipScope(user: Caller): Prisma.PayslipWhereInput {
 }
 
 /**
+ * The clients whose invoices a caller may see (T-501, D-038): the Owner and Accounts (finance)
+ * all of them, a Manager the clients they manage (read only). TL and Recruiter none.
+ */
+export function invoiceClientScope(user: Caller): Prisma.ClientWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return {};
+    case 'MANAGER':
+      return { managerId: user.id };
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Invoices follow their client (`invoiceClientScope`). */
+export function invoiceScope(user: Caller): Prisma.InvoiceWhereInput {
+  return { client: invoiceClientScope(user) };
+}
+
+/** Payments follow their invoice (`invoiceScope`, T-502, D-039). */
+export function paymentScope(user: Caller): Prisma.PaymentWhereInput {
+  return { invoice: invoiceScope(user) };
+}
+
+/**
+ * The joinings finance may bill (T-501, D-038), by the client they were placed with. A finance-only
+ * view: `joiningScope` is unchanged and still gives Accounts no joinings (D-037).
+ */
+export function billableJoiningScope(user: Caller): Prisma.JoiningWhereInput {
+  return { submission: { requirement: { client: invoiceClientScope(user) } } };
+}
+
+/**
  * Announcements a caller may read (T-404, D-018). The audience follows the author: the Owner's
  * posts reach everyone; anyone else's reach the people up to two levels below them
  * (a TL's recruiters; a Manager's TLs, their recruiters and Accounts). So a caller sees posts by

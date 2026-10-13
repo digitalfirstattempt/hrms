@@ -100,3 +100,11 @@ export function formatAge(days: number) {
   if (days === 0) return "Today";
   return days === 1 ? "1 day" : `${days} days`;
 }
+
+/** `YYYY-MM` as its first and last day, for a list's `from` / `to`; anything else is `null`. */
+export function monthRange(month: string): { from: string; to: string } | null {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!match) return null;
+  const lastDay = new Date(Date.UTC(Number(match[1]), Number(match[2]), 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, "0")}` };
+}
