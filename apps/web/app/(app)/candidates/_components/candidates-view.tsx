@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isRecruiter } from "@fa/shared";
 import { Lock, Plus, Search, Users } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -47,7 +47,7 @@ export function CandidatesView() {
 function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   // A Recruiter only ever sees their own candidates, so there is nobody to filter by.
-  const canFilterOwner = me.role !== "RECRUITER";
+  const canFilterOwner = !isRecruiter(me.role);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

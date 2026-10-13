@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isOwner, isRecruiter } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope, taskScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
@@ -67,7 +68,7 @@ export function taskEditError(
   task: { assigneeId: string; createdById: string },
   dto: UpdateTaskDto,
 ): string | null {
-  if (caller.role === 'BOSS' || task.createdById === caller.id) return null;
+  if (isOwner(caller.role) || task.createdById === caller.id) return null;
   const statusOnly = Object.entries(dto).every(
     ([key, value]) => key === 'status' || value === undefined,
   );
@@ -259,7 +260,7 @@ export class TasksService {
   /** Archives a task (never deletes). Only its creator or the Owner. */
   async archive(caller: Caller, id: string): Promise<TaskResponse> {
     const task = await this.visible(caller, id);
-    if (caller.role !== 'BOSS' && task.createdById !== caller.id) {
+    if (!isOwner(caller.role) && task.createdById !== caller.id) {
       throw new ForbiddenException(
         'Only the person who created this task can remove it.',
       );
@@ -308,7 +309,7 @@ export class TasksService {
         'You can give tasks only to yourself or someone in your team.',
       );
     }
-    if (kind === 'FOLLOW_UP' && person.role !== 'RECRUITER') {
+    if (kind === 'FOLLOW_UP' && !isRecruiter(person.role)) {
       throw new BadRequestException('Follow-ups can only go to a recruiter.');
     }
   }

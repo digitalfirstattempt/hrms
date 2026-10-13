@@ -1,4 +1,4 @@
-import type { Role } from "@fa/shared";
+import { canManage, canSchedule, type Role } from "@fa/shared";
 import type { Employee } from "./queries";
 
 /**
@@ -6,12 +6,12 @@ import type { Employee } from "./queries";
  * buttons; the API enforces it.
  */
 export function canWriteRequirements(role: Role) {
-  return role === "BOSS" || role === "MANAGER";
+  return canManage(role);
 }
 
 /** Who may assign team leads and recruiters to a requirement: Owner, Managers and TLs (D-015). */
 export function canAssignRequirements(role: Role) {
-  return role === "BOSS" || role === "MANAGER" || role === "TL";
+  return canSchedule(role);
 }
 
 /**

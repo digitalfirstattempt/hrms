@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, type VendorStatus } from "@fa/shared";
+import { ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, isOwner, type VendorStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -39,11 +39,11 @@ export function VendorFormSheet({
 
 function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCancel: () => void; onSaved: (vendor: Vendor) => void }) {
   const me = useCurrentUser();
-  const isOwner = me.role === "BOSS";
+  const meIsOwner = isOwner(me.role);
   const create = useCreateVendor();
   const update = useUpdateVendor();
   const save = vendor ? update : create;
-  const managers = useManagerOptions(isOwner);
+  const managers = useManagerOptions(meIsOwner);
 
   const [status, setStatus] = useState<VendorStatus>(vendor?.status ?? "ACTIVE");
   // The Owner manages a vendor they leave unassigned, so "Me" is the default.
@@ -69,7 +69,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
       payoutTerms: text("payoutTerms") || null,
       status,
       // Only the Owner picks the manager; a Manager's vendors are always their own.
-      ...(isOwner ? { ownerId } : {}),
+      ...(meIsOwner ? { ownerId } : {}),
     };
     const onSuccess = (saved: Vendor) => {
       toast.success(vendor ? `${saved.name} updated.` : `${saved.name} added.`);
@@ -143,7 +143,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
         <Field id="payoutTerms" label="Payout terms">
           <Input id="payoutTerms" name="payoutTerms" maxLength={200} defaultValue={vendor?.payoutTerms ?? ""} placeholder="8.33% of CTC, 30 days after joining" />
         </Field>
-        {isOwner && (
+        {meIsOwner && (
           <Field id="ownerId" label="Manager" required>
             <Select value={ownerId} onValueChange={setOwnerId}>
               <SelectTrigger id="ownerId" className="w-full">

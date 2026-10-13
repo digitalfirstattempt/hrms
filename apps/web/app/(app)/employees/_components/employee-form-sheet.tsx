@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  canAssignRole,
   EMPLOYEE_TYPE_LABEL,
   EMPLOYEE_TYPES,
   isShiftExempt,
@@ -28,7 +29,7 @@ type Me = { id: string; role: Role };
 
 /** Roles the signed-in user may give out. The API checks it again. */
 function assignableRoles(me: Me): readonly Role[] {
-  return me.role === "BOSS" ? ROLES : ["TL", "RECRUITER"];
+  return ROLES.filter((role) => canAssignRole(me.role, role));
 }
 
 /** Create (no `employee`) or edit form, in a right-hand sheet. Only shown to the Owner and Managers. */

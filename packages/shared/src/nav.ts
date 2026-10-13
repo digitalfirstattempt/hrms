@@ -1,5 +1,5 @@
 import { SALARY_ROLES } from "./employees.js";
-import type { Role } from "./roles.js";
+import { MANAGEMENT_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
 
 /** Icon names are lucide-react component names; apps/web maps them to components. */
 export type NavIcon =
@@ -29,8 +29,8 @@ export interface NavSection {
 // except Attendance and Announcements, which every employee needs, and Employees, which every signed-in user may
 // read (T-401, D-013; only BOSS and MANAGER edit, enforced by the API), and Payroll, which shows salaries and so
 // follows SALARY_ROLES (T-504, D-027).
-const LEADERSHIP: Role[] = ["BOSS", "MANAGER"];
-const RECRUITING: Role[] = [...LEADERSHIP, "TL", "RECRUITER"];
+const LEADERSHIP: Role[] = [...MANAGEMENT_ROLES];
+const RECRUITING: Role[] = [...RECRUITING_ROLES];
 const LEADERSHIP_TL: Role[] = [...LEADERSHIP, "TL"];
 const LEADERSHIP_TL_ACCOUNTS: Role[] = [...LEADERSHIP_TL, "ACCOUNTS"];
 const LEADERSHIP_ACCOUNTS: Role[] = [...LEADERSHIP, "ACCOUNTS"];

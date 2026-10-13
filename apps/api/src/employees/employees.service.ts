@@ -7,7 +7,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  canAssignRole,
   canSeeSalary,
+  isOwner,
   REPORTS_TO,
   ROLE_LABEL,
   ROLES,
@@ -78,9 +80,6 @@ export const ORG_TREE_MAX = 2000;
 
 /** How far up a reporting chain the loop check walks. The role ladder is 4 levels deep. */
 const MAX_CHAIN_DEPTH = 10;
-
-/** Roles a Manager may create, edit or assign (T-401). */
-const MANAGER_ASSIGNABLE: readonly Role[] = ['TL', 'RECRUITER'];
 
 const HAS_REPORTS =
   "Move this person's reports to someone else first, then try again.";
@@ -199,8 +198,7 @@ export function shiftData(dto: {
 
 /** A Manager may only give out the TL and Recruiter roles; the Owner any role. */
 function assertCanAssignRole(caller: Caller, role: Role) {
-  if (caller.role === 'BOSS') return;
-  if (caller.role === 'MANAGER' && MANAGER_ASSIGNABLE.includes(role)) return;
+  if (canAssignRole(caller.role, role)) return;
   throw new ForbiddenException(
     'Managers can only add or edit team leads and recruiters.',
   );
@@ -371,7 +369,7 @@ export class EmployeesService {
     id: string,
     dto: SetSalaryDto,
   ): Promise<EmployeeResponse> {
-    if (id === caller.id && caller.role !== 'BOSS') {
+    if (id === caller.id && !isOwner(caller.role)) {
       throw new BadRequestException("You can't change your own salary.");
     }
     return this.prisma.$transaction(async (tx) => {
@@ -442,17 +440,16 @@ export class EmployeesService {
     let manager: (LineManager & { reportsToId: string | null }) | null = null;
     if (reportsToId) {
       // The Owner's scope is `{}`; Prisma treats `{}` inside `OR` as no match, so it skips the OR.
-      const assignable: Prisma.UserWhereInput =
-        caller.role === 'BOSS'
-          ? {}
-          : { OR: [{ id: caller.id }, userEditScope(caller)] };
+      const assignable: Prisma.UserWhereInput = isOwner(caller.role)
+        ? {}
+        : { OR: [{ id: caller.id }, userEditScope(caller)] };
       manager = await this.prisma.user.findFirst({
         where: { AND: [{ id: reportsToId }, assignable] },
         select: { id: true, role: true, archivedAt: true, reportsToId: true },
       });
       if (!manager) {
         throw new BadRequestException(
-          caller.role === 'BOSS'
+          isOwner(caller.role)
             ? 'That reporting manager was not found.'
             : 'Choose yourself or one of your own team leads as the reporting manager.',
         );

@@ -3,6 +3,7 @@
 import { CalendarDays, MapPin, MoreVertical, Pencil, Users, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { isOwner, type Role } from "@fa/shared";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -25,7 +26,7 @@ export function MeetingList({
   onParams,
   onEdit,
 }: {
-  me: { id: string; role: string };
+  me: { id: string; role: Role };
   when: MeetingWhen;
   page: number;
   pageSize: number;
@@ -35,7 +36,7 @@ export function MeetingList({
   const { data, isPending, error, isFetching } = useMeetings({ when, page, pageSize });
   const cancel = useCancelMeeting();
   const [cancelling, setCancelling] = useState<Meeting | null>(null);
-  const canChange = (meeting: Meeting) => me.role === "BOSS" || meeting.organizer.id === me.id;
+  const canChange = (meeting: Meeting) => isOwner(me.role) || meeting.organizer.id === me.id;
 
   const days: { day: string; label: string; meetings: Meeting[] }[] = [];
   for (const meeting of data?.items ?? []) {

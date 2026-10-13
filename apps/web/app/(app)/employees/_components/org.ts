@@ -1,4 +1,4 @@
-import { REPORTS_TO, type Role } from "@fa/shared";
+import { MANAGER_ASSIGNABLE_ROLES, REPORTS_TO, canManage, isOwner, type Role } from "@fa/shared";
 import type { OrgNode } from "./queries";
 
 /** Every node in the tree, parents before their reports. */
@@ -21,13 +21,13 @@ export function idsBelow(tree: OrgNode[], id: string): Set<string> {
  * which is the real check: the Owner edits everyone; a Manager the team leads and recruiters below them.
  */
 export function editableIds(tree: OrgNode[], me: { id: string; role: Role }): Set<string> {
-  if (me.role === "BOSS") return new Set(flattenTree(tree).map((n) => n.id));
-  if (me.role !== "MANAGER") return new Set();
+  if (isOwner(me.role)) return new Set(flattenTree(tree).map((n) => n.id));
+  if (!canManage(me.role)) return new Set();
   const below = findNode(tree, me.id);
   if (!below) return new Set();
   return new Set(
     flattenTree(below.reports)
-      .filter((n) => n.role === "TL" || n.role === "RECRUITER")
+      .filter((n) => MANAGER_ASSIGNABLE_ROLES.some((role) => role === n.role))
       .map((n) => n.id),
   );
 }
@@ -43,10 +43,10 @@ export function managerOptions(
   personId?: string,
 ): OrgNode[] {
   const expected = REPORTS_TO[role];
-  if (!expected || (me.role !== "BOSS" && me.role !== "MANAGER")) return [];
+  if (!expected || !canManage(me.role)) return [];
   const allowed = editableIds(tree, me);
   const excluded = personId ? idsBelow(tree, personId).add(personId) : new Set<string>();
   return flattenTree(tree).filter(
-    (n) => n.role === expected && (me.role === "BOSS" || n.id === me.id || allowed.has(n.id)) && !excluded.has(n.id),
+    (n) => n.role === expected && (isOwner(me.role) || n.id === me.id || allowed.has(n.id)) && !excluded.has(n.id),
   );
 }

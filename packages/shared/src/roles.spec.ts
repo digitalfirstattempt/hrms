@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { isRole, REPORTS_TO, ROLE_LABEL, ROLES, type Role } from "./roles.js";
+import {
+  canAssignRole,
+  canManage,
+  canSchedule,
+  isManager,
+  isOwner,
+  isRecruiter,
+  isRole,
+  MANAGEMENT_ROLES,
+  MANAGER_ASSIGNABLE_ROLES,
+  OWNER_ROLE,
+  RECRUITING_ROLES,
+  REPORTS_TO,
+  ROLE_LABEL,
+  ROLES,
+  SCHEDULING_ROLES,
+  type Role,
+} from "./roles.js";
 
 describe("REPORTS_TO", () => {
   it("has a line for every role and nothing else", () => {
@@ -49,6 +66,36 @@ describe("isRole", () => {
   it("rejects anything else", () => {
     for (const value of ["boss", "Owner", "", " BOSS", null, undefined, 1, {}, ["BOSS"]]) {
       expect(isRole(value)).toBe(false);
+    }
+  });
+});
+
+describe("role predicates", () => {
+  const who = (test: (role: Role) => boolean) => ROLES.filter(test);
+
+  it("pins who is the Owner and who is a Recruiter", () => {
+    expect(who(isOwner)).toEqual(["BOSS"]);
+    expect(who(isRecruiter)).toEqual(["RECRUITER"]);
+    expect(who(isManager)).toEqual(["MANAGER"]);
+    expect(OWNER_ROLE).toBe("BOSS");
+  });
+
+  it("pins who manages and who schedules", () => {
+    expect(who(canManage)).toEqual(["BOSS", "MANAGER"]);
+    expect(who(canSchedule)).toEqual(["BOSS", "MANAGER", "TL"]);
+  });
+
+  it("keeps the lists in step with the predicates", () => {
+    expect([...MANAGEMENT_ROLES]).toEqual(who(canManage));
+    expect([...SCHEDULING_ROLES]).toEqual(who(canSchedule));
+    expect([...RECRUITING_ROLES]).toEqual(ROLES.filter((role) => role !== "ACCOUNTS"));
+  });
+
+  it("lets the Owner give out any role and a Manager only the roles under them", () => {
+    expect(ROLES.every((role) => canAssignRole("BOSS", role))).toBe(true);
+    expect(ROLES.filter((role) => canAssignRole("MANAGER", role))).toEqual([...MANAGER_ASSIGNABLE_ROLES]);
+    for (const caller of ["TL", "RECRUITER", "ACCOUNTS"] as const) {
+      expect(ROLES.some((role) => canAssignRole(caller, role))).toBe(false);
     }
   });
 });

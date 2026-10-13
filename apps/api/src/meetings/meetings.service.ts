@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isOwner } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { meetingScope, peopleScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -220,7 +221,7 @@ export class MeetingsService {
       },
     });
     if (!meeting) throw new NotFoundException('This meeting was not found.');
-    if (caller.role !== 'BOSS' && meeting.organizerId !== caller.id) {
+    if (!isOwner(caller.role) && meeting.organizerId !== caller.id) {
       throw new ForbiddenException(
         'Only the person who set up this meeting can change it.',
       );

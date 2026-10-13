@@ -1,6 +1,6 @@
 "use client";
 
-import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL } from "@fa/shared";
+import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL, isRecruiter } from "@fa/shared";
 import { ArrowRightLeft, ChevronLeft, ChevronRight, IndianRupee, MoreVertical, Pencil, Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -157,7 +157,7 @@ export function EmployeeDirectory({
                                 <IndianRupee /> Set salary
                               </DropdownMenuItem>
                             )}
-                            {editable && employee.role === "RECRUITER" && (
+                            {editable && isRecruiter(employee.role) && (
                               <DropdownMenuItem onSelect={() => onMove(employee)}>
                                 <ArrowRightLeft /> Move to another team lead
                               </DropdownMenuItem>
