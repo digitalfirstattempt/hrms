@@ -124,6 +124,8 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
       education: text("education") || null,
       ownsTwoWheeler: TWO_WHEELER_VALUE[twoWheeler],
       notes: text("notes") || null,
+      // Only a vendor's candidate has someone to leave a remark for (T-701); the API refuses it otherwise.
+      ...(candidate?.vendor ? { vendorRemark: text("vendorRemark") || null } : {}),
     };
 
     const onSuccess = async (saved: Candidate) => {
@@ -273,6 +275,22 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
             </Select>
           </Field>
         </div>
+        {candidate?.vendor && (
+          <Field id="vendorRemark" label={`Remark for ${candidate.vendor.name}`}>
+            <Textarea
+              id="vendorRemark"
+              name="vendorRemark"
+              maxLength={500}
+              rows={2}
+              defaultValue={candidate.vendorRemark ?? ""}
+              placeholder="Round 1 on Monday at 11 am"
+              aria-describedby="vendorRemark-hint"
+            />
+            <p id="vendorRemark-hint" className="text-xs text-muted-foreground">
+              The vendor sees this in their portal next to the candidate. Keep internal notes below.
+            </p>
+          </Field>
+        )}
         <Field id="notes" label="Notes">
           <Textarea id="notes" name="notes" maxLength={5000} rows={4} defaultValue={candidate?.notes ?? ""} placeholder="What they are looking for, when to call" />
         </Field>

@@ -7,6 +7,7 @@ import type { components, operations } from "@/lib/api/schema";
 export type Vendor = components["schemas"]["VendorResponse"];
 export type CreateVendorBody = components["schemas"]["CreateVendorDto"];
 export type UpdateVendorBody = components["schemas"]["UpdateVendorDto"];
+export type CreateVendorLoginBody = components["schemas"]["CreateVendorLoginDto"];
 export type VendorListParams = NonNullable<operations["VendorsController_list"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open vendor. */
@@ -64,5 +65,23 @@ export function useArchiveVendor() {
     mutationFn: (id: string) => unwrap(api.POST("/vendors/{id}/archive", { params: { path: { id } } })),
     // Candidates show their vendor, so their cached lists refresh too.
     onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [VENDORS] }), queryClient.invalidateQueries({ queryKey: ["candidates"] })]),
+  });
+}
+
+/** Gives the vendor its portal login (`POST /vendors/:id/login`, T-701). One per vendor. */
+export function useCreateVendorLogin(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateVendorLoginBody) => unwrap(api.POST("/vendors/{id}/login", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/** Sets a new password on the vendor's login (`POST /vendors/:id/login/reset`); its open sessions end. */
+export function useResetVendorLogin(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) => unwrap(api.POST("/vendors/{id}/login/reset", { params: { path: { id } }, body: { password } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
   });
 }

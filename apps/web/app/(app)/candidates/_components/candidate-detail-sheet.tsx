@@ -117,6 +117,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ["Two-wheeler", candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No"],
     ["Owner", candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name],
     ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],
+    ["Remark for the vendor", candidate.vendor && candidate.vendorRemark],
     ["Notes", candidate.notes],
     ["Added", formatDateTime(candidate.createdAt)],
   ];

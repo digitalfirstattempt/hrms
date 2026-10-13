@@ -13,6 +13,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { vendorCode } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
+import { VendorLogin } from "./vendor-login";
 import { VendorStatusBadge } from "./vendor-status-badge";
 
 /** One vendor in a right-hand sheet: every field. Edit and archive for the Owner and Managers. */
@@ -130,6 +131,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
             </div>
           ))}
         </dl>
+        <VendorLogin vendor={vendor} canWrite={canWrite} />
       </div>
       <ArchiveDialog
         open={confirming}
