@@ -12,7 +12,9 @@ export function toDbDate(
   return new Date(`${value}T00:00:00.000Z`);
 }
 
-/** A `@db.Date` value as `YYYY-MM-DD`. */
+/** A `@db.Date` value as `YYYY-MM-DD`; `null` passes through. */
+export function fromDbDate(value: Date): string;
+export function fromDbDate(value: Date | null): string | null;
 export function fromDbDate(value: Date | null): string | null {
   return value?.toISOString().slice(0, 10) ?? null;
 }

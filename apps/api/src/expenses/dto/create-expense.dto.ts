@@ -13,19 +13,10 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { trim, trimOrNull } from '../../common/text.js';
 
 /** Largest single expense: ₹1 crore, in paise. Well inside a Postgres `integer`. */
 export const MAX_EXPENSE_PAISE = 1_000_000_000;
-
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
-
-/** Empty text means "not set". */
-const trimOrNull = ({ value }: { value: unknown }) => {
-  if (typeof value !== 'string') return value;
-  const trimmed = value.trim();
-  return trimmed === '' ? null : trimmed;
-};
 
 /** Logs an expense. It starts `PENDING`; the submitter is the session user, never the body. */
 export class CreateExpenseDto {

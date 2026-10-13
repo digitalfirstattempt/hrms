@@ -13,7 +13,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { trim, trimOrNull } from '../../common/transforms.js';
+import { trim, trimOrNull } from '../../common/text.js';
 
 /** An ISO date-time must end in `Z` or an offset, so it never depends on the server's time zone. */
 const WITH_OFFSET = /(Z|[+-]\d{2}:?\d{2})$/;

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { dailyFeedbackScope } from '../common/data-scope.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -38,22 +39,10 @@ type FeedbackRow = Prisma.DailyFeedbackGetPayload<{
   select: typeof FEEDBACK_SELECT;
 }>;
 
-/** The business day in India for an instant, as `YYYY-MM-DD` (`en-CA` formats dates that way). */
-const KOLKATA_DAY = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-export function businessDay(now: Date): string {
-  return KOLKATA_DAY.format(now);
-}
-
 function toResponse(row: FeedbackRow): FeedbackResponse {
   return {
     ...row,
-    date: row.date.toISOString().slice(0, 10),
+    date: fromDbDate(row.date),
     reviewedAt: row.reviewedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -101,7 +90,7 @@ export class FeedbackService {
     dto: CreateFeedbackDto,
     now = new Date(),
   ): Promise<FeedbackResponse> {
-    const date = new Date(`${businessDay(now)}T00:00:00.000Z`);
+    const date = toDbDate(indiaDay(now));
     const existing = await this.prisma.dailyFeedback.findFirst({
       where: { authorId: user.id, date },
       select: { id: true },

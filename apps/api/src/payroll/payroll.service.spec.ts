@@ -7,7 +7,6 @@ import {
 import type { Role } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
-  kolkataMonth,
   monthBounds,
   PAYROLL_RUN_MAX,
   PayrollService,
@@ -20,14 +19,6 @@ const as = (role: Role) => ({ id: ME, role });
 const NOTHING = { id: { in: [] } };
 /** 10 Oct 2026, 12:00 in India. */
 const NOW = new Date('2026-10-10T06:30:00Z');
-
-describe('kolkataMonth', () => {
-  it('is the month in India, not in UTC', () => {
-    // 31 Oct 2026, 20:00 UTC is already 1 Nov in India.
-    expect(kolkataMonth(new Date('2026-10-31T20:00:00Z'))).toBe('2026-11');
-    expect(kolkataMonth(NOW)).toBe('2026-10');
-  });
-});
 
 describe('monthBounds', () => {
   it('gives the first and last day as UTC midnights', () => {
@@ -350,6 +341,16 @@ describe('PayrollService', () => {
         alreadyGenerated: 1,
         missingSalary: 0,
       });
+    });
+
+    it('allows a month that has started in India but not yet in UTC', async () => {
+      // 31 Oct 2026, 20:00 UTC is already 1 Nov in India.
+      await service.run(
+        as('BOSS'),
+        '2026-11',
+        new Date('2026-10-31T20:00:00Z'),
+      );
+      expect(prisma.user.findMany).toHaveBeenCalled();
     });
 
     it("refuses a month that hasn't started in India", async () => {
