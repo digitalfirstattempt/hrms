@@ -3,7 +3,7 @@
 const ZONE = "Asia/Kolkata";
 
 const DATE_TIME = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: ZONE });
-const BUSINESS_DATE = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const BUSINESS_DAY = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const DATE_TIME_YEAR = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: ZONE });
 /** `en-CA` formats a date as `YYYY-MM-DD`. */
 const ISO_DAY = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: ZONE });
@@ -18,9 +18,13 @@ export function formatDateTimeWithYear(value: string) {
   return DATE_TIME_YEAR.format(new Date(value));
 }
 
-/** A `YYYY-MM-DD` business date as "Fri, 9 Oct 2026". It has no time, so it is read as UTC. */
-export function formatBusinessDate(value: string) {
-  return BUSINESS_DATE.format(new Date(`${value}T00:00:00Z`));
+/**
+ * A `YYYY-MM-DD` business date with its weekday, "Fri, 9 Oct, 2026" (ICU's en-IN pattern has a comma
+ * before the year). It has no time, so it is read as UTC. The short form without the weekday is
+ * `formatBusinessDate`; see `docs/design-system.md` → Dates.
+ */
+export function formatBusinessDay(value: string) {
+  return BUSINESS_DAY.format(new Date(`${value}T00:00:00Z`));
 }
 
 /** Today in India as `YYYY-MM-DD`, the same day the API stamps on new daily records. */

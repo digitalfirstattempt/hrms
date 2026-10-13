@@ -46,7 +46,7 @@ describe("kolkataDay", () => {
 
 describe("formatDay, formatTime, formatDayAndTime", () => {
   it("show an instant in India time", () => {
-    // ICU's en-IN pattern puts a comma before the year; the doc comment says "Fri, 9 Oct 2026" (T-034).
+    // ICU's en-IN pattern puts a comma before the year (T-034).
     expect(formatDay(LATE_EVENING_UTC)).toBe("Sat, 10 Oct, 2026");
     expect(formatTime("2026-10-09T04:30:00.000Z")).toBe("10:00 am");
     expect(formatTime(LATE_EVENING_UTC)).toBe("12:30 am");

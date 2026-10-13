@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatBusinessDate, formatDateTime, formatDateTimeWithYear, todayInIndia } from "./datetime";
+import { formatBusinessDay, formatDateTime, formatDateTimeWithYear, todayInIndia } from "./datetime";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -21,11 +21,11 @@ describe("formatDateTimeWithYear", () => {
   });
 });
 
-describe("formatBusinessDate", () => {
+describe("formatBusinessDay", () => {
   it("shows a business date with its weekday and no time zone shift", () => {
-    // ICU's en-IN pattern puts a comma before the year; the doc comment says "Fri, 9 Oct 2026" (T-034).
-    expect(formatBusinessDate("2026-10-09")).toBe("Fri, 9 Oct, 2026");
-    expect(formatBusinessDate("2026-01-01")).toBe("Thu, 1 Jan, 2026");
+    // ICU's en-IN pattern puts a comma before the year (T-034).
+    expect(formatBusinessDay("2026-10-09")).toBe("Fri, 9 Oct, 2026");
+    expect(formatBusinessDay("2026-01-01")).toBe("Thu, 1 Jan, 2026");
   });
 });
 

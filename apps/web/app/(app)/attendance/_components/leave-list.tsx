@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDay } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { LEAVE_TONE, leaveCode } from "./format";
 import { LeaveDetailSheet } from "./leave-detail-sheet";
@@ -80,8 +80,8 @@ export function LeaveList({ lead }: { lead: boolean }) {
                   )}
                   <TableCell className="whitespace-nowrap">
                     <span className="block">
-                      {formatBusinessDate(leave.startDate)}
-                      {leave.endDate !== leave.startDate && ` – ${formatBusinessDate(leave.endDate)}`}
+                      {formatBusinessDay(leave.startDate)}
+                      {leave.endDate !== leave.startDate && ` – ${formatBusinessDay(leave.endDate)}`}
                     </span>
                     <span className="block font-mono text-xs text-muted-foreground">{leaveCode(leave.code)}</span>
                   </TableCell>

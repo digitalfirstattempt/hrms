@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { LEAVE_TONE, leaveCode } from "./format";
 import { useChangeLeave, type Leave } from "./queries";
 
@@ -53,8 +53,8 @@ function LeaveDetail({ leave, onDone }: { leave: Leave; onDone: () => void }) {
       <SheetHeader>
         <p className="font-mono text-xs text-muted-foreground">{leaveCode(leave.code)}</p>
         <SheetTitle>
-          {formatBusinessDate(leave.startDate)}
-          {leave.endDate !== leave.startDate && ` – ${formatBusinessDate(leave.endDate)}`}
+          {formatBusinessDay(leave.startDate)}
+          {leave.endDate !== leave.startDate && ` – ${formatBusinessDay(leave.endDate)}`}
         </SheetTitle>
         <SheetDescription>
           {leave.person.name} · {ROLE_LABEL[leave.person.role]} · {leave.days} {leave.days === 1 ? "day" : "days"}

@@ -8,7 +8,10 @@ const TIME = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digi
 const DAY_KEY = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: TIME_ZONE });
 const DAY_AND_TIME = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE });
 
-/** `YYYY-MM-DD` business date as "9 Oct 2026". It has no time, so it is read as UTC. */
+/**
+ * `YYYY-MM-DD` business date as "9 Oct 2026", or "—" for no date. It has no time, so it is read as
+ * UTC. With the weekday ("Fri, 9 Oct, 2026") it is `formatBusinessDay`; see `docs/design-system.md` → Dates.
+ */
 export function formatBusinessDate(value: string | null) {
   return value ? BUSINESS_DATE.format(new Date(`${value}T00:00:00Z`)) : "—";
 }
@@ -23,7 +26,7 @@ export function kolkataDay(iso: string) {
   return DAY_KEY.format(new Date(iso));
 }
 
-/** An instant's day as "Fri, 9 Oct 2026". */
+/** An instant's India day with its weekday, "Fri, 9 Oct, 2026" (ICU's en-IN pattern has a comma before the year). */
 export function formatDay(iso: string) {
   return DAY.format(new Date(iso));
 }
