@@ -339,6 +339,8 @@ describe('Joinings (e2e)', () => {
       );
       expect(page.body).toMatchObject({ page: 1, pageSize: 1 });
       await get(tlCookie, '/joinings?month=2031-13').expect(400);
+      await get(tlCookie, '/joinings?from=2026-02-31').expect(400);
+      await get(tlCookie, '/joinings?to=2026-13-45').expect(400);
     });
 
     it('follows data scope: Manager sees it, another TL and Accounts do not', async () => {

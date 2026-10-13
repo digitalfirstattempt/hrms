@@ -75,6 +75,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
           <Field id="candidate-search" label="Selected candidate" required error={pickError}>
             <SubmissionPicker
               id="candidate-search"
+              error={pickError}
               stage="SELECTED"
               value={submissionId}
               onChange={(id) => {

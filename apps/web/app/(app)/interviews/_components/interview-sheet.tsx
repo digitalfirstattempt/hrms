@@ -82,6 +82,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           <Field id="candidate-search" label="Candidate" required error={pickError}>
             <SubmissionPicker
               id="candidate-search"
+              error={pickError}
               value={submissionId}
               onChange={(id) => {
                 setSubmissionId(id);

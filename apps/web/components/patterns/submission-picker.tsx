@@ -3,6 +3,7 @@
 import { type Stage } from "@fa/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
+import { invalidProps } from "@/components/patterns/field";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -14,9 +15,9 @@ const PICKER_SIZE = 6;
 
 /**
  * Picks one candidate in the pipeline (a submission) by searching candidate, job or client
- * (`GET /submissions?q=`, optionally one `stage`). Used by Interviews and Joinings.
+ * (`GET /submissions?q=`, optionally one `stage`). Pass the `Field`'s `error` so the search box is marked invalid. Used by Interviews and Joinings.
  */
-export function SubmissionPicker({ id, value, onChange, stage }: { id: string; value: string; onChange: (id: string) => void; stage?: Stage }) {
+export function SubmissionPicker({ id, value, onChange, stage, error: fieldError = null }: { id: string; value: string; onChange: (id: string) => void; stage?: Stage; error?: string | null }) {
   const [text, setText] = useState("");
   const q = useDeferredValue(text.trim());
   const { data, isPending, error } = useQuery({
@@ -26,7 +27,7 @@ export function SubmissionPicker({ id, value, onChange, stage }: { id: string; v
 
   return (
     <div className="grid min-w-0 gap-2">
-      <Input id={id} type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search candidate, job or client" autoComplete="off" />
+      <Input id={id} type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search candidate, job or client" autoComplete="off" {...invalidProps(id, fieldError)} />
       {error ? (
         <p role="alert" className="text-xs text-danger">
           Could not load candidates. Try again.
