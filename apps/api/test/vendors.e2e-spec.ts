@@ -35,6 +35,7 @@ type Vendor = {
   status: string;
   owner: { id: string; role: string };
   candidatesCount: number;
+  login: { email: string } | null;
   archivedAt: string | null;
 };
 
@@ -150,6 +151,9 @@ describe('Vendors (e2e)', () => {
         OR: [{ vendorId: { in: vendorIds } }, { ownerId: { in: userIds } }],
       },
     });
+    await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
@@ -186,6 +190,7 @@ describe('Vendors (e2e)', () => {
         status: 'ACTIVE',
         owner: { id: manager.id, role: 'MANAGER' },
         candidatesCount: 0,
+        login: null,
         archivedAt: null,
       });
       expect(res.body.code).toEqual(expect.any(Number));
@@ -291,6 +296,8 @@ describe('Vendors (e2e)', () => {
       for (const [method, path] of [
         ['patch', `/vendors/${vendor.id}`],
         ['post', `/vendors/${vendor.id}/archive`],
+        ['post', `/vendors/${vendor.id}/login`],
+        ['post', `/vendors/${vendor.id}/login/reset`],
       ] as const) {
         const res = await (method === 'patch'
           ? patch(accountsCookie, path, { city: 'Delhi' })
@@ -425,6 +432,94 @@ describe('Vendors (e2e)', () => {
     });
   });
 
+  describe('portal login (staff side)', () => {
+    it('creates one login per vendor and resets its password; the hash is never returned', async () => {
+      const { managerCookie } = await org();
+      const vendor = await addVendor(managerCookie);
+      const email = `Deepa+${randomUUID()}@Agency.test`;
+      const res = await post(managerCookie, `/vendors/${vendor.id}/login`, {
+        email,
+        password: 'first-password',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body.login).toMatchObject({ email: email.toLowerCase() });
+      expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+      expect(JSON.stringify(res.body)).not.toContain('first-password');
+
+      const again = await post(managerCookie, `/vendors/${vendor.id}/login`, {
+        email: `x+${randomUUID()}@agency.test`,
+        password: 'another-password',
+      });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe(
+        'This vendor already has a portal login.',
+      );
+
+      const reset = await post(
+        managerCookie,
+        `/vendors/${vendor.id}/login/reset`,
+        {
+          password: 'second-password',
+        },
+      );
+      expect(reset.status).toBe(200);
+      const stored = await prisma.vendorUser.findUniqueOrThrow({
+        where: { vendorId: vendor.id },
+        select: { passwordHash: true },
+      });
+      expect(stored.passwordHash).toMatch(/^\$argon2id\$/);
+    });
+
+    it('refuses an email another vendor already uses, a short password and a reset with no login', async () => {
+      const { managerCookie } = await org();
+      const first = await addVendor(managerCookie);
+      const second = await addVendor(managerCookie);
+      const email = `deepa+${randomUUID()}@agency.test`;
+      await post(managerCookie, `/vendors/${first.id}/login`, {
+        email,
+        password: 'first-password',
+      }).expect(201);
+      const taken = await post(managerCookie, `/vendors/${second.id}/login`, {
+        email: email.toUpperCase(),
+        password: 'second-password',
+      });
+      expect(taken.status).toBe(409);
+      expect(taken.body.message).toBe(
+        'Another vendor already signs in with this email.',
+      );
+      const short = await post(managerCookie, `/vendors/${second.id}/login`, {
+        email: `deepa+${randomUUID()}@agency.test`,
+        password: 'short',
+      });
+      expect(short.status).toBe(400);
+      const none = await post(
+        managerCookie,
+        `/vendors/${second.id}/login/reset`,
+        {
+          password: 'second-password',
+        },
+      );
+      expect(none.status).toBe(404);
+    });
+
+    it("another manager's vendor and an archived vendor get 404", async () => {
+      const { managerCookie, otherManagerCookie } = await org();
+      const vendor = await addVendor(managerCookie);
+      const body = {
+        email: `deepa+${randomUUID()}@agency.test`,
+        password: 'first-password',
+      };
+      expect(
+        (await post(otherManagerCookie, `/vendors/${vendor.id}/login`, body))
+          .status,
+      ).toBe(404);
+      await post(managerCookie, `/vendors/${vendor.id}/archive`).expect(200);
+      expect(
+        (await post(managerCookie, `/vendors/${vendor.id}/login`, body)).status,
+      ).toBe(404);
+    });
+  });
+
   describe('candidates show their vendor', () => {
     it('the candidate list and detail name the vendor that submitted them; others show null', async () => {
       const { manager, managerCookie } = await org();
@@ -435,6 +530,7 @@ describe('Vendors (e2e)', () => {
           phone: randomPhone(),
           ownerId: manager.id,
           vendorId: vendor.id,
+          vendorConsentAt: new Date(),
         },
         select: { id: true },
       });
@@ -461,6 +557,47 @@ describe('Vendors (e2e)', () => {
 
       const count = await get(managerCookie, `/vendors/${vendor.id}`);
       expect(count.body.candidatesCount).toBe(1);
+    });
+
+    it('staff leave a remark for the vendor on a vendor candidate only', async () => {
+      const { manager, managerCookie } = await org();
+      const vendor = await addVendor(managerCookie);
+      const submitted = await prisma.candidate.create({
+        data: {
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId: manager.id,
+          vendorId: vendor.id,
+          vendorConsentAt: new Date(),
+        },
+        select: { id: true },
+      });
+      const set = await patch(managerCookie, `/candidates/${submitted.id}`, {
+        vendorRemark: '  Round 1 on Monday  ',
+      });
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(set.body.vendorRemark).toBe('Round 1 on Monday');
+      const cleared = await patch(
+        managerCookie,
+        `/candidates/${submitted.id}`,
+        {
+          vendorRemark: '',
+        },
+      );
+      expect(cleared.body.vendorRemark).toBeNull();
+
+      const staffOwn = await post(managerCookie, '/candidates', {
+        name: 'Deepa',
+        phone: randomPhone(),
+      });
+      const refused = await patch(
+        managerCookie,
+        `/candidates/${staffOwn.body.id}`,
+        {
+          vendorRemark: 'Hello',
+        },
+      );
+      expect(refused.status).toBe(400);
     });
   });
 });

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@fa/shared';
+import { AUDIENCE_KEY } from './audience.decorator.js';
 import { IS_PUBLIC } from './public.decorator.js';
 import { ROLES_KEY } from './roles.decorator.js';
 import type { SessionRequest } from './session.guard.js';
@@ -22,6 +23,10 @@ export class RolesGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) {
+      return true;
+    }
+    // A vendor-portal route has no staff user and no roles (T-701, D-038): its principal is the vendor.
+    if (this.reflector.getAllAndOverride<string>(AUDIENCE_KEY, targets)) {
       return true;
     }
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(

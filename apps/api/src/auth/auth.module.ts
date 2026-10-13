@@ -8,6 +8,8 @@ import { Clock, LoginThrottle } from './login-throttle.js';
 import { RolesGuard } from './roles.guard.js';
 import { SessionGuard } from './session.guard.js';
 import { jwtSecret, sessionTtlSeconds } from './session.js';
+import { VendorAuthController } from './vendor-auth.controller.js';
+import { VendorAuthService } from './vendor-auth.service.js';
 
 @Module({
   imports: [
@@ -23,10 +25,11 @@ import { jwtSecret, sessionTtlSeconds } from './session.js';
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, VendorAuthController],
   // Order matters: SessionGuard sets request.user, then RolesGuard checks its role.
   providers: [
     AuthService,
+    VendorAuthService,
     Clock,
     LoginThrottle,
     { provide: APP_GUARD, useClass: SessionGuard },

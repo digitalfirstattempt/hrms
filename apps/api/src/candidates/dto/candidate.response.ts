@@ -78,6 +78,10 @@ export class CandidateResponse {
   @ApiProperty({ type: CandidateVendorSummary, nullable: true })
   vendor: CandidateVendorSummary | null;
 
+  /** A message from staff to the vendor, shown in the vendor's "My submissions". Only on a vendor's candidate. */
+  @ApiProperty({ type: String, nullable: true })
+  vendorRemark: string | null;
+
   /** The current resume; the file itself is `GET /candidates/:id/resume`. */
   @ApiProperty({ type: CandidateResumeResponse, nullable: true })
   resume: CandidateResumeResponse | null;

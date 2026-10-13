@@ -36,8 +36,16 @@ import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
+/** Who a new candidate belongs to: only its `id` (the owner) is read. */
+type Owner = Pick<SessionUser, 'id'>;
+
+/** Set when a vendor submits the candidate through the portal (T-701, D-038). */
+export type VendorOrigin = { vendorId: string; vendorConsentAt: Date };
+
 const NOT_FOUND = 'This candidate was not found.';
 const NO_RESUME = 'This candidate has no resume yet.';
+const NOT_A_VENDOR_CANDIDATE =
+  'This candidate was not submitted by a vendor, so there is no vendor to leave a remark for.';
 const NO_FILE = 'Choose a resume file to upload.';
 const EMPTY_FILE = 'The resume file is empty.';
 const WRONG_TYPE = 'The resume must be a PDF, DOC or DOCX file.';
@@ -64,6 +72,7 @@ const CANDIDATE_SELECT = {
   ownsTwoWheeler: true,
   notes: true,
   vendor: { select: { id: true, code: true, name: true } },
+  vendorRemark: true,
   resumeFileName: true,
   resumeMimeType: true,
   resumeSizeBytes: true,
@@ -245,18 +254,21 @@ export class CandidatesService {
   }
 
   /**
-   * Adds a candidate owned by the caller. A taken phone or email is 409. Pass `db` to write inside
-   * the caller's `$transaction` (lead conversion, T-306); the duplicate check runs either way.
+   * Adds a candidate owned by `owner` (the caller; for a vendor's submission the vendor's staff
+   * owner, T-701). A taken phone or email is 409. Pass `db` to write inside the caller's
+   * `$transaction` (lead conversion, T-306); the duplicate check runs either way. `vendor` marks
+   * the candidate as submitted by that vendor, with the consent time.
    */
   async create(
-    caller: Caller,
+    owner: Owner,
     dto: CreateCandidateDto,
     db: Prisma.TransactionClient = this.prisma,
+    vendor?: VendorOrigin,
   ): Promise<CandidateResponse> {
     await this.assertUnique(dto.phone, dto.email);
     try {
       const row = await db.candidate.create({
-        data: { ...dto, ownerId: caller.id },
+        data: { ...dto, ownerId: owner.id, ...vendor },
         select: CANDIDATE_SELECT,
       });
       return toResponse(row);
@@ -273,6 +285,15 @@ export class CandidatesService {
     dto: UpdateCandidateDto,
   ): Promise<CandidateResponse> {
     await this.findInScope(caller, id);
+    if (dto.vendorRemark !== undefined && dto.vendorRemark !== null) {
+      const current = await this.prisma.candidate.findFirst({
+        where: { id },
+        select: { vendorId: true },
+      });
+      if (!current?.vendorId) {
+        throw new BadRequestException(NOT_A_VENDOR_CANDIDATE);
+      }
+    }
     await this.assertUnique(dto.phone, dto.email, id);
     try {
       const row = await this.prisma.candidate.update({
@@ -312,6 +333,18 @@ export class CandidatesService {
     file: UploadedResume | undefined,
   ): Promise<CandidateResumeResponse> {
     await this.findInScope(caller, id);
+    return this.storeResume(id, file);
+  }
+
+  /**
+   * The checks and the replace of `uploadResume` without the scope check, for a caller whose
+   * access to candidate `id` was already decided: staff by `candidateScope`, a vendor by owning
+   * the submission (T-701).
+   */
+  async storeResume(
+    id: string,
+    file: UploadedResume | undefined,
+  ): Promise<CandidateResumeResponse> {
     if (!file) throw new BadRequestException(NO_FILE);
     if (file.size === 0) throw new BadRequestException(EMPTY_FILE);
     if (file.size > RESUME_MAX_BYTES) {

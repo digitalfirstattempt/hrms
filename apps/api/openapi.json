@@ -82,6 +82,81 @@
         ]
       }
     },
+    "/vendor-portal/auth/login": {
+      "post": {
+        "operationId": "VendorAuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Email or password is incorrect."
+          },
+          "429": {
+            "description": "Too many failed sign-ins for this email or IP. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorAuth"
+        ]
+      }
+    },
+    "/vendor-portal/auth/logout": {
+      "post": {
+        "operationId": "VendorAuthController_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "VendorAuth"
+        ]
+      }
+    },
+    "/vendor-portal/auth/me": {
+      "get": {
+        "operationId": "VendorAuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorAuth"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -4842,6 +4917,253 @@
           "Vendors"
         ]
       }
+    },
+    "/vendors/{id}/login": {
+      "post": {
+        "operationId": "VendorsController_createLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendorLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid email or password."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          },
+          "409": {
+            "description": "The vendor already has a login, or the email is taken."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/login/reset": {
+      "post": {
+        "operationId": "VendorsController_resetLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetVendorLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid password."
+          },
+          "404": {
+            "description": "Not found, outside your vendors, or no login yet."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendor-portal/submissions": {
+      "get": {
+        "operationId": "VendorPortalController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSubmissionPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPortalController_submit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitCandidateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "409": {
+            "description": "We already have a candidate with this phone number or email."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
+    "/vendor-portal/submissions/{id}/resume": {
+      "put": {
+        "operationId": "VendorPortalController_uploadResume",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, DOC or DOCX, at most 2 MB. Replaces the current resume.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateResumeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/DOC/DOCX, or larger than 2 MB."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not found or not your submission."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
     }
   },
   "info": {
@@ -4906,6 +5228,34 @@
           "email",
           "role",
           "reportsToId"
+        ]
+      },
+      "VendorSessionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "contactName",
+          "email"
         ]
       },
       "HealthResponse": {
@@ -5705,6 +6055,10 @@
               }
             ]
           },
+          "vendorRemark": {
+            "type": "string",
+            "nullable": true
+          },
           "resume": {
             "nullable": true,
             "type": "object",
@@ -5743,6 +6097,7 @@
           "ownsTwoWheeler",
           "notes",
           "vendor",
+          "vendorRemark",
           "resume",
           "owner",
           "createdAt",
@@ -5961,6 +6316,11 @@
           "notes": {
             "type": "string",
             "nullable": true
+          },
+          "vendorRemark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
           }
         }
       },
@@ -9372,6 +9732,22 @@
           "joiningDate"
         ]
       },
+      "VendorLoginSummary": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "email",
+          "createdAt"
+        ]
+      },
       "VendorResponse": {
         "type": "object",
         "properties": {
@@ -9421,6 +9797,15 @@
           "candidatesCount": {
             "type": "integer"
           },
+          "login": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorLoginSummary"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -9444,6 +9829,7 @@
           "status",
           "owner",
           "candidatesCount",
+          "login",
           "createdAt",
           "archivedAt"
         ]
@@ -9575,6 +9961,205 @@
             "format": "uuid"
           }
         }
+      },
+      "CreateVendorLoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "contact@agency.example"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "ResetVendorLoginDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
+      "VendorSubmissionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "integer",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedCtcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "noticePeriodDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "resume": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateResumeResponse"
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "email",
+          "currentLocation",
+          "experienceMonths",
+          "currentCtcPaise",
+          "expectedCtcPaise",
+          "noticePeriodDays",
+          "resume",
+          "stage",
+          "remark",
+          "submittedAt"
+        ]
+      },
+      "VendorSubmissionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSubmissionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SubmitCandidateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "expectedCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "currentLocation": {
+            "type": "string",
+            "example": "Pune"
+          },
+          "experienceMonths": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "noticePeriodDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "consent": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "currentLocation",
+          "experienceMonths",
+          "currentCtcPaise",
+          "noticePeriodDays",
+          "consent"
+        ]
       }
     }
   }

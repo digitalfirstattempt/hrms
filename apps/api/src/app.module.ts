@@ -21,6 +21,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
 import { SubmissionsModule } from './submissions/submissions.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { VendorPortalModule } from './vendor-portal/vendor-portal.module.js';
 import { VendorsModule } from './vendors/vendors.module.js';
 
 @Module({
@@ -50,6 +51,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     InterviewsModule,
     JoiningsModule,
     VendorsModule,
+    VendorPortalModule,
   ],
 })
 export class AppModule implements NestModule {

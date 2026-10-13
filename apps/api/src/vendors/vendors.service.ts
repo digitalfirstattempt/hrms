@@ -1,26 +1,37 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { hashPassword } from '../auth/password.js';
 import { vendorScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import { normalizePhone } from '../candidates/phone.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery, VendorSort } from './dto/list-vendors.query.js';
 import type { UpdateVendorDto } from './dto/update-vendor.dto.js';
+import type {
+  CreateVendorLoginDto,
+  ResetVendorLoginDto,
+} from './dto/vendor-login.dto.js';
 import type { VendorPage, VendorResponse } from './dto/vendor.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This vendor was not found.';
+export const LOGIN_EXISTS = 'This vendor already has a portal login.';
+export const NO_LOGIN = 'This vendor has no portal login yet.';
+export const LOGIN_EMAIL_TAKEN =
+  'Another vendor already signs in with this email.';
 
-/** The fields of `VendorResponse`. */
+/** The fields of `VendorResponse`. Never select `passwordHash`. */
 const VENDOR_SELECT = {
   id: true,
   code: true,
@@ -34,6 +45,7 @@ const VENDOR_SELECT = {
   status: true,
   owner: { select: PERSON_SELECT },
   _count: { select: { candidates: { where: { archivedAt: null } } } },
+  login: { select: { email: true, createdAt: true } },
   createdAt: true,
   archivedAt: true,
 } satisfies Prisma.VendorSelect;
@@ -76,10 +88,13 @@ export function ownerIdFor(
 }
 
 function toResponse(row: VendorRow): VendorResponse {
-  const { _count, archivedAt, createdAt, ...fields } = row;
+  const { _count, login, archivedAt, createdAt, ...fields } = row;
   return {
     ...fields,
     candidatesCount: _count.candidates,
+    login: login
+      ? { email: login.email, createdAt: login.createdAt.toISOString() }
+      : null,
     createdAt: createdAt.toISOString(),
     archivedAt: archivedAt?.toISOString() ?? null,
   };
@@ -87,7 +102,8 @@ function toResponse(row: VendorRow): VendorResponse {
 
 /**
  * Vendors, the partner agencies (T-307, D-038). Reads follow `vendorScope`, writes need an active
- * vendor in scope (else 404).
+ * vendor in scope (else 404). The portal login (T-701) is created and reset here, by the Owner
+ * and Managers; the vendor itself signs in through `VendorPortal*` in `src/vendor-portal/`.
  */
 @Injectable()
 export class VendorsService {
@@ -174,7 +190,8 @@ export class VendorsService {
   }
 
   /**
-   * Archives a vendor (never deletes). The candidates it submitted stay, with their vendor shown.
+   * Archives a vendor (never deletes). Its portal login stops working at once (the vendor session
+   * is read fresh on every request); the candidates it submitted stay, with their vendor shown.
    */
   async archive(caller: Caller, id: string): Promise<VendorResponse> {
     await this.editable(caller, id);
@@ -184,6 +201,64 @@ export class VendorsService {
       select: VENDOR_SELECT,
     });
     return toResponse(row);
+  }
+
+  /** Gives an active vendor in scope its portal login. One per vendor; the email is unique. */
+  async createLogin(
+    caller: Caller,
+    id: string,
+    dto: CreateVendorLoginDto,
+  ): Promise<VendorResponse> {
+    await this.editable(caller, id);
+    const existing = await this.prisma.vendorUser.findFirst({
+      where: { OR: [{ vendorId: id }, { email: dto.email }] },
+      select: { vendorId: true },
+    });
+    if (existing) {
+      throw new ConflictException(
+        existing.vendorId === id ? LOGIN_EXISTS : LOGIN_EMAIL_TAKEN,
+      );
+    }
+    const passwordHash = await hashPassword(dto.password);
+    try {
+      await this.prisma.vendorUser.create({
+        data: {
+          vendorId: id,
+          email: dto.email,
+          passwordHash,
+          createdById: caller.id,
+        },
+        select: { id: true },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      // Lost a race for the vendor's one login or for the email.
+      const taken = await this.prisma.vendorUser.findFirst({
+        where: { vendorId: id },
+        select: { id: true },
+      });
+      throw new ConflictException(taken ? LOGIN_EXISTS : LOGIN_EMAIL_TAKEN);
+    }
+    return this.findOne(caller, id);
+  }
+
+  /**
+   * Sets a new password on the vendor's login. Open sessions of that login stop working: the
+   * session token carries the login's `updatedAt`, which this write changes (`VendorAuthService`).
+   */
+  async resetLogin(
+    caller: Caller,
+    id: string,
+    dto: ResetVendorLoginDto,
+  ): Promise<VendorResponse> {
+    await this.editable(caller, id);
+    const passwordHash = await hashPassword(dto.password);
+    const result = await this.prisma.vendorUser.updateMany({
+      where: { vendorId: id },
+      data: { passwordHash },
+    });
+    if (result.count === 0) throw new NotFoundException(NO_LOGIN);
+    return this.findOne(caller, id);
   }
 
   /** An active vendor in the caller's scope, or 404. Writes start here. */

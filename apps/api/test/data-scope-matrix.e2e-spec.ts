@@ -27,6 +27,7 @@ import {
   submissionScope,
   taskScope,
   userEditScope,
+  vendorCandidateScope,
   vendorScope,
 } from './../src/common/data-scope.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -427,6 +428,7 @@ describe('Data scope role matrix (e2e)', () => {
           phone: randomPhone(),
           ownerId: mgrA.id,
           vendorId: vendorA.id,
+          vendorConsentAt: new Date(),
         },
       })
     ).id;
@@ -437,6 +439,7 @@ describe('Data scope role matrix (e2e)', () => {
           phone: randomPhone(),
           ownerId: mgrB.id,
           vendorId: vendorB.id,
+          vendorConsentAt: new Date(),
         },
       })
     ).id;
@@ -616,6 +619,7 @@ describe('Data scope role matrix (e2e)', () => {
     );
     await prisma.submission.deleteMany(where('id', created.submissionIds));
     await prisma.candidate.deleteMany(where('ownerId', userIds));
+    await prisma.vendorUser.deleteMany(where('createdById', userIds));
     await prisma.vendor.deleteMany(where('createdById', userIds));
     await prisma.requirementAssignment.deleteMany(
       where('assignedById', userIds),
@@ -1564,6 +1568,32 @@ describe('Data scope role matrix (e2e)', () => {
         const expected = [...(entry.expected[key] ?? none)].sort();
         expect(seen, `${name} as ${key}`).toEqual(expected);
       }
+    });
+
+    it('vendorCandidateScope (T-701) shows a vendor exactly the candidates it submitted', async () => {
+      const ids = fixtureIdsOf('vendCand');
+      const staffOwned = await prisma.candidate.create({
+        data: {
+          name: 'Deepa staff candidate',
+          phone: randomPhone(),
+          ownerId: users.mgrA.id,
+        },
+        select: { id: true },
+      });
+      const all = [...ids, staffOwned.id];
+      const seen = async (vendorId: string) =>
+        (
+          await prisma.candidate.findMany({
+            where: {
+              AND: [vendorCandidateScope(vendorId), { id: { in: all } }],
+            },
+            select: { id: true },
+          })
+        ).map((c) => c.id);
+      expect(await seen(fx.vendorA)).toEqual([fx.vendCandA]);
+      expect(await seen(fx.vendorB)).toEqual([fx.vendCandB]);
+      // A vendor id nobody has sees nothing; a staff-owned candidate is in no vendor's scope.
+      expect(await seen(randomUUID())).toEqual([]);
     });
 
     it('a role with no case is refused, never matched', () => {

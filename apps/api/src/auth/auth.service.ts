@@ -22,7 +22,8 @@ const SHIFT_SELECT = { shiftStartMinute: true, shiftEndMinute: true } as const;
 
 const BAD_LOGIN = 'Email or password is incorrect.';
 
-type JwtPayload = { sub: string };
+/** `typ` is only on vendor tokens (T-701); a staff token never has it. */
+type JwtPayload = { sub: string; typ?: unknown };
 
 @Injectable()
 export class AuthService {
@@ -85,6 +86,8 @@ export class AuthService {
       return null;
     }
     if (typeof payload.sub !== 'string') return null;
+    // A vendor session token (T-701, D-038) is not a staff one, whatever id it carries.
+    if (payload.typ !== undefined) return null;
     const found = await this.prisma.user.findFirst({
       where: { id: payload.sub, archivedAt: null },
       select: { ...SESSION_USER_SELECT, ...SHIFT_SELECT },
