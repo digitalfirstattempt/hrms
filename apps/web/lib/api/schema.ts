@@ -3840,7 +3840,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                location?: components["schemas"]["Object"];
+                location?: string;
                 maxNoticePeriodDays?: number;
                 ownerId?: string;
             };

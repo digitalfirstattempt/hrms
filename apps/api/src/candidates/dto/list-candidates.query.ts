@@ -20,7 +20,7 @@ import { MAX_NOTICE_PERIOD_DAYS } from './create-candidate.dto.js';
  */
 export class ListCandidatesQuery extends PaginationQuery {
   /** Candidates whose current location contains this text, ignoring case. Empty is no filter. */
-  @ApiPropertyOptional({ example: 'Pune' })
+  @ApiPropertyOptional({ type: String, example: 'Pune' })
   @Transform(trimOrNull)
   @IsOptional()
   @IsString()

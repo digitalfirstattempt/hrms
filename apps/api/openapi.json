@@ -860,11 +860,7 @@
             "in": "query",
             "schema": {
               "example": "Pune",
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/Object"
-                }
-              ]
+              "type": "string"
             }
           },
           {
