@@ -1,0 +1,66 @@
+import { MAX_INVOICE_LINES } from '@fa/shared';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+import { trimOrNull } from '../../common/text.js';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * `POST /invoices`: bills the given joinings of one client. The fee, GST and totals are worked out
+ * by the API, never sent. Leave `invoiceDate` out for today (India) and `dueDate` out for 30 days after it.
+ */
+export class CreateInvoiceDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('all', { message: 'Choose a client.' })
+  clientId: string;
+
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    minItems: 1,
+    maxItems: MAX_INVOICE_LINES,
+    description:
+      'The joinings to bill, from `GET /invoices/billable-joinings`.',
+  })
+  @IsArray({ message: 'Choose the joinings to bill.' })
+  @ArrayMinSize(1, { message: 'Choose at least one joining to bill.' })
+  @ArrayMaxSize(MAX_INVOICE_LINES, {
+    message: `One invoice can bill at most ${MAX_INVOICE_LINES} joinings.`,
+  })
+  @ArrayUnique({ message: 'A joining can only be billed once.' })
+  @IsUUID('all', { each: true, message: 'Choose valid joinings.' })
+  joiningIds: string[];
+
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(DATE, { message: 'Enter the invoice date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real invoice date.' })
+  invoiceDate?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(DATE, { message: 'Enter the due date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real due date.' })
+  dueDate?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 1000 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string | null;
+}

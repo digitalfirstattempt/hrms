@@ -7,6 +7,7 @@ import {
   isoToKolkataLocal,
   kolkataDay,
   kolkataLocalToIso,
+  monthRange,
   todayInKolkata,
 } from "./dates";
 
@@ -58,6 +59,20 @@ describe("kolkataLocalToIso", () => {
   it("reads a datetime-local value as India wall time", () => {
     expect(kolkataLocalToIso("2026-10-09T10:00")).toBe("2026-10-09T04:30:00.000Z");
     expect(kolkataLocalToIso("2026-10-10T00:30")).toBe(LATE_EVENING_UTC);
+  });
+});
+
+describe("monthRange", () => {
+  it("is the first and last day of the month, leap years included", () => {
+    expect(monthRange("2026-10")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
+    expect(monthRange("2026-02")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(monthRange("2028-02")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+  });
+
+  it("is null for anything that is not YYYY-MM", () => {
+    for (const bad of ["", "2026", "2026-13", "2026-00", "2026-1", "2026-10-01"]) {
+      expect(monthRange(bad)).toBeNull();
+    }
   });
 });
 

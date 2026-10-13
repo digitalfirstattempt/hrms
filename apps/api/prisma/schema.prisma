@@ -153,6 +153,9 @@ model User {
   payslips               Payslip[]               @relation("PayslipEmployee")
   payslipsGenerated      Payslip[]               @relation("PayslipGeneratedBy")
   payslipsVoided         PayslipVoid[]           @relation("PayslipVoidedBy")
+  createdInvoices        Invoice[]               @relation("InvoiceCreatedBy")
+  invoicesVoided         InvoiceVoid[]           @relation("InvoiceVoidedBy")
+  companySettingsEdits   CompanySettings[]       @relation("CompanySettingsUpdatedBy")
   ownedLeads             Lead[]                  @relation("LeadOwner")
   convertedLeads         Lead[]                  @relation("LeadConvertedBy")
   attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
@@ -222,6 +225,7 @@ model Client {
   createdBy    User            @relation("ClientCreatedBy", fields: [createdById], references: [id])
   requirements Requirement[]
   contacts     ClientContact[]
+  invoices     Invoice[]
 
   @@index([managerId])
   @@index([createdById])
@@ -460,9 +464,11 @@ model Joining {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  submission Submission      @relation(fields: [submissionId], references: [id])
-  createdBy  User            @relation("JoiningCreatedBy", fields: [createdById], references: [id])
-  changes    JoiningChange[]
+  submission   Submission      @relation(fields: [submissionId], references: [id])
+  createdBy    User            @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+  changes      JoiningChange[]
+  /// Invoice lines that bill this joining; at most one is in force (partial unique index, T-501).
+  invoiceLines InvoiceLine[]
 
   @@index([joiningDate])
   @@index([createdById])
@@ -920,4 +926,114 @@ model LeaveStatusChange {
   @@index([leaveRequestId])
   @@index([changedById])
   @@map("leave_status_changes")
+}
+
+/// Whether an invoice is in force or void (T-501, D-038). Matches `INVOICE_STATUSES` in @fa/shared.
+enum InvoiceStatus {
+  ISSUED
+  VOID
+}
+
+/// First Attempt's own GST details, one row for the whole agency (T-501, D-038). The unique `singleton`
+/// column and its CHECK keep the table to one row. Invoicing refuses to run until it is set.
+model CompanySettings {
+  id          String   @id @default(uuid())
+  /// Always true.
+  singleton   Boolean  @unique @default(true)
+  /// The agency's 15-character GSTIN (the API DTO checks the format). Its first two digits are its state code.
+  gstin       String
+  /// State name, shown on invoices.
+  state       String
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User @relation("CompanySettingsUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("company_settings")
+}
+
+/// A tax invoice to one client for one or more joinings (T-501, D-038). Amounts are integer paise and
+/// the tax split is fixed when the invoice is raised, so a later client or settings edit never changes it.
+/// Voided, never deleted: `status` VOID plus an `invoice_voids` row, written together.
+model Invoice {
+  id             String        @id @default(uuid())
+  /// Human code, shown as INV-0001.
+  code           Int           @unique @default(autoincrement())
+  clientId       String
+  /// The client's name, GSTIN and our GSTIN as they were when the invoice was raised.
+  clientName     String
+  clientGstin    String
+  companyGstin   String
+  /// True when the client's state differs from ours: all the tax is IGST. Otherwise CGST + SGST.
+  interState     Boolean
+  invoiceDate    DateTime      @db.Date
+  dueDate        DateTime      @db.Date
+  /// Sum of the lines' fees.
+  subtotalPaise  Int
+  gstRatePercent Int
+  cgstPaise      Int
+  sgstPaise      Int
+  igstPaise      Int
+  /// subtotal + cgst + sgst + igst (CHECK).
+  totalPaise     Int
+  notes          String?
+  status         InvoiceStatus @default(ISSUED)
+  createdById    String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  client    Client        @relation(fields: [clientId], references: [id])
+  createdBy User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  lines     InvoiceLine[]
+  /// The void of this invoice, when it was voided.
+  voided    InvoiceVoid?
+
+  @@index([clientId])
+  @@index([createdById])
+  @@index([invoiceDate])
+  @@index([dueDate])
+  @@index([status])
+  @@map("invoices")
+}
+
+/// One joining billed on an invoice, with the fee agreed for it copied at raise time (T-501, D-038).
+/// `archivedAt` is set when the invoice is voided, which frees the joining to be billed again.
+model InvoiceLine {
+  id               String    @id @default(uuid())
+  invoiceId        String
+  joiningId        String
+  /// The candidate, the job and the joining date as they were when the invoice was raised.
+  candidateName    String
+  requirementTitle String
+  joiningDate      DateTime  @db.Date
+  /// The fee for this joining: the requirement's own fee, else the client's, integer paise, > 0 (CHECK).
+  feePaise         Int
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+  joining Joining @relation(fields: [joiningId], references: [id])
+
+  @@unique([joiningId], where: raw("\"archivedAt\" IS NULL"))
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+/// Audit log: one row per voided invoice, with who, when (`createdAt`) and why (T-501, D-038).
+model InvoiceVoid {
+  id         String   @id @default(uuid())
+  invoiceId  String   @unique
+  reason     String
+  voidedById String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  invoice  Invoice @relation(fields: [invoiceId], references: [id])
+  voidedBy User    @relation("InvoiceVoidedBy", fields: [voidedById], references: [id])
+
+  @@index([voidedById])
+  @@map("invoice_voids")
 }

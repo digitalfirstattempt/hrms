@@ -1,0 +1,35 @@
+import { INVOICE_STANDINGS, type InvoiceStanding } from '@fa/shared';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
+import { PaginationQuery } from '../../common/pagination.query.js';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * `q` matches the client's name, the code (`INV-0001`, `1`) or a billed candidate or job. `from`
+ * and `to` bound the invoice date, both inclusive. Newest invoice first. Void invoices are
+ * listed (they show as Void); filter them out with `standing`.
+ */
+export class ListInvoicesQuery extends PaginationQuery {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid client.' })
+  clientId?: string;
+
+  @ApiPropertyOptional({ enum: INVOICE_STANDINGS })
+  @IsOptional()
+  @IsIn(INVOICE_STANDINGS, { message: 'Choose a valid standing.' })
+  standing?: InvoiceStanding;
+
+  @ApiPropertyOptional({ type: String, format: 'date' })
+  @IsOptional()
+  @Matches(DATE, { message: 'Enter the from date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real from date.' })
+  from?: string;
+
+  @ApiPropertyOptional({ type: String, format: 'date' })
+  @IsOptional()
+  @Matches(DATE, { message: 'Enter the to date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real to date.' })
+  to?: string;
+}

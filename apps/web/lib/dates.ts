@@ -48,3 +48,11 @@ export function isoToKolkataLocal(iso: string) {
   const shifted = new Date(new Date(iso).getTime() + 330 * 60 * 1000);
   return shifted.toISOString().slice(0, 16);
 }
+
+/** `YYYY-MM` as its first and last day, for a list's `from` / `to`; anything else is `null`. */
+export function monthRange(month: string): { from: string; to: string } | null {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!match) return null;
+  const lastDay = new Date(Date.UTC(Number(match[1]), Number(match[2]), 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, "0")}` };
+}
