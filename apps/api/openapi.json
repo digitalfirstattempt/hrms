@@ -1557,6 +1557,15 @@
                 "DROPPED"
               ]
             }
+          },
+          {
+            "name": "candidateId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {

@@ -113,6 +113,7 @@ export class SubmissionsService {
       ACTIVE,
     ];
     if (query.stage) filters.push({ stage: query.stage });
+    if (query.candidateId) filters.push({ candidateId: query.candidateId });
     if (query.q) filters.push(submissionSearch(query.q));
     const where: Prisma.SubmissionWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([

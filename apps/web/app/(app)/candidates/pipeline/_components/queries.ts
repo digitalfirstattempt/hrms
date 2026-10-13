@@ -16,14 +16,15 @@ const PIPELINE = ["candidates", "pipeline"] as const;
 const PICKER_SIZE = 8;
 
 /**
- * One board column: the submissions at `stage` (`GET /submissions?stage=`), a page at a time.
+ * One board column: the submissions at `stage` (`GET /submissions?stage=`), a page at a time,
+ * optionally only one candidate's (`candidateId`, T-038).
  * "Show more" loads the next page from the server; the column never holds an unbounded list.
  */
-export function useStageColumn(stage: Stage, q: string | undefined) {
+export function useStageColumn(stage: Stage, q: string | undefined, candidateId: string | undefined) {
   return useInfiniteQuery({
-    queryKey: [...PIPELINE, "column", stage, q ?? ""],
+    queryKey: [...PIPELINE, "column", stage, q ?? "", candidateId ?? ""],
     queryFn: ({ pageParam }) =>
-      unwrap(api.GET("/submissions", { params: { query: { stage, q, page: pageParam, pageSize: DEFAULT_PAGE_SIZE } } })),
+      unwrap(api.GET("/submissions", { params: { query: { stage, q, candidateId, page: pageParam, pageSize: DEFAULT_PAGE_SIZE } } })),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
   });

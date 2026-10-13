@@ -34,6 +34,18 @@ export function useCandidate(id: string) {
   });
 }
 
+/** Rows of the candidate's pipeline list in the detail sheet; the board has the rest. */
+const SUBMISSIONS_SHOWN = 5;
+
+/** The candidate's submissions, latest change first (`GET /submissions?candidateId=`, T-038). */
+export function useCandidateSubmissions(id: string) {
+  return useQuery({
+    // Under the board's key prefix, so a move or an add on the board refreshes it (T-304).
+    queryKey: [CANDIDATES, "pipeline", "candidate", id],
+    queryFn: () => unwrap(api.GET("/submissions", { params: { query: { candidateId: id, pageSize: SUBMISSIONS_SHOWN } } })),
+  });
+}
+
 /**
  * Staff for the owner filter (`GET /employees`). One page of `MAX_PAGE_SIZE` covers the agency.
  * Recruiters only see their own candidates, so they never call it.

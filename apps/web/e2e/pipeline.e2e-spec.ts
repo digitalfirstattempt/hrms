@@ -73,3 +73,58 @@ test("a Manager adds a candidate to the pipeline, moves them by the card menu an
   await expect(detail.getByText(`Put forward at ${STAGE_LABEL[first]}`)).toBeVisible();
   await expect(detail.getByText(`Moved in run ${run}`)).toBeVisible();
 });
+
+test("the Candidates list and the pipeline board link both ways, and a candidate's detail opens the board on them", async ({ page }) => {
+  const run = Date.now().toString(36);
+  const candidateName = `Deepa Candidate ${run}`;
+  const otherName = `Deepa Other ${run}`;
+  const requirementTitle = `Telecaller ${run}`;
+  const [first] = STAGES;
+  await signInAs(page, "MANAGER");
+
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
+  const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
+  const requirement = await post("/requirements", { clientId: client.id, title: requirementTitle, openings: 2 });
+  const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  const other = await post("/candidates", { name: otherName, phone: randomPhone() });
+  await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
+  await post("/submissions", { candidateId: other.id, requirementId: requirement.id });
+
+  // One click from the list to the board and one back, from either header.
+  await page.goto("/candidates");
+  const views = page.getByRole("navigation", { name: "Candidates views" });
+  await expect(views.getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
+  await views.getByRole("link", { name: "Board" }).click();
+  await expect(page).toHaveURL(/\/candidates\/pipeline$/);
+  await expect(page.getByRole("heading", { name: "Pipeline", level: 1 })).toBeVisible();
+  await expect(views.getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
+  await views.getByRole("link", { name: "List" }).click();
+  await expect(page).toHaveURL(/\/candidates$/);
+  await expect(page.getByRole("heading", { name: "Candidates", level: 1 })).toBeVisible();
+
+  // The candidate's detail lists their submission and opens the board on only them.
+  await page.getByRole("textbox", { name: "Search candidates" }).fill(candidateName);
+  await page.getByRole("textbox", { name: "Search candidates" }).press("Enter");
+  await page.getByRole("row").filter({ hasText: candidateName }).getByRole("button", { name: new RegExp(candidateName) }).click();
+  const detail = page.getByRole("dialog", { name: candidateName, exact: true });
+  await expect(detail.getByRole("heading", { name: "Pipeline" })).toBeVisible();
+  await expect(detail.getByText(requirementTitle)).toBeVisible();
+  await expect(detail.getByText(STAGE_LABEL[first], { exact: true })).toBeVisible();
+  await detail.getByRole("link", { name: "View on the board" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/candidates/pipeline\\?candidate=${candidate.id}`));
+  await expect(page.getByText("Showing only")).toBeVisible();
+  const column = page.getByRole("region", { name: STAGE_LABEL[first], exact: true });
+  await expect(column.getByRole("button", { name: new RegExp(`^${candidateName}`) })).toBeVisible();
+  await expect(column.getByRole("button", { name: new RegExp(`^${otherName}`) })).toHaveCount(0);
+
+  // "Show everyone" drops the filter and keeps the board.
+  await page.getByRole("button", { name: "Show everyone" }).click();
+  await expect(page).toHaveURL(/\/candidates\/pipeline$/);
+  await expect(page.getByText("Showing only")).toBeHidden();
+});

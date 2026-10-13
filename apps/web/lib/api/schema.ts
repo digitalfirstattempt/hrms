@@ -4345,6 +4345,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                candidateId?: string;
             };
             header?: never;
             path?: never;
