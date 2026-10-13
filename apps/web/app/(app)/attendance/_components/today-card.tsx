@@ -7,8 +7,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatTime } from "@/lib/dates";
-import { formatBusinessDay } from "@/lib/datetime";
+import { formatBusinessDay, formatTime } from "@/lib/datetime";
 import { ATTENDANCE_TONE, formatMinutes, lateLabel, shiftLabel } from "./format";
 import { useCheck, useTodayAttendance } from "./queries";
 

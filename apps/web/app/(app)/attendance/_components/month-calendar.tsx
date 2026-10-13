@@ -6,10 +6,9 @@ import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatTime } from "@/lib/dates";
-import { formatBusinessDay, todayInIndia } from "@/lib/datetime";
+import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, isMonth, todayInIndia } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { ATTENDANCE_TONE, dayStatusLabel, formatMinutes, isMonth, lateLabel, mondayOffset, monthLabel, shiftMonth } from "./format";
+import { ATTENDANCE_TONE, dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shiftMonth } from "./format";
 import { useAttendanceMonth, type AttendanceMonthDay } from "./queries";
 import { useListParams } from "./use-list-params";
 
@@ -50,7 +49,7 @@ function dayDescription(day: AttendanceMonthDay) {
  */
 export function MonthCalendar({ userId }: { userId: string }) {
   const { get, setParams } = useListParams();
-  const thisMonth = todayInIndia().slice(0, 7);
+  const thisMonth = currentMonthInIndia();
   const raw = get("month");
   const month = isMonth(raw) ? raw : thisMonth;
   const { data, isPending, error } = useAttendanceMonth({ month, userId });
@@ -69,7 +68,7 @@ export function MonthCalendar({ userId }: { userId: string }) {
     <section aria-label="Month view" className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 aria-live="polite" className="text-base font-semibold">
-          {monthLabel(month)}
+          {formatMonth(month)}
         </h3>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Previous month" onClick={() => go(shiftMonth(month, -1))}>

@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatDayAndTime } from "@/lib/dates";
+import { formatDateTime } from "@/lib/datetime";
 import {
   NOTIFICATION_HREF,
   useLatestNotifications,
@@ -84,7 +84,7 @@ export function NotificationBell() {
                   {notification.message}
                   {!notification.readAt && <span className="sr-only"> (unread)</span>}
                 </span>
-                <span className="text-xs text-muted-foreground">{formatDayAndTime(notification.createdAt)}</span>
+                <span className="text-xs text-muted-foreground">{formatDateTime(notification.createdAt)}</span>
               </span>
             </DropdownMenuItem>
           ))

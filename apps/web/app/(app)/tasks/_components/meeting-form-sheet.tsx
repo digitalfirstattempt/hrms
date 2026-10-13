@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { isoToKolkataLocal, kolkataLocalToIso, todayInKolkata } from "@/lib/dates";
+import { isoToKolkataLocal, kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
 import { Field } from "./field";
 import { useAssignees, useCreateMeeting, useUpdateMeeting, type Meeting } from "./queries";
 
@@ -88,7 +88,7 @@ function MeetingForm({ meeting, meId, onDone }: { meeting?: Meeting; meId: strin
           <Input id="meetingTitle" name="title" defaultValue={meeting?.title} autoComplete="off" required maxLength={200} placeholder="Weekly team review" />
         </Field>
         <Field id="date" label="Date" required>
-          <Input id="date" name="date" type="date" required defaultValue={start.slice(0, 10) || todayInKolkata()} />
+          <Input id="date" name="date" type="date" required defaultValue={start.slice(0, 10) || todayInIndia()} />
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field id="startTime" label="Starts" required>

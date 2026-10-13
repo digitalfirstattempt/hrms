@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { todayInKolkata } from "@/lib/dates";
+import { todayInIndia } from "@/lib/datetime";
 import { useCreateFollowUp } from "./queries";
 
 /** "Add follow-up": a call or WhatsApp reminder for yourself, due on a date. */
@@ -62,7 +62,7 @@ function FollowUpForm({ onDone }: { onDone: () => void }) {
               *
             </span>
           </Label>
-          <Input id="dueDate" name="dueDate" type="date" required defaultValue={todayInKolkata()} />
+          <Input id="dueDate" name="dueDate" type="date" required defaultValue={todayInIndia()} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="notes">Notes</Label>

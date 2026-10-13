@@ -7,7 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { formatMonth, payslipCode } from "./format";
+import { formatMonth } from "@/lib/datetime";
+import { payslipCode } from "./format";
 import { useVoidPayslip, type Payslip } from "./queries";
 
 /**

@@ -1,5 +1,5 @@
 import type { Role } from "@fa/shared";
-import { kolkataDay, todayInKolkata } from "@/lib/dates";
+import { kolkataDay, todayInIndia } from "@/lib/datetime";
 import type { Employee } from "./queries";
 
 /** Human code, "REQ-0001". */
@@ -41,7 +41,7 @@ export function assignableFor(me: { id: string; role: Role }, staff: Employee[])
 }
 
 /** Whole days since the requirement was added, counted in India days (0 = added today). */
-export function ageInDays(createdAt: string, today = todayInKolkata()) {
+export function ageInDays(createdAt: string, today = todayInIndia()) {
   const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${kolkataDay(createdAt)}T00:00:00Z`)) / 86_400_000;
   return Math.max(0, Math.round(days));
 }

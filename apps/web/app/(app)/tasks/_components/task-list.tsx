@@ -22,7 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate, todayInKolkata } from "@/lib/dates";
+import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
@@ -61,7 +61,7 @@ export function TaskList({
   const update = useUpdateTask();
   const archive = useArchiveTask();
   const [removing, setRemoving] = useState<Task | null>(null);
-  const today = todayInKolkata();
+  const today = todayInIndia();
   // A recruiter sees only their own tasks, so "everything" adds nothing for them.
   const views: TaskView[] = me.role === "RECRUITER" ? ["MINE", "CREATED"] : ["MINE", "CREATED", "ALL"];
 
