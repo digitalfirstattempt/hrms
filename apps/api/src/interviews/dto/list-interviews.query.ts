@@ -1,6 +1,6 @@
 import { INTERVIEW_STATUSES, type InterviewStatus } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /** Today: the India day. Upcoming: from now, soonest first. Past: before now, latest first. */
@@ -32,10 +32,12 @@ export class ListInterviewsQuery extends PaginationQuery {
   @ApiPropertyOptional({ example: '2026-10-01' })
   @IsOptional()
   @Matches(DAY, { message: 'Enter the first day as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real first day.' })
   from?: string;
 
   @ApiPropertyOptional({ example: '2026-10-31' })
   @IsOptional()
   @Matches(DAY, { message: 'Enter the last day as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real last day.' })
   to?: string;
 }

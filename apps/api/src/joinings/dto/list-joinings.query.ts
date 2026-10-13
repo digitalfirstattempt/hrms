@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
@@ -19,6 +19,7 @@ export class ListJoiningsQuery extends PaginationQuery {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'Enter the first day as YYYY-MM-DD.',
   })
+  @IsISO8601({ strict: true }, { message: 'Enter a real first day.' })
   from?: string;
 
   @ApiPropertyOptional({ example: '2026-11-30' })
@@ -26,6 +27,7 @@ export class ListJoiningsQuery extends PaginationQuery {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'Enter the last day as YYYY-MM-DD.',
   })
+  @IsISO8601({ strict: true }, { message: 'Enter a real last day.' })
   to?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })

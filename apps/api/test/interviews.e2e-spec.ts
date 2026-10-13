@@ -490,6 +490,8 @@ describe('Interviews (e2e)', () => {
       const { recCookie } = await submitted();
       await get(recCookie, '/interviews?when=SOON').expect(400);
       await get(recCookie, '/interviews?from=yesterday').expect(400);
+      await get(recCookie, '/interviews?from=2026-02-31').expect(400);
+      await get(recCookie, '/interviews?to=2026-13-45').expect(400);
       await get(recCookie, '/interviews?pageSize=500').expect(400);
     });
   });
