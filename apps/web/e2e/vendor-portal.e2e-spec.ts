@@ -1,0 +1,137 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { API_URL, WRITE_HEADERS } from "./env";
+import { signInAs } from "./users";
+
+const PASSWORD = "vendor-e2e-password";
+const PDF = Buffer.from("%PDF-1.7\nDeepa resume\n%%EOF\n");
+
+type Vendor = { name: string; email: string };
+
+/** A valid Indian mobile number that no other run uses. */
+function randomPhone() {
+  return `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}`;
+}
+
+/** A Manager (signed in on `page`) adds a vendor and gives it a portal login, as staff do in the vendors page. */
+async function createVendorWithLogin(page: Page, label: string): Promise<Vendor> {
+  const tag = randomUUID().slice(0, 8);
+  const name = `Deepa Staffing ${label} ${tag}`;
+  const email = `deepa.vendor.${tag}@agency.test`;
+  const created = await page.request.post(`${API_URL}/vendors`, {
+    data: { name, city: "Pune", contactName: "Deepa", contactPhone: randomPhone() },
+    headers: WRITE_HEADERS,
+  });
+  expect(created.ok(), "add vendor").toBe(true);
+  const { id } = (await created.json()) as { id: string };
+  const login = await page.request.post(`${API_URL}/vendors/${id}/login`, { data: { email, password: PASSWORD }, headers: WRITE_HEADERS });
+  expect(login.ok(), "give the vendor a login").toBe(true);
+  return { name, email };
+}
+
+/** Signs a vendor in through the portal's own form, in a fresh browser context (no staff cookie). */
+async function vendorPage(browser: Browser, vendor: Vendor) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/vendor");
+  // No vendor session yet: the portal sends the visitor to its own sign-in.
+  await expect(page).toHaveURL(/\/vendor\/login$/);
+  await page.getByLabel("Email").fill(vendor.email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/vendor$/);
+  await expect(page.getByRole("heading", { name: `Welcome, ${vendor.name}` })).toBeVisible();
+  return { context, page };
+}
+
+test("a vendor submits a candidate with a resume and sees only their own submissions", async ({ page, browser }) => {
+  await signInAs(page, "MANAGER");
+  const first = await createVendorWithLogin(page, "A");
+  const second = await createVendorWithLogin(page, "B");
+
+  const { context, page: vendor } = await vendorPage(browser, first);
+  // The portal has its own frame: no staff sidebar, no staff links.
+  await expect(vendor.locator('[data-sidebar="content"]')).toHaveCount(0);
+  await expect(vendor.getByRole("link", { name: "Clients" })).toHaveCount(0);
+
+  const name = `Deepa Candidate ${randomUUID().slice(0, 8)}`;
+  const phone = randomPhone();
+  const form = vendor.getByRole("form", { name: "Submit a candidate" });
+
+  // A missing consent and resume are refused before anything is sent.
+  await form.getByLabel("Full name").fill(name);
+  await form.getByLabel("Mobile").fill(phone);
+  await form.getByRole("button", { name: "Submit candidate" }).click();
+  await expect(form.getByText("Choose the resume.")).toBeVisible();
+  await expect(form.getByText("Confirm that the candidate agreed")).toBeVisible();
+
+  await form.getByLabel("Current location").fill("Pune");
+  await form.getByLabel("Experience in years").fill("2");
+  await form.getByLabel("Experience in months").fill("3");
+  await form.getByRole("combobox", { name: "Notice period" }).click();
+  await vendor.getByRole("option", { name: "30 days" }).click();
+  await form.getByLabel("Current CTC").fill("240000");
+  await form.getByLabel("Resume").setInputFiles({ name: "deepa-cv.pdf", mimeType: "application/pdf", buffer: PDF });
+  await form.getByRole("checkbox").check();
+  await form.getByRole("button", { name: "Submit candidate" }).click();
+  await expect(vendor.getByText(`${name} submitted.`)).toBeVisible();
+
+  const row = vendor.getByRole("row").filter({ hasText: name });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(phone);
+  await expect(row).toContainText("Submitted");
+  await expect(row).toContainText("deepa-cv.pdf");
+  await expect(row).toContainText("2 yrs 3 mos");
+
+  // The vendor's manager finds the candidate, sees which vendor sent them, and leaves a remark for the vendor.
+  await page.goto(`/candidates?q=${encodeURIComponent(name)}`);
+  const staffRow = page.getByRole("row").filter({ hasText: name });
+  await expect(staffRow).toContainText(`via ${first.name}`);
+  await staffRow.getByRole("button", { name }).click();
+  const sheet = page.getByRole("dialog", { name });
+  await expect(sheet.getByText(first.name)).toBeVisible();
+  await sheet.getByRole("button", { name: "Edit" }).click();
+  const editSheet = page.getByRole("dialog", { name: "Edit candidate" });
+  await editSheet.getByLabel(`Remark for ${first.name}`).fill("Round 1 on Monday at 11 am");
+  await editSheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText(`${name} updated.`)).toBeVisible();
+  await vendor.reload();
+  await expect(vendor.getByRole("row").filter({ hasText: name })).toContainText("Round 1 on Monday at 11 am");
+
+  // The same phone again is refused with a sentence that names no one.
+  await form.getByLabel("Full name").fill("Deepa Again");
+  await form.getByLabel("Mobile").fill(phone);
+  await form.getByLabel("Current location").fill("Pune");
+  await form.getByLabel("Experience in years").fill("1");
+  await form.getByRole("combobox", { name: "Notice period" }).click();
+  await vendor.getByRole("option", { name: "15 days" }).click();
+  await form.getByLabel("Current CTC").fill("100000");
+  await form.getByLabel("Resume").setInputFiles({ name: "again.pdf", mimeType: "application/pdf", buffer: PDF });
+  await form.getByRole("checkbox").check();
+  await form.getByRole("button", { name: "Submit candidate" }).click();
+  await expect(form.getByRole("alert")).toHaveText("We already have this candidate, so it cannot be submitted again.");
+
+  // Another vendor sees nothing of it.
+  const { context: otherContext, page: other } = await vendorPage(browser, second);
+  await expect(other.getByText("No submissions yet")).toBeVisible();
+  await expect(other.getByText(name)).toHaveCount(0);
+
+  // A vendor session is no staff session: the staff API refuses it and the staff app sends it to its own sign-in.
+  expect((await context.request.get(`${API_URL}/candidates`)).status()).toBe(401);
+  expect((await context.request.get(`${API_URL}/vendors`)).status()).toBe(401);
+  await vendor.goto("/dashboard");
+  await expect(vendor).toHaveURL(/\/login\?next=%2Fdashboard$/);
+
+  await context.close();
+  await otherContext.close();
+});
+
+test("a signed-in staff member is sent to the vendor sign-in, and the vendor sign-in says what is wrong", async ({ page }) => {
+  await signInAs(page, "BOSS");
+  await page.goto("/vendor");
+  await expect(page).toHaveURL(/\/vendor\/login$/);
+  await page.getByLabel("Email").fill("nobody@agency.test");
+  await page.getByLabel("Password").fill("not-the-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("#login-error")).toHaveText("Email or password is incorrect.");
+});

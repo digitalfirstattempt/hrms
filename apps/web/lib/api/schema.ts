@@ -52,6 +52,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorAuthController_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorAuthController_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorAuthController_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1348,6 +1396,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_list"];
+        put?: never;
+        post: operations["VendorsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["VendorsController_update"];
+        trace?: never;
+    };
+    "/vendors/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_createLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/login/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_resetLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalController_list"];
+        put?: never;
+        post: operations["VendorPortalController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["VendorPortalController_uploadResume"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1367,6 +1527,14 @@ export interface components {
             role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
             /** Format: uuid */
             reportsToId: string | null;
+        };
+        VendorSessionResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            contactName: string;
+            email: string;
         };
         HealthResponse: {
             /** @enum {string} */
@@ -1568,6 +1736,12 @@ export interface components {
             /** Format: uuid */
             userId: string;
         };
+        CandidateVendorSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
         CandidateResumeResponse: {
             fileName: string;
             /** @enum {string} */
@@ -1598,6 +1772,8 @@ export interface components {
             education: string | null;
             ownsTwoWheeler: boolean | null;
             notes: string | null;
+            vendor: components["schemas"]["CandidateVendorSummary"] | null;
+            vendorRemark: string | null;
             resume: components["schemas"]["CandidateResumeResponse"] | null;
             owner: components["schemas"]["CandidateOwnerSummary"];
             /** Format: date-time */
@@ -1663,6 +1839,7 @@ export interface components {
             education?: string | null;
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
+            vendorRemark?: string | null;
         };
         PersonSummary: {
             /** Format: uuid */
@@ -2852,6 +3029,134 @@ export interface components {
             /** @example Cheque bounced. */
             reason: string;
         };
+        VendorLoginSummary: {
+            email: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VendorResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            city: string;
+            contactName: string;
+            /** @example 9876543210 */
+            contactPhone: string;
+            contactEmail: string | null;
+            gstin: string | null;
+            payoutTerms: string | null;
+            /** @enum {string} */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            owner: components["schemas"]["PersonSummary"];
+            candidatesCount: number;
+            login: components["schemas"]["VendorLoginSummary"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        VendorPage: {
+            items: components["schemas"]["VendorResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateVendorDto: {
+            /** @example Deepa Staffing Services */
+            name: string;
+            /** @example Pune */
+            city: string;
+            /** @example Deepa */
+            contactName: string;
+            /** @example +91 98765 43210 */
+            contactPhone: string;
+            /** @example contact@agency.example */
+            contactEmail?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            payoutTerms?: string | null;
+            /**
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** Format: uuid */
+            ownerId?: string;
+        };
+        UpdateVendorDto: {
+            /** @example Deepa Staffing Services */
+            name?: string;
+            /** @example Pune */
+            city?: string;
+            /** @example Deepa */
+            contactName?: string;
+            /** @example +91 98765 43210 */
+            contactPhone?: string;
+            /** @example contact@agency.example */
+            contactEmail?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            payoutTerms?: string | null;
+            /**
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** Format: uuid */
+            ownerId?: string;
+        };
+        CreateVendorLoginDto: {
+            /** @example contact@agency.example */
+            email: string;
+            /** Format: password */
+            password: string;
+        };
+        ResetVendorLoginDto: {
+            /** Format: password */
+            password: string;
+        };
+        VendorSubmissionResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @example 9876543210 */
+            phone: string;
+            email: string | null;
+            currentLocation: string | null;
+            experienceMonths: number | null;
+            currentCtcPaise: number | null;
+            expectedCtcPaise: number | null;
+            noticePeriodDays: number | null;
+            resume: components["schemas"]["CandidateResumeResponse"] | null;
+            /** @enum {string|null} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            remark: string | null;
+            /** Format: date-time */
+            submittedAt: string;
+        };
+        VendorSubmissionPage: {
+            items: components["schemas"]["VendorSubmissionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SubmitCandidateDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example +91 98765 43210 */
+            phone: string;
+            /** @example deepa@example.test */
+            email?: string | null;
+            expectedCtcPaise?: number | null;
+            /** @example Pune */
+            currentLocation: string;
+            experienceMonths: number;
+            currentCtcPaise: number;
+            noticePeriodDays: number;
+            /** @example true */
+            consent: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -2948,6 +3253,86 @@ export interface operations {
             };
             /** @description Outside the user's shift (D-028): `code` is `OUTSIDE_SHIFT`, `message` gives the shift times. Every signed-in route answers the same way. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorAuthController_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSessionResponse"];
+                };
+            };
+            /** @description Email or password is incorrect. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many failed sign-ins for this email or IP. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorAuthController_logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorAuthController_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSessionResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6505,6 +6890,382 @@ export interface operations {
             };
             /** @description This payment is already reversed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+                ownerId?: string;
+                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPage"];
+                };
+            };
+        };
+    };
+    VendorsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Invalid input or manager. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager named another manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVendorDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Invalid input or manager. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager named another manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_createLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorLoginDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Invalid email or password. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The vendor already has a login, or the email is taken. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_resetLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetVendorLoginDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Invalid password. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, outside your vendors, or no login yet. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubmissionPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitCandidateDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubmissionResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description We already have a candidate with this phone number or email. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_uploadResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description PDF, DOC or DOCX, at most 2 MB. Replaces the current resume. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateResumeResponse"];
+                };
+            };
+            /** @description No file, not a PDF/DOC/DOCX, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not your submission. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

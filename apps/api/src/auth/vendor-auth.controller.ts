@@ -1,0 +1,91 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { VendorPortal } from './audience.decorator.js';
+import { CurrentVendor } from './current-vendor.decorator.js';
+import { LoginDto } from './dto/login.dto.js';
+import { VendorSessionResponse } from './dto/vendor-session.response.js';
+import { TooManyLoginAttemptsException } from './login-throttle.js';
+import { Public } from './public.decorator.js';
+import { sessionCookieOptions, sessionTtlSeconds } from './session.js';
+import { VendorAuthService } from './vendor-auth.service.js';
+import { VENDOR_SESSION_COOKIE, type VendorSession } from './vendor-session.js';
+
+function toResponse(vendor: VendorSession): VendorSessionResponse {
+  const { id, code, name, contactName, email } = vendor;
+  return { id, code, name, contactName, email };
+}
+
+/**
+ * Sign-in for the vendor portal (T-701, D-040). A separate principal and cookie from staff
+ * (`/auth/*`): the vendor session is only accepted on `@VendorPortal()` routes.
+ */
+@Controller('vendor-portal/auth')
+@VendorPortal()
+export class VendorAuthController {
+  constructor(
+    private readonly auth: VendorAuthService,
+    private readonly config: ConfigService,
+  ) {}
+
+  /** Sets the vendor session cookie. The token is never in the body. */
+  @Public()
+  @Post('login')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorSessionResponse })
+  @ApiUnauthorizedResponse({ description: 'Email or password is incorrect.' })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Too many failed sign-ins for this email or IP. `Retry-After` gives the wait in seconds.',
+  })
+  async login(
+    @Body() body: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<VendorSessionResponse> {
+    let session: Awaited<ReturnType<VendorAuthService['login']>>;
+    try {
+      session = await this.auth.login(body.email, body.password, req.ip ?? '');
+    } catch (err) {
+      if (err instanceof TooManyLoginAttemptsException) {
+        res.setHeader('Retry-After', String(err.retryAfterSeconds));
+      }
+      throw err;
+    }
+    res.cookie(VENDOR_SESSION_COOKIE, session.token, {
+      ...sessionCookieOptions(this.config),
+      maxAge: sessionTtlSeconds(this.config) * 1000,
+    });
+    return toResponse(session.vendor);
+  }
+
+  /** Clears the vendor session cookie. Public, so an expired session can still sign out. */
+  @Public()
+  @Post('logout')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  logout(@Res({ passthrough: true }) res: Response): void {
+    res.clearCookie(VENDOR_SESSION_COOKIE, sessionCookieOptions(this.config));
+  }
+
+  @Get('me')
+  @ApiOkResponse({ type: VendorSessionResponse })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  me(@CurrentVendor() vendor: VendorSession): VendorSessionResponse {
+    return toResponse(vendor);
+  }
+}

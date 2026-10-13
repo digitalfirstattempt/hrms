@@ -6,30 +6,54 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { AUDIENCE_KEY, type Audience } from './audience.decorator.js';
 import { AuthService } from './auth.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
 import { IS_PUBLIC } from './public.decorator.js';
 import { SESSION_COOKIE } from './session.js';
+import { VendorAuthService } from './vendor-auth.service.js';
+import { VENDOR_SESSION_COOKIE, type VendorRequest } from './vendor-session.js';
 
 export type SessionRequest = Request & { user: SessionUser };
 
 /**
  * Global guard (D-007): every route needs a valid session cookie unless it is `@Public()`.
  * Loads the user from the database on each request and puts it on `request.user`.
+ *
+ * A route marked `@VendorPortal()` (T-701, D-040) is for the vendor principal instead: it reads
+ * only the vendor cookie and puts the vendor on `request.vendor`. Every other route reads only
+ * the staff cookie, so a vendor session can never reach a staff route, and a staff session never
+ * a portal route. The default is staff: a route nobody marks is staff-only.
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly auth: AuthService,
+    private readonly vendorAuth: VendorAuthService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (isPublic) return true;
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) {
+      return true;
+    }
+    const audience = this.reflector.getAllAndOverride<Audience | undefined>(
+      AUDIENCE_KEY,
+      targets,
+    );
+
+    if (audience === 'vendor') {
+      const request = context.switchToHttp().getRequest<VendorRequest>();
+      const token: unknown = request.cookies?.[VENDOR_SESSION_COOKIE];
+      const vendor =
+        typeof token === 'string'
+          ? await this.vendorAuth.vendorFromToken(token)
+          : null;
+      if (!vendor) throw new UnauthorizedException('Please sign in.');
+      request.vendor = vendor;
+      return true;
+    }
 
     const request = context.switchToHttp().getRequest<SessionRequest>();
     const token: unknown = request.cookies?.[SESSION_COOKIE];

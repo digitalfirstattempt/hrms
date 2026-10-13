@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { candidateCode } from "@/lib/codes";
+import { candidateCode, vendorCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { formatPaise } from "@/lib/money";
@@ -117,6 +117,8 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ["Education", candidate.education],
     ["Two-wheeler", candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No"],
     ["Owner", candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name],
+    ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],
+    ["Remark for the vendor", candidate.vendor && candidate.vendorRemark],
     ["Notes", candidate.notes],
     ["Added", formatDateTime(candidate.createdAt)],
   ];

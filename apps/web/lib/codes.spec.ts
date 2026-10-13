@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidateCode, invoiceCode, paymentCode, requirementCode } from "./codes";
+import { candidateCode, invoiceCode, paymentCode, requirementCode, vendorCode } from "./codes";
 
 describe("candidateCode", () => {
   it("pads to four digits", () => {
@@ -33,5 +33,12 @@ describe("invoiceCode and paymentCode", () => {
   it("keep longer codes whole", () => {
     expect(invoiceCode(12345)).toBe("INV-12345");
     expect(paymentCode(1234)).toBe("PMT-1234");
+  });
+});
+
+describe("vendorCode", () => {
+  it("pads to four digits and keeps longer codes whole", () => {
+    expect(vendorCode(1)).toBe("VEN-0001");
+    expect(vendorCode(12345)).toBe("VEN-12345");
   });
 });

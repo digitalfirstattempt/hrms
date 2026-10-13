@@ -263,5 +263,15 @@ describe('AuthService', () => {
       await expect(service.userFromToken(token)).resolves.toBeNull();
       expect(findFirst).not.toHaveBeenCalled();
     });
+
+    it('returns null for a vendor session token, whatever id it carries (T-701)', async () => {
+      const token = await jwt.signAsync({
+        sub: deepa.id,
+        typ: 'vendor',
+        ver: 1,
+      });
+      await expect(service.userFromToken(token)).resolves.toBeNull();
+      expect(findFirst).not.toHaveBeenCalled();
+    });
   });
 });

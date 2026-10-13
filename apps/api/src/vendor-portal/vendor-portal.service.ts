@@ -1,0 +1,208 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { VendorSession } from '../auth/vendor-session.js';
+import { CandidatesService } from '../candidates/candidates.service.js';
+import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
+import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
+import { normalizePhone } from '../candidates/phone.js';
+import {
+  isResumeMimeType,
+  type UploadedResume,
+} from '../candidates/resume-file.js';
+import { vendorCandidateScope } from '../common/data-scope.js';
+import { pageArgs } from '../common/pagination.query.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
+import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
+import type {
+  VendorSubmissionPage,
+  VendorSubmissionResponse,
+} from './dto/vendor-submission.response.js';
+
+const NOT_FOUND = 'This submission was not found.';
+
+/**
+ * What a vendor is told when the phone or email is already a candidate. One sentence for both
+ * fields, so the answer does not say which matched, and it names no record, owner or vendor
+ * (D-025 accepts that a duplicate reveals that *some* candidate has that number).
+ */
+export const ALREADY_IN_DATABASE =
+  'We already have this candidate, so it cannot be submitted again.';
+
+/** The fields of `VendorSubmissionResponse`: nothing about staff, clients, requirements or other vendors. */
+const SUBMISSION_SELECT = {
+  id: true,
+  name: true,
+  phone: true,
+  email: true,
+  currentLocation: true,
+  experienceMonths: true,
+  currentCtcPaise: true,
+  expectedCtcPaise: true,
+  noticePeriodDays: true,
+  resumeFileName: true,
+  resumeMimeType: true,
+  resumeSizeBytes: true,
+  resumeUploadedAt: true,
+  vendorRemark: true,
+  // Only the stage of the most recently changed submission, never its job or client.
+  submissions: {
+    where: { archivedAt: null },
+    select: { stage: true },
+    orderBy: { updatedAt: 'desc' },
+    take: 1,
+  },
+  createdAt: true,
+} satisfies Prisma.CandidateSelect;
+
+type SubmissionRow = Prisma.CandidateGetPayload<{
+  select: typeof SUBMISSION_SELECT;
+}>;
+
+function toResponse(row: SubmissionRow): VendorSubmissionResponse {
+  const {
+    resumeFileName,
+    resumeMimeType,
+    resumeSizeBytes,
+    resumeUploadedAt,
+    vendorRemark,
+    submissions,
+    createdAt,
+    ...fields
+  } = row;
+  let resume: CandidateResumeResponse | null = null;
+  // The resume columns are all set or all null (CHECK candidates_resume_complete).
+  if (
+    resumeFileName &&
+    resumeMimeType &&
+    resumeSizeBytes !== null &&
+    resumeUploadedAt
+  ) {
+    if (!isResumeMimeType(resumeMimeType)) {
+      throw new Error(`Candidate ${row.id} has an unknown resume type.`);
+    }
+    resume = {
+      fileName: resumeFileName,
+      mimeType: resumeMimeType,
+      sizeBytes: resumeSizeBytes,
+      uploadedAt: resumeUploadedAt.toISOString(),
+    };
+  }
+  return {
+    ...fields,
+    resume,
+    stage: submissions[0]?.stage ?? null,
+    remark: vendorRemark,
+    submittedAt: createdAt.toISOString(),
+  };
+}
+
+/**
+ * The vendor portal's submissions (T-701, D-040). Every query is limited to the signed-in vendor
+ * (`vendorCandidateScope(vendor.id)`, non-archived); a candidate of another vendor, or one staff
+ * added, is a 404, exactly like one that does not exist. A new candidate is created through
+ * `CandidatesService.create` (the duplicate check stays in one place), owned by the vendor's
+ * staff owner and tagged with the vendor and the consent time.
+ */
+@Injectable()
+export class VendorPortalService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly candidates: CandidatesService,
+  ) {}
+
+  /** The vendor's own submissions, newest first. */
+  async list(
+    vendor: VendorSession,
+    query: ListVendorSubmissionsQuery,
+  ): Promise<VendorSubmissionPage> {
+    const filters: Prisma.CandidateWhereInput[] = [
+      vendorCandidateScope(vendor.id),
+      { archivedAt: null },
+    ];
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      const match: Prisma.CandidateWhereInput[] = [
+        { name: contains },
+        { email: contains },
+      ];
+      const digits = normalizePhone(query.q) ?? query.q.replace(/\D/g, '');
+      if (digits.length >= 3 && /^[\d\s()+.-]+$/.test(query.q)) {
+        match.push({ phone: { contains: digits } });
+      }
+      filters.push({ OR: match });
+    }
+    const where: Prisma.CandidateWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.candidate.findMany({
+        where,
+        select: SUBMISSION_SELECT,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.candidate.count({ where }),
+    ]);
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** Adds a candidate for the vendor. A taken phone or email is a 409 with a vendor-safe sentence. */
+  async submit(
+    vendor: VendorSession,
+    dto: SubmitCandidateDto,
+  ): Promise<VendorSubmissionResponse> {
+    const { consent: _consent, ...fields } = dto;
+    const candidate: CreateCandidateDto = fields;
+    let created: { id: string };
+    try {
+      created = await this.candidates.create(
+        { id: vendor.ownerId },
+        candidate,
+        undefined,
+        { vendorId: vendor.id, vendorConsentAt: new Date() },
+      );
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        throw new ConflictException(ALREADY_IN_DATABASE);
+      }
+      throw error;
+    }
+    return this.findOwn(vendor, created.id);
+  }
+
+  /**
+   * Stores the resume of one of the vendor's own submissions (T-301 checks: PDF/DOC/DOCX by
+   * extension and magic bytes, 2 MB). 404 for anyone else's candidate.
+   */
+  async uploadResume(
+    vendor: VendorSession,
+    id: string,
+    file: UploadedResume | undefined,
+  ): Promise<CandidateResumeResponse> {
+    await this.findOwn(vendor, id);
+    return this.candidates.storeResume(id, file);
+  }
+
+  /** One of the vendor's own non-archived submissions, or 404. */
+  private async findOwn(
+    vendor: VendorSession,
+    id: string,
+  ): Promise<VendorSubmissionResponse> {
+    const row = await this.prisma.candidate.findFirst({
+      where: {
+        AND: [{ id }, vendorCandidateScope(vendor.id), { archivedAt: null }],
+      },
+      select: SUBMISSION_SELECT,
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return toResponse(row);
+  }
+}

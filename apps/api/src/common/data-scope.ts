@@ -392,6 +392,37 @@ export function leadScope(user: Caller): Prisma.LeadWhereInput {
 }
 
 /**
+ * Vendors (T-307, D-040), by the staff member who manages them (`ownerId`): the Owner and Accounts
+ * (read-only; write routes leave Accounts out of `@Roles`) see all; a Manager their own; TL and
+ * Recruiter none (they can't open Vendors).
+ */
+export function vendorScope(user: Caller): Prisma.VendorWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return {};
+    case 'MANAGER':
+      return { ownerId: user.id };
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * The candidates one vendor submitted (T-701, D-040). The caller is the signed-in vendor, not a
+ * staff user, so it is not a role case: the vendor id comes from the vendor session
+ * (`@CurrentVendor()`), never from the request. Compose with `{ archivedAt: null }` like the others.
+ */
+export function vendorCandidateScope(
+  vendorId: string,
+): Prisma.CandidateWhereInput {
+  return { vendorId };
+}
+
+/**
  * Whose attendance and leave a caller sees (T-402, D-033). Everyone sees their own. A TL also their
  * direct reports; a Manager the chain below them (their reports, Accounts included, and their
  * reports' reports); the Owner everyone. Who may approve leave is a separate rule:

@@ -44,6 +44,13 @@ enum ClientFeeModel {
   PER_SELECTION
 }
 
+/// Matches `VENDOR_STATUSES` in @fa/shared (T-307, D-040).
+enum VendorStatus {
+  ACTIVE
+  ON_HOLD
+  INACTIVE
+}
+
 enum RequirementStatus {
   OPEN
   ON_HOLD
@@ -159,6 +166,9 @@ model User {
   paymentsRecorded       Payment[]               @relation("PaymentRecordedBy")
   paymentsReversed       PaymentReversal[]       @relation("PaymentReversedBy")
   ownedLeads             Lead[]                  @relation("LeadOwner")
+  ownedVendors           Vendor[]                @relation("VendorOwner")
+  createdVendors         Vendor[]                @relation("VendorCreatedBy")
+  vendorLoginsMade       VendorUser[]            @relation("VendorUserCreatedBy")
   convertedLeads         Lead[]                  @relation("LeadConvertedBy")
   attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
   leaveRequests          LeaveRequest[]          @relation("LeaveRequester")
@@ -347,11 +357,21 @@ model Candidate {
   resumeSizeBytes  Int?
   resumeUploadedAt DateTime?
 
+  /// The partner agency that submitted this candidate (T-307, D-040); null for candidates staff added.
+  /// Set only when the vendor submits through the portal (T-701). vendorConsentAt is set with it
+  /// (CHECK candidates_vendor_consent): the vendor confirmed the candidate agreed to be represented.
+  vendorId        String?
+  vendorConsentAt DateTime?
+  /// A short message from staff to the vendor, shown in the vendor's "My submissions" (T-701). Only
+  /// on a vendor's candidate (CHECK candidates_vendor_remark). Never put internal notes here.
+  vendorRemark    String?
+
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
   owner       User         @relation("CandidateOwner", fields: [ownerId], references: [id])
+  vendor      Vendor?      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   submissions Submission[]
   /// The lead it was converted from (T-306); relation only, no column on candidates.
   lead        Lead?
@@ -359,6 +379,7 @@ model Candidate {
   @@index([ownerId])
   @@index([currentLocation])
   @@index([noticePeriodDays])
+  @@index([vendorId])
   @@map("candidates")
 }
 
@@ -1102,4 +1123,61 @@ model PaymentReversal {
 
   @@index([reversedById])
   @@map("payment_reversals")
+}
+
+/// A partner agency that sends us candidates (T-307, D-040). Staff manage it; the agency itself
+/// signs in to the vendor portal through its own `VendorUser`, never as a `User` (T-701).
+model Vendor {
+  id           String       @id @default(uuid())
+  /// Human code, shown as VEN-0001.
+  code         Int          @unique @default(autoincrement())
+  /// Agency name.
+  name         String
+  city         String
+  contactName  String
+  /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). Not unique.
+  contactPhone String
+  contactEmail String?
+  /// GST number as given (15 characters); the API DTO checks the format.
+  gstin        String?
+  /// Free text, e.g. "8.33% of CTC, 30 days after joining". Payouts are not tracked (a later task).
+  payoutTerms  String?
+  status       VendorStatus @default(ACTIVE)
+  /// The staff member who manages this vendor: an active Manager or the Owner. Manager data scope
+  /// filters on it, and the candidates this vendor submits are owned by them.
+  ownerId      String
+  createdById  String
+  archivedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  owner      User        @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy  User        @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login      VendorUser?
+  candidates Candidate[]
+
+  @@index([ownerId])
+  @@index([createdById])
+  @@index([status])
+  @@index([createdAt])
+  @@map("vendors")
+}
+
+/// The vendor portal login (T-701, D-040): a principal of its own, separate from `users`. One per
+/// vendor. Staff create it and reset its password; there is no self-service reset.
+model VendorUser {
+  id           String   @id @default(uuid())
+  vendorId     String   @unique
+  /// Stored lower-case via normalizeEmail; CHECK vendor_users_email_lowercase enforces it.
+  email        String   @unique
+  passwordHash String
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  vendor    Vendor @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy User   @relation("VendorUserCreatedBy", fields: [createdById], references: [id])
+
+  @@index([createdById])
+  @@map("vendor_users")
 }

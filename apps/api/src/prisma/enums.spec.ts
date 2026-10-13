@@ -17,6 +17,7 @@ import {
   STAGES,
   TASK_KINDS,
   TASK_STATUSES,
+  VENDOR_STATUSES,
 } from '@fa/shared';
 import {
   ClientFeeModel,
@@ -37,6 +38,7 @@ import {
   Stage,
   TaskKind,
   TaskStatus,
+  VendorStatus,
 } from '../generated/prisma/client.js';
 
 // Prisma enums must match the @fa/shared lists exactly, in the same order.
@@ -60,6 +62,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['NotificationKind', NotificationKind, NOTIFICATION_KINDS],
     ['LeadSource', LeadSource, LEAD_SOURCES],
     ['LeaveStatus', LeaveStatus, LEAVE_STATUSES],
+    ['VendorStatus', VendorStatus, VENDOR_STATUSES],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });

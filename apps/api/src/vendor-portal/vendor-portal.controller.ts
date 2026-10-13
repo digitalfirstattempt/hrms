@@ -1,0 +1,97 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConflictResponse,
+  ApiConsumes,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { VendorPortal } from '../auth/audience.decorator.js';
+import { CurrentVendor } from '../auth/current-vendor.decorator.js';
+import type { VendorSession } from '../auth/vendor-session.js';
+import { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
+import type { UploadedResume } from '../candidates/resume-file.js';
+import { ResumeUploadInterceptor } from '../candidates/resume-upload.interceptor.js';
+import { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
+import { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
+import {
+  VendorSubmissionPage,
+  VendorSubmissionResponse,
+} from './dto/vendor-submission.response.js';
+import { VendorPortalService } from './vendor-portal.service.js';
+
+/**
+ * The vendor portal's submissions (T-701, D-040). `@VendorPortal()` makes `SessionGuard` read the
+ * vendor session instead of a staff one: a staff session gets 401 here, and a vendor session gets
+ * 401 on every staff route. There are no roles; every query is limited to the signed-in vendor.
+ */
+@Controller('vendor-portal/submissions')
+@VendorPortal()
+export class VendorPortalController {
+  constructor(private readonly portal: VendorPortalService) {}
+
+  /** The vendor's own submissions, newest first. */
+  @Get()
+  @ApiOkResponse({ type: VendorSubmissionPage })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  list(
+    @CurrentVendor() vendor: VendorSession,
+    @Query() query: ListVendorSubmissionsQuery,
+  ): Promise<VendorSubmissionPage> {
+    return this.portal.list(vendor, query);
+  }
+
+  /** Submits a candidate. Upload the resume next with `PUT /:id/resume`. */
+  @Post()
+  @ApiCreatedResponse({ type: VendorSubmissionResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input.' })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiConflictResponse({
+    description: 'We already have a candidate with this phone number or email.',
+  })
+  submit(
+    @CurrentVendor() vendor: VendorSession,
+    @Body() body: SubmitCandidateDto,
+  ): Promise<VendorSubmissionResponse> {
+    return this.portal.submit(vendor, body);
+  }
+
+  @Put(':id/resume')
+  @UseInterceptors(ResumeUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'PDF, DOC or DOCX, at most 2 MB. Replaces the current resume.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: CandidateResumeResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF/DOC/DOCX, or larger than 2 MB.',
+  })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({ description: 'Not found or not your submission.' })
+  uploadResume(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedResume | undefined,
+  ): Promise<CandidateResumeResponse> {
+    return this.portal.uploadResume(vendor, id, file);
+  }
+}

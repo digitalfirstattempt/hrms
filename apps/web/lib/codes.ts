@@ -27,3 +27,8 @@ export function invoiceCode(code: number) {
 export function paymentCode(code: number) {
   return padded("PMT", code);
 }
+
+/** Vendor code, "VEN-0001". */
+export function vendorCode(code: number) {
+  return padded("VEN", code);
+}

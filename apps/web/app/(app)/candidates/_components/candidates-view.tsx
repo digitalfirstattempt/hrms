@@ -194,7 +194,10 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                         className="rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                       >
                         <span className="block font-medium hover:underline">{candidate.name}</span>
-                        <span className="block font-mono text-xs text-muted-foreground">{candidateCode(candidate.code)}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          <span className="font-mono">{candidateCode(candidate.code)}</span>
+                          {candidate.vendor && ` · via ${candidate.vendor.name}`}
+                        </span>
                       </button>
                     </TableCell>
                     <TableCell className="tabular whitespace-nowrap">{candidate.phone}</TableCell>

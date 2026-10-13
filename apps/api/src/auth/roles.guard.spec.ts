@@ -1,6 +1,7 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@fa/shared';
+import { VendorPortal } from './audience.decorator.js';
 import { Public } from './public.decorator.js';
 import { Roles } from './roles.decorator.js';
 import { RolesGuard } from './roles.guard.js';
@@ -22,6 +23,14 @@ class AccountsProbe {
 
   @Roles('BOSS')
   overridden() {}
+}
+
+@VendorPortal()
+class PortalProbe {
+  open() {}
+
+  @Roles('BOSS')
+  mistaken() {}
 }
 
 function contextFor(
@@ -92,5 +101,14 @@ describe('RolesGuard', () => {
         contextFor(accounts.overridden, AccountsProbe, 'ACCOUNTS'),
       ),
     ).toThrow(ForbiddenException);
+  });
+
+  it('skips a vendor-portal route: it has no staff user, so no role applies (T-701)', () => {
+    const portal = PortalProbe.prototype;
+    expect(guard.canActivate(contextFor(portal.open, PortalProbe))).toBe(true);
+    // Even a @Roles mistake on a portal route cannot make it read a missing user.
+    expect(guard.canActivate(contextFor(portal.mistaken, PortalProbe))).toBe(
+      true,
+    );
   });
 });
