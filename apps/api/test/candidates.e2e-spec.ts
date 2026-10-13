@@ -494,4 +494,54 @@ describe('Candidates (e2e)', () => {
       await post(recCookie, `/candidates/${candidate.id}/archive`).expect(404);
     });
   });
+
+  // T-036 (D-025): the database holds the stored phone form too, so a write that skips the API
+  // (a script, a later module) can't store a free-form number.
+  describe('database CHECK candidates_phone_mobile', () => {
+    async function insert(phone: string) {
+      const owner = await createDeepa('RECRUITER');
+      return prisma.candidate.create({
+        data: { name: 'Deepa', phone, ownerId: owner.id },
+        select: { id: true },
+      });
+    }
+
+    it('rejects a phone typed with +91 and spaces', async () => {
+      await expect(insert('+91 98765 43210')).rejects.toThrow(
+        /candidates_phone_mobile/,
+      );
+    });
+
+    it('rejects a bad first digit, the wrong length and free text', async () => {
+      for (const phone of [
+        '5987654321',
+        '987654321',
+        '98765432100',
+        'call me',
+      ]) {
+        await expect(insert(phone)).rejects.toThrow(/candidates_phone_mobile/);
+      }
+    });
+
+    it('rejects an edit to a free-form phone', async () => {
+      const candidate = await insert(randomPhone());
+      await expect(
+        prisma.candidate.update({
+          where: { id: candidate.id },
+          data: { phone: '098765-43210' },
+        }),
+      ).rejects.toThrow(/candidates_phone_mobile/);
+    });
+
+    it('accepts the stored 10-digit form', async () => {
+      const phone = randomPhone();
+      const candidate = await insert(phone);
+      await expect(
+        prisma.candidate.findUniqueOrThrow({
+          where: { id: candidate.id },
+          select: { phone: true },
+        }),
+      ).resolves.toEqual({ phone });
+    });
+  });
 });

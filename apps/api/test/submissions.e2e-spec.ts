@@ -398,9 +398,33 @@ describe('Submissions (e2e)', () => {
       }).expect(404);
     });
 
+    it('lists one candidate\u2019s submissions with candidateId (T-038)', async () => {
+      const { submission, candidate, recCookie, otherCookie } =
+        await submitted();
+      const res = await get(
+        recCookie,
+        `/submissions?candidateId=${candidate.id}`,
+      ).expect(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.items[0].id).toBe(submission.id);
+
+      const none = await get(
+        recCookie,
+        `/submissions?candidateId=${randomUUID()}`,
+      ).expect(200);
+      expect(none.body.total).toBe(0);
+      // Scope still applies: someone who can't see the submission gets nothing for it.
+      const other = await get(
+        otherCookie,
+        `/submissions?candidateId=${candidate.id}`,
+      ).expect(200);
+      expect(other.body.total).toBe(0);
+    });
+
     it('rejects a bad query (400)', async () => {
       const { recCookie } = await branch();
       await get(recCookie, '/submissions?stage=HIRED').expect(400);
+      await get(recCookie, '/submissions?candidateId=nope').expect(400);
       await get(recCookie, '/submissions?pageSize=1000').expect(400);
     });
   });

@@ -18,6 +18,7 @@ import { DRAG_TYPE, SubmissionCard } from "./submission-card";
 export function StageColumn({
   stage,
   q,
+  candidateId,
   onOpen,
   onMove,
   onDragStart,
@@ -25,12 +26,13 @@ export function StageColumn({
 }: {
   stage: Stage;
   q: string | undefined;
+  candidateId: string | undefined;
   onOpen: (submission: Submission) => void;
   onMove: (submission: Submission, to: Stage) => void;
   onDragStart: (submission: Submission) => void;
   onDropHere: () => void;
 }) {
-  const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useStageColumn(stage, q);
+  const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useStageColumn(stage, q, candidateId);
   const [dropping, setDropping] = useState(false);
   const items = data?.pages.flatMap((p) => p.items) ?? [];
   const total = data?.pages[0]?.total;

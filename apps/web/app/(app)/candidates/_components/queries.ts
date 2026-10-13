@@ -7,9 +7,7 @@ import type { components, operations } from "@/lib/api/schema";
 export type Candidate = components["schemas"]["CandidateResponse"];
 export type CreateCandidateBody = components["schemas"]["CreateCandidateDto"];
 export type UpdateCandidateBody = components["schemas"]["UpdateCandidateDto"];
-type GeneratedListParams = NonNullable<operations["CandidatesController_list"]["parameters"]["query"]>;
-/** The list filters. `location` is plain text; the generated type calls it an object (see `useCandidates`). */
-export type CandidateListParams = Omit<GeneratedListParams, "location"> & { location?: string };
+export type CandidateListParams = NonNullable<operations["CandidatesController_list"]["parameters"]["query"]>;
 export type DuplicateCheck = components["schemas"]["CandidateDuplicatesResponse"];
 export type DuplicateParams = NonNullable<operations["CandidatesController_checkDuplicates"]["parameters"]["query"]>;
 
@@ -23,10 +21,7 @@ const CANDIDATES = "candidates";
 export function useCandidates(params: CandidateListParams) {
   return useQuery({
     queryKey: [CANDIDATES, "list", params],
-    // The DTO types `location` as `string | null`, which the OpenAPI generator renders as an empty
-    // object type (TODO T-041, API fix). The value on the wire is the plain string.
-    queryFn: () =>
-      unwrap(api.GET("/candidates", { params: { query: { ...params, location: params.location as unknown as GeneratedListParams["location"] } } })),
+    queryFn: () => unwrap(api.GET("/candidates", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }
@@ -36,6 +31,18 @@ export function useCandidate(id: string) {
   return useQuery({
     queryKey: [CANDIDATES, "detail", id],
     queryFn: () => unwrap(api.GET("/candidates/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** Rows of the candidate's pipeline list in the detail sheet; the board has the rest. */
+const SUBMISSIONS_SHOWN = 5;
+
+/** The candidate's submissions, latest change first (`GET /submissions?candidateId=`, T-038). */
+export function useCandidateSubmissions(id: string) {
+  return useQuery({
+    // Under the board's key prefix, so a move or an add on the board refreshes it (T-304).
+    queryKey: [CANDIDATES, "pipeline", "candidate", id],
+    queryFn: () => unwrap(api.GET("/submissions", { params: { query: { candidateId: id, pageSize: SUBMISSIONS_SHOWN } } })),
   });
 }
 

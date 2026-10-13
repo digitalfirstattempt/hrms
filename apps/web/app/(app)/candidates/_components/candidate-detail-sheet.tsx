@@ -1,10 +1,12 @@
 "use client";
 
-import { Archive, Download, Pencil } from "lucide-react";
+import { Archive, Columns3, Download, Pencil } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
+import { StageBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,7 +16,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { useArchiveCandidate, useCandidate, useDownloadResume, type Candidate } from "./queries";
+import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
 
 /** One candidate in a right-hand sheet: every field, the resume, edit and archive. */
 export function CandidateDetailSheet({
@@ -37,6 +39,51 @@ export function CandidateDetailSheet({
 
 function formatSize(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Where the candidate is in the pipeline: their latest submissions and a link to the board filtered to them (T-038). */
+function PipelineSection({ candidateId }: { candidateId: string }) {
+  const { data, error } = useCandidateSubmissions(candidateId);
+  return (
+    <section aria-labelledby="pipeline-heading" className="grid gap-2">
+      <h3 id="pipeline-heading" className="text-sm font-medium">
+        Pipeline
+      </h3>
+      {error ? (
+        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          {errorMessage(error)}
+        </p>
+      ) : !data ? (
+        <Skeleton className="h-12" />
+      ) : data.total === 0 ? (
+        <p className="text-sm text-muted-foreground">Not put forward for any requirement yet.</p>
+      ) : (
+        <>
+          <ul className="grid gap-2">
+            {data.items.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{s.requirement.title}</p>
+                  <p className="truncate text-xs text-muted-foreground">{s.requirement.client.name}</p>
+                </div>
+                <StageBadge stage={s.stage} />
+              </li>
+            ))}
+          </ul>
+          {data.total > data.items.length && (
+            <p className="text-xs text-muted-foreground">
+              Showing the latest {data.items.length} of {data.total}.
+            </p>
+          )}
+          <Button asChild variant="outline" size="sm" className="w-fit">
+            <Link href={`/candidates/pipeline?candidate=${candidateId}`}>
+              <Columns3 /> View on the board
+            </Link>
+          </Button>
+        </>
+      )}
+    </section>
+  );
 }
 
 function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string; onClose: () => void; onEdit: (candidate: Candidate) => void }) {
@@ -155,6 +202,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
             </div>
           ))}
         </dl>
+        <PipelineSection candidateId={candidate.id} />
         <section aria-labelledby="resume-heading" className="grid gap-2">
           <h3 id="resume-heading" className="text-sm font-medium">
             Resume

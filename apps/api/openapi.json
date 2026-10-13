@@ -860,11 +860,7 @@
             "in": "query",
             "schema": {
               "example": "Pune",
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/Object"
-                }
-              ]
+              "type": "string"
             }
           },
           {
@@ -1560,6 +1556,15 @@
                 "JOINED",
                 "DROPPED"
               ]
+            }
+          },
+          {
+            "name": "candidateId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
             }
           }
         ],

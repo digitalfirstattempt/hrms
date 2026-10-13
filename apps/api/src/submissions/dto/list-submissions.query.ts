@@ -1,15 +1,21 @@
 import { STAGES, type Stage } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional } from 'class-validator';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
  * `q` matches the candidate's name, the requirement's title or the client's name (any case).
- * `stage` gives one board column. Most recently changed first.
+ * `stage` gives one board column. `candidateId` gives one candidate's submissions (T-038).
+ * Most recently changed first.
  */
 export class ListSubmissionsQuery extends PaginationQuery {
   @ApiPropertyOptional({ enum: STAGES })
   @IsOptional()
   @IsIn(STAGES, { message: 'Choose a valid stage.' })
   stage?: Stage;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid candidate.' })
+  candidateId?: string;
 }

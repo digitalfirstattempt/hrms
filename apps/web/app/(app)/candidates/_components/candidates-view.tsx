@@ -21,6 +21,7 @@ import { useCurrentUser } from "@/lib/session";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
 import { useCandidates, useOwnerOptions, type Candidate } from "./queries";
+import { ViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -95,11 +96,16 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
       <Plus /> Add candidate
     </Button>
   );
+  const actions = (
+    <>
+      <ViewSwitch current="list" />
+      {addButton}
+    </>
+  );
 
   return (
     <>
-      {/* T-038 adds the link to the pipeline board `/candidates/pipeline` next to the primary action. */}
-      <PageHeader title={title} description={purpose} actions={addButton} />
+      <PageHeader title={title} description={purpose} actions={actions} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <form role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative sm:max-w-xs sm:flex-1">
