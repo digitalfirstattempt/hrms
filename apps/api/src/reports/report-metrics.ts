@@ -5,6 +5,7 @@ import {
   submissionScope,
 } from '../common/data-scope.js';
 import { addDays, indiaDayStart, toDbDate } from '../common/date-only.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { ReportCell } from './dto/report.response.js';
 
@@ -13,16 +14,6 @@ export type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 /** A report's window: India business days, both ends included. */
 export type ReportRange = { from: string; to: string };
-
-/**
- * A submission counts once it is live: not archived, and neither its candidate nor its requirement
- * is (the pipeline board rule, D-032; the same as the dashboard, D-036).
- */
-export const LIVE_SUBMISSION: Prisma.SubmissionWhereInput = {
-  archivedAt: null,
-  candidate: { archivedAt: null },
-  requirement: { archivedAt: null },
-};
 
 /** `DateTime` bounds of the range: 00:00 India time on `from` up to 00:00 on the day after `to`. */
 export function instants(range: ReportRange): { gte: Date; lt: Date } {

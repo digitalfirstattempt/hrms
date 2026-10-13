@@ -19,7 +19,7 @@ import { REPORT_KINDS, type ReportKind } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { attachmentDisposition } from '../candidates/resume-file.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
 import { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportResponse } from './dto/report.response.js';
 import { ReportsService } from './reports.service.js';
