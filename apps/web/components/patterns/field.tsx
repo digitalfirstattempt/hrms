@@ -11,13 +11,14 @@ type ControlProps = { id?: string; "aria-invalid"?: boolean; "aria-describedby"?
  * Label, control and error for a form field in a sheet. The error's id is `<id>-error`. Inside a
  * `Form`, the API's validation sentence for `name` (default: `id`, the API's property name) shows
  * here too, and the control (the child whose `id` is this `id`) gets `aria-invalid` (T-019). A
- * client-side `error` wins over the API's.
+ * client-side `error` wins over the API's. `hint` is the grey help line under the control.
  */
 export function Field({
   id,
   name,
   label,
   required,
+  hint,
   error,
   children,
 }: {
@@ -26,6 +27,7 @@ export function Field({
   name?: string;
   label: string;
   required?: boolean;
+  hint?: string;
   error?: string | null;
   children: React.ReactNode;
 }) {
@@ -49,6 +51,7 @@ export function Field({
         )}
       </Label>
       {control}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {message && (
         <p id={`${id}-error`} className="text-xs text-danger">
           {message}

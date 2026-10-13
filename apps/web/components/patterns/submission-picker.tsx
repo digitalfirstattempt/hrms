@@ -4,6 +4,7 @@ import { type Stage } from "@fa/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { invalidProps } from "@/components/patterns/field";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -29,9 +30,9 @@ export function SubmissionPicker({ id, value, onChange, stage, error: fieldError
     <div className="grid min-w-0 gap-2">
       <Input id={id} type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search candidate, job or client" autoComplete="off" {...invalidProps(id, fieldError)} />
       {error ? (
-        <p role="alert" className="text-xs text-danger">
+        <ErrorNote variant="plain" size="xs">
           Could not load candidates. Try again.
-        </p>
+        </ErrorNote>
       ) : isPending ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : data.items.length === 0 ? (

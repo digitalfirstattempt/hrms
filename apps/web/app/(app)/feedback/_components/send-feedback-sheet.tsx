@@ -1,11 +1,11 @@
 "use client";
 
 import { toast } from "sonner";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { useSendFeedback } from "./queries";
 
 /** A recruiter's end-of-day update, one per day. */
@@ -41,7 +41,7 @@ function SendForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={send.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4">
         <Label htmlFor="feedback-body">
           Today&apos;s update
@@ -58,11 +58,7 @@ function SendForm({ onDone }: { onDone: () => void }) {
           placeholder="Calls made, CVs submitted, interviews set, anything blocking you."
           aria-describedby={send.isError ? "feedback-error" : undefined}
         />
-        {send.isError && (
-          <p id="feedback-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(send.error)}
-          </p>
-        )}
+        <FormErrorNote id="feedback-error" />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -72,6 +68,6 @@ function SendForm({ onDone }: { onDone: () => void }) {
           {send.isPending ? "Sending…" : "Send feedback"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

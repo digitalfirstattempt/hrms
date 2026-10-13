@@ -27,6 +27,23 @@ test("a 400 with two messages shows each next to its field and marks it invalid 
   await expect(sheet.getByRole("alert")).toHaveCount(0);
 });
 
+test("a form with the shared Field shows the API sentence next to the field and keeps its hint (T-049)", async ({ page }) => {
+  await signInAs(page, "BOSS");
+  await page.goto("/employees");
+
+  await page.getByRole("button", { name: "Add employee" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add employee" });
+  // Spaces pass the browser's `required`; the API trims them to nothing.
+  await sheet.getByLabel("Full name").fill("   ");
+  await sheet.getByLabel("Work email").fill(`deepa.${Date.now().toString(36)}@firstattempt.test`);
+  await sheet.getByLabel("First password").fill("a-long-enough-password");
+  await sheet.getByRole("button", { name: "Add employee" }).click();
+
+  await expect(sheet.getByLabel("Full name")).toHaveAttribute("aria-invalid", "true");
+  await expect(sheet.locator("#name-error")).toBeVisible();
+  await expect(sheet.getByText("At least 8 characters. They sign in with it.")).toBeVisible();
+});
+
 test("a 403 on a module query shows the No access state, not the API sentence (T-019)", async ({ page }) => {
   await signInAs(page, "MANAGER");
   await page.route(/\/api\/v1\/clients(\?|$)/, (route) =>

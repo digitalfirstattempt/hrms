@@ -4,6 +4,7 @@ import { Bell, CheckCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -62,9 +63,9 @@ export function NotificationBell() {
         </div>
         <DropdownMenuSeparator />
         {latest.error ? (
-          <p role="alert" className="px-2 py-3 text-sm text-danger">
+          <ErrorNote variant="plain" className="px-2 py-3">
             {errorMessage(latest.error)}
-          </p>
+          </ErrorNote>
         ) : latest.isPending ? (
           <div className="grid gap-2 p-2">
             <Skeleton className="h-10" />

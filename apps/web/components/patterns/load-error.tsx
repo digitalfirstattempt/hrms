@@ -1,5 +1,6 @@
 import { Lock } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { errorMessage, isForbidden } from "@/lib/api/errors";
 
 /**
@@ -11,9 +12,5 @@ export function LoadError({ error, compact }: { error: unknown; compact?: boolea
   if (isForbidden(error)) {
     return <EmptyState icon={Lock} title="No access" hint="Your role can't see this. Ask your manager if you need it." compact={compact} />;
   }
-  return (
-    <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-      {errorMessage(error)}
-    </p>
-  );
+  return <ErrorNote>{errorMessage(error)}</ErrorNote>;
 }

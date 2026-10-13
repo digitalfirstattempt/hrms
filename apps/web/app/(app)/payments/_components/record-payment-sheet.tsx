@@ -16,6 +16,7 @@ import { todayInIndia } from "@/lib/datetime";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { useOwingInvoices, useRecordPayment, type OwingInvoice } from "./queries";
 
 /** What the form needs to know about the invoice being paid. */
@@ -187,9 +188,9 @@ function InvoicePicker({ error: fieldError, onPick }: { error: string | null; on
         {...invalidProps("invoice-search", fieldError)}
       />
       {error ? (
-        <p role="alert" className="text-xs text-danger">
+        <ErrorNote variant="plain" size="xs">
           {errorMessage(error)}
-        </p>
+        </ErrorNote>
       ) : isPending ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : data.items.length === 0 ? (

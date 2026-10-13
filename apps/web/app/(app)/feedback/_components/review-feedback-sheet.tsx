@@ -1,11 +1,11 @@
 "use client";
 
 import { toast } from "sonner";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay } from "@/lib/datetime";
 import { useReviewFeedback, type Feedback } from "./queries";
 
@@ -44,7 +44,7 @@ function ReviewForm({ feedback, onDone }: { feedback: Feedback; onDone: () => vo
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={review.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <p className="rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-line">{feedback.body}</p>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
@@ -58,11 +58,7 @@ function ReviewForm({ feedback, onDone }: { feedback: Feedback; onDone: () => vo
             aria-describedby={review.isError ? "review-error" : undefined}
           />
         </div>
-        {review.isError && (
-          <p id="review-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(review.error)}
-          </p>
-        )}
+        <FormErrorNote id="review-error" />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -72,6 +68,6 @@ function ReviewForm({ feedback, onDone }: { feedback: Feedback; onDone: () => vo
           {review.isPending ? "Saving…" : "Mark reviewed"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

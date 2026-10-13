@@ -3,6 +3,7 @@
 import { STAGE_LABEL, type Stage } from "@fa/shared";
 import { useState } from "react";
 import { STAGE_DOT } from "@/components/patterns/status-badge";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
@@ -66,9 +67,9 @@ export function StageColumn({
         )}
       </div>
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger">
+        <ErrorNote size="xs">
           {errorMessage(error)}
-        </p>
+        </ErrorNote>
       ) : isPending ? (
         <div className="grid gap-2">
           <Skeleton className="h-24" />

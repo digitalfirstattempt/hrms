@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { errorMessage } from "@/lib/api/errors";
 import { currentMonthInIndia, formatMonth } from "@/lib/datetime";
 import { useRunPayroll, type PayrollRun } from "./queries";
 
@@ -61,7 +61,7 @@ function RunForm({ onCancel, onDone }: { onCancel: () => void; onDone: (month: s
   };
 
   return (
-    <form className="grid gap-4" onSubmit={onSubmit}>
+    <Form error={run.error} className="grid gap-4" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
         <Label htmlFor="payroll-month">
           Month <span className="text-danger">*</span>
@@ -71,11 +71,7 @@ function RunForm({ onCancel, onDone }: { onCancel: () => void; onDone: (month: s
           Up to the current month. Weekly-paid staff are not included yet.
         </p>
       </div>
-      {run.isError && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(run.error)}
-        </p>
-      )}
+      <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
@@ -84,6 +80,6 @@ function RunForm({ onCancel, onDone }: { onCancel: () => void; onDone: (month: s
           {run.isPending ? "Running…" : "Run payroll"}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   );
 }

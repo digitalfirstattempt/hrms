@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { unplacedMessages } from "@/lib/api/errors";
 
 type FormErrors = {
@@ -58,9 +59,5 @@ export function FormErrorNote({ id }: { id?: string }) {
   if (!form?.error) return null;
   const messages = unplacedMessages(form.error, form.shown);
   if (messages.length === 0) return null;
-  return (
-    <p id={id} role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-      {messages.join(" ")}
-    </p>
-  );
+  return <ErrorNote id={id}>{messages.join(" ")}</ErrorNote>;
 }

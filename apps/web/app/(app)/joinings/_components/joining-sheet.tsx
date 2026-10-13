@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { SubmissionPicker } from "@/components/patterns/submission-picker";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -114,9 +115,9 @@ function ChangeLog({ id }: { id: string }) {
     <section aria-label="Change history" className="grid gap-2">
       <h3 className="text-overline uppercase text-muted-foreground">History</h3>
       {error ? (
-        <p role="alert" className="text-xs text-danger">
+        <ErrorNote variant="plain" size="xs">
           {errorMessage(error)}
-        </p>
+        </ErrorNote>
       ) : isPending ? (
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : (

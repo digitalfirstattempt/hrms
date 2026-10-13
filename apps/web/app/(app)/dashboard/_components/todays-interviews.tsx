@@ -5,6 +5,7 @@ import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { InterviewStatusBadge } from "@/app/(app)/interviews/_components/interview-status-badge";
 import { useInterviews } from "@/app/(app)/interviews/_components/queries";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatTime } from "@/lib/datetime";
@@ -32,9 +33,9 @@ export function TodaysInterviews() {
         </Link>
       </div>
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <ErrorNote variant="plain">
           {errorMessage(error)}
-        </p>
+        </ErrorNote>
       ) : isPending ? (
         <Skeleton className="h-10" />
       ) : data.items.length === 0 ? (

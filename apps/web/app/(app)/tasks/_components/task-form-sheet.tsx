@@ -3,13 +3,13 @@
 import { MAX_PAGE_SIZE, ROLE_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
-import { Field } from "./field";
 import { useAssignees, useCreateTask, useUpdateTask, type Assignee, type Task } from "./queries";
 
 /** Create (no `task`) or edit form for a task, in a right-hand sheet. Giving it to someone else notifies them. */
@@ -72,7 +72,7 @@ function TaskForm({ task, meId, onDone }: { task?: Task; meId: string; onDone: (
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "task-error" : undefined}>
+    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "task-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="title" label="Task" required>
           <Input id="title" name="title" defaultValue={task?.title} autoComplete="off" required maxLength={200} placeholder="Send three CVs to the client" />
@@ -84,7 +84,7 @@ function TaskForm({ task, meId, onDone }: { task?: Task; meId: string; onDone: (
           <Input id="dueDate" name="dueDate" type="date" defaultValue={task?.dueDate ?? ""} />
         </Field>
         {!onlyMe && (
-          <Field id="assignee" label="Assigned to" required>
+          <Field id="assignee" name="assigneeId" label="Assigned to" required>
             {searchable && (
               <Input
                 aria-label="Search people"
@@ -107,11 +107,7 @@ function TaskForm({ task, meId, onDone }: { task?: Task; meId: string; onDone: (
             </Select>
           </Field>
         )}
-        {mutation.isError && (
-          <p id="task-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(mutation.error)}
-          </p>
-        )}
+        <FormErrorNote id="task-error" />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -121,6 +117,6 @@ function TaskForm({ task, meId, onDone }: { task?: Task; meId: string; onDone: (
           {mutation.isPending ? "Saving…" : task ? "Save changes" : "Add task"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

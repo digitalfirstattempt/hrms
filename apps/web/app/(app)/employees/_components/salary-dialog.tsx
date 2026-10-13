@@ -3,11 +3,11 @@
 import { PAYMENT_FREQUENCY_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { errorMessage } from "@/lib/api/errors";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useSetSalary, type Employee } from "./queries";
 
@@ -48,7 +48,7 @@ function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => vo
   };
 
   return (
-    <form className="grid gap-4" onSubmit={onSubmit}>
+    <Form error={setSalary.error} className="grid gap-4" onSubmit={onSubmit}>
       <div className="rounded-lg bg-muted px-3 py-2 text-sm">
         <p className="font-medium">{employee.name}</p>
         <p className="text-muted-foreground">Paid {period}</p>
@@ -75,11 +75,7 @@ function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => vo
           {invalid ? "Enter an amount in rupees, with up to two decimals." : `In rupees, paid ${period}. Leave empty to clear it.`}
         </p>
       </div>
-      {setSalary.isError && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(setSalary.error)}
-        </p>
-      )}
+      <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -88,6 +84,6 @@ function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => vo
           {setSalary.isPending ? "Saving…" : "Save salary"}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   );
 }

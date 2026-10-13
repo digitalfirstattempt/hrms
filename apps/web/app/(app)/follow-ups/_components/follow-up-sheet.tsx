@@ -1,12 +1,12 @@
 "use client";
 
 import { toast } from "sonner";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
 import { useCreateFollowUp } from "./queries";
 
@@ -44,7 +44,7 @@ function FollowUpForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={create.isError ? "follow-up-error" : undefined}>
+    <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={create.isError ? "follow-up-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <div className="grid gap-2">
           <Label htmlFor="title">
@@ -68,11 +68,7 @@ function FollowUpForm({ onDone }: { onDone: () => void }) {
           <Label htmlFor="notes">Notes</Label>
           <Textarea id="notes" name="notes" rows={3} maxLength={2000} placeholder="Phone number, what to ask" />
         </div>
-        {create.isError && (
-          <p id="follow-up-error" role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(create.error)}
-          </p>
-        )}
+        <FormErrorNote id="follow-up-error" />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -82,6 +78,6 @@ function FollowUpForm({ onDone }: { onDone: () => void }) {
           {create.isPending ? "Saving…" : "Add follow-up"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/api/errors";
@@ -34,9 +35,9 @@ export function ArchiveAnnouncementDialog({ announcement, onOpenChange }: { anno
           </DialogDescription>
         </DialogHeader>
         {archive.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          <ErrorNote>
             {errorMessage(archive.error)}
-          </p>
+          </ErrorNote>
         )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={close}>

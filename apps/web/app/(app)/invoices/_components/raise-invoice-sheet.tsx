@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Pager } from "@/components/patterns/pager";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -103,9 +104,9 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
     <Form error={raise.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         {settingsMissing && (
-          <p role="alert" className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
+          <ErrorNote tone="warning">
             First Attempt&apos;s GSTIN and state are not set yet. The Owner sets them under Company GST before an invoice can be raised.
-          </p>
+          </ErrorNote>
         )}
         <section aria-labelledby="billable-heading" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
           <div className="flex items-center justify-between gap-2">
@@ -135,9 +136,9 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
             </p>
           )}
           {error ? (
-            <p role="alert" className="text-xs text-danger">
+            <ErrorNote variant="plain" size="xs">
               {errorMessage(error)}
-            </p>
+            </ErrorNote>
           ) : isPending ? (
             <p className="text-xs text-muted-foreground">Loading…</p>
           ) : data.items.length === 0 ? (
