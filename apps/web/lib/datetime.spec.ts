@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatBusinessDate, formatDateTime, todayInIndia } from "./datetime";
+import { formatBusinessDate, formatDateTime, formatDateTimeWithYear, todayInIndia } from "./datetime";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -10,6 +10,14 @@ describe("formatDateTime", () => {
     expect(formatDateTime("2026-10-09T12:00:00.000Z")).toBe("9 Oct, 5:30 pm");
     // 19:00 UTC is already the next day in India.
     expect(formatDateTime("2026-10-09T19:00:00.000Z")).toBe("10 Oct, 12:30 am");
+  });
+});
+
+describe("formatDateTimeWithYear", () => {
+  it("shows an instant in India time with the year", () => {
+    expect(formatDateTimeWithYear("2026-10-09T07:00:00.000Z")).toBe("9 Oct 2026, 12:30 pm");
+    // 19:00 UTC is already the next day in India.
+    expect(formatDateTimeWithYear("2026-10-09T19:00:00.000Z")).toBe("10 Oct 2026, 12:30 am");
   });
 });
 

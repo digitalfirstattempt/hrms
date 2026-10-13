@@ -10,13 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { rupeesToPaise } from "./format";
+import { todayInIndia } from "@/lib/datetime";
+import { strictRupeesToPaise } from "@/lib/money";
 import { useCreateExpense } from "./queries";
-
-/** Today in India, `YYYY-MM-DD`, as the default date spent. */
-function todayInIndia() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-}
 
 /** "Log expense" form in a right-hand sheet. It is saved as pending until someone approves it. */
 export function ExpenseFormSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -43,7 +39,7 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "");
-    const amountPaise = rupeesToPaise(text("amount"));
+    const amountPaise = strictRupeesToPaise(text("amount"));
     const badAmount = amountPaise === null || amountPaise <= 0;
     setAmountError(badAmount ? "Enter an amount in rupees, like 450 or 450.50." : null);
     setCategoryError(category ? null : "Choose a category.");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "./money";
+import { formatPaise, formatPaiseFixed, paiseToRupeeInput, rupeeInputToPaise, strictRupeesToPaise } from "./money";
 
 describe("formatPaise", () => {
   it("shows paise only when there are any", () => {
@@ -71,5 +71,46 @@ describe("rupeeInputToPaise", () => {
     for (const text of ["abc", "-5", "1.234", ".5", "5.", "1e3", "12a", "1.2.3", "+5"]) {
       expect(rupeeInputToPaise(text)).toBeUndefined();
     }
+  });
+});
+
+describe("formatPaiseFixed", () => {
+  it("always shows two decimals with Indian grouping", () => {
+    expect(formatPaiseFixed(45050)).toBe("₹450.50");
+    expect(formatPaiseFixed(45000)).toBe("₹450.00");
+    expect(formatPaiseFixed(0)).toBe("₹0.00");
+    expect(formatPaiseFixed(12345600)).toBe("₹1,23,456.00");
+  });
+});
+
+describe("strictRupeesToPaise", () => {
+  it("reads typed rupees as integer paise", () => {
+    expect(strictRupeesToPaise("450")).toBe(45000);
+    expect(strictRupeesToPaise("450.5")).toBe(45050);
+    expect(strictRupeesToPaise("450.05")).toBe(45005);
+    expect(strictRupeesToPaise("0")).toBe(0);
+    expect(strictRupeesToPaise("0.01")).toBe(1);
+  });
+
+  it("allows commas only between digits and trims the ends", () => {
+    expect(strictRupeesToPaise("1,200.50")).toBe(120050);
+    expect(strictRupeesToPaise("1,20,000")).toBe(12000000);
+    expect(strictRupeesToPaise("  450  ")).toBe(45000);
+    expect(strictRupeesToPaise(",450")).toBeNull();
+    expect(strictRupeesToPaise("450,")).toBeNull();
+    expect(strictRupeesToPaise("1,,200")).toBeNull();
+    expect(strictRupeesToPaise("1,200,.5")).toBeNull();
+  });
+
+  it("is null for anything that is not an amount, including empty text", () => {
+    expect(strictRupeesToPaise("")).toBeNull();
+    expect(strictRupeesToPaise("   ")).toBeNull();
+    expect(strictRupeesToPaise("abc")).toBeNull();
+    expect(strictRupeesToPaise("₹450")).toBeNull();
+    expect(strictRupeesToPaise("1 200")).toBeNull();
+    expect(strictRupeesToPaise("-5")).toBeNull();
+    expect(strictRupeesToPaise("450.")).toBeNull();
+    expect(strictRupeesToPaise(".5")).toBeNull();
+    expect(strictRupeesToPaise("450.123")).toBeNull();
   });
 });

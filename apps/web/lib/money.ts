@@ -4,10 +4,19 @@
  */
 
 const INR = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", trailingZeroDisplay: "stripIfInteger" });
+const INR_FIXED = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
 /** Indian grouping, paise only when there are any: 3500050 → "₹35,000.50", 3500000 → "₹35,000". */
 export function formatPaise(paise: number): string {
   return INR.format(paise / 100);
+}
+
+/**
+ * Same as `formatPaise` but always two decimals, for ledgers where amounts line up in a column:
+ * 45000 → "₹450.00", 45050 → "₹450.50". Expenses use it; do not mix both styles on one screen.
+ */
+export function formatPaiseFixed(paise: number): string {
+  return INR_FIXED.format(paise / 100);
 }
 
 /**
@@ -34,4 +43,17 @@ export function rupeeInputToPaise(text: string): number | null | undefined {
   if (!match) return undefined;
   const [, rupees = "0", fraction = ""] = match;
   return Number(rupees) * 100 + Number(fraction.padEnd(2, "0"));
+}
+
+/**
+ * Stricter variant of `rupeeInputToPaise` for a required amount (expenses): `null` is "not a valid
+ * amount", empty text included. Commas are allowed only between digits ("1,200", "1,20,000"), not
+ * leading, trailing or doubled, and the rupee sign and inner spaces are rejected. Only leading and
+ * trailing spaces are trimmed.
+ */
+export function strictRupeesToPaise(input: string): number | null {
+  const match = /^(\d+(?:,\d+)*)(?:\.(\d{1,2}))?$/.exec(input.trim());
+  if (!match) return null;
+  const [, rupees = "0", fraction = ""] = match;
+  return Number(rupees.replaceAll(",", "")) * 100 + Number(fraction.padEnd(2, "0"));
 }
