@@ -4,6 +4,7 @@ import { Archive, Download, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -52,9 +53,9 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           <SheetTitle>Candidate</SheetTitle>
           <SheetDescription className="sr-only">The candidate could not be loaded.</SheetDescription>
         </SheetHeader>
-        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <div className="mx-4">
+          <LoadError error={error} compact />
+        </div>
       </>
     );
   }

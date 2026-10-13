@@ -12,6 +12,7 @@ import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { LoadError } from "@/components/patterns/load-error";
 import { ClientContacts } from "./client-contacts";
 import { ClientStatusBadge } from "./client-status-badge";
 import { canWriteClients, clientCode } from "./format";
@@ -49,9 +50,9 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           <SheetTitle>Client</SheetTitle>
           <SheetDescription className="sr-only">The client could not be loaded.</SheetDescription>
         </SheetHeader>
-        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <div className="mx-4">
+          <LoadError error={error} compact />
+        </div>
       </>
     );
   }

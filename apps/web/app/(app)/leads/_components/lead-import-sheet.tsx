@@ -4,11 +4,11 @@ import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { errorMessage } from "@/lib/api/errors";
 import { useImportLeads, type LeadImportResult } from "./queries";
 
 const TEMPLATE = "name,phone,source,email,skills,experience_months,location,notes\n";
@@ -75,7 +75,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={importLeads.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="import-file" label="CSV file" required error={fileError}>
           <Input
@@ -102,11 +102,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
         </div>
-        {importLeads.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(importLeads.error)}
-          </p>
-        )}
+        <FormErrorNote />
         {result && <ImportResult result={result} />}
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
@@ -117,7 +113,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
           {importLeads.isPending ? "Importing…" : result ? "Import another file" : "Import leads"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }
 

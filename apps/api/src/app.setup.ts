@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import cookieParser from 'cookie-parser';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter.js';
+import { validationException } from './common/validation-errors.js';
 
 /** Global app setup shared by main.ts and e2e tests, so tests run the same pipeline as production. */
 export function configureApp(app: INestApplication) {
@@ -12,6 +13,7 @@ export function configureApp(app: INestApplication) {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      exceptionFactory: validationException,
     }),
   );
   app.useGlobalFilters(new PrismaExceptionFilter());

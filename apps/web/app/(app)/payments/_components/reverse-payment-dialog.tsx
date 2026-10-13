@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { invoiceCode, paymentCode } from "@/lib/codes";
 import { formatPaise } from "@/lib/money";
 import { useReversePayment, type Payment } from "./queries";
@@ -48,7 +48,7 @@ function ReverseForm({ payment, onDone }: { payment: Payment; onDone: () => void
   };
 
   return (
-    <form className="grid gap-4" onSubmit={onSubmit}>
+    <Form error={reverse.error} className="grid gap-4" onSubmit={onSubmit}>
       <DialogHeader>
         <DialogTitle>Reverse payment {code}?</DialogTitle>
         <DialogDescription>
@@ -56,7 +56,7 @@ function ReverseForm({ payment, onDone }: { payment: Payment; onDone: () => void
           {payment.tdsPaise > 0 ? ` and ${formatPaise(payment.tdsPaise)} TDS` : ""} from {payment.invoice.client.name} is taken off {invoiceCode(payment.invoice.code)}, which owes it again. This can&apos;t be undone.
         </DialogDescription>
       </DialogHeader>
-      <Field id="reverse-reason" label="Reason" required error={reasonError}>
+      <Field id="reverse-reason" name="reason" label="Reason" required error={reasonError}>
         <Textarea
           id="reverse-reason"
           value={reason}
@@ -66,11 +66,7 @@ function ReverseForm({ payment, onDone }: { payment: Payment; onDone: () => void
           {...invalidProps("reverse-reason", reasonError)}
         />
       </Field>
-      {reverse.isError && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(reverse.error)}
-        </p>
-      )}
+      <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -79,6 +75,6 @@ function ReverseForm({ payment, onDone }: { payment: Payment; onDone: () => void
           {reverse.isPending ? "Reversing…" : "Reverse payment"}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   );
 }

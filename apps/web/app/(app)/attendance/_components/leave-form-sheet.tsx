@@ -4,11 +4,11 @@ import { MAX_LEAVE_DAYS } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
 import { leaveCode } from "./format";
 import { useCreateLeave } from "./queries";
@@ -61,7 +61,7 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="startDate" label="First day" required>
@@ -94,11 +94,7 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
         <Field id="reason" label="Reason" required>
           <Textarea id="reason" name="reason" required maxLength={500} placeholder="Family function, doctor's appointment" />
         </Field>
-        {create.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(create.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onClose}>
@@ -108,6 +104,6 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
           {create.isPending ? "Sending…" : "Ask for leave"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

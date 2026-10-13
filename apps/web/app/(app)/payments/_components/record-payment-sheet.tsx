@@ -4,6 +4,7 @@ import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL, type PaymentMethod } from "@fa/s
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -90,9 +91,9 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={record.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <Field id="invoice-search" label="Invoice" required error={invoiceError}>
+        <Field id="invoice-search" name="invoiceId" label="Invoice" required error={invoiceError}>
           {invoice ? (
             <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border bg-primary-soft px-3 py-2 text-sm">
               <span className="min-w-0">
@@ -111,7 +112,7 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
         </Field>
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="amount" label="Amount received (₹)" required error={amountError}>
+          <Field id="amount" name="amountPaise" label="Amount received (₹)" required error={amountError}>
             <Input
               key={invoice?.id ?? "none"}
               id="amount"
@@ -124,7 +125,7 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
               {...invalidProps("amount", amountError)}
             />
           </Field>
-          <Field id="tds" label="TDS withheld (₹)" error={tdsError}>
+          <Field id="tds" name="tdsPaise" label="TDS withheld (₹)" error={tdsError}>
             <Input id="tds" name="tds" inputMode="decimal" placeholder="0" autoComplete="off" className="tabular" {...invalidProps("tds", tdsError)} />
           </Field>
         </div>
@@ -155,11 +156,7 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
         <Field id="notes" label="Notes">
           <Textarea id="notes" name="notes" maxLength={1000} />
         </Field>
-        {record.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(record.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -169,7 +166,7 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
           {record.isPending ? "Saving…" : "Record payment"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }
 

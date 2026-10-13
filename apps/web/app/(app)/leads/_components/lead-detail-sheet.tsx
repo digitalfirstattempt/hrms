@@ -5,6 +5,7 @@ import { Archive, Pencil, UserCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -50,9 +51,9 @@ function LeadDetail({ leadId, onClose, onEdit }: { leadId: string; onClose: () =
           <SheetTitle>Lead</SheetTitle>
           <SheetDescription className="sr-only">The lead could not be loaded.</SheetDescription>
         </SheetHeader>
-        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <div className="mx-4">
+          <LoadError error={error} compact />
+        </div>
       </>
     );
   }

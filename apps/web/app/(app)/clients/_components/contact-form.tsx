@@ -3,8 +3,8 @@
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { errorMessage } from "@/lib/api/errors";
 import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { useCreateContact, useUpdateContact, type ClientContact } from "./queries";
 
 /**
@@ -36,18 +36,18 @@ export function ContactForm({ clientId, contact, onDone }: { clientId: string; c
   };
 
   return (
-    <form onSubmit={onSubmit} aria-label={contact ? `Edit ${contact.name}` : "Add contact"} className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
+    <Form error={save.error} onSubmit={onSubmit} aria-label={contact ? `Edit ${contact.name}` : "Add contact"} className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-        <Field id="contact-name" label="Name" required>
+        <Field id="contact-name" name="name" label="Name" required>
           <Input id="contact-name" name="name" required maxLength={120} defaultValue={contact?.name} placeholder="Deepa" autoComplete="off" />
         </Field>
-        <Field id="contact-designation" label="Designation">
+        <Field id="contact-designation" name="designation" label="Designation">
           <Input id="contact-designation" name="designation" maxLength={80} defaultValue={contact?.designation ?? ""} placeholder="HR manager" />
         </Field>
-        <Field id="contact-phone" label="Phone">
+        <Field id="contact-phone" name="phone" label="Phone">
           <Input id="contact-phone" name="phone" type="tel" maxLength={20} defaultValue={contact?.phone ?? ""} placeholder="+91 98765 43210" />
         </Field>
-        <Field id="contact-email" label="Email">
+        <Field id="contact-email" name="email" label="Email">
           <Input id="contact-email" name="email" type="email" maxLength={254} defaultValue={contact?.email ?? ""} placeholder="deepa@example.test" />
         </Field>
       </div>
@@ -55,11 +55,7 @@ export function ContactForm({ clientId, contact, onDone }: { clientId: string; c
         <input type="checkbox" name="isPrimary" className="size-4 accent-primary" defaultChecked={contact?.isPrimary ?? false} />
         Primary contact
       </label>
-      {save.isError && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(save.error)}
-        </p>
-      )}
+      <FormErrorNote />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onDone}>
           Cancel
@@ -68,6 +64,6 @@ export function ContactForm({ clientId, contact, onDone }: { clientId: string; c
           {save.isPending ? "Saving…" : contact ? "Save contact" : "Add contact"}
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }

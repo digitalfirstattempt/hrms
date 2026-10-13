@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { TaskStatusBadge } from "@/components/patterns/status-badge";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -87,9 +88,7 @@ export function FollowUpsView() {
           </TabsList>
         </Tabs>
         {error ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(error)}
-          </p>
+          <LoadError error={error} />
         ) : isPending ? (
           <div className="grid gap-2 rounded-xl border bg-card p-4">
             {[0, 1, 2].map((i) => (

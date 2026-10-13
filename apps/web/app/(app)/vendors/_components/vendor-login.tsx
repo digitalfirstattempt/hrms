@@ -4,9 +4,9 @@ import { KeyRound, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { generatePassword } from "./format";
 import { useCreateVendorLogin, useResetVendorLogin, type Vendor } from "./queries";
@@ -64,13 +64,13 @@ function LoginForm({ vendor, onDone }: { vendor: Vendor; onDone: () => void }) {
   };
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-3 rounded-lg border bg-muted/40 p-3">
+    <Form error={save.error} onSubmit={onSubmit} className="grid gap-3 rounded-lg border bg-muted/40 p-3">
       {!isReset && (
-        <Field id="login-email" label="Login email" required>
+        <Field id="login-email" name="email" label="Login email" required>
           <Input id="login-email" name="email" type="email" required maxLength={254} defaultValue={vendor.contactEmail ?? ""} autoComplete="off" placeholder="name@agency.in" />
         </Field>
       )}
-      <Field id="login-password" label={isReset ? "New password" : "First password"} required>
+      <Field id="login-password" name="password" label={isReset ? "New password" : "First password"} required>
         <div className="flex gap-2">
           <Input
             id="login-password"
@@ -91,11 +91,7 @@ function LoginForm({ vendor, onDone }: { vendor: Vendor; onDone: () => void }) {
         <p className="text-xs text-muted-foreground">At least 8 characters. Copy it before you save: it cannot be shown again.</p>
       </Field>
       {isReset && <p className="text-xs text-muted-foreground">The vendor is signed out of any open session.</p>}
-      {save.isError && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(save.error)}
-        </p>
-      )}
+      <FormErrorNote />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onDone}>
           Cancel
@@ -104,6 +100,6 @@ function LoginForm({ vendor, onDone }: { vendor: Vendor; onDone: () => void }) {
           {save.isPending ? "Saving…" : isReset ? "Reset password" : "Create login"}
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }

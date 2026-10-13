@@ -26,6 +26,7 @@ import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
+import { LoadError } from "@/components/patterns/load-error";
 import { useArchiveTask, useTasks, useUpdateTask, type Task, type TaskView } from "./queries";
 import { isUpdatingTask } from "./task-writes";
 
@@ -131,9 +132,7 @@ export function TaskList({
       </div>
 
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} />
       ) : isPending ? (
         <div className="grid gap-2 rounded-xl border bg-card p-4">
           {[0, 1, 2, 3].map((i) => (

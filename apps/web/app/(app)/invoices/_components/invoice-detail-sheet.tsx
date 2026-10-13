@@ -6,12 +6,12 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { invoiceCode, paymentCode } from "@/lib/codes";
 import { cn } from "@/lib/utils";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
+import { LoadError } from "@/components/patterns/load-error";
 import { useInvoice, useInvoicePayments, type Invoice } from "./queries";
 
 /** One invoice: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
@@ -43,9 +43,9 @@ function InvoiceDetail({ id, canWrite, onVoid }: { id: string; canWrite: boolean
         <SheetHeader>
           <SheetTitle>Invoice</SheetTitle>
         </SheetHeader>
-        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <div className="mx-4">
+          <LoadError error={error} compact />
+        </div>
       </>
     );
   }
@@ -187,9 +187,7 @@ function PaymentList({ invoiceId }: { invoiceId: string }) {
   const { data, isPending, error } = useInvoicePayments(invoiceId);
   if (error) {
     return (
-      <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-        {errorMessage(error)}
-      </p>
+      <LoadError error={error} compact />
     );
   }
   if (isPending || data.items.length === 0) return null;

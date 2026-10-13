@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { invoiceCode } from "@/lib/codes";
 import { useVoidInvoice, type Invoice } from "./queries";
 
@@ -47,14 +47,14 @@ function VoidForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void })
   };
 
   return (
-    <form className="grid gap-4" onSubmit={onSubmit}>
+    <Form error={voidInvoice.error} className="grid gap-4" onSubmit={onSubmit}>
       <DialogHeader>
         <DialogTitle>Void invoice {code}?</DialogTitle>
         <DialogDescription>
           The invoice to {invoice.client.name} is marked void and its joinings can be billed again on a new invoice. This can&apos;t be undone.
         </DialogDescription>
       </DialogHeader>
-      <Field id="void-reason" label="Reason" required error={reasonError}>
+      <Field id="void-reason" name="reason" label="Reason" required error={reasonError}>
         <Textarea
           id="void-reason"
           value={reason}
@@ -64,11 +64,7 @@ function VoidForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void })
           {...invalidProps("void-reason", reasonError)}
         />
       </Field>
-      {voidInvoice.isError && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(voidInvoice.error)}
-        </p>
-      )}
+      <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -77,6 +73,6 @@ function VoidForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void })
           {voidInvoice.isPending ? "Voiding…" : "Void invoice"}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   );
 }

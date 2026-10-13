@@ -3,13 +3,13 @@
 import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL } from "@fa/shared";
 import { ArrowRightLeft, ChevronLeft, ChevronRight, IndianRupee, MoreVertical, Pencil, Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadError } from "@/components/patterns/load-error";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { RoleBadge } from "./role-badge";
@@ -65,9 +65,7 @@ export function EmployeeDirectory({
       </form>
 
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} />
       ) : isPending ? (
         <div className="grid gap-2 rounded-xl border bg-card p-4">
           {[0, 1, 2, 3, 4].map((i) => (

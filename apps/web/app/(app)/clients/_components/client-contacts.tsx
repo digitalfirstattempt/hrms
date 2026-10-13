@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { LoadError } from "@/components/patterns/load-error";
 import { ContactForm } from "./contact-form";
 import { useArchiveContact, useClientContacts, useUpdateContact, type ClientContact } from "./queries";
 
@@ -57,9 +58,7 @@ export function ClientContacts({ clientId, canWrite }: { clientId: string; canWr
       </div>
       {editing === "new" && <ContactForm clientId={clientId} contact={null} onDone={() => setEditing(null)} />}
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} compact />
       ) : isPending ? (
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (

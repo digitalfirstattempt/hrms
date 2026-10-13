@@ -5,6 +5,7 @@ import { FileText } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -99,7 +100,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
   };
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={raise.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         {settingsMissing && (
           <p role="alert" className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
@@ -211,11 +212,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
             {GST_RATE_PERCENT}% GST is added when you raise it: CGST + SGST in the same state as First Attempt, IGST otherwise.
           </p>
         </div>
-        {raise.isError && (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(raise.error)}
-          </p>
-        )}
+        <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -225,6 +222,6 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
           <FileText /> {raise.isPending ? "Raising…" : "Raise invoice"}
         </Button>
       </SheetFooter>
-    </form>
+    </Form>
   );
 }

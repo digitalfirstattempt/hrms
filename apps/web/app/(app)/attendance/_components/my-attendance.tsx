@@ -4,10 +4,10 @@ import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { CalendarClock } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
+import { LoadError } from "@/components/patterns/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { useListParams } from "./use-list-params";
@@ -48,9 +48,7 @@ function AttendanceHistory({ userId }: { userId: string }) {
     <>
       <h2 className="text-overline text-muted-foreground uppercase">History</h2>
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} compact />
       ) : isPending ? (
         <div className="grid gap-2 rounded-xl border bg-card p-4">
           {[0, 1, 2].map((i) => (

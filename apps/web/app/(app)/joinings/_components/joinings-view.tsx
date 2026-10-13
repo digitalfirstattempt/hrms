@@ -8,12 +8,12 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { StageBadge } from "@/components/patterns/status-badge";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { currentMonthInIndia, formatBusinessDate, isMonth } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
@@ -69,9 +69,7 @@ export function JoiningsView() {
           <Input id="month" type="month" value={month} onChange={(e) => go(e.target.value)} />
         </div>
         {error ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(error)}
-          </p>
+          <LoadError error={error} />
         ) : isPending ? (
           <div className="grid gap-2 rounded-xl border bg-card p-4">
             {[0, 1, 2].map((i) => (

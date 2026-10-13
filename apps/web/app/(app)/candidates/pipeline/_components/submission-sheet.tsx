@@ -5,10 +5,10 @@ import { MoveRight } from "lucide-react";
 import { useState } from "react";
 import { Pager } from "@/components/patterns/pager";
 import { StageBadge } from "@/components/patterns/status-badge";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useStageChanges, useSubmission, type Submission } from "./queries";
@@ -42,9 +42,9 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
           <SheetTitle>Candidate</SheetTitle>
           <SheetDescription className="sr-only">The candidate could not be loaded.</SheetDescription>
         </SheetHeader>
-        <p role="alert" className="mx-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <div className="mx-4">
+          <LoadError error={error} compact />
+        </div>
       </>
     );
   }
@@ -122,9 +122,7 @@ function StageHistory({ submissionId }: { submissionId: string }) {
         Stage history
       </h3>
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} compact />
       ) : isPending ? (
         <div className="grid gap-2">
           <Skeleton className="h-12" />

@@ -6,11 +6,11 @@ import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { LEAVE_TONE, leaveCode } from "./format";
@@ -39,9 +39,7 @@ export function LeaveList({ lead }: { lead: boolean }) {
         </Tabs>
       )}
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <LoadError error={error} />
       ) : isPending ? (
         <div className="grid gap-2 rounded-xl border bg-card p-4">
           {[0, 1, 2].map((i) => (
