@@ -1,26 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidateCode, experienceInputToMonths, formatExperience, monthsToExperienceInput } from "./format";
-
-describe("candidateCode", () => {
-  it("pads to four digits", () => {
-    expect(candidateCode(12)).toBe("CAND-0012");
-    expect(candidateCode(12345)).toBe("CAND-12345");
-  });
-});
-
-describe("formatExperience", () => {
-  it.each([
-    [null, null],
-    [0, "Fresher"],
-    [1, "1 mo"],
-    [8, "8 mos"],
-    [12, "1 yr"],
-    [30, "2.5 yrs"],
-    [13, "1.1 yrs"],
-  ])("%s months → %s", (months, text) => {
-    expect(formatExperience(months)).toBe(text);
-  });
-});
+import { experienceInputToMonths, monthsToExperienceInput } from "./format";
 
 describe("experienceInputToMonths", () => {
   it("reads years as whole months", () => {

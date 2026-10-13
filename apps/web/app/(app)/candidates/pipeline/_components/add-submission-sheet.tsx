@@ -8,10 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requirementCode } from "@/app/(app)/requirements/_components/format";
 import { errorMessage } from "@/lib/api/errors";
+import { candidateCode, requirementCode } from "@/lib/codes";
 import { cn } from "@/lib/utils";
-import { candidateCode } from "./format";
 import { useCandidateOptions, useCreateSubmission, useRequirementOptions, type Submission } from "./queries";
 
 /** Wait after the last keystroke before searching. */

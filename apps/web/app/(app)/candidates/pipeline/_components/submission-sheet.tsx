@@ -8,10 +8,9 @@ import { StageBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ageInDays, formatAge, requirementCode } from "@/app/(app)/requirements/_components/format";
 import { errorMessage } from "@/lib/api/errors";
-import { formatDateTime } from "@/lib/datetime";
-import { candidateCode } from "./format";
+import { candidateCode, requirementCode } from "@/lib/codes";
+import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useStageChanges, useSubmission, type Submission } from "./queries";
 
 /** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */

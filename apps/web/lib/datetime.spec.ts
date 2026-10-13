@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ageInDays,
   currentMonthInIndia,
   formatBusinessDate,
+  formatAge,
   formatBusinessDay,
   formatDateTime,
   formatDateTimeWithYear,
@@ -103,6 +105,28 @@ describe("formatDay and formatTime", () => {
     expect(formatDay(LATE_EVENING_UTC)).toBe("Sat, 10 Oct, 2026");
     expect(formatTime("2026-10-09T04:30:00.000Z")).toBe("10:00 am");
     expect(formatTime(LATE_EVENING_UTC)).toBe("12:30 am");
+  });
+});
+
+describe("ageInDays and formatAge", () => {
+  it("counts India days, not 24-hour spans", () => {
+    // 19:00 UTC on 9 Oct is already 10 Oct in India.
+    expect(ageInDays(LATE_EVENING_UTC, "2026-10-10")).toBe(0);
+    expect(ageInDays(LATE_EVENING_UTC, "2026-10-11")).toBe(1);
+    expect(ageInDays("2026-10-09T04:30:00.000Z", "2026-10-21")).toBe(12);
+  });
+
+  it("counts to today in India by default and never goes below zero", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-12T19:00:00.000Z"));
+    expect(ageInDays("2026-10-09T04:30:00.000Z")).toBe(4);
+    expect(ageInDays("2026-10-20T04:30:00.000Z")).toBe(0);
+  });
+
+  it("writes an age as a short phrase", () => {
+    expect(formatAge(0)).toBe("Today");
+    expect(formatAge(1)).toBe("1 day");
+    expect(formatAge(12)).toBe("12 days");
   });
 });
 

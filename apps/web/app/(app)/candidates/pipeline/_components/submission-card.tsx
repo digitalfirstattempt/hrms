@@ -10,8 +10,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ageInDays, formatAge, requirementCode } from "@/app/(app)/requirements/_components/format";
-import { candidateCode } from "./format";
+import { candidateCode, requirementCode } from "@/lib/codes";
+import { ageInDays, formatAge } from "@/lib/datetime";
 import type { Submission } from "./queries";
 
 /** `dataTransfer` type carrying a dragged card's submission id. */

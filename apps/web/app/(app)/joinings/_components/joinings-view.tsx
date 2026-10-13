@@ -14,9 +14,9 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { candidateCode } from "@/lib/codes";
 import { currentMonthInIndia, formatBusinessDate, isMonth } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { candidateCode } from "@/app/(app)/candidates/pipeline/_components/format";
 import { JoiningSheet } from "./joining-sheet";
 import { useJoinings, type Joining } from "./queries";
 

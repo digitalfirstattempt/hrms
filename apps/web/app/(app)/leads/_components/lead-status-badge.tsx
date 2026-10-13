@@ -1,6 +1,6 @@
 import { LEAD_STATUS_LABEL } from "@fa/shared";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { candidateCode } from "./format";
+import { candidateCode } from "@/lib/codes";
 import type { Lead } from "./queries";
 
 /** "Open", or "Candidate · CAND-0012" once converted. */

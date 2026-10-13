@@ -88,3 +88,15 @@ export function isoToKolkataLocal(iso: string) {
   const shifted = new Date(new Date(iso).getTime() + 330 * 60 * 1000);
   return shifted.toISOString().slice(0, 16);
 }
+
+/** Whole days since an instant, counted in India days (0 = today). `today` is a `YYYY-MM-DD` to count to. */
+export function ageInDays(createdAt: string, today = todayInIndia()) {
+  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${kolkataDay(createdAt)}T00:00:00Z`)) / 86_400_000;
+  return Math.max(0, Math.round(days));
+}
+
+/** "Today", "1 day", "12 days". */
+export function formatAge(days: number) {
+  if (days === 0) return "Today";
+  return days === 1 ? "1 day" : `${days} days`;
+}

@@ -1,0 +1,19 @@
+/**
+ * Human codes shown in JetBrains Mono next to a record's name (root `CLAUDE.md` → IDs). The number is
+ * the record's unique `code` column; the first four digits are zero padded. A code used by one module
+ * only (`EXP-0001`, `PAY-0001`) stays in that module's `format.ts`.
+ */
+
+function padded(prefix: string, code: number) {
+  return `${prefix}-${String(code).padStart(4, "0")}`;
+}
+
+/** Candidate code, "CAND-0001". Also the candidate a lead became. */
+export function candidateCode(code: number) {
+  return padded("CAND", code);
+}
+
+/** Requirement code, "REQ-0001". */
+export function requirementCode(code: number) {
+  return padded("REQ", code);
+}
