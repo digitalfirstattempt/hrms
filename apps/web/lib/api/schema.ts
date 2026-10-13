@@ -2517,7 +2517,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "LEAVE_ASKED" | "LEAVE_DECIDED";
             message: string;
             /** Format: uuid */
             taskId: string | null;

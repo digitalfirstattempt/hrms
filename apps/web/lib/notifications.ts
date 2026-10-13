@@ -20,6 +20,8 @@ export const NOTIFICATION_HREF: Record<NotificationKind, string> = {
   TASK_ASSIGNED: "/tasks",
   FOLLOW_UP_ASSIGNED: "/follow-ups",
   MEETING_INVITED: "/tasks?view=meetings",
+  LEAVE_ASKED: "/attendance?tab=leave&view=decide",
+  LEAVE_DECIDED: "/attendance?tab=leave",
 };
 
 /** Unread count for the bell badge (`GET /notifications/unread-count`), polled while the tab is visible. */

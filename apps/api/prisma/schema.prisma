@@ -670,6 +670,8 @@ enum NotificationKind {
   TASK_ASSIGNED
   FOLLOW_UP_ASSIGNED
   MEETING_INVITED
+  LEAVE_ASKED
+  LEAVE_DECIDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
