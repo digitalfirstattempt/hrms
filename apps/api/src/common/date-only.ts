@@ -39,6 +39,13 @@ export function addDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Whole calendar days from `from` to `to` (both `YYYY-MM-DD`); negative when `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round(
+    (toDbDate(to).getTime() - toDbDate(from).getTime()) / 86_400_000,
+  );
+}
+
 /** First day of the month that holds `day`. */
 export function monthStartOf(day: string): string {
   return `${day.slice(0, 7)}-01`;

@@ -1,5 +1,6 @@
 import {
   addDays,
+  daysBetween,
   fromDbDate,
   indiaDay,
   indiaDayRange,
@@ -88,5 +89,17 @@ describe('indiaDayRange', () => {
     expect(indiaDayRange('2026-10-31').lt.toISOString()).toBe(
       '2026-10-31T18:30:00.000Z',
     );
+  });
+});
+
+describe('daysBetween', () => {
+  it('counts calendar days, across a month and a leap day', () => {
+    expect(daysBetween('2026-10-09', '2026-10-09')).toBe(0);
+    expect(daysBetween('2026-09-28', '2026-10-03')).toBe(5);
+    expect(daysBetween('2024-02-28', '2024-03-01')).toBe(2);
+  });
+
+  it('is negative when the end is earlier', () => {
+    expect(daysBetween('2026-10-09', '2026-10-07')).toBe(-2);
   });
 });

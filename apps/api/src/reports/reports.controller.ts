@@ -1,0 +1,87 @@
+import {
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  ParseEnumPipe,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiParam,
+  ApiProduces,
+} from '@nestjs/swagger';
+import { REPORT_KINDS, type ReportKind } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { attachmentDisposition } from '../candidates/resume-file.js';
+import { ExportReportQuery, ReportQuery } from './dto/report.query.js';
+import { ReportResponse } from './dto/report.response.js';
+import { ReportsService } from './reports.service.js';
+
+const kindPipe = new ParseEnumPipe(REPORT_KINDS, {
+  exceptionFactory: () => new NotFoundException('There is no such report.'),
+});
+const KIND = {
+  name: 'kind',
+  enum: REPORT_KINDS,
+  description: 'Which report.',
+} as const;
+
+/**
+ * Standard reports (T-602, D-048). Roles are the Reports `NavItem` minus Accounts: Owner, Manager
+ * and TL; the vendor report is Owner and Manager only (`REPORT_ROLES` in `@fa/shared`, checked in
+ * the service). Rows and counts follow the caller's data scope.
+ */
+@Controller('reports')
+@Roles('BOSS', 'MANAGER', 'TL')
+export class ReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  @Get(':kind')
+  @ApiParam(KIND)
+  @ApiOkResponse({ type: ReportResponse })
+  @ApiBadRequestResponse({ description: 'A date or status is not valid.' })
+  @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
+  @ApiNotFoundResponse({ description: 'There is no such report.' })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Param('kind', kindPipe) kind: ReportKind,
+    @Query() query: ReportQuery,
+  ): Promise<ReportResponse> {
+    return this.reports.list(user, kind, query);
+  }
+
+  @Get(':kind/export')
+  @ApiParam(KIND)
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description:
+      'The report as a CSV attachment: every matching row, then the totals row.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({
+    description:
+      'A date or status is not valid, or the report has too many rows to export.',
+  })
+  @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
+  @ApiNotFoundResponse({ description: 'There is no such report.' })
+  async export(
+    @CurrentUser() user: SessionUser,
+    @Param('kind', kindPipe) kind: ReportKind,
+    @Query() query: ExportReportQuery,
+  ): Promise<StreamableFile> {
+    const file = await this.reports.export(user, kind, query);
+    const bytes = Buffer.from(file.csv, 'utf8');
+    return new StreamableFile(bytes, {
+      type: 'text/csv; charset=utf-8',
+      length: bytes.length,
+      disposition: attachmentDisposition(file.fileName),
+    });
+  }
+}

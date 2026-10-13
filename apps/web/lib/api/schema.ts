@@ -1508,6 +1508,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{kind}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3156,6 +3188,33 @@ export interface components {
             noticePeriodDays: number;
             /** @example true */
             consent: boolean;
+        };
+        ReportColumn: {
+            key: string;
+            label: string;
+            /** @enum {string} */
+            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS";
+        };
+        ReportRow: {
+            id: string;
+            cells: ((string | number) | null)[];
+        };
+        ReportResponse: {
+            /** @enum {string} */
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR";
+            title: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: date-time */
+            generatedAt: string;
+            columns: components["schemas"]["ReportColumn"][];
+            items: components["schemas"]["ReportRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totals: ((string | number) | null)[];
         };
     };
     responses: never;
@@ -7265,6 +7324,109 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or not your submission. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                from?: string;
+                to?: string;
+                /** @description Client, job or vendor status. Not every report has one. */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Which report. */
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            /** @description A date or status is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot open this report. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such report. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_export: {
+        parameters: {
+            query?: {
+                /** @description Search text. */
+                q?: string;
+                from?: string;
+                to?: string;
+                /** @description Client, job or vendor status. Not every report has one. */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Which report. */
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report as a CSV attachment: every matching row, then the totals row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A date or status is not valid, or the report has too many rows to export. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot open this report. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such report. */
             404: {
                 headers: {
                     [name: string]: unknown;
