@@ -14,6 +14,9 @@ export type BillableParams = NonNullable<operations["InvoicesController_billable
 /** Every key of this module starts with the slug, so one invalidation refreshes the list, the open invoice and the billable list. */
 const INVOICES = "invoices";
 
+/** Payments shown in an invoice's sheet; the Payments page lists them all. */
+export const PAYMENTS_SHOWN = 20;
+
 /** One page of invoices (`GET /invoices`) with the invoiced and outstanding totals of every match. */
 export function useInvoices(params: InvoiceListParams) {
   return useQuery({
@@ -28,6 +31,14 @@ export function useInvoice(id: string) {
   return useQuery({
     queryKey: [INVOICES, "detail", id],
     queryFn: () => unwrap(api.GET("/invoices/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** An invoice's payments, reversed ones included (`GET /payments?invoiceId=&includeReversed=true`), latest first. */
+export function useInvoicePayments(invoiceId: string) {
+  return useQuery({
+    queryKey: [INVOICES, "payments", invoiceId],
+    queryFn: () => unwrap(api.GET("/payments", { params: { query: { invoiceId, includeReversed: true, page: 1, pageSize: PAYMENTS_SHOWN } } })),
   });
 }
 

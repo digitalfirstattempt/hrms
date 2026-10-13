@@ -64,7 +64,11 @@ export class InvoiceSummary {
   @ApiProperty()
   totalPaise: number;
 
-  /** What the client still owes, integer paise: the total, less payments; 0 for a void invoice. */
+  /** Settled by live payments, integer paise: cash received plus the TDS the client withheld. */
+  @ApiProperty()
+  settledPaise: number;
+
+  /** What the client still owes, integer paise: the total less `settledPaise`; 0 for a void invoice. */
   @ApiProperty()
   outstandingPaise: number;
 
@@ -122,6 +126,14 @@ export class InvoiceVoidResponse {
 
 /** One invoice with its lines: the body of every invoice route except the list. */
 export class InvoiceResponse extends InvoiceSummary {
+  /** Cash received over the live payments, integer paise. */
+  @ApiProperty()
+  receivedPaise: number;
+
+  /** TDS the client withheld over the live payments, integer paise. */
+  @ApiProperty()
+  tdsPaise: number;
+
   /** The client's GSTIN when the invoice was raised. */
   @ApiProperty()
   clientGstin: string;

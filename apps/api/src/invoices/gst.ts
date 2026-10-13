@@ -55,13 +55,35 @@ export function defaultDueDate(invoiceDate: string): string {
 }
 
 /**
- * Where an invoice stands (D-038): void wins, then overdue (still owed and past its due date).
- * Paid and part paid come with payments (T-502).
+ * What the client still owes: the total less what payments and TDS settled (D-039); nothing for a
+ * void invoice. Computed here and returned by the API, never worked out in the web app.
+ */
+export function outstandingOf(invoice: {
+  status: InvoiceStatus;
+  totalPaise: number;
+  settledPaise: number;
+}): number {
+  return invoice.status === 'VOID'
+    ? 0
+    : invoice.totalPaise - invoice.settledPaise;
+}
+
+/**
+ * Where an invoice stands (D-038, D-039), in this order: void; paid (settled in full); overdue
+ * (something is still owed and the due date is before today); part paid (something settled);
+ * otherwise open. `settledPaise` is the payments received plus the TDS the client withheld.
  */
 export function standingOf(
-  invoice: { status: InvoiceStatus; dueDate: string },
+  invoice: {
+    status: InvoiceStatus;
+    dueDate: string;
+    totalPaise: number;
+    settledPaise: number;
+  },
   today: string,
 ): InvoiceStanding {
   if (invoice.status === 'VOID') return 'VOID';
-  return invoice.dueDate < today ? 'OVERDUE' : 'OPEN';
+  if (invoice.settledPaise >= invoice.totalPaise) return 'PAID';
+  if (invoice.dueDate < today) return 'OVERDUE';
+  return invoice.settledPaise > 0 ? 'PART_PAID' : 'OPEN';
 }

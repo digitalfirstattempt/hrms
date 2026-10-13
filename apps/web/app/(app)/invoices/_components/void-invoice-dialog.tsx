@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { invoiceCode } from "./format";
+import { invoiceCode } from "@/lib/codes";
 import { useVoidInvoice, type Invoice } from "./queries";
 
 /**

@@ -1,0 +1,292 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { invoiceScope, paymentScope } from '../common/data-scope.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { PERSON_SELECT } from '../common/person-summary.response.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { outstandingOf } from '../invoices/gst.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { ListPaymentsQuery } from './dto/list-payments.query.js';
+import type { PaymentPage, PaymentResponse } from './dto/payment.response.js';
+import type { RecordPaymentDto } from './dto/record-payment.dto.js';
+import { formatRupees } from './rupees.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+const NOT_FOUND = 'This payment was not found.';
+
+const invoiceCode = (code: number) => `INV-${String(code).padStart(4, '0')}`;
+
+/** `INV-0001` → an invoice code, `PMT-0001` → a payment code, bare digits → either; anything else → `null`. */
+function codesFromSearch(
+  q: string,
+): { invoice: number | null; payment: number | null } | null {
+  const match = /^(?:(INV|PMT)[-\s]?)?(\d{1,9})$/i.exec(q);
+  if (!match?.[2]) return null;
+  const code = Number(match[2]);
+  const kind = match[1]?.toUpperCase();
+  return {
+    invoice: kind === 'PMT' ? null : code,
+    payment: kind === 'INV' ? null : code,
+  };
+}
+
+const PAYMENT_SELECT = {
+  id: true,
+  code: true,
+  amountPaise: true,
+  tdsPaise: true,
+  receivedOn: true,
+  method: true,
+  reference: true,
+  notes: true,
+  createdAt: true,
+  recordedBy: { select: PERSON_SELECT },
+  invoice: {
+    select: {
+      id: true,
+      code: true,
+      clientId: true,
+      clientName: true,
+      totalPaise: true,
+      settledPaise: true,
+      status: true,
+    },
+  },
+  reversal: {
+    select: {
+      reason: true,
+      createdAt: true,
+      reversedBy: { select: PERSON_SELECT },
+    },
+  },
+} satisfies Prisma.PaymentSelect;
+
+type PaymentRow = Prisma.PaymentGetPayload<{ select: typeof PAYMENT_SELECT }>;
+
+function toResponse(row: PaymentRow): PaymentResponse {
+  const { invoice, reversal, receivedOn, createdAt, ...fields } = row;
+  return {
+    ...fields,
+    receivedOn: fromDbDate(receivedOn) as string,
+    createdAt: createdAt.toISOString(),
+    invoice: {
+      id: invoice.id,
+      code: invoice.code,
+      client: { id: invoice.clientId, name: invoice.clientName },
+      totalPaise: invoice.totalPaise,
+      outstandingPaise: outstandingOf(invoice),
+    },
+    reversed: reversal
+      ? {
+          reason: reversal.reason,
+          reversedBy: reversal.reversedBy,
+          reversedAt: reversal.createdAt.toISOString(),
+        }
+      : null,
+  };
+}
+
+/** The row `FOR UPDATE` returns for the invoice a payment is written against. */
+type LockedInvoice = {
+  status: 'ISSUED' | 'VOID';
+  totalPaise: number;
+  settledPaise: number;
+};
+
+/**
+ * Payments received against invoices (T-502, D-039). The Owner and Accounts record and reverse;
+ * a Manager reads their own clients' (`paymentScope`). Every write locks the invoice row first
+ * and moves `invoices.settledPaise` in the same transaction, so two payments at once can never
+ * settle more than the invoice total.
+ */
+@Injectable()
+export class PaymentsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(caller: Caller, query: ListPaymentsQuery): Promise<PaymentPage> {
+    const filters: Prisma.PaymentWhereInput[] = [paymentScope(caller)];
+    if (!query.includeReversed) filters.push({ archivedAt: null });
+    if (query.invoiceId) filters.push({ invoiceId: query.invoiceId });
+    if (query.clientId) filters.push({ invoice: { clientId: query.clientId } });
+    if (query.method) filters.push({ method: query.method });
+    if (query.from) filters.push({ receivedOn: { gte: toDbDate(query.from) } });
+    if (query.to) filters.push({ receivedOn: { lte: toDbDate(query.to) } });
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      const codes = codesFromSearch(query.q);
+      filters.push({
+        OR: [
+          { reference: contains },
+          { invoice: { clientName: contains } },
+          ...(codes?.payment == null ? [] : [{ code: codes.payment }]),
+          ...(codes?.invoice == null
+            ? []
+            : [{ invoice: { code: codes.invoice } }]),
+        ],
+      });
+    }
+    const where: Prisma.PaymentWhereInput = { AND: filters };
+    // Totals count only payments in force, even when reversed ones are listed.
+    const live: Prisma.PaymentWhereInput = {
+      AND: [where, { archivedAt: null }],
+    };
+    const [rows, total, sum] = await this.prisma.$transaction([
+      this.prisma.payment.findMany({
+        where,
+        select: PAYMENT_SELECT,
+        orderBy: [{ receivedOn: 'desc' }, { code: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.payment.count({ where }),
+      this.prisma.payment.aggregate({
+        where: live,
+        _sum: { amountPaise: true, tdsPaise: true },
+      }),
+    ]);
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalAmountPaise: sum._sum.amountPaise ?? 0,
+      totalTdsPaise: sum._sum.tdsPaise ?? 0,
+    };
+  }
+
+  /** A payment in the caller's scope, reversed ones included, or 404. */
+  async findOne(caller: Caller, id: string): Promise<PaymentResponse> {
+    const row = await this.prisma.payment.findFirst({
+      where: { AND: [{ id }, paymentScope(caller)] },
+      select: PAYMENT_SELECT,
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return toResponse(row);
+  }
+
+  /**
+   * Records a payment (and TDS) against an issued invoice. 404 outside the caller's scope, 400
+   * for a date in the future or an amount over what is still due, 409 for a void invoice. The
+   * invoice row is locked, its due amount read, the payment written and `settledPaise` raised
+   * in one transaction.
+   */
+  async record(
+    caller: Caller,
+    dto: RecordPaymentDto,
+    now: Date = new Date(),
+  ): Promise<PaymentResponse> {
+    if (dto.receivedOn > indiaDay(now)) {
+      throw new BadRequestException(
+        "The date received can't be in the future.",
+      );
+    }
+    const tdsPaise = dto.tdsPaise ?? 0;
+    const invoice = await this.prisma.invoice.findFirst({
+      where: { AND: [{ id: dto.invoiceId }, invoiceScope(caller)] },
+      select: { id: true, code: true },
+    });
+    if (!invoice) throw new NotFoundException('This invoice was not found.');
+    const code = invoiceCode(invoice.code);
+
+    const id = await this.prisma.$transaction(async (tx) => {
+      // Row lock: Prisma can't express FOR UPDATE. Voiding and reversing lock the same row.
+      const [locked] = await tx.$queryRaw<LockedInvoice[]>`
+        SELECT "status", "totalPaise", "settledPaise" FROM "invoices"
+        WHERE "id" = ${invoice.id} FOR UPDATE`;
+      if (!locked) throw new NotFoundException('This invoice was not found.');
+      if (locked.status === 'VOID') {
+        throw new ConflictException(
+          `${code} is void. A payment can't be recorded against it.`,
+        );
+      }
+      const due = locked.totalPaise - locked.settledPaise;
+      if (due === 0) {
+        throw new BadRequestException(`${code} is already paid in full.`);
+      }
+      const settling = dto.amountPaise + tdsPaise;
+      if (settling > due) {
+        throw new BadRequestException(
+          `This is more than the ${formatRupees(due)} still due on ${code}. The payment and TDS together can be at most that.`,
+        );
+      }
+      const payment = await tx.payment.create({
+        data: {
+          invoiceId: invoice.id,
+          amountPaise: dto.amountPaise,
+          tdsPaise,
+          receivedOn: toDbDate(dto.receivedOn),
+          method: dto.method,
+          reference: dto.reference ?? null,
+          notes: dto.notes ?? null,
+          recordedById: caller.id,
+        },
+        select: { id: true },
+      });
+      await tx.invoice.update({
+        where: { id: invoice.id },
+        data: { settledPaise: { increment: settling } },
+        select: { id: true },
+      });
+      return payment.id;
+    });
+    return this.findOne(caller, id);
+  }
+
+  /**
+   * Reverses a payment (D-039): archives it, takes its cash and TDS back off the invoice and writes
+   * the audit row, in one transaction under the invoice's row lock. 404 outside the caller's scope,
+   * 409 when it is already reversed (also when two people reverse it at once).
+   */
+  async reverse(
+    caller: Caller,
+    id: string,
+    reason: string,
+  ): Promise<PaymentResponse> {
+    const payment = await this.prisma.payment.findFirst({
+      where: { AND: [{ id }, paymentScope(caller)] },
+      select: {
+        archivedAt: true,
+        invoiceId: true,
+        amountPaise: true,
+        tdsPaise: true,
+      },
+    });
+    if (!payment) throw new NotFoundException(NOT_FOUND);
+    if (payment.archivedAt) {
+      throw new ConflictException('This payment is already reversed.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "invoices" WHERE "id" = ${payment.invoiceId} FOR UPDATE`;
+      const at = new Date();
+      // Only a payment still in force changes, so a second reversal racing this one gets 409.
+      const { count } = await tx.payment.updateMany({
+        where: { id, archivedAt: null },
+        data: { archivedAt: at },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Someone else just reversed this payment. Refresh to see it.',
+        );
+      }
+      await tx.invoice.update({
+        where: { id: payment.invoiceId },
+        data: {
+          settledPaise: { decrement: payment.amountPaise + payment.tdsPaise },
+        },
+        select: { id: true },
+      });
+      await tx.paymentReversal.create({
+        data: { paymentId: id, reason, reversedById: caller.id, createdAt: at },
+        select: { id: true },
+      });
+    });
+    return this.findOne(caller, id);
+  }
+}

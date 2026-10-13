@@ -1,15 +1,18 @@
 "use client";
 
-import { Ban } from "lucide-react";
+import { PAYMENT_METHOD_LABEL } from "@fa/shared";
+import { Ban, Wallet } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDayAndTime } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
-import { invoiceCode } from "./format";
-import { InvoiceStandingBadge } from "./invoice-standing-badge";
-import { useInvoice, type Invoice } from "./queries";
+import { invoiceCode, paymentCode } from "@/lib/codes";
+import { cn } from "@/lib/utils";
+import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
+import { useInvoice, useInvoicePayments, type Invoice } from "./queries";
 
 /** One invoice: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
 export function InvoiceDetailSheet({
@@ -100,6 +103,18 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
             )}
             <dt className="border-t pt-1 font-medium">Total</dt>
             <dd className="tabular border-t pt-1 text-right font-semibold">{formatPaise(invoice.totalPaise)}</dd>
+            {invoice.settledPaise > 0 && (
+              <>
+                <dt className="text-muted-foreground">Received</dt>
+                <dd className="tabular text-right">{formatPaise(invoice.receivedPaise)}</dd>
+                {invoice.tdsPaise > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">TDS withheld</dt>
+                    <dd className="tabular text-right">{formatPaise(invoice.tdsPaise)}</dd>
+                  </>
+                )}
+              </>
+            )}
             <dt className="text-muted-foreground">Outstanding</dt>
             <dd className="tabular text-right font-medium">{formatPaise(invoice.outstandingPaise)}</dd>
           </dl>
@@ -123,6 +138,8 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
             ))}
           </ul>
         </section>
+
+        <PaymentList invoiceId={invoice.id} />
 
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted-foreground">Client GSTIN</dt>
@@ -149,11 +166,57 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
       </div>
       {canWrite && invoice.status === "ISSUED" && (
         <SheetFooter className="sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => onVoid(invoice)}>
+          <Button type="button" variant="outline" onClick={() => onVoid(invoice)} disabled={invoice.settledPaise > 0} title={invoice.settledPaise > 0 ? "Reverse its payments first" : undefined}>
             <Ban /> Void invoice
           </Button>
+          {invoice.outstandingPaise > 0 && (
+            <Button asChild>
+              <Link href={`/payments?record=${invoice.id}`}>
+                <Wallet /> Record payment
+              </Link>
+            </Button>
+          )}
         </SheetFooter>
       )}
     </>
+  );
+}
+
+/** What was paid against the invoice, latest first, with reversed payments marked. Reversing is on the Payments page. */
+function PaymentList({ invoiceId }: { invoiceId: string }) {
+  const { data, isPending, error } = useInvoicePayments(invoiceId);
+  if (error) {
+    return (
+      <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+        {errorMessage(error)}
+      </p>
+    );
+  }
+  if (isPending || data.items.length === 0) return null;
+  return (
+    <section aria-labelledby="invoice-payments" className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <h3 id="invoice-payments" className="text-overline uppercase text-muted-foreground">
+        Payments
+      </h3>
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+        {data.items.map((payment) => (
+          <li key={payment.id} className={cn("flex min-w-0 items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm", payment.reversed && "opacity-60")}>
+            <span className="min-w-0">
+              <span className="block truncate font-medium">
+                <span className="font-mono">{paymentCode(payment.code)}</span> · {PAYMENT_METHOD_LABEL[payment.method]}
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {formatBusinessDate(payment.receivedOn)}
+                {payment.reference ? ` · ${payment.reference}` : ""}
+                {payment.tdsPaise > 0 ? ` · TDS ${formatPaise(payment.tdsPaise)}` : ""}
+              </span>
+              {payment.reversed && <span className="block text-xs text-danger">Reversed: {payment.reversed.reason}</span>}
+            </span>
+            <span className={cn("tabular shrink-0 font-medium", payment.reversed && "line-through")}>{formatPaise(payment.amountPaise)}</span>
+          </li>
+        ))}
+      </ul>
+      {data.total > data.items.length && <p className="text-xs text-muted-foreground">Showing the latest {data.items.length} of {data.total}. The Payments page lists them all.</p>}
+    </section>
   );
 }

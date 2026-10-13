@@ -214,6 +214,11 @@ export function invoiceScope(user: Caller): Prisma.InvoiceWhereInput {
   return { client: invoiceClientScope(user) };
 }
 
+/** Payments follow their invoice (`invoiceScope`, T-502, D-039). */
+export function paymentScope(user: Caller): Prisma.PaymentWhereInput {
+  return { invoice: invoiceScope(user) };
+}
+
 /**
  * The joinings finance may bill (T-501, D-038), by the client they were placed with. A finance-only
  * view: `joiningScope` is unchanged and still gives Accounts no joinings (D-037).

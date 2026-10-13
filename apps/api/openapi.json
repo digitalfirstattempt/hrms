@@ -4722,6 +4722,14 @@
             }
           },
           {
+            "name": "outstanding",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "from",
             "required": false,
             "in": "query",
@@ -4935,6 +4943,237 @@
         },
         "tags": [
           "Invoices"
+        ]
+      }
+    },
+    "/payments": {
+      "get": {
+        "operationId": "PaymentsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BANK_TRANSFER",
+                "UPI",
+                "CHEQUE",
+                "CASH",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeReversed",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Payments"
+        ]
+      },
+      "post": {
+        "operationId": "PaymentsController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a date in the future, or more than is still due on the invoice."
+          },
+          "404": {
+            "description": "This invoice was not found."
+          },
+          "409": {
+            "description": "The invoice is void."
+          }
+        },
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/payments/{id}": {
+      "get": {
+        "operationId": "PaymentsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This payment was not found."
+          }
+        },
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/payments/{id}/reverse": {
+      "post": {
+        "operationId": "PaymentsController_reverse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReversePaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This payment was not found."
+          },
+          "409": {
+            "description": "This payment is already reversed."
+          }
+        },
+        "tags": [
+          "Payments"
         ]
       }
     }
@@ -9544,6 +9783,9 @@
           "totalPaise": {
             "type": "number"
           },
+          "settledPaise": {
+            "type": "number"
+          },
           "outstandingPaise": {
             "type": "number"
           },
@@ -9592,6 +9834,7 @@
           "sgstPaise",
           "igstPaise",
           "totalPaise",
+          "settledPaise",
           "outstandingPaise",
           "status",
           "standing",
@@ -9847,6 +10090,9 @@
           "totalPaise": {
             "type": "number"
           },
+          "settledPaise": {
+            "type": "number"
+          },
           "outstandingPaise": {
             "type": "number"
           },
@@ -9882,6 +10128,12 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "receivedPaise": {
+            "type": "number"
+          },
+          "tdsPaise": {
+            "type": "number"
           },
           "clientGstin": {
             "type": "string"
@@ -9929,12 +10181,15 @@
           "sgstPaise",
           "igstPaise",
           "totalPaise",
+          "settledPaise",
           "outstandingPaise",
           "status",
           "standing",
           "lineCount",
           "firstLine",
           "createdAt",
+          "receivedPaise",
+          "tdsPaise",
           "clientGstin",
           "companyGstin",
           "interState",
@@ -9989,6 +10244,242 @@
           "reason": {
             "type": "string",
             "example": "Billed at the wrong fee.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "PaymentClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PaymentInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "client": {
+            "$ref": "#/components/schemas/PaymentClient"
+          },
+          "totalPaise": {
+            "type": "number"
+          },
+          "outstandingPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "client",
+          "totalPaise",
+          "outstandingPaise"
+        ]
+      },
+      "PaymentReversalResponse": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "reversedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "reversedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "reason",
+          "reversedBy",
+          "reversedAt"
+        ]
+      },
+      "PaymentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/PaymentInvoice"
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "tdsPaise": {
+            "type": "number"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reversed": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentReversalResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "invoice",
+          "amountPaise",
+          "tdsPaise",
+          "receivedOn",
+          "method",
+          "reference",
+          "notes",
+          "recordedBy",
+          "createdAt",
+          "reversed"
+        ]
+      },
+      "PaymentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalAmountPaise": {
+            "type": "number"
+          },
+          "totalTdsPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totalAmountPaise",
+          "totalTdsPaise"
+        ]
+      },
+      "RecordPaymentDto": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountPaise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 4500000
+          },
+          "tdsPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-13"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "invoiceId",
+          "amountPaise",
+          "receivedOn",
+          "method"
+        ]
+      },
+      "ReversePaymentDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Cheque bounced.",
             "maxLength": 500
           }
         },

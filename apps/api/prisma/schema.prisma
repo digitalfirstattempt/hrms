@@ -156,6 +156,8 @@ model User {
   createdInvoices        Invoice[]               @relation("InvoiceCreatedBy")
   invoicesVoided         InvoiceVoid[]           @relation("InvoiceVoidedBy")
   companySettingsEdits   CompanySettings[]       @relation("CompanySettingsUpdatedBy")
+  paymentsRecorded       Payment[]               @relation("PaymentRecordedBy")
+  paymentsReversed       PaymentReversal[]       @relation("PaymentReversedBy")
   ownedLeads             Lead[]                  @relation("LeadOwner")
   convertedLeads         Lead[]                  @relation("LeadConvertedBy")
   attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
@@ -978,6 +980,9 @@ model Invoice {
   igstPaise      Int
   /// subtotal + cgst + sgst + igst (CHECK).
   totalPaise     Int
+  /// What live payments have settled: their cash (`amountPaise`) plus the TDS the client withheld (`tdsPaise`).
+  /// Kept in step with `payments` in the same transaction, under a row lock (T-502, D-039). CHECK 0 <= settled <= total.
+  settledPaise   Int           @default(0)
   notes          String?
   status         InvoiceStatus @default(ISSUED)
   createdById    String
@@ -989,6 +994,7 @@ model Invoice {
   lines     InvoiceLine[]
   /// The void of this invoice, when it was voided.
   voided    InvoiceVoid?
+  payments  Payment[]
 
   @@index([clientId])
   @@index([createdById])
@@ -1036,4 +1042,64 @@ model InvoiceVoid {
 
   @@index([voidedById])
   @@map("invoice_voids")
+}
+
+/// How a client paid (T-502, D-039). Matches `PAYMENT_METHODS` in @fa/shared.
+enum PaymentMethod {
+  BANK_TRANSFER
+  UPI
+  CHEQUE
+  CASH
+  OTHER
+}
+
+/// Money a client paid against one invoice (T-502, D-039). Several partial payments may settle an invoice.
+/// `tdsPaise` is tax the client withheld and paid to the tax office: it settles the invoice like cash
+/// but was not received. A wrong payment is reversed (archived with a `payment_reversals` row), never deleted.
+model Payment {
+  id           String        @id @default(uuid())
+  /// Human code, shown as PMT-0001.
+  code         Int           @unique @default(autoincrement())
+  invoiceId    String
+  /// Cash received, integer paise, > 0 (CHECK).
+  amountPaise  Int
+  /// TDS withheld by the client, integer paise, >= 0 (CHECK).
+  tdsPaise     Int           @default(0)
+  /// Business date the money arrived.
+  receivedOn   DateTime      @db.Date
+  method       PaymentMethod
+  /// Cheque number, UTR or other reference.
+  reference    String?
+  notes        String?
+  recordedById String
+  /// Set when the payment is reversed. Reversed payments no longer count.
+  archivedAt   DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  invoice    Invoice          @relation(fields: [invoiceId], references: [id])
+  recordedBy User             @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
+  /// The reversal of this payment, when it was reversed.
+  reversal   PaymentReversal?
+
+  @@index([invoiceId])
+  @@index([receivedOn])
+  @@index([recordedById])
+  @@map("payments")
+}
+
+/// Audit log: one row per reversed payment, with who, when (`createdAt`) and why (T-502, D-039).
+model PaymentReversal {
+  id           String   @id @default(uuid())
+  paymentId    String   @unique
+  reason       String
+  reversedById String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  payment    Payment @relation(fields: [paymentId], references: [id])
+  reversedBy User    @relation("PaymentReversedBy", fields: [reversedById], references: [id])
+
+  @@index([reversedById])
+  @@map("payment_reversals")
 }

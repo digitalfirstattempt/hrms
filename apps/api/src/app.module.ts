@@ -18,6 +18,7 @@ import { JoiningsModule } from './joinings/joinings.module.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MeetingsModule } from './meetings/meetings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
@@ -52,6 +53,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     JoiningsModule,
     CompanySettingsModule,
     InvoicesModule,
+    PaymentsModule,
   ],
 })
 export class AppModule implements NestModule {

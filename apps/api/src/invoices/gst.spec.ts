@@ -73,18 +73,59 @@ describe('defaultDueDate', () => {
 });
 
 describe('standingOf', () => {
+  const TODAY = '2026-10-13';
+  const invoice = (
+    over: Partial<Parameters<typeof standingOf>[0]> = {},
+  ): Parameters<typeof standingOf>[0] => ({
+    status: 'ISSUED',
+    dueDate: '2026-11-12',
+    totalPaise: 1_000_000,
+    settledPaise: 0,
+    ...over,
+  });
+
   it('is void for a void invoice, whatever its due date', () => {
     expect(
-      standingOf({ status: 'VOID', dueDate: '2020-01-01' }, '2026-10-13'),
+      standingOf(invoice({ status: 'VOID', dueDate: '2020-01-01' }), TODAY),
     ).toBe('VOID');
   });
 
+  it('is open with nothing paid and the due date ahead', () => {
+    expect(standingOf(invoice(), TODAY)).toBe('OPEN');
+  });
+
   it('is overdue the day after the due date, not on it', () => {
+    expect(standingOf(invoice({ dueDate: '2026-10-13' }), TODAY)).toBe('OPEN');
+    expect(standingOf(invoice({ dueDate: '2026-10-12' }), TODAY)).toBe(
+      'OVERDUE',
+    );
+  });
+
+  it('is part paid when something is settled and the due date is ahead', () => {
+    expect(standingOf(invoice({ settledPaise: 1 }), TODAY)).toBe('PART_PAID');
+    expect(standingOf(invoice({ settledPaise: 999_999 }), TODAY)).toBe(
+      'PART_PAID',
+    );
+  });
+
+  it('stays overdue when only part of it was paid by the due date', () => {
     expect(
-      standingOf({ status: 'ISSUED', dueDate: '2026-10-13' }, '2026-10-13'),
-    ).toBe('OPEN');
-    expect(
-      standingOf({ status: 'ISSUED', dueDate: '2026-10-12' }, '2026-10-13'),
+      standingOf(
+        invoice({ dueDate: '2026-10-01', settledPaise: 500_000 }),
+        TODAY,
+      ),
     ).toBe('OVERDUE');
+  });
+
+  it('is paid when the payments and the TDS settle the whole total, even past the due date', () => {
+    expect(standingOf(invoice({ settledPaise: 1_000_000 }), TODAY)).toBe(
+      'PAID',
+    );
+    expect(
+      standingOf(
+        invoice({ dueDate: '2026-01-01', settledPaise: 1_000_000 }),
+        TODAY,
+      ),
+    ).toBe('PAID');
   });
 });

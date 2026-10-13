@@ -38,14 +38,17 @@ import type {
 } from './dto/invoice.response.js';
 import type { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
 import type { ListInvoicesQuery } from './dto/list-invoices.query.js';
-import { defaultDueDate, gstSplit, isInterState, standingOf } from './gst.js';
+import {
+  defaultDueDate,
+  gstSplit,
+  isInterState,
+  outstandingOf,
+  standingOf,
+} from './gst.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This invoice was not found.';
-
-/** Matches no invoice: `PART_PAID` and `PAID` cannot happen until payments exist (T-502). */
-const NO_INVOICE = { id: { in: [] } } satisfies { id: { in: string[] } };
 
 /** `INV-0001`, `inv 12`, `0001` or `12` → the code number; anything else → `null`. */
 function codeFromSearch(q: string): number | null {
@@ -77,6 +80,7 @@ const SUMMARY_SELECT = {
   sgstPaise: true,
   igstPaise: true,
   totalPaise: true,
+  settledPaise: true,
   status: true,
   createdAt: true,
   _count: { select: { lines: true } },
@@ -120,6 +124,9 @@ const DETAIL_SELECT = {
 
 type DetailRow = Prisma.InvoiceGetPayload<{ select: typeof DETAIL_SELECT }>;
 
+/** Cash received and TDS withheld over an invoice's live payments. */
+export type PaymentTotals = { receivedPaise: number; tdsPaise: number };
+
 function toSummary(row: SummaryRow, today: string): InvoiceSummary {
   const invoiceDate = fromDbDate(row.invoiceDate) as string;
   const dueDate = fromDbDate(row.dueDate) as string;
@@ -134,18 +141,24 @@ function toSummary(row: SummaryRow, today: string): InvoiceSummary {
     sgstPaise: row.sgstPaise,
     igstPaise: row.igstPaise,
     totalPaise: row.totalPaise,
-    outstandingPaise: row.status === 'VOID' ? 0 : row.totalPaise,
+    settledPaise: row.settledPaise,
+    outstandingPaise: outstandingOf(row),
     status: row.status,
-    standing: standingOf({ status: row.status, dueDate }, today),
+    standing: standingOf({ ...row, dueDate }, today),
     lineCount: row._count.lines,
     firstLine: row.lines[0] ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
 
-function toResponse(row: DetailRow, today: string): InvoiceResponse {
+function toResponse(
+  row: DetailRow,
+  today: string,
+  totals: PaymentTotals,
+): InvoiceResponse {
   return {
     ...toSummary(row, today),
+    ...totals,
     clientGstin: row.clientGstin,
     companyGstin: row.companyGstin,
     interState: row.interState,
@@ -248,27 +261,54 @@ function toBillable(row: JoiningRow): BillableJoiningResponse {
   };
 }
 
-function standingWhere(
-  standing: InvoiceStanding,
-  today: string,
-): Prisma.InvoiceWhereInput {
-  const day = toDbDate(today);
-  switch (standing) {
-    case 'VOID':
-      return { status: 'VOID' };
-    case 'OVERDUE':
-      return { status: 'ISSUED', dueDate: { lt: day } };
-    case 'OPEN':
-      return { status: 'ISSUED', dueDate: { gte: day } };
-    case 'PART_PAID':
-    case 'PAID':
-      return NO_INVOICE;
-  }
-}
-
 @Injectable()
 export class InvoicesService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * The `where` for each standing, the same order as `standingOf`: void; paid (settled = total);
+   * overdue (not paid, due before today); part paid (some settled, not overdue); open (none settled,
+   * not overdue). Settled is compared with the total column through Prisma's field references.
+   */
+  private standingWhere(
+    standing: InvoiceStanding,
+    today: string,
+  ): Prisma.InvoiceWhereInput {
+    const day = toDbDate(today);
+    const total = this.prisma.invoice.fields.totalPaise;
+    switch (standing) {
+      case 'VOID':
+        return { status: 'VOID' };
+      case 'PAID':
+        return { status: 'ISSUED', settledPaise: { equals: total } };
+      case 'OVERDUE':
+        return {
+          status: 'ISSUED',
+          settledPaise: { lt: total },
+          dueDate: { lt: day },
+        };
+      case 'PART_PAID':
+        return {
+          status: 'ISSUED',
+          settledPaise: { gt: 0, lt: total },
+          dueDate: { gte: day },
+        };
+      case 'OPEN':
+        return { status: 'ISSUED', settledPaise: 0, dueDate: { gte: day } };
+    }
+  }
+
+  /** Cash received and TDS withheld over an invoice's live payments. */
+  private async paymentTotals(invoiceId: string): Promise<PaymentTotals> {
+    const sum = await this.prisma.payment.aggregate({
+      where: { invoiceId, archivedAt: null },
+      _sum: { amountPaise: true, tdsPaise: true },
+    });
+    return {
+      receivedPaise: sum._sum.amountPaise ?? 0,
+      tdsPaise: sum._sum.tdsPaise ?? 0,
+    };
+  }
 
   async list(
     caller: Caller,
@@ -278,7 +318,15 @@ export class InvoicesService {
     const today = indiaDay(now);
     const filters: Prisma.InvoiceWhereInput[] = [invoiceScope(caller)];
     if (query.clientId) filters.push({ clientId: query.clientId });
-    if (query.standing) filters.push(standingWhere(query.standing, today));
+    if (query.standing) {
+      filters.push(this.standingWhere(query.standing, today));
+    }
+    if (query.outstanding) {
+      filters.push({
+        status: 'ISSUED',
+        settledPaise: { lt: this.prisma.invoice.fields.totalPaise },
+      });
+    }
     if (query.from)
       filters.push({ invoiceDate: { gte: toDbDate(query.from) } });
     if (query.to) filters.push({ invoiceDate: { lte: toDbDate(query.to) } });
@@ -316,7 +364,7 @@ export class InvoicesService {
       this.prisma.invoice.count({ where }),
       this.prisma.invoice.aggregate({
         where: issued,
-        _sum: { totalPaise: true },
+        _sum: { totalPaise: true, settledPaise: true },
       }),
     ]);
     const invoicedPaise = sum._sum.totalPaise ?? 0;
@@ -326,7 +374,7 @@ export class InvoicesService {
       page: query.page,
       pageSize: query.pageSize,
       invoicedPaise,
-      outstandingPaise: invoicedPaise,
+      outstandingPaise: invoicedPaise - (sum._sum.settledPaise ?? 0),
     };
   }
 
@@ -340,7 +388,7 @@ export class InvoicesService {
       select: DETAIL_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row, indiaDay(now));
+    return toResponse(row, indiaDay(now), await this.paymentTotals(id));
   }
 
   /**
@@ -557,7 +605,7 @@ export class InvoicesService {
         },
         select: DETAIL_SELECT,
       });
-      return toResponse(row, today);
+      return toResponse(row, today, { receivedPaise: 0, tdsPaise: 0 });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(
@@ -571,7 +619,9 @@ export class InvoicesService {
   /**
    * Voids an invoice (D-038): status VOID, its lines archived (so the joinings can be billed
    * again) and the audit row (who, when, why), in one transaction. 404 outside the caller's
-   * scope, 409 when it is already void (also when two people void it at once).
+   * scope, 409 when it is already void (also when two people void it at once) or when payments
+   * are still recorded against it (D-039: reverse them first). The invoice row is locked, like a
+   * payment write, so a payment and a void racing each other cannot both win.
    */
   async void(
     caller: Caller,
@@ -589,6 +639,14 @@ export class InvoicesService {
     }
     await this.prisma.$transaction(async (tx) => {
       const at = new Date();
+      // Row lock: Prisma can't express FOR UPDATE. Payments lock the same row (T-502).
+      const [locked] = await tx.$queryRaw<{ settledPaise: number }[]>`
+        SELECT "settledPaise" FROM "invoices" WHERE "id" = ${id} FOR UPDATE`;
+      if (locked && locked.settledPaise > 0) {
+        throw new ConflictException(
+          'Payments are recorded against this invoice. Reverse them before voiding it.',
+        );
+      }
       // Only an invoice still in force changes, so a second void racing this one gets 409.
       const { count } = await tx.invoice.updateMany({
         where: { id, status: 'ISSUED' },

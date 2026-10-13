@@ -1300,6 +1300,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentsController_list"];
+        put?: never;
+        post: operations["PaymentsController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2618,6 +2666,7 @@ export interface components {
             sgstPaise: number;
             igstPaise: number;
             totalPaise: number;
+            settledPaise: number;
             outstandingPaise: number;
             /** @enum {string} */
             status: "ISSUED" | "VOID";
@@ -2702,6 +2751,7 @@ export interface components {
             sgstPaise: number;
             igstPaise: number;
             totalPaise: number;
+            settledPaise: number;
             outstandingPaise: number;
             /** @enum {string} */
             status: "ISSUED" | "VOID";
@@ -2711,6 +2761,8 @@ export interface components {
             firstLine: components["schemas"]["InvoiceFirstLine"] | null;
             /** Format: date-time */
             createdAt: string;
+            receivedPaise: number;
+            tdsPaise: number;
             clientGstin: string;
             companyGstin: string;
             interState: boolean;
@@ -2733,6 +2785,71 @@ export interface components {
         };
         VoidInvoiceDto: {
             /** @example Billed at the wrong fee. */
+            reason: string;
+        };
+        PaymentClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PaymentInvoice: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            client: components["schemas"]["PaymentClient"];
+            totalPaise: number;
+            outstandingPaise: number;
+        };
+        PaymentReversalResponse: {
+            reason: string;
+            reversedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            reversedAt: string;
+        };
+        PaymentResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            invoice: components["schemas"]["PaymentInvoice"];
+            amountPaise: number;
+            tdsPaise: number;
+            /** Format: date */
+            receivedOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference: string | null;
+            notes: string | null;
+            recordedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            reversed: components["schemas"]["PaymentReversalResponse"] | null;
+        };
+        PaymentPage: {
+            items: components["schemas"]["PaymentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totalAmountPaise: number;
+            totalTdsPaise: number;
+        };
+        RecordPaymentDto: {
+            /** Format: uuid */
+            invoiceId: string;
+            /** @example 4500000 */
+            amountPaise: number;
+            tdsPaise?: number | null;
+            /**
+             * Format: date
+             * @example 2026-10-13
+             */
+            receivedOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference?: string | null;
+            notes?: string | null;
+        };
+        ReversePaymentDto: {
+            /** @example Cheque bounced. */
             reason: string;
         };
     };
@@ -6084,6 +6201,7 @@ export interface operations {
                 q?: string;
                 clientId?: string;
                 standing?: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
+                outstanding?: boolean;
                 from?: string;
                 to?: string;
             };
@@ -6238,6 +6356,154 @@ export interface operations {
                 content?: never;
             };
             /** @description This invoice is already void. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                invoiceId?: string;
+                clientId?: string;
+                method?: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+                from?: string;
+                to?: string;
+                includeReversed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentPage"];
+                };
+            };
+        };
+    };
+    PaymentsController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPaymentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            /** @description Invalid input, a date in the future, or more than is still due on the invoice. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This invoice was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The invoice is void. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            /** @description This payment was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReversePaymentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payment was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payment is already reversed. */
             409: {
                 headers: {
                     [name: string]: unknown;

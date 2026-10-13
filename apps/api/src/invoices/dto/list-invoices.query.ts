@@ -1,6 +1,14 @@
 import { INVOICE_STANDINGS, type InvoiceStanding } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsISO8601,
+  IsOptional,
+  IsUUID,
+  Matches,
+} from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,6 +28,15 @@ export class ListInvoicesQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(INVOICE_STANDINGS, { message: 'Choose a valid standing.' })
   standing?: InvoiceStanding;
+
+  /** `true` keeps only issued invoices that still owe money (what a payment can be recorded against). */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean({ message: 'outstanding must be true or false.' })
+  outstanding?: boolean;
 
   @ApiPropertyOptional({ type: String, format: 'date' })
   @IsOptional()

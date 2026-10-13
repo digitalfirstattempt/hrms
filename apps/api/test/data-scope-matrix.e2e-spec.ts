@@ -23,6 +23,7 @@ import {
   leadScope,
   leaveScope,
   meetingScope,
+  paymentScope,
   payslipScope,
   peopleScope,
   requirementScope,
@@ -428,6 +429,47 @@ describe('Data scope role matrix (e2e)', () => {
     f.invoiceA = await invoiceFor(clientA, f.joiningA);
     f.invoiceB = await invoiceFor(clientB, f.joiningB);
 
+    // Payments (T-502): one on each client's own invoice (no lines needed), with the invoice's
+    // settled amount in step, so reversing one stays inside its CHECK.
+    const paymentFor = async (
+      client: { id: string; name: string },
+      createdById: string,
+    ) => {
+      const invoice = await prisma.invoice.create({
+        data: {
+          clientId: client.id,
+          clientName: client.name,
+          clientGstin: '27BBBBB1111B1Z5',
+          companyGstin: COMPANY_GSTIN,
+          interState: false,
+          invoiceDate: DAY_DATE,
+          dueDate: DAY_DATE,
+          subtotalPaise: 100,
+          gstRatePercent: 18,
+          cgstPaise: 9,
+          sgstPaise: 9,
+          igstPaise: 0,
+          totalPaise: 118,
+          settledPaise: 10,
+          createdById,
+        },
+      });
+      return (
+        await prisma.payment.create({
+          data: {
+            invoiceId: invoice.id,
+            amountPaise: 10,
+            receivedOn: DAY_DATE,
+            method: 'CASH',
+            reference: `Deepa ${TAG}`,
+            recordedById: createdById,
+          },
+        })
+      ).id;
+    };
+    f.paymentA = await paymentFor(clientA, boss.id);
+    f.paymentB = await paymentFor(clientB, boss.id);
+
     // Leads: A is a TL A lead, B a Manager B lead.
     f.leadA = (
       await prisma.lead.create({
@@ -618,6 +660,8 @@ describe('Data scope role matrix (e2e)', () => {
     await prisma.expenseStatusChange.deleteMany(where('changedById', userIds));
     await prisma.expense.deleteMany(where('submittedById', userIds));
     await prisma.lead.deleteMany(where('ownerId', userIds));
+    await prisma.paymentReversal.deleteMany(where('reversedById', userIds));
+    await prisma.payment.deleteMany(where('recordedById', userIds));
     await prisma.invoiceVoid.deleteMany(where('voidedById', userIds));
     await prisma.invoiceLine.deleteMany({
       where: { invoice: { createdById: { in: userIds } } },
@@ -1041,6 +1085,65 @@ describe('Data scope role matrix (e2e)', () => {
     );
   });
 
+  describe('payments (T-502)', () => {
+    const resetPayments = async () => {
+      await prisma.paymentReversal.deleteMany({
+        where: { paymentId: { in: [fx.paymentA, fx.paymentB] } },
+      });
+      await prisma.payment.updateMany({
+        where: { id: { in: [fx.paymentA, fx.paymentB] } },
+        data: { archivedAt: null },
+      });
+      await prisma.invoice.updateMany({
+        where: {
+          payments: { some: { id: { in: [fx.paymentA, fx.paymentB] } } },
+        },
+        data: { settledPaise: 10 },
+      });
+    };
+    listMatrix(
+      'payments',
+      () => `/payments?pageSize=100&q=${TAG}`,
+      ['paymentA', 'paymentB'],
+      [
+        ['paymentA', 'paymentB'],
+        ['paymentA'],
+        NO,
+        NO,
+        ['paymentA', 'paymentB'],
+      ],
+    );
+    readMatrix(
+      'payments',
+      (id) => `/payments/${id}`,
+      { A: 'paymentA', B: 'paymentB' },
+      [OK, OK, 403, 403, OK],
+      [OK, 404, 403, 403, OK],
+    );
+    writeMatrix(
+      'payments',
+      (cookie, id) =>
+        post(cookie, `/payments/${id}/reverse`, { reason: 'Deepa' }),
+      { A: 'paymentA', B: 'paymentB' },
+      [OK, 403, 403, 403, OK],
+      [OK, 403, 403, 403, OK],
+      resetPayments,
+    );
+    // Recording needs the Owner or Accounts; the others are refused before the body is read.
+    it.each(['MANAGER', 'TL', 'RECRUITER'] as const)(
+      'payments: record as %s -> 403',
+      async (role) => {
+        const res = await post(cookies[role], '/payments', {
+          invoiceId: fx.invoiceA,
+          amountPaise: 1,
+          receivedOn: DAY,
+          method: 'CASH',
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(403);
+      },
+    );
+  });
+
   describe('company settings (T-501)', () => {
     it.each(
       ROLE_ORDER.map(
@@ -1461,6 +1564,21 @@ describe('Data scope role matrix (e2e)', () => {
         }),
     );
     add(
+      'paymentScope',
+      'payment',
+      {
+        boss: ['paymentA', 'paymentB'],
+        mgrA: ['paymentA'],
+        mgrB: ['paymentB'],
+        acc: ['paymentA', 'paymentB'],
+      },
+      (u, ids) =>
+        prisma.payment.findMany({
+          where: { AND: [paymentScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
       'announcementScope',
       'ann',
       {
@@ -1649,6 +1767,7 @@ describe('Data scope role matrix (e2e)', () => {
         'payslipScope',
         'invoiceClientScope',
         'invoiceScope',
+        'paymentScope',
         'billableJoiningScope',
         'announcementScope',
         'dailyFeedbackScope',
@@ -1687,6 +1806,7 @@ describe('Data scope role matrix (e2e)', () => {
         () => payslipScope(stranger),
         () => invoiceClientScope(stranger),
         () => invoiceScope(stranger),
+        () => paymentScope(stranger),
         () => billableJoiningScope(stranger),
         () => announcementScope(stranger),
         () => dailyFeedbackScope(stranger),

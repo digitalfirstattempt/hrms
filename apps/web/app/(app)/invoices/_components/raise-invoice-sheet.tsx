@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, todayInKolkata } from "@/lib/dates";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { invoiceCode } from "./format";
+import { invoiceCode } from "@/lib/codes";
 import { useBillableJoinings, useRaiseInvoice, type BillableJoining, type Invoice } from "./queries";
 
 const PAGE_SIZE = 8;
