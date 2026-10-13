@@ -86,7 +86,7 @@ export const NAV: NavSection[] = [
   {
     title: "Insights",
     items: [
-      { slug: "reports", title: "Reports", icon: "BarChart3", purpose: "Recruitment, team and finance reports you can filter and export.", roles: LEADERSHIP_TL_ACCOUNTS },
+      { slug: "reports", title: "Reports", icon: "BarChart3", purpose: "Recruiter, team, client, job and vendor performance reports you can filter and export.", roles: LEADERSHIP_TL_ACCOUNTS },
       { slug: "ai", title: "AI assistant", icon: "Sparkles", purpose: "Ask questions about your data, match candidates and draft messages.", roles: LEADERSHIP_TL },
     ],
   },

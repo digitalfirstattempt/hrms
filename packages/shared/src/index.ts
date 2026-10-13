@@ -17,3 +17,4 @@ export * from "./attendance.js";
 export * from "./pagination.js";
 export * from "./vendors.js";
 export * from "./joinings.js";
+export * from "./reports.js";
