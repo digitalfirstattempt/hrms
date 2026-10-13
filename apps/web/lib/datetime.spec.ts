@@ -1,5 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatBusinessDate, formatDateTime, todayInIndia } from "./datetime";
+import {
+  ageInDays,
+  currentMonthInIndia,
+  formatBusinessDate,
+  formatAge,
+  formatBusinessDay,
+  formatDateTime,
+  formatDateTimeWithYear,
+  formatDay,
+  formatMonth,
+  formatTime,
+  isMonth,
+  isoToKolkataLocal,
+  kolkataDay,
+  kolkataLocalToIso,
+  todayInIndia,
+} from "./datetime";
+
+// 19:00 UTC on 9 Oct is 00:30 on 10 Oct in India: the instant that catches UTC-vs-India mistakes.
+const LATE_EVENING_UTC = "2026-10-09T19:00:00.000Z";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -9,15 +28,33 @@ describe("formatDateTime", () => {
   it("shows an instant in India time", () => {
     expect(formatDateTime("2026-10-09T12:00:00.000Z")).toBe("9 Oct, 5:30 pm");
     // 19:00 UTC is already the next day in India.
-    expect(formatDateTime("2026-10-09T19:00:00.000Z")).toBe("10 Oct, 12:30 am");
+    expect(formatDateTime(LATE_EVENING_UTC)).toBe("10 Oct, 12:30 am");
+  });
+});
+
+describe("formatDateTimeWithYear", () => {
+  it("shows an instant in India time with the year", () => {
+    expect(formatDateTimeWithYear("2026-10-09T07:00:00.000Z")).toBe("9 Oct 2026, 12:30 pm");
+    expect(formatDateTimeWithYear(LATE_EVENING_UTC)).toBe("10 Oct 2026, 12:30 am");
   });
 });
 
 describe("formatBusinessDate", () => {
+  it("shows a business date with no time zone shift", () => {
+    expect(formatBusinessDate("2026-10-09")).toBe("9 Oct 2026");
+    expect(formatBusinessDate("2026-01-01")).toBe("1 Jan 2026");
+  });
+
+  it("shows a dash for no date", () => {
+    expect(formatBusinessDate(null)).toBe("—");
+  });
+});
+
+describe("formatBusinessDay", () => {
   it("shows a business date with its weekday and no time zone shift", () => {
-    // ICU's en-IN pattern puts a comma before the year; the doc comment says "Fri, 9 Oct 2026" (T-034).
-    expect(formatBusinessDate("2026-10-09")).toBe("Fri, 9 Oct, 2026");
-    expect(formatBusinessDate("2026-01-01")).toBe("Thu, 1 Jan, 2026");
+    // ICU's en-IN pattern puts a comma before the year (T-034).
+    expect(formatBusinessDay("2026-10-09")).toBe("Fri, 9 Oct, 2026");
+    expect(formatBusinessDay("2026-01-01")).toBe("Thu, 1 Jan, 2026");
   });
 });
 
@@ -28,5 +65,87 @@ describe("todayInIndia", () => {
     expect(todayInIndia()).toBe("2026-10-09");
     vi.setSystemTime(new Date("2026-10-09T18:30:00.000Z"));
     expect(todayInIndia()).toBe("2026-10-10");
+  });
+});
+
+describe("currentMonthInIndia", () => {
+  it("is the India month, not the UTC month", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-31T19:00:00.000Z"));
+    expect(currentMonthInIndia()).toBe("2026-11");
+  });
+});
+
+describe("isMonth and formatMonth", () => {
+  it("validates a YYYY-MM month", () => {
+    expect(isMonth("2026-10")).toBe(true);
+    expect(isMonth("2026-13")).toBe(false);
+    expect(isMonth("2026-00")).toBe(false);
+    expect(isMonth("2026-1")).toBe(false);
+    expect(isMonth("")).toBe(false);
+  });
+
+  it("writes a month as a label", () => {
+    expect(formatMonth("2026-10")).toBe("October 2026");
+    expect(formatMonth("2027-01")).toBe("January 2027");
+  });
+});
+
+describe("kolkataDay", () => {
+  it("gives the India day of an instant", () => {
+    expect(kolkataDay(LATE_EVENING_UTC)).toBe("2026-10-10");
+    expect(kolkataDay("2026-10-09T18:29:59.000Z")).toBe("2026-10-09");
+    expect(kolkataDay("2026-10-09T18:30:00.000Z")).toBe("2026-10-10");
+  });
+});
+
+describe("formatDay and formatTime", () => {
+  it("show an instant in India time", () => {
+    // ICU's en-IN pattern puts a comma before the year (T-034).
+    expect(formatDay(LATE_EVENING_UTC)).toBe("Sat, 10 Oct, 2026");
+    expect(formatTime("2026-10-09T04:30:00.000Z")).toBe("10:00 am");
+    expect(formatTime(LATE_EVENING_UTC)).toBe("12:30 am");
+  });
+});
+
+describe("ageInDays and formatAge", () => {
+  it("counts India days, not 24-hour spans", () => {
+    // 19:00 UTC on 9 Oct is already 10 Oct in India.
+    expect(ageInDays(LATE_EVENING_UTC, "2026-10-10")).toBe(0);
+    expect(ageInDays(LATE_EVENING_UTC, "2026-10-11")).toBe(1);
+    expect(ageInDays("2026-10-09T04:30:00.000Z", "2026-10-21")).toBe(12);
+  });
+
+  it("counts to today in India by default and never goes below zero", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-12T19:00:00.000Z"));
+    expect(ageInDays("2026-10-09T04:30:00.000Z")).toBe(4);
+    expect(ageInDays("2026-10-20T04:30:00.000Z")).toBe(0);
+  });
+
+  it("writes an age as a short phrase", () => {
+    expect(formatAge(0)).toBe("Today");
+    expect(formatAge(1)).toBe("1 day");
+    expect(formatAge(12)).toBe("12 days");
+  });
+});
+
+describe("kolkataLocalToIso", () => {
+  it("reads a datetime-local value as India wall time", () => {
+    expect(kolkataLocalToIso("2026-10-09T10:00")).toBe("2026-10-09T04:30:00.000Z");
+    expect(kolkataLocalToIso("2026-10-10T00:30")).toBe(LATE_EVENING_UTC);
+  });
+});
+
+describe("isoToKolkataLocal", () => {
+  it("writes an instant as India wall time for a datetime-local input", () => {
+    expect(isoToKolkataLocal("2026-10-09T04:30:00.000Z")).toBe("2026-10-09T10:00");
+    expect(isoToKolkataLocal(LATE_EVENING_UTC)).toBe("2026-10-10T00:30");
+  });
+
+  it("round-trips through kolkataLocalToIso", () => {
+    for (const local of ["2026-10-09T10:00", "2026-12-31T23:59", "2027-01-01T00:00"]) {
+      expect(isoToKolkataLocal(kolkataLocalToIso(local))).toBe(local);
+    }
   });
 });

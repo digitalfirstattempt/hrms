@@ -9,8 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
+import { formatPaiseFixed } from "@/lib/money";
 import { ExpenseStatusBadge } from "./expense-status-badge";
-import { expenseCode, formatDay, formatMoment, formatPaise } from "./format";
+import { expenseCode } from "./format";
 import { useDecideExpense, type Expense } from "./queries";
 
 /** One expense: details, the status log, and approve / reject when the API says the user may decide. */
@@ -52,12 +54,12 @@ function ExpenseDetail({ expense, onDone }: { expense: Expense; onDone: () => vo
         <p className="font-mono text-xs text-muted-foreground">{expenseCode(expense.code)}</p>
         <SheetTitle>{expense.title}</SheetTitle>
         <SheetDescription>
-          {EXPENSE_CATEGORY_LABEL[expense.category]} · spent {formatDay(expense.spentOn)}
+          {EXPENSE_CATEGORY_LABEL[expense.category]} · spent {formatBusinessDate(expense.spentOn)}
         </SheetDescription>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">
         <div className="flex items-center justify-between gap-3">
-          <p className="tabular text-2xl font-semibold tracking-tight">{formatPaise(expense.amountPaise)}</p>
+          <p className="tabular text-2xl font-semibold tracking-tight">{formatPaiseFixed(expense.amountPaise)}</p>
           <ExpenseStatusBadge status={expense.status} />
         </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
@@ -83,7 +85,7 @@ function ExpenseDetail({ expense, onDone }: { expense: Expense; onDone: () => vo
                   <span className="font-medium">{change.fromStatus ? EXPENSE_STATUS_LABEL[change.toStatus] : "Logged"}</span> by{" "}
                   {change.changedBy.name}
                 </p>
-                <p className="text-xs text-muted-foreground">{formatMoment(change.createdAt)}</p>
+                <p className="text-xs text-muted-foreground">{formatDateTimeWithYear(change.createdAt)}</p>
                 {change.note && <p className="mt-1 break-words text-muted-foreground">“{change.note}”</p>}
               </li>
             ))}

@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { formatDayAndTime, isoToKolkataLocal, kolkataLocalToIso, todayInKolkata } from "@/lib/dates";
+import { formatDateTime, isoToKolkataLocal, kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 import { InterviewStatusBadge } from "./interview-status-badge";
 
@@ -97,7 +97,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             name="scheduledAt"
             type="datetime-local"
             required
-            defaultValue={interview ? isoToKolkataLocal(interview.scheduledAt) : `${todayInKolkata()}T10:00`}
+            defaultValue={interview ? isoToKolkataLocal(interview.scheduledAt) : `${todayInIndia()}T10:00`}
           />
         </Field>
         {interview ? (
@@ -171,12 +171,12 @@ function ChangeLog({ id }: { id: string }) {
             <li key={change.id} className="grid gap-0.5 rounded-md border px-3 py-2 text-xs">
               <span className="flex flex-wrap items-center gap-1.5">
                 <InterviewStatusBadge status={change.toStatus} />
-                <span className="tabular">{formatDayAndTime(change.toScheduledAt)}</span>
+                <span className="tabular">{formatDateTime(change.toScheduledAt)}</span>
               </span>
-              {change.fromScheduledAt && <span className="text-muted-foreground">Was {formatDayAndTime(change.fromScheduledAt)}</span>}
+              {change.fromScheduledAt && <span className="text-muted-foreground">Was {formatDateTime(change.fromScheduledAt)}</span>}
               {change.note && <span>{change.note}</span>}
               <span className="text-muted-foreground">
-                {change.changedBy.name} · {formatDayAndTime(change.createdAt)}
+                {change.changedBy.name} · {formatDateTime(change.createdAt)}
               </span>
             </li>
           ))}

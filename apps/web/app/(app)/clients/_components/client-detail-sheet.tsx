@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
@@ -97,7 +97,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     ["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]],
     ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],
     ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],
-    ["Closing date", client.closingDate && formatBusinessDate(client.closingDate)],
+    ["Closing date", client.closingDate && formatBusinessDay(client.closingDate)],
     ["Added", formatDateTime(client.createdAt)],
   ];
 

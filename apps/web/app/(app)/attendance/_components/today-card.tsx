@@ -7,8 +7,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatTime } from "@/lib/dates";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDay, formatTime } from "@/lib/datetime";
 import { ATTENDANCE_TONE, formatMinutes, lateLabel, shiftLabel } from "./format";
 import { useCheck, useTodayAttendance } from "./queries";
 
@@ -43,7 +42,7 @@ export function TodayCard() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="today-heading" className="text-base font-semibold">
-              {formatBusinessDate(data.day)}
+              {formatBusinessDay(data.day)}
             </h2>
             <StatusBadge tone={ATTENDANCE_TONE[data.status]}>{ATTENDANCE_STATUS_LABEL[data.status]}</StatusBadge>
           </div>

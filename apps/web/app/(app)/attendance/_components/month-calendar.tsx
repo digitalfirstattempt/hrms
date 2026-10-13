@@ -6,10 +6,9 @@ import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatTime } from "@/lib/dates";
-import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
+import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, isMonth, todayInIndia } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { ATTENDANCE_TONE, dayStatusLabel, formatMinutes, isMonth, lateLabel, mondayOffset, monthLabel, shiftMonth } from "./format";
+import { ATTENDANCE_TONE, dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shiftMonth } from "./format";
 import { useAttendanceMonth, type AttendanceMonthDay } from "./queries";
 import { useListParams } from "./use-list-params";
 
@@ -36,7 +35,7 @@ const DOT_TONE: Record<Tone, string> = {
 
 /** What a screen reader hears for a day: date, status, late mark, worked time, leave badge. */
 function dayDescription(day: AttendanceMonthDay) {
-  const parts = [formatBusinessDate(day.day), dayStatusLabel(day)];
+  const parts = [formatBusinessDay(day.day), dayStatusLabel(day)];
   if (day.late) parts.push(lateLabel(day.lateMinutes) ?? "Late");
   if (day.workedMinutes !== null) parts.push(`worked ${formatMinutes(day.workedMinutes)}`);
   if (day.onLeave && day.status !== "ON_LEAVE") parts.push("on leave");
@@ -50,7 +49,7 @@ function dayDescription(day: AttendanceMonthDay) {
  */
 export function MonthCalendar({ userId }: { userId: string }) {
   const { get, setParams } = useListParams();
-  const thisMonth = todayInIndia().slice(0, 7);
+  const thisMonth = currentMonthInIndia();
   const raw = get("month");
   const month = isMonth(raw) ? raw : thisMonth;
   const { data, isPending, error } = useAttendanceMonth({ month, userId });
@@ -69,7 +68,7 @@ export function MonthCalendar({ userId }: { userId: string }) {
     <section aria-label="Month view" className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 aria-live="polite" className="text-base font-semibold">
-          {monthLabel(month)}
+          {formatMonth(month)}
         </h3>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Previous month" onClick={() => go(shiftMonth(month, -1))}>
@@ -185,7 +184,7 @@ function DayDetail({ day }: { day: AttendanceMonthDay }) {
   return (
     <div className="rounded-xl border bg-card p-4" aria-live="polite">
       <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-sm font-semibold">{formatBusinessDate(day.day)}</h4>
+        <h4 className="text-sm font-semibold">{formatBusinessDay(day.day)}</h4>
         <StatusBadge tone={ATTENDANCE_TONE[day.status]}>{dayStatusLabel(day)}</StatusBadge>
         {day.onLeave && day.status !== "ON_LEAVE" && <StatusBadge tone="warning">On leave</StatusBadge>}
         {day.late && <StatusBadge tone="warning">{lateLabel(day.lateMinutes)}</StatusBadge>}

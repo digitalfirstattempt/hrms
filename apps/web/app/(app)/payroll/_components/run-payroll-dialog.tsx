@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/api/errors";
-import { currentMonthInIndia, formatMonth } from "./format";
+import { currentMonthInIndia, formatMonth } from "@/lib/datetime";
 import { useRunPayroll, type PayrollRun } from "./queries";
 
 /** "Run payroll" (T-504): writes a month's payslips from each monthly employee's salary (D-027). */

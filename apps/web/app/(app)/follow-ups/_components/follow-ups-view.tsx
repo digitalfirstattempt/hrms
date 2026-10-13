@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate } from "@/lib/dates";
+import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { FollowUpSheet } from "./follow-up-sheet";
 import { useFollowUps, useSetFollowUpDone, type DueWindow } from "./queries";

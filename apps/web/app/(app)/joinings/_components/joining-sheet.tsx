@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate, formatDayAndTime, todayInKolkata } from "@/lib/dates";
+import { formatBusinessDate, formatDateTime, todayInIndia } from "@/lib/datetime";
 import { useJoiningChanges, useMoveJoining, useScheduleJoining, type Joining } from "./queries";
 
 /** "Schedule joining" for a selected candidate (no `joining`), or move an existing joining date. */
@@ -86,7 +86,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
           </Field>
         )}
         <Field id="joiningDate" label="Joining date" required>
-          <Input id="joiningDate" name="joiningDate" type="date" required defaultValue={joining?.joiningDate ?? todayInKolkata()} />
+          <Input id="joiningDate" name="joiningDate" type="date" required defaultValue={joining?.joiningDate ?? todayInIndia()} />
         </Field>
         <Field id="note" label={joining ? "Reason for the change" : "Note"}>
           <Input id="note" name="note" maxLength={500} autoComplete="off" />
@@ -132,7 +132,7 @@ function ChangeLog({ id }: { id: string }) {
               </span>
               {change.note && <span>{change.note}</span>}
               <span className="text-muted-foreground">
-                {change.changedBy.name} · {formatDayAndTime(change.createdAt)}
+                {change.changedBy.name} · {formatDateTime(change.createdAt)}
               </span>
             </li>
           ))}

@@ -7,7 +7,7 @@ import { InterviewStatusBadge } from "@/app/(app)/interviews/_components/intervi
 import { useInterviews } from "@/app/(app)/interviews/_components/queries";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatTime } from "@/lib/dates";
+import { formatTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 
 /** Most interviews listed on the dashboard; the Interviews page has the rest. */

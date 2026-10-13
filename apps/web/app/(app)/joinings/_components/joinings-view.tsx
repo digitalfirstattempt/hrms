@@ -14,13 +14,12 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate, todayInKolkata } from "@/lib/dates";
+import { candidateCode } from "@/lib/codes";
+import { currentMonthInIndia, formatBusinessDate, isMonth } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { candidateCode } from "@/app/(app)/candidates/pipeline/_components/format";
 import { JoiningSheet } from "./joining-sheet";
 import { useJoinings, type Joining } from "./queries";
 
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** Joinings (T-305, D-037): joining dates of selected candidates by month. Joined stays a manual move in the pipeline. */
 export function JoiningsView() {
@@ -30,7 +29,7 @@ export function JoiningsView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const queryMonth = searchParams.get("month") ?? "";
-  const month = MONTH.test(queryMonth) ? queryMonth : todayInKolkata().slice(0, 7);
+  const month = isMonth(queryMonth) ? queryMonth : currentMonthInIndia();
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
@@ -45,7 +44,7 @@ export function JoiningsView() {
 
   const go = (nextMonth: string, nextPage = 1) => {
     const next = new URLSearchParams(searchParams);
-    if (MONTH.test(nextMonth)) next.set("month", nextMonth);
+    if (isMonth(nextMonth)) next.set("month", nextMonth);
     if (nextPage > 1) next.set("page", String(nextPage));
     else next.delete("page");
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });

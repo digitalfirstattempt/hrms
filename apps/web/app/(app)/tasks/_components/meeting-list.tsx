@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatDay, formatTime, kolkataDay } from "@/lib/dates";
+import { formatDay, formatTime, kolkataDay } from "@/lib/datetime";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
 import { useCancelMeeting, useMeetings, type Meeting, type MeetingWhen } from "./queries";

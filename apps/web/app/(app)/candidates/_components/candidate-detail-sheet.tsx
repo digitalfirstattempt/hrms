@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
+import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
+import { formatExperience } from "@/lib/experience";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { candidateCode, formatExperience } from "./format";
 import { useArchiveCandidate, useCandidate, useDownloadResume, type Candidate } from "./queries";
 
 /** One candidate in a right-hand sheet: every field, the resume, edit and archive. */

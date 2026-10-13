@@ -23,9 +23,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { requirementCode } from "@/lib/codes";
+import { ageInDays, formatAge } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { ageInDays, assignableFor, canAssignRequirements, canWriteRequirements, formatAge, requirementCode } from "./format";
+import { assignableFor, canAssignRequirements, canWriteRequirements } from "./format";
 import { useClientOptions, useRecruitingStaff, useRequirements, type Requirement } from "./queries";
 import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { RequirementFormSheet } from "./requirement-form-sheet";

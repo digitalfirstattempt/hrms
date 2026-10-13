@@ -13,9 +13,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
-import { formatDayAndTime } from "@/lib/dates";
+import { candidateCode } from "@/lib/codes";
+import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { candidateCode } from "@/app/(app)/candidates/pipeline/_components/format";
 import { InterviewSheet } from "./interview-sheet";
 import { InterviewStatusBadge } from "./interview-status-badge";
 import { useInterviews, type Interview, type When } from "./queries";
@@ -106,7 +106,7 @@ export function InterviewsView() {
               <TableBody>
                 {data.items.map((interview) => (
                   <TableRow key={interview.id}>
-                    <TableCell className="whitespace-nowrap tabular">{formatDayAndTime(interview.scheduledAt)}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular">{formatDateTime(interview.scheduledAt)}</TableCell>
                     <TableCell className="min-w-48 max-w-80">
                       <p className="font-medium whitespace-normal">{interview.submission.candidate.name}</p>
                       <p className="text-xs whitespace-normal text-muted-foreground">

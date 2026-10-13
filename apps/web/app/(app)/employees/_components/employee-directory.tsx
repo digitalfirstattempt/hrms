@@ -10,16 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { RoleBadge } from "./role-badge";
 import { useEmployees, type Employee } from "./queries";
-
-const JOINED = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-
-/** `YYYY-MM-DD` business date as "9 Oct 2026". It has no time, so it is read as UTC. */
-function formatDate(value: string | null) {
-  return value ? JOINED.format(new Date(`${value}T00:00:00Z`)) : "—";
-}
 
 /** Shift as "10:00–18:00" (India time, D-028), or a dash when none is set. */
 function formatShift(employee: Employee) {
@@ -130,7 +124,7 @@ export function EmployeeDirectory({
                       {employee.department && <p className="text-xs text-muted-foreground">{employee.department}</p>}
                     </TableCell>
                     <TableCell>{EMPLOYEE_TYPE_LABEL[employee.employeeType]}</TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDate(employee.joiningDate)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{formatBusinessDate(employee.joiningDate)}</TableCell>
                     <TableCell className="tabular whitespace-nowrap">{formatShift(employee)}</TableCell>
                     {showSalary && (
                       <TableCell className="text-right whitespace-nowrap">

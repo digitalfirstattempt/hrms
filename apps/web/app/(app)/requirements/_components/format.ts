@@ -1,11 +1,5 @@
 import type { Role } from "@fa/shared";
-import { kolkataDay, todayInKolkata } from "@/lib/dates";
 import type { Employee } from "./queries";
-
-/** Human code, "REQ-0001". */
-export function requirementCode(code: number) {
-  return `REQ-${String(code).padStart(4, "0")}`;
-}
 
 /**
  * Who may add, edit and archive requirements: the Owner and Managers (D-015). This only hides
@@ -38,16 +32,4 @@ export function assignableFor(me: { id: string; role: Role }, staff: Employee[])
     default:
       return [];
   }
-}
-
-/** Whole days since the requirement was added, counted in India days (0 = added today). */
-export function ageInDays(createdAt: string, today = todayInKolkata()) {
-  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${kolkataDay(createdAt)}T00:00:00Z`)) / 86_400_000;
-  return Math.max(0, Math.round(days));
-}
-
-/** "Today", "1 day", "12 days". */
-export function formatAge(days: number) {
-  if (days === 0) return "Today";
-  return days === 1 ? "1 day" : `${days} days`;
 }

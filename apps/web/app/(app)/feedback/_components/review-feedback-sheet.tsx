@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDay } from "@/lib/datetime";
 import { useReviewFeedback, type Feedback } from "./queries";
 
 /** A reviewer (TL, Manager or Owner) reads a recruiter's update and marks it reviewed, with an optional reply. */
@@ -17,7 +17,7 @@ export function ReviewFeedbackSheet({ feedback, onOpenChange }: { feedback: Feed
         <SheetHeader>
           <SheetTitle>Review feedback</SheetTitle>
           <SheetDescription>
-            {feedback ? `${feedback.author.name}, ${formatBusinessDate(feedback.date)}` : "Read the update and reply if you need to."}
+            {feedback ? `${feedback.author.name}, ${formatBusinessDay(feedback.date)}` : "Read the update and reply if you need to."}
           </SheetDescription>
         </SheetHeader>
         {feedback && <ReviewForm key={feedback.id} feedback={feedback} onDone={() => onOpenChange(false)} />}

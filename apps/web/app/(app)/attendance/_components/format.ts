@@ -38,19 +38,6 @@ export const LEAVE_TONE: Record<LeaveStatus, Tone> = {
   CANCELLED: "neutral",
 };
 
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const MONTH_LABEL = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
-
-/** True for a `YYYY-MM` month, the shape of `?month=` and of the API's `month` query. */
-export function isMonth(value: string) {
-  return MONTH.test(value);
-}
-
-/** A `YYYY-MM` month as "October 2026". */
-export function monthLabel(month: string) {
-  return MONTH_LABEL.format(new Date(`${month}-01T00:00:00Z`));
-}
-
 /** `month` moved by `delta` months (negative goes back), as `YYYY-MM`. */
 export function shiftMonth(month: string, delta: number) {
   const date = new Date(`${month}-01T00:00:00Z`);

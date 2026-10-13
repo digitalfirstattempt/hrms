@@ -13,14 +13,14 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { formatMonth, isMonth } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { formatMonth, payslipCode } from "./format";
+import { payslipCode } from "./format";
 import { useDownloadPayslip, usePayslips, type Payslip } from "./queries";
 import { RunPayrollDialog } from "./run-payroll-dialog";
 import { VoidPayslipDialog } from "./void-payslip-dialog";
 
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
  * Payroll (T-504): run a month's payroll, list payslips with the month's gross total, download a
@@ -44,7 +44,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
   const searchParams = useSearchParams();
   const q = searchParams.get("q") ?? "";
   const rawMonth = searchParams.get("month") ?? "";
-  const month = MONTH.test(rawMonth) ? rawMonth : "";
+  const month = isMonth(rawMonth) ? rawMonth : "";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   const [running, setRunning] = useState(false);

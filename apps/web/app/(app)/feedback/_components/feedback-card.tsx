@@ -2,7 +2,7 @@ import { FEEDBACK_STATUS_LABEL } from "@fa/shared";
 import { CornerDownRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import type { Feedback } from "./queries";
 
 /** One day's feedback: who and when, the update, its review status and the reviewer's reply. */
@@ -14,7 +14,7 @@ export function FeedbackCard({ feedback, showAuthor, action }: { feedback: Feedb
         <div className="min-w-0">
           {showAuthor && <p className="font-medium">{feedback.author.name}</p>}
           <p className="text-xs text-muted-foreground">
-            <time dateTime={feedback.date}>{formatBusinessDate(feedback.date)}</time>
+            <time dateTime={feedback.date}>{formatBusinessDay(feedback.date)}</time>
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -8,8 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
-import { formatTime } from "@/lib/dates";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDay, formatTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { useListParams } from "./use-list-params";
 import { formatMinutes, lateLabel } from "./format";
@@ -75,7 +74,7 @@ function AttendanceHistory({ userId }: { userId: string }) {
             <TableBody>
               {data.items.map((day) => (
                 <TableRow key={day.id}>
-                  <TableCell className="whitespace-nowrap">{formatBusinessDate(day.day)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatBusinessDay(day.day)}</TableCell>
                   <TableCell className="tabular whitespace-nowrap">{formatTime(day.checkInAt)}</TableCell>
                   <TableCell className="tabular whitespace-nowrap">
                     {day.checkOutAt ? formatTime(day.checkOutAt) : <span className="text-muted-foreground">No check-out</span>}

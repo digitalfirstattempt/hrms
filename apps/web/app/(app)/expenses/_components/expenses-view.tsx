@@ -20,11 +20,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate } from "@/lib/datetime";
+import { formatPaiseFixed } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ExpenseDetailSheet } from "./expense-detail-sheet";
 import { ExpenseFormSheet } from "./expense-form-sheet";
 import { ExpenseStatusBadge } from "./expense-status-badge";
-import { expenseCode, formatDay, formatPaise, monthRange } from "./format";
+import { expenseCode, monthRange } from "./format";
 import { useExpenses, type Expense } from "./queries";
 
 const ALL = "all";
@@ -147,7 +149,7 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
           <div className="rounded-xl border bg-card">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-3">
               <p className="text-sm text-muted-foreground">{range ? "Total for the month" : "Total"}</p>
-              <p className="tabular text-lg font-semibold">{formatPaise(data.totalAmountPaise)}</p>
+              <p className="tabular text-lg font-semibold">{formatPaiseFixed(data.totalAmountPaise)}</p>
             </div>
             <Table aria-busy={isFetching}>
               <TableHeader>
@@ -175,8 +177,8 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
                       </button>
                     </TableCell>
                     <TableCell>{expense.submittedBy.name}</TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDay(expense.spentOn)}</TableCell>
-                    <TableCell className="text-right font-medium whitespace-nowrap">{formatPaise(expense.amountPaise)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{formatBusinessDate(expense.spentOn)}</TableCell>
+                    <TableCell className="text-right font-medium whitespace-nowrap">{formatPaiseFixed(expense.amountPaise)}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <ExpenseStatusBadge status={expense.status} />
