@@ -38,10 +38,7 @@ import { CheckDuplicatesQuery } from './dto/check-duplicates.query.js';
 import { CreateCandidateDto } from './dto/create-candidate.dto.js';
 import { ListCandidatesQuery } from './dto/list-candidates.query.js';
 import { UpdateCandidateDto } from './dto/update-candidate.dto.js';
-import {
-  RESUME_MIME_TYPES,
-  type UploadedResume,
-} from './resume-file.js';
+import { RESUME_MIME_TYPES, type UploadedResume } from './resume-file.js';
 import { ResumeUploadInterceptor } from './resume-upload.interceptor.js';
 
 /**

@@ -1,8 +1,9 @@
 "use client";
 
 import { PAYMENT_METHOD_LABEL } from "@fa/shared";
-import { Ban, Wallet } from "lucide-react";
+import { Ban, Download, Wallet } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +13,7 @@ import { formatPaise } from "@/lib/money";
 import { invoiceCode, paymentCode } from "@/lib/codes";
 import { cn } from "@/lib/utils";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
-import { useInvoice, useInvoicePayments, type Invoice } from "./queries";
+import { useDownloadInvoice, useInvoice, useInvoicePayments, type Invoice } from "./queries";
 
 /** One invoice: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
 export function InvoiceDetailSheet({
@@ -67,6 +68,7 @@ function InvoiceDetail({ id, canWrite, onVoid }: { id: string; canWrite: boolean
 }
 
 function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite: boolean; onVoid: (invoice: Invoice) => void }) {
+  const download = useDownloadInvoice();
   // Each half of the tax is shown at half the rate: CGST 9% and SGST 9% for an 18% invoice.
   const halfRate = invoice.gstRatePercent / 2;
   return (
@@ -164,20 +166,25 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           </section>
         )}
       </div>
-      {canWrite && invoice.status === "ISSUED" && (
-        <SheetFooter className="sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => onVoid(invoice)} disabled={invoice.settledPaise > 0} title={invoice.settledPaise > 0 ? "Reverse its payments first" : undefined}>
-            <Ban /> Void invoice
-          </Button>
-          {invoice.outstandingPaise > 0 && (
-            <Button asChild>
-              <Link href={`/payments?record=${invoice.id}`}>
-                <Wallet /> Record payment
-              </Link>
+      <SheetFooter className="sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={() => download.mutate(invoice, { onError: (err) => toast.error(errorMessage(err)) })} disabled={download.isPending}>
+          <Download /> {download.isPending ? "Preparing…" : "Download PDF"}
+        </Button>
+        {canWrite && invoice.status === "ISSUED" && (
+          <>
+            <Button type="button" variant="outline" onClick={() => onVoid(invoice)} disabled={invoice.settledPaise > 0} title={invoice.settledPaise > 0 ? "Reverse its payments first" : undefined}>
+              <Ban /> Void invoice
             </Button>
-          )}
-        </SheetFooter>
-      )}
+            {invoice.outstandingPaise > 0 && (
+              <Button asChild>
+                <Link href={`/payments?record=${invoice.id}`}>
+                  <Wallet /> Record payment
+                </Link>
+              </Button>
+            )}
+          </>
+        )}
+      </SheetFooter>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { GST_RATE_PERCENT, INVOICE_STANDING_LABEL, PAYMENT_METHOD_LABEL } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
@@ -82,6 +83,16 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   await expect(invoice).toContainText(INVOICE_STANDING_LABEL.OPEN);
   const code = (await invoice.locator("p.font-mono").first().textContent())?.trim() ?? "";
   expect(code).toMatch(/^INV-\d{4,}$/);
+
+  // The PDF downloads as a tax invoice with both GSTINs and the same total (T-510).
+  const [download] = await Promise.all([page.waitForEvent("download"), invoice.getByRole("button", { name: "Download PDF" }).click()]);
+  expect(download.suggestedFilename()).toBe(`invoice-${code}.pdf`);
+  const pdf = (await readFile(await download.path())).toString("latin1");
+  expect(pdf.startsWith("%PDF-")).toBe(true);
+  expect(pdf).toContain("(TAX INVOICE)");
+  expect(pdf).toContain(`(GSTIN ${COMPANY_GSTIN})`);
+  expect(pdf).toContain(`(GSTIN ${CLIENT_GSTIN})`);
+  expect(pdf).toContain(`(INR ${(TOTAL / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })})`);
 
   // Record a part payment with TDS from the invoice: the form opens on this invoice with the balance as the amount.
   await invoice.getByRole("link", { name: "Record payment" }).click();

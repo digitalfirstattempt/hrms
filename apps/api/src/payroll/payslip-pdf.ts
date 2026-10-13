@@ -1,11 +1,16 @@
 import { EMPLOYEE_TYPE_LABEL, ROLE_LABEL } from '@fa/shared';
 import { monthEndOf, toDbDate } from '../common/date-only.js';
 import type { PayslipResponse } from './dto/payslip.response.js';
-import { A4, renderPdf, type PdfLine, type PdfText } from './pdf.js';
+import {
+  A4,
+  formatInr,
+  renderPdf,
+  type PdfLine,
+  type PdfText,
+} from '../common/pdf.js';
 
 const COMPANY = 'First Attempt';
 
-const GROUPING = new Intl.NumberFormat('en-IN');
 const MONTH_LABEL = new Intl.DateTimeFormat('en-IN', {
   month: 'long',
   year: 'numeric',
@@ -23,18 +28,6 @@ const KOLKATA_DAY = new Intl.DateTimeFormat('en-IN', {
   year: 'numeric',
   timeZone: 'Asia/Kolkata',
 });
-
-/**
- * Integer paise as "INR 35,000.00" with Indian grouping, without floating point. The built-in PDF
- * fonts have no rupee sign, hence "INR".
- */
-export function formatInr(paise: number): string {
-  const sign = paise < 0 ? '-' : '';
-  const abs = Math.abs(paise);
-  const rupees = Math.trunc(abs / 100);
-  const rest = String(abs % 100).padStart(2, '0');
-  return `INR ${sign}${GROUPING.format(rupees)}.${rest}`;
-}
 
 /** `YYYY-MM` as "October 2026". */
 export function monthLabel(month: string): string {

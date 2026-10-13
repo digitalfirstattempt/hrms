@@ -1,7 +1,4 @@
-import {
-  resumeType,
-  storedFileName,
-} from './resume-file.js';
+import { resumeType, storedFileName } from './resume-file.js';
 
 const PDF = Buffer.from('%PDF-1.7\n...');
 const DOCX = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);

@@ -4972,6 +4972,40 @@
         ]
       }
     },
+    "/invoices/{id}/pdf": {
+      "get": {
+        "operationId": "InvoicesController_pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invoice as a GST tax-invoice PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This invoice was not found."
+          }
+        },
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
     "/invoices/{id}/void": {
       "post": {
         "operationId": "InvoicesController_void",
