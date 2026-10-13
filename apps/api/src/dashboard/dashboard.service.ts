@@ -13,7 +13,12 @@ import {
   submissionScope,
   taskScope,
 } from '../common/data-scope.js';
-import { addDays, toDbDate } from '../common/date-only.js';
+import {
+  indiaDayRange,
+  indiaDayStart,
+  nextMonthStartOf,
+  toDbDate,
+} from '../common/date-only.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -22,12 +27,7 @@ import {
   PipelineStageCount,
   type TileUnit,
 } from './dto/dashboard.response.js';
-import {
-  indiaDayStart,
-  nextMonthStartOf,
-  periodsAt,
-  type DashboardPeriods,
-} from './periods.js';
+import { periodsAt, type DashboardPeriods } from './periods.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 type Body = Pick<DashboardResponse, 'tiles' | 'pipeline'>;
@@ -348,8 +348,7 @@ export class DashboardService {
           { status: { not: 'CANCELLED' } },
           {
             scheduledAt: {
-              gte: indiaDayStart(periods.today),
-              lt: indiaDayStart(addDays(periods.today, 1)),
+              ...indiaDayRange(periods.today),
             },
           },
         ],

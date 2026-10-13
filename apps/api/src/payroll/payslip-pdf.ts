@@ -1,4 +1,5 @@
 import { EMPLOYEE_TYPE_LABEL, ROLE_LABEL } from '@fa/shared';
+import { monthEndOf, toDbDate } from '../common/date-only.js';
 import type { PayslipResponse } from './dto/payslip.response.js';
 import { A4, renderPdf, type PdfLine, type PdfText } from './pdf.js';
 
@@ -37,16 +38,13 @@ export function formatInr(paise: number): string {
 
 /** `YYYY-MM` as "October 2026". */
 export function monthLabel(month: string): string {
-  return MONTH_LABEL.format(new Date(`${month}-01T00:00:00.000Z`));
+  return MONTH_LABEL.format(toDbDate(`${month}-01`));
 }
 
 /** `YYYY-MM` as "1 Oct 2026 to 31 Oct 2026". */
 function periodLabel(month: string): string {
-  const first = new Date(`${month}-01T00:00:00.000Z`);
-  const last = new Date(
-    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
-  );
-  return `${DAY_LABEL.format(first)} to ${DAY_LABEL.format(last)}`;
+  const first = `${month}-01`;
+  return `${DAY_LABEL.format(toDbDate(first))} to ${DAY_LABEL.format(toDbDate(monthEndOf(first)))}`;
 }
 
 /** "PAY-0001". */
@@ -98,9 +96,7 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
     ['Employee type', EMPLOYEE_TYPE_LABEL[e.employeeType]],
     [
       'Joining date',
-      e.joiningDate
-        ? DAY_LABEL.format(new Date(`${e.joiningDate}T00:00:00.000Z`))
-        : '-',
+      e.joiningDate ? DAY_LABEL.format(toDbDate(e.joiningDate)) : '-',
     ],
     ['Pay period', periodLabel(payslip.month)],
   ];

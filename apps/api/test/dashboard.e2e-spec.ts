@@ -6,13 +6,15 @@ import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
-import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
-import type { DashboardResponse } from './../src/dashboard/dto/dashboard.response.js';
 import {
+  addDays,
+  indiaDay,
   indiaDayStart,
   nextMonthStartOf,
-  periodsAt,
-} from './../src/dashboard/periods.js';
+  toDbDate,
+} from './../src/common/date-only.js';
+import type { DashboardResponse } from './../src/dashboard/dto/dashboard.response.js';
+import { periodsAt } from './../src/dashboard/periods.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
 const PASSWORD = 'correct-horse-battery';
@@ -465,143 +467,151 @@ describe('Dashboard (e2e, T-601)', () => {
     });
   });
 
-  it('Owner: matches direct counts over everything', async () => {
-    await settled(async () => {
-      const body = await dashboard(fx.boss);
-      const live = {
-        archivedAt: null,
-        candidate: { archivedAt: null },
-        requirement: { archivedAt: null },
-      };
-      expect(value(body, 'openRequirements')).toBe(
-        await prisma.requirement.count({
-          where: { status: 'OPEN', archivedAt: null },
-        }),
-      );
-      expect(value(body, 'submissionsThisWeek')).toBe(
-        await prisma.submission.count({
-          where: {
-            ...live,
-            createdAt: { gte: indiaDayStart(periods.weekStart) },
-          },
-        }),
-      );
-      expect(value(body, 'interviewsToday')).toBe(
-        await prisma.interview.count({
-          where: {
-            submission: live,
-            status: { not: 'CANCELLED' },
-            scheduledAt: {
-              gte: indiaDayStart(periods.today),
-              lt: indiaDayStart(addDays(periods.today, 1)),
-            },
-          },
-        }),
-      );
-      expect(value(body, 'joiningsThisMonth')).toBe(
-        await prisma.joining.count({
-          where: {
-            submission: live,
-            joiningDate: {
-              gte: toDbDate(periods.monthStart),
-              lt: toDbDate(nextMonthStartOf(periods.today)),
-            },
-          },
-        }),
-      );
-      const tile = body.tiles.find((t) => t.key === 'teamAttendanceToday');
-      expect(tile).toMatchObject({
-        value: await prisma.attendanceDay.count({
-          where: { day: today, user: { archivedAt: null } },
-        }),
-        of: await prisma.user.count({ where: { archivedAt: null } }),
-      });
-      expect(value(body, 'pendingLeave')).toBe(
-        await prisma.leaveRequest.count({ where: { status: 'PENDING' } }),
-      );
-      expect(value(body, 'pendingExpenses')).toBe(
-        await prisma.expense.count({
-          where: { status: 'PENDING', archivedAt: null },
-        }),
-      );
-      const payslips = await prisma.payslip.aggregate({
-        where: { archivedAt: null, month: toDbDate(periods.monthStart) },
-        _count: { _all: true },
-        _sum: { grossPaise: true },
-      });
-      expect(value(body, 'payslipsThisMonth')).toBe(payslips._count._all);
-      expect(value(body, 'payslipsGrossThisMonth')).toBe(
-        payslips._sum.grossPaise ?? 0,
-      );
-      const byStage = await prisma.submission.groupBy({
-        by: ['stage'],
-        where: live,
-        _count: { _all: true },
-      });
-      for (const stage of STAGES) {
-        expect(stageCounts(body)[stage]).toBe(
-          byStage.find((g) => g.stage === stage)?._count._all ?? 0,
-        );
-      }
-    });
-  }, WAIT_FOR_QUIET);
-
-  it('Accounts: finance only, no pipeline', async () => {
-    await settled(async () => {
-      const body = await dashboard(fx.accounts);
-      expect(body.pipeline).toBeUndefined();
-      expect(keys(body)).toEqual([
-        'pendingExpenses',
-        'pendingExpensesAmount',
-        'approvedExpensesThisMonth',
-        'approvedExpensesAmountThisMonth',
-        'payslipsThisMonth',
-        'payslipsGrossThisMonth',
-      ]);
-      const pending = await prisma.expense.aggregate({
-        where: { status: 'PENDING', archivedAt: null },
-        _count: { _all: true },
-        _sum: { amountPaise: true },
-      });
-      const approved = await prisma.expense.aggregate({
-        where: {
-          status: 'APPROVED',
+  it(
+    'Owner: matches direct counts over everything',
+    async () => {
+      await settled(async () => {
+        const body = await dashboard(fx.boss);
+        const live = {
           archivedAt: null,
-          statusChanges: {
-            some: {
-              toStatus: 'APPROVED',
-              createdAt: {
-                gte: indiaDayStart(periods.monthStart),
-                lt: indiaDayStart(nextMonthStartOf(periods.today)),
+          candidate: { archivedAt: null },
+          requirement: { archivedAt: null },
+        };
+        expect(value(body, 'openRequirements')).toBe(
+          await prisma.requirement.count({
+            where: { status: 'OPEN', archivedAt: null },
+          }),
+        );
+        expect(value(body, 'submissionsThisWeek')).toBe(
+          await prisma.submission.count({
+            where: {
+              ...live,
+              createdAt: { gte: indiaDayStart(periods.weekStart) },
+            },
+          }),
+        );
+        expect(value(body, 'interviewsToday')).toBe(
+          await prisma.interview.count({
+            where: {
+              submission: live,
+              status: { not: 'CANCELLED' },
+              scheduledAt: {
+                gte: indiaDayStart(periods.today),
+                lt: indiaDayStart(addDays(periods.today, 1)),
+              },
+            },
+          }),
+        );
+        expect(value(body, 'joiningsThisMonth')).toBe(
+          await prisma.joining.count({
+            where: {
+              submission: live,
+              joiningDate: {
+                gte: toDbDate(periods.monthStart),
+                lt: toDbDate(nextMonthStartOf(periods.today)),
+              },
+            },
+          }),
+        );
+        const tile = body.tiles.find((t) => t.key === 'teamAttendanceToday');
+        expect(tile).toMatchObject({
+          value: await prisma.attendanceDay.count({
+            where: { day: today, user: { archivedAt: null } },
+          }),
+          of: await prisma.user.count({ where: { archivedAt: null } }),
+        });
+        expect(value(body, 'pendingLeave')).toBe(
+          await prisma.leaveRequest.count({ where: { status: 'PENDING' } }),
+        );
+        expect(value(body, 'pendingExpenses')).toBe(
+          await prisma.expense.count({
+            where: { status: 'PENDING', archivedAt: null },
+          }),
+        );
+        const payslips = await prisma.payslip.aggregate({
+          where: { archivedAt: null, month: toDbDate(periods.monthStart) },
+          _count: { _all: true },
+          _sum: { grossPaise: true },
+        });
+        expect(value(body, 'payslipsThisMonth')).toBe(payslips._count._all);
+        expect(value(body, 'payslipsGrossThisMonth')).toBe(
+          payslips._sum.grossPaise ?? 0,
+        );
+        const byStage = await prisma.submission.groupBy({
+          by: ['stage'],
+          where: live,
+          _count: { _all: true },
+        });
+        for (const stage of STAGES) {
+          expect(stageCounts(body)[stage]).toBe(
+            byStage.find((g) => g.stage === stage)?._count._all ?? 0,
+          );
+        }
+      });
+    },
+    WAIT_FOR_QUIET,
+  );
+
+  it(
+    'Accounts: finance only, no pipeline',
+    async () => {
+      await settled(async () => {
+        const body = await dashboard(fx.accounts);
+        expect(body.pipeline).toBeUndefined();
+        expect(keys(body)).toEqual([
+          'pendingExpenses',
+          'pendingExpensesAmount',
+          'approvedExpensesThisMonth',
+          'approvedExpensesAmountThisMonth',
+          'payslipsThisMonth',
+          'payslipsGrossThisMonth',
+        ]);
+        const pending = await prisma.expense.aggregate({
+          where: { status: 'PENDING', archivedAt: null },
+          _count: { _all: true },
+          _sum: { amountPaise: true },
+        });
+        const approved = await prisma.expense.aggregate({
+          where: {
+            status: 'APPROVED',
+            archivedAt: null,
+            statusChanges: {
+              some: {
+                toStatus: 'APPROVED',
+                createdAt: {
+                  gte: indiaDayStart(periods.monthStart),
+                  lt: indiaDayStart(nextMonthStartOf(periods.today)),
+                },
               },
             },
           },
-        },
-        _count: { _all: true },
-        _sum: { amountPaise: true },
+          _count: { _all: true },
+          _sum: { amountPaise: true },
+        });
+        expect(value(body, 'pendingExpenses')).toBe(pending._count._all);
+        expect(value(body, 'pendingExpensesAmount')).toBe(
+          pending._sum.amountPaise ?? 0,
+        );
+        expect(value(body, 'approvedExpensesThisMonth')).toBe(
+          approved._count._all,
+        );
+        expect(value(body, 'approvedExpensesAmountThisMonth')).toBe(
+          approved._sum.amountPaise ?? 0,
+        );
+        // This spec's own rows are in the totals.
+        expect(pending._sum.amountPaise).toBeGreaterThanOrEqual(12_345);
+        expect(approved._sum.amountPaise).toBeGreaterThanOrEqual(5_000);
+        const payslips = await prisma.payslip.aggregate({
+          where: { archivedAt: null, month: toDbDate(periods.monthStart) },
+          _count: { _all: true },
+          _sum: { grossPaise: true },
+        });
+        expect(value(body, 'payslipsThisMonth')).toBe(payslips._count._all);
+        expect(value(body, 'payslipsGrossThisMonth')).toBe(
+          payslips._sum.grossPaise ?? 0,
+        );
       });
-      expect(value(body, 'pendingExpenses')).toBe(pending._count._all);
-      expect(value(body, 'pendingExpensesAmount')).toBe(
-        pending._sum.amountPaise ?? 0,
-      );
-      expect(value(body, 'approvedExpensesThisMonth')).toBe(
-        approved._count._all,
-      );
-      expect(value(body, 'approvedExpensesAmountThisMonth')).toBe(
-        approved._sum.amountPaise ?? 0,
-      );
-      // This spec's own rows are in the totals.
-      expect(pending._sum.amountPaise).toBeGreaterThanOrEqual(12_345);
-      expect(approved._sum.amountPaise).toBeGreaterThanOrEqual(5_000);
-      const payslips = await prisma.payslip.aggregate({
-        where: { archivedAt: null, month: toDbDate(periods.monthStart) },
-        _count: { _all: true },
-        _sum: { grossPaise: true },
-      });
-      expect(value(body, 'payslipsThisMonth')).toBe(payslips._count._all);
-      expect(value(body, 'payslipsGrossThisMonth')).toBe(
-        payslips._sum.grossPaise ?? 0,
-      );
-    });
-  }, WAIT_FOR_QUIET);
+    },
+    WAIT_FOR_QUIET,
+  );
 });

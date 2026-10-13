@@ -38,3 +38,33 @@ export function addDays(day: string, days: number): string {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
+
+/** First day of the month that holds `day`. */
+export function monthStartOf(day: string): string {
+  return `${day.slice(0, 7)}-01`;
+}
+
+/** First day of the month after the one that holds `day`. */
+export function nextMonthStartOf(day: string): string {
+  const date = toDbDate(monthStartOf(day));
+  date.setUTCMonth(date.getUTCMonth() + 1);
+  return fromDbDate(date);
+}
+
+/** Last day of the month that holds `day`. */
+export function monthEndOf(day: string): string {
+  return addDays(nextMonthStartOf(day), -1);
+}
+
+/** The instant a business day begins in India (00:00 IST), for `DateTime` (not `@db.Date`) columns. */
+export function indiaDayStart(day: string): Date {
+  return new Date(`${day}T00:00:00+05:30`);
+}
+
+/** The instants an India day starts and the next one starts, as a `DateTime` filter (`gte`, `lt`). */
+export function indiaDayRange(day: string): { gte: Date; lt: Date } {
+  return {
+    gte: indiaDayStart(day),
+    lt: indiaDayStart(addDays(day, 1)),
+  };
+}

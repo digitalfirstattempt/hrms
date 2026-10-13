@@ -6,7 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import {
+  fromDbDate,
+  indiaDay,
+  monthEndOf,
+  toDbDate,
+} from '../common/date-only.js';
 import { payslipScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -66,11 +71,8 @@ const NOT_FOUND = 'This payslip was not found.';
 
 /** `YYYY-MM` as the `@db.Date` values of its first and last day. */
 export function monthBounds(month: string): { first: Date; last: Date } {
-  const first = toDbDate(`${month}-01`) as Date;
-  const last = new Date(
-    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
-  );
-  return { first, last };
+  const first = `${month}-01`;
+  return { first: toDbDate(first), last: toDbDate(monthEndOf(first)) };
 }
 
 function toVoidResponse(row: VoidRow): PayslipVoidResponse {

@@ -7,7 +7,7 @@ import {
 import type { InterviewStatus, Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { interviewScope, submissionScope } from '../common/data-scope.js';
-import { addDays, indiaDay } from '../common/date-only.js';
+import { indiaDay, indiaDayRange } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -103,14 +103,6 @@ export function stageForStatus(status: InterviewStatus): Stage | null {
   }
 }
 
-/** The instants an India day (`YYYY-MM-DD`) starts and the next one starts. */
-export function dayRange(day: string): { gte: Date; lt: Date } {
-  return {
-    gte: new Date(`${day}T00:00:00+05:30`),
-    lt: new Date(`${addDays(day, 1)}T00:00:00+05:30`),
-  };
-}
-
 /** The `scheduledAt` filter and sort for `when`, `from` and `to`. */
 export function timeFilter(
   query: Pick<ListInterviewsQuery, 'when' | 'from' | 'to'>,
@@ -119,7 +111,7 @@ export function timeFilter(
   const where: Prisma.DateTimeFilter = {};
   let order: 'asc' | 'desc' = 'desc';
   if (query.when === 'TODAY') {
-    Object.assign(where, dayRange(indiaDay(now)));
+    Object.assign(where, indiaDayRange(indiaDay(now)));
     order = 'asc';
   } else if (query.when === 'UPCOMING') {
     where.gte = now;
@@ -128,11 +120,11 @@ export function timeFilter(
     where.lt = now;
   }
   if (query.from) {
-    const from = dayRange(query.from).gte;
+    const from = indiaDayRange(query.from).gte;
     where.gte = where.gte && where.gte > from ? where.gte : from;
   }
   if (query.to) {
-    const to = dayRange(query.to).lt;
+    const to = indiaDayRange(query.to).lt;
     where.lt = where.lt && where.lt < to ? where.lt : to;
   }
   return { where: Object.keys(where).length > 0 ? where : undefined, order };

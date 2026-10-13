@@ -1,9 +1,4 @@
-import {
-  dayRange,
-  nextRound,
-  stageForStatus,
-  timeFilter,
-} from './interviews.service.js';
+import { nextRound, stageForStatus, timeFilter } from './interviews.service.js';
 
 describe('nextRound', () => {
   it('starts at 1 and goes one past the last round', () => {
@@ -19,14 +14,6 @@ describe('stageForStatus', () => {
     expect(stageForStatus('COMPLETED')).toBe('INTERVIEW_COMPLETED');
     expect(stageForStatus('CANCELLED')).toBeNull();
     expect(stageForStatus('NO_SHOW')).toBeNull();
-  });
-});
-
-describe('dayRange', () => {
-  it('spans one India day: 00:00 +05:30 to the next 00:00 +05:30', () => {
-    const { gte, lt } = dayRange('2026-10-11');
-    expect(gte.toISOString()).toBe('2026-10-10T18:30:00.000Z');
-    expect(lt.toISOString()).toBe('2026-10-11T18:30:00.000Z');
   });
 });
 

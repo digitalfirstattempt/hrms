@@ -1,4 +1,14 @@
-import { addDays, fromDbDate, indiaDay, toDbDate } from './date-only.js';
+import {
+  addDays,
+  fromDbDate,
+  indiaDay,
+  indiaDayRange,
+  indiaDayStart,
+  monthEndOf,
+  monthStartOf,
+  nextMonthStartOf,
+  toDbDate,
+} from './date-only.js';
 
 describe('toDbDate and fromDbDate', () => {
   it('round-trip a business date through UTC midnight', () => {
@@ -40,5 +50,43 @@ describe('addDays', () => {
     expect(addDays('2026-10-31', 1)).toBe('2026-11-01');
     expect(addDays('2026-01-01', -1)).toBe('2025-12-31');
     expect(addDays('2024-02-28', 1)).toBe('2024-02-29');
+  });
+});
+
+describe('month helpers', () => {
+  it('finds the month start and the next one', () => {
+    expect(monthStartOf('2026-10-31')).toBe('2026-10-01');
+    expect(nextMonthStartOf('2026-10-31')).toBe('2026-11-01');
+    expect(nextMonthStartOf('2026-12-15')).toBe('2027-01-01');
+  });
+
+  it('finds the last day, leap years included', () => {
+    expect(monthEndOf('2026-10-01')).toBe('2026-10-31');
+    expect(monthEndOf('2026-12-15')).toBe('2026-12-31');
+    expect(monthEndOf('2024-02-10')).toBe('2024-02-29');
+    expect(monthEndOf('2026-02-10')).toBe('2026-02-28');
+    expect(monthEndOf('2026-04-30')).toBe('2026-04-30');
+  });
+});
+
+describe('indiaDayStart', () => {
+  it('is midnight IST as a UTC instant', () => {
+    expect(indiaDayStart('2026-10-12').toISOString()).toBe(
+      '2026-10-11T18:30:00.000Z',
+    );
+  });
+});
+
+describe('indiaDayRange', () => {
+  it('spans one India day: 00:00 +05:30 to the next 00:00 +05:30', () => {
+    const { gte, lt } = indiaDayRange('2026-10-11');
+    expect(gte.toISOString()).toBe('2026-10-10T18:30:00.000Z');
+    expect(lt.toISOString()).toBe('2026-10-11T18:30:00.000Z');
+  });
+
+  it('crosses a month end', () => {
+    expect(indiaDayRange('2026-10-31').lt.toISOString()).toBe(
+      '2026-10-31T18:30:00.000Z',
+    );
   });
 });
