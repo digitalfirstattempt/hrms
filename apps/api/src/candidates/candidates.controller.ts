@@ -33,12 +33,12 @@ import {
   CandidateResponse,
 } from './dto/candidate.response.js';
 import { CandidateResumeResponse } from './dto/candidate-resume.response.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
 import { CheckDuplicatesQuery } from './dto/check-duplicates.query.js';
 import { CreateCandidateDto } from './dto/create-candidate.dto.js';
 import { ListCandidatesQuery } from './dto/list-candidates.query.js';
 import { UpdateCandidateDto } from './dto/update-candidate.dto.js';
 import {
-  attachmentDisposition,
   RESUME_MIME_TYPES,
   type UploadedResume,
 } from './resume-file.js';
