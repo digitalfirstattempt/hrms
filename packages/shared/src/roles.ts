@@ -28,29 +28,33 @@ export function isRole(value: unknown): value is Role {
 /** The Owner: the only role above every data scope and the only role that may give out any role. */
 export const OWNER_ROLE = "BOSS" as const satisfies Role;
 
-export function isOwner(role: Role): boolean {
+export function isOwner(role: Role): role is typeof OWNER_ROLE {
   return role === OWNER_ROLE;
 }
 
-export function isManager(role: Role): boolean {
+export function isManager(role: Role): role is "MANAGER" {
   return role === "MANAGER";
 }
 
-export function isRecruiter(role: Role): boolean {
+export function isRecruiter(role: Role): role is "RECRUITER" {
   return role === "RECRUITER";
+}
+
+export function isAccounts(role: Role): role is "ACCOUNTS" {
+  return role === "ACCOUNTS";
 }
 
 /** Owner and Managers: the roles that manage people, clients, requirements and vendors. */
 export const MANAGEMENT_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
-export function canManage(role: Role): boolean {
+export function canManage(role: Role): role is (typeof MANAGEMENT_ROLES)[number] {
   return MANAGEMENT_ROLES.some((r) => r === role);
 }
 
-/** Roles that run a team, so they schedule meetings and assign work: Owner, Manager and Team Lead. */
+/** Roles that run a team, so they schedule meetings and assign work: Owner, Manager and Team Lead (also the "lead" dashboard). */
 export const SCHEDULING_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
 
-export function canSchedule(role: Role): boolean {
+export function canSchedule(role: Role): role is (typeof SCHEDULING_ROLES)[number] {
   return SCHEDULING_ROLES.some((r) => r === role);
 }
 

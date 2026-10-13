@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canScheduleJoining, findNavItem } from "@fa/shared";
 import { Lock, Pencil, Plus, UserCheck } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -35,7 +35,7 @@ export function JoiningsView() {
   const allowed = item !== undefined && canAccess(me.role, item);
   const { data, isPending, error, isFetching } = useJoinings(month, page, DEFAULT_PAGE_SIZE, allowed);
   // Only the people who schedule joinings (the API's write roles) get the button.
-  const canSchedule = me.role === "BOSS" || me.role === "MANAGER" || me.role === "TL";
+  const canSchedule = canScheduleJoining(me.role);
 
   if (!item) return null;
   if (!allowed) {
