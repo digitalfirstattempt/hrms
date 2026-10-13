@@ -1,19 +1,10 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { businessDay, FeedbackService } from './feedback.service.js';
+import { FeedbackService } from './feedback.service.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-
-describe('businessDay', () => {
-  it('is the date in India, not in UTC', () => {
-    // 19:00 UTC on 8 Oct is 00:30 IST on 9 Oct.
-    expect(businessDay(new Date('2026-10-08T19:00:00Z'))).toBe('2026-10-09');
-    // 18:00 UTC on 8 Oct is 23:30 IST, still 8 Oct.
-    expect(businessDay(new Date('2026-10-08T18:00:00Z'))).toBe('2026-10-08');
-  });
-});
 
 describe('FeedbackService rules', () => {
   const RECRUITER = { id: id(1), role: 'RECRUITER' as const };

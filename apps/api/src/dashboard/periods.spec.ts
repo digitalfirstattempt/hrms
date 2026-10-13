@@ -1,10 +1,4 @@
-import {
-  indiaDayStart,
-  monthStartOf,
-  nextMonthStartOf,
-  periodsAt,
-  weekStartOf,
-} from './periods.js';
+import { periodsAt, weekStartOf } from './periods.js';
 
 describe('weekStartOf', () => {
   it('is the Monday on or before the day', () => {
@@ -16,14 +10,6 @@ describe('weekStartOf', () => {
   it('crosses month and year ends', () => {
     expect(weekStartOf('2026-01-01')).toBe('2025-12-29'); // Thursday
     expect(weekStartOf('2026-10-01')).toBe('2026-09-28');
-  });
-});
-
-describe('month helpers', () => {
-  it('finds the month start and the next one', () => {
-    expect(monthStartOf('2026-10-31')).toBe('2026-10-01');
-    expect(nextMonthStartOf('2026-10-31')).toBe('2026-11-01');
-    expect(nextMonthStartOf('2026-12-15')).toBe('2027-01-01');
   });
 });
 
@@ -41,14 +27,6 @@ describe('periodsAt', () => {
     // 17:00 UTC on Sunday is 22:30 Sunday in India.
     expect(periodsAt(new Date('2026-10-11T17:00:00Z')).weekStart).toBe(
       '2026-10-05',
-    );
-  });
-});
-
-describe('indiaDayStart', () => {
-  it('is midnight IST as a UTC instant', () => {
-    expect(indiaDayStart('2026-10-12').toISOString()).toBe(
-      '2026-10-11T18:30:00.000Z',
     );
   });
 });

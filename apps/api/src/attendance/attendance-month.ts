@@ -1,5 +1,5 @@
 import type { AttendanceStatus } from '@fa/shared';
-import { addDays, toDbDate } from '../common/date-only.js';
+import { addDays, fromDbDate, monthEndOf } from '../common/date-only.js';
 import { attendanceStatus, isLate, workedMinutes } from './attendance-day.js';
 
 /** One calendar month: first and last day and every day between, `YYYY-MM-DD`. */
@@ -12,12 +12,10 @@ export interface MonthRange {
 /** The days of `month` (`YYYY-MM`, already validated). February in a leap year has 29. */
 export function monthRange(month: string): MonthRange {
   const first = `${month}-01`;
-  const start = toDbDate(first);
-  const length = new Date(
-    Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0),
-  ).getUTCDate();
+  const last = monthEndOf(first);
+  const length = Number(last.slice(8));
   const days = Array.from({ length }, (_, i) => addDays(first, i));
-  return { first, last: days[length - 1], days };
+  return { first, last, days };
 }
 
 export interface MonthRecord {
@@ -52,8 +50,6 @@ export interface MonthSummary {
   workedMinutes: number;
 }
 
-const ymd = (date: Date) => date.toISOString().slice(0, 10);
-
 /**
  * Folds a month's rows into one entry per calendar day plus totals (T-421, D-035). The summary
  * is computed from the same `days` it returns, so the totals always match the rows:
@@ -70,8 +66,11 @@ export function foldMonth(
   leaves: MonthLeave[],
   today: string,
 ): { days: MonthDay[]; summary: MonthSummary } {
-  const byDay = new Map(records.map((r) => [ymd(r.day), r]));
-  const spans = leaves.map((l) => [ymd(l.startDate), ymd(l.endDate)]);
+  const byDay = new Map(records.map((r) => [fromDbDate(r.day), r]));
+  const spans = leaves.map((l) => [
+    fromDbDate(l.startDate),
+    fromDbDate(l.endDate),
+  ]);
   const days = range.days.map((day): MonthDay => {
     const record = byDay.get(day) ?? null;
     const onLeave = spans.some(([start, end]) => start <= day && day <= end);

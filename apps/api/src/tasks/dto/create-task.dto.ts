@@ -12,7 +12,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { trim, trimOrNull } from '../../common/transforms.js';
+import { trim, trimOrNull } from '../../common/text.js';
 
 /** `kind` and `assigneeId` may be left out, but not sent as `null` (`ValidateIf`). */
 export class CreateTaskDto {

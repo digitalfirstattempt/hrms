@@ -13,6 +13,12 @@ describe('dateFilter', () => {
     expect(where?.lt).toEqual(new Date('2026-11-06T00:00:00Z'));
   });
 
+  it('a `to` on the last day of the year ends at the next year start', () => {
+    expect(dateFilter({ to: '2026-12-31' })?.lt).toEqual(
+      new Date('2027-01-01T00:00:00Z'),
+    );
+  });
+
   it('has no filter without a month, from or to', () => {
     expect(dateFilter({})).toBeUndefined();
   });

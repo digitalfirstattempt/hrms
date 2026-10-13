@@ -6,7 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { fromDbDate, toDbDate } from '../common/date-only.js';
+import {
+  fromDbDate,
+  indiaDay,
+  monthEndOf,
+  toDbDate,
+} from '../common/date-only.js';
 import { payslipScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -64,24 +69,10 @@ type PayslipRow = Prisma.PayslipGetPayload<{ select: typeof PAYSLIP_SELECT }>;
 
 const NOT_FOUND = 'This payslip was not found.';
 
-const KOLKATA_MONTH = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata',
-  year: 'numeric',
-  month: '2-digit',
-});
-
-/** The current month in India, `YYYY-MM`. */
-export function kolkataMonth(now: Date = new Date()): string {
-  return KOLKATA_MONTH.format(now).slice(0, 7);
-}
-
 /** `YYYY-MM` as the `@db.Date` values of its first and last day. */
 export function monthBounds(month: string): { first: Date; last: Date } {
-  const first = toDbDate(`${month}-01`) as Date;
-  const last = new Date(
-    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
-  );
-  return { first, last };
+  const first = `${month}-01`;
+  return { first: toDbDate(first), last: toDbDate(monthEndOf(first)) };
 }
 
 function toVoidResponse(row: VoidRow): PayslipVoidResponse {
@@ -188,7 +179,7 @@ export class PayrollService {
     month: string,
     now: Date = new Date(),
   ): Promise<PayrollRunResponse> {
-    if (month > kolkataMonth(now)) {
+    if (month > indiaDay(now).slice(0, 7)) {
       throw new BadRequestException(
         "You can't run payroll for a month that hasn't started.",
       );

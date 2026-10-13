@@ -7,6 +7,7 @@ import {
 import { EXPENSE_STATUS_LABEL, type ExpenseStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { expenseScope } from '../common/data-scope.js';
+import { fromDbDate, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -64,16 +65,11 @@ export function canDecideExpense(
   return false;
 }
 
-/** `YYYY-MM-DD` as the `@db.Date` value Prisma expects. */
-function toDbDate(value: string): Date {
-  return new Date(`${value}T00:00:00.000Z`);
-}
-
 function toResponse(caller: Caller, row: ExpenseRow): ExpenseResponse {
   const { submittedBy, statusChanges, ...fields } = row;
   return {
     ...fields,
-    spentOn: row.spentOn.toISOString().slice(0, 10),
+    spentOn: fromDbDate(row.spentOn),
     createdAt: row.createdAt.toISOString(),
     submittedBy: {
       id: submittedBy.id,

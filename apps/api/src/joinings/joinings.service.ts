@@ -6,7 +6,12 @@ import {
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { joiningScope, submissionScope } from '../common/data-scope.js';
-import { fromDbDate, toDbDate } from '../common/date-only.js';
+import {
+  addDays,
+  fromDbDate,
+  nextMonthStartOf,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -80,17 +85,16 @@ export function dateFilter(
 ): Prisma.DateTimeFilter | undefined {
   const where: Prisma.DateTimeFilter = {};
   if (query.month) {
-    const [year, month] = query.month.split('-').map(Number);
-    where.gte = toDbDate(`${query.month}-01`);
-    where.lt = new Date(Date.UTC(year, month, 1));
+    const first = `${query.month}-01`;
+    where.gte = toDbDate(first);
+    where.lt = toDbDate(nextMonthStartOf(first));
   }
   if (query.from) {
     const from = toDbDate(query.from);
     where.gte = where.gte && where.gte > from ? where.gte : from;
   }
   if (query.to) {
-    const day = toDbDate(query.to);
-    const next = new Date(day.getTime() + 24 * 60 * 60 * 1000);
+    const next = toDbDate(addDays(query.to, 1));
     where.lt = where.lt && where.lt < next ? where.lt : next;
   }
   return Object.keys(where).length > 0 ? where : undefined;

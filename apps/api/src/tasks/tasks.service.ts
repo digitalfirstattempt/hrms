@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope, taskScope } from '../common/data-scope.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -39,19 +40,7 @@ type TaskRow = Prisma.TaskGetPayload<{ select: typeof TASK_SELECT }>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const KOLKATA_DATE = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-/** Today's business date in Asia/Kolkata, as the `@db.Date` value Prisma uses (UTC midnight). */
-export function kolkataToday(now: Date = new Date()): Date {
-  return new Date(`${KOLKATA_DATE.format(now)}T00:00:00.000Z`);
-}
-
-/** The `where` for a due window, relative to `today` (a `kolkataToday` value). */
+/** The `where` for a due window, relative to `today` (the India business day as a `@db.Date` value). */
 export function dueWindowWhere(
   due: TaskDueWindow,
   today: Date,
@@ -102,17 +91,11 @@ export function assignedMessage(
 function toResponse(row: TaskRow): TaskResponse {
   return {
     ...row,
-    dueDate: row.dueDate?.toISOString().slice(0, 10) ?? null,
+    dueDate: fromDbDate(row.dueDate),
     completedAt: row.completedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     archivedAt: row.archivedAt?.toISOString() ?? null,
   };
-}
-
-/** `YYYY-MM-DD` as the `@db.Date` value Prisma expects; `null`/`undefined` pass through. */
-function toDbDate(value: string | null | undefined): Date | null | undefined {
-  if (value === null || value === undefined) return value;
-  return new Date(`${value}T00:00:00.000Z`);
 }
 
 const FOLLOW_UP_NEEDS_DATE = 'Choose when to follow up.';
@@ -137,7 +120,8 @@ export class TasksService {
     if (query.view === 'CREATED') {
       filters.push({ createdById: caller.id, assigneeId: { not: caller.id } });
     }
-    if (query.due) filters.push(dueWindowWhere(query.due, kolkataToday()));
+    if (query.due)
+      filters.push(dueWindowWhere(query.due, toDbDate(indiaDay(new Date()))));
     if (query.q) {
       filters.push({ title: { contains: query.q, mode: 'insensitive' } });
     }
