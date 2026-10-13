@@ -163,6 +163,7 @@ model User {
   ownedLeads             Lead[]                  @relation("LeadOwner")
   ownedVendors           Vendor[]                @relation("VendorOwner")
   createdVendors         Vendor[]                @relation("VendorCreatedBy")
+  vendorLoginsMade       VendorUser[]            @relation("VendorUserCreatedBy")
   convertedLeads         Lead[]                  @relation("LeadConvertedBy")
   attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
   leaveRequests          LeaveRequest[]          @relation("LeaveRequester")
@@ -351,8 +352,13 @@ model Candidate {
   resumeUploadedAt DateTime?
 
   /// The partner agency that submitted this candidate (T-307, D-038); null for candidates staff added.
-  /// Set when the vendor submits through the portal (T-701).
-  vendorId String?
+  /// Set only when the vendor submits through the portal (T-701). vendorConsentAt is set with it
+  /// (CHECK candidates_vendor_consent): the vendor confirmed the candidate agreed to be represented.
+  vendorId        String?
+  vendorConsentAt DateTime?
+  /// A short message from staff to the vendor, shown in the vendor's "My submissions" (T-701). Only
+  /// on a vendor's candidate (CHECK candidates_vendor_remark). Never put internal notes here.
+  vendorRemark    String?
 
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
@@ -938,7 +944,7 @@ model LeaveStatusChange {
 }
 
 /// A partner agency that sends us candidates (T-307, D-038). Staff manage it; the agency itself
-/// signs in to the vendor portal through its own login, never as a `User` (T-701).
+/// signs in to the vendor portal through its own `VendorUser`, never as a `User` (T-701).
 model Vendor {
   id           String       @id @default(uuid())
   /// Human code, shown as VEN-0001.
@@ -965,6 +971,7 @@ model Vendor {
 
   owner      User        @relation("VendorOwner", fields: [ownerId], references: [id])
   createdBy  User        @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login      VendorUser?
   candidates Candidate[]
 
   @@index([ownerId])
@@ -972,4 +979,23 @@ model Vendor {
   @@index([status])
   @@index([createdAt])
   @@map("vendors")
+}
+
+/// The vendor portal login (T-701, D-038): a principal of its own, separate from `users`. One per
+/// vendor. Staff create it and reset its password; there is no self-service reset.
+model VendorUser {
+  id           String   @id @default(uuid())
+  vendorId     String   @unique
+  /// Stored lower-case via normalizeEmail; CHECK vendor_users_email_lowercase enforces it.
+  email        String   @unique
+  passwordHash String
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  vendor    Vendor @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy User   @relation("VendorUserCreatedBy", fields: [createdById], references: [id])
+
+  @@index([createdById])
+  @@map("vendor_users")
 }
