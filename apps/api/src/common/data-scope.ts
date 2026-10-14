@@ -225,7 +225,7 @@ export function paymentScope(user: Caller): Prisma.PaymentWhereInput {
 }
 
 /**
- * The submissions finance may bill (T-513, D-047: a candidate of a client billed per selection has
+ * The submissions finance may bill (T-513, D-052: a candidate of a client billed per selection has
  * no joining to point at), by the client they were placed with. A finance-only view:
  * `submissionScope` is unchanged and still gives Accounts no submissions.
  */

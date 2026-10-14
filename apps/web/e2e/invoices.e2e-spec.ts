@@ -159,7 +159,7 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   await expect(reopened).toContainText(`Reversed: Bounced cheque in run ${run}`);
 });
 
-// T-513 (D-047): a client billed per selection is invoiced once the candidate is selected, with no joining.
+// T-513 (D-052): a client billed per selection is invoiced once the candidate is selected, with no joining.
 test("a selected candidate of a client billed per selection is invoiced once, before they join", async ({ page }) => {
   const run = Date.now().toString(36);
   const clientName = `Deepa Retail ${run}`;

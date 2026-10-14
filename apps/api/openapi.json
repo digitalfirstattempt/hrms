@@ -11220,7 +11220,7 @@
           "submissionIds": {
             "minItems": 1,
             "maxItems": 100,
-            "description": "The selected candidates to bill (a client billed per selection, D-047): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both.",
+            "description": "The selected candidates to bill (a client billed per selection, D-052): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both.",
             "type": "array",
             "items": {
               "type": "string",

@@ -94,7 +94,7 @@ export class InvoiceLineResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  /** The billed joining; null on a line billed per selection (D-047). Exactly one of `joiningId` and `submissionId` is set. */
+  /** The billed joining; null on a line billed per selection (D-052). Exactly one of `joiningId` and `submissionId` is set. */
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   joiningId: string | null;
 

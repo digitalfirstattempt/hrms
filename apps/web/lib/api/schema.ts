@@ -3039,7 +3039,7 @@ export interface components {
             clientId: string;
             /** @description The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both. */
             joiningIds?: string[];
-            /** @description The selected candidates to bill (a client billed per selection, D-047): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both. */
+            /** @description The selected candidates to bill (a client billed per selection, D-052): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both. */
             submissionIds?: string[];
             /** Format: date */
             invoiceDate?: string | null;

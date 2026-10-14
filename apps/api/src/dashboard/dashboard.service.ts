@@ -265,7 +265,7 @@ export class DashboardService {
   }
 
   /**
-   * What clients still owe, and the part of it past its due date (T-515, D-048). Both come from
+   * What clients still owe, and the part of it past its due date (T-515, D-053). Both come from
    * `invoiceTotals`, the helper behind the Outstanding total on `/invoices`, over `invoiceScope`
    * (void invoices left out), so a tile equals that page's total.
    */

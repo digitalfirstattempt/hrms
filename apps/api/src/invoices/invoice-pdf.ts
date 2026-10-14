@@ -87,7 +87,7 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
     pages.push(page);
     y = TOP;
   };
-  // Lines billed per selection carry the selection day, not a joining date (D-047).
+  // Lines billed per selection carry the selection day, not a joining date (D-052).
   const dateTitle = invoice.lines.every((line) => line.submissionId)
     ? 'Selected on'
     : invoice.lines.some((line) => line.submissionId)

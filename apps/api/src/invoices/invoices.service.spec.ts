@@ -84,7 +84,7 @@ describe('billableFrom', () => {
   });
 });
 
-/** The part of a selected submission row the selection helpers read (D-047). */
+/** The part of a selected submission row the selection helpers read (D-052). */
 function selection(
   over: { selectedAt?: string[]; billingDays?: number | null } = {},
 ) {

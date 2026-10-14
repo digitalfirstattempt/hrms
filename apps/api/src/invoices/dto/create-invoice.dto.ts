@@ -19,7 +19,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * `POST /invoices`: bills the given joinings of one client. The fee, GST and totals are worked out
- * by the API, never sent. The body names joinings or selected submissions, by the client's fee model (D-047). Leave `invoiceDate` out for today (India) and `dueDate` out for 30 days after it.
+ * by the API, never sent. The body names joinings or selected submissions, by the client's fee model (D-052). Leave `invoiceDate` out for today (India) and `dueDate` out for 30 days after it.
  */
 export class CreateInvoiceDto {
   @ApiProperty({ format: 'uuid' })
@@ -50,7 +50,7 @@ export class CreateInvoiceDto {
     minItems: 1,
     maxItems: MAX_INVOICE_LINES,
     description:
-      'The selected candidates to bill (a client billed per selection, D-047): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both.',
+      'The selected candidates to bill (a client billed per selection, D-052): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both.',
   })
   @IsOptional()
   @IsArray({ message: 'Choose the candidates to bill.' })

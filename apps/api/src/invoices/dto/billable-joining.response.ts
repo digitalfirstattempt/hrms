@@ -32,7 +32,7 @@ export class BillableRequirement {
 /**
  * A candidate ready to be invoiced and on no live invoice: a joined one whose billing period is
  * over (client billed per joining), or a selected one whose billing period since the selection is
- * over (client billed per selection, D-047).
+ * over (client billed per selection, D-052).
  */
 export class BillableJoiningResponse {
   /** How the client is billed: tells which of `joiningId` and `selectedOn` is set. */

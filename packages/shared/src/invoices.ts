@@ -46,7 +46,7 @@ export function canWriteInvoices(role: Role): boolean {
   return INVOICE_WRITE_ROLES.some((r) => r === role);
 }
 
-/** Roles whose dashboard shows the outstanding and overdue invoice amounts: the Owner and Accounts (T-515, D-048). A Manager reads invoices but sees no company-wide money tile. */
+/** Roles whose dashboard shows the outstanding and overdue invoice amounts: the Owner and Accounts (T-515, D-053). A Manager reads invoices but sees no company-wide money tile. */
 export const INVOICE_TILE_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
 
 export function canSeeInvoiceTiles(role: Role): boolean {

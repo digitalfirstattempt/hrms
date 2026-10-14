@@ -22,7 +22,7 @@ import { useBillableJoinings, useRaiseInvoice, type BillableJoining, type Invoic
 const PAGE_SIZE = 8;
 
 /**
- * "Raise invoice" (T-501, D-038, T-513, D-047): tick the joined candidates (client billed per joining) or
+ * "Raise invoice" (T-501, D-038, T-513, D-052): tick the joined candidates (client billed per joining) or
  * selected candidates (client billed per selection) to bill; they all belong to one client, so the first
  * one ticked narrows the list to that client. The API picks the fee for each, adds 18% GST and splits it;
  * the sheet only adds up the fees. Opens the new invoice when it is raised.

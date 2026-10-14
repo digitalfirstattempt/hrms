@@ -806,7 +806,7 @@ describe('Invoices (e2e)', () => {
     });
   });
 
-  // T-513 (D-047): a client billed per selection is invoiced once the candidate is selected.
+  // T-513 (D-052): a client billed per selection is invoiced once the candidate is selected.
   describe('billing a client per selection', () => {
     const void_ = (id: string) =>
       post(cookies.accounts, `/invoices/${id}/void`, { reason: 'Wrong fee' });

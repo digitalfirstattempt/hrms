@@ -231,7 +231,7 @@ const JOINING_SELECT = {
       archivedAt: true,
       candidate: { select: { id: true, name: true } },
       requirement: { select: BILLING_REQUIREMENT_SELECT },
-      // A candidate already billed per selection (D-047) is not billed again on joining.
+      // A candidate already billed per selection (D-052) is not billed again on joining.
       invoiceLines: LIVE_LINE_SELECT,
     },
   },
@@ -241,7 +241,7 @@ const JOINING_SELECT = {
 type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
 
 /**
- * What billing a selected candidate needs (D-047): the submission with its latest move to
+ * What billing a selected candidate needs (D-052): the submission with its latest move to
  * Selected from the stage log, and the live lines that would make it billed already, on its own
  * or on its joining.
  */
@@ -277,7 +277,7 @@ export function feeFor(row: JoiningRow): number | null {
   return requirementFee(row.submission.requirement);
 }
 
-/** The India day a submission was last moved to Selected, or null when it never was (D-047). */
+/** The India day a submission was last moved to Selected, or null when it never was (D-052). */
 export function selectedOn(row: SelectionRow): string | null {
   const change = row.stageChanges[0];
   return change ? indiaDay(change.createdAt) : null;
@@ -462,7 +462,7 @@ export class InvoicesService {
   }
 
   /**
-   * Candidates ready to be invoiced (D-038, D-047), never on a live invoice, and never billed one
+   * Candidates ready to be invoiced (D-038, D-052), never on a live invoice, and never billed one
    * way after the other (a submission on a live joining or selection line is left out of both).
    * - Per joining: stage Joined, the client billed per joining, joining date plus the client's
    *   billing days not after today (India; no billing days = at once).
@@ -688,7 +688,7 @@ export class InvoicesService {
   }
 
   /**
-   * The lines for selected candidates (D-047): every submission must be at Selected (or Joined
+   * The lines for selected candidates (D-052): every submission must be at Selected (or Joined
    * since), not archived, with a move to Selected in the stage log, be past its billing period
    * counted from the day of the latest such move, be on no live invoice (nor its joining) and have
    * an agreed fee.
@@ -766,7 +766,7 @@ export class InvoicesService {
 
   /**
    * Raises an invoice for the given joinings (client billed per joining, D-038) or selected
-   * candidates (client billed per selection, D-047) of one client. Every one must have reached its
+   * candidates (client billed per selection, D-052) of one client. Every one must have reached its
    * stage, be past its billing period, be on no live invoice and have an agreed fee. The fee per
    * line is copied now (requirement fee, else client fee), GST is 18% on the subtotal, split
    * CGST + SGST within the client's state and IGST between states (first two digits of the GSTINs).

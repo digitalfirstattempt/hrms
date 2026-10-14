@@ -116,7 +116,7 @@ describe('invoicePdf', () => {
     expect(pdf).not.toContain('(SGST 9%)');
   });
 
-  it('titles the date column "Selected on" and prints the selection day for lines billed per selection (D-047)', () => {
+  it('titles the date column "Selected on" and prints the selection day for lines billed per selection (D-052)', () => {
     const selection = {
       ...line(1),
       joiningId: null,

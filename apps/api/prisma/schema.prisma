@@ -1035,7 +1035,7 @@ model InvoiceLine {
   id               String    @id @default(uuid())
   invoiceId        String
   /// A joining-based line (client billed `PER_JOINING`): the joining and its date. Exactly one of
-  /// (`joiningId`, `joiningDate`) and (`submissionId`, `selectedOn`) is set (CHECK, T-513, D-047).
+  /// (`joiningId`, `joiningDate`) and (`submissionId`, `selectedOn`) is set (CHECK, T-513, D-052).
   joiningId        String?
   /// A selection-based line (client billed `PER_SELECTION`): the submission and the India day it
   /// was moved to Selected, as they were when the invoice was raised.
