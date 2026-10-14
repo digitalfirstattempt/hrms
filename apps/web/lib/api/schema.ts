@@ -2954,10 +2954,16 @@ export interface components {
             billingDays: number | null;
         };
         BillableJoiningResponse: {
+            /** @enum {string} */
+            feeModel: "PER_JOINING" | "PER_SELECTION";
             /** Format: uuid */
-            joiningId: string;
+            submissionId: string;
+            /** Format: uuid */
+            joiningId: string | null;
             /** Format: date */
-            joiningDate: string;
+            joiningDate: string | null;
+            /** Format: date */
+            selectedOn: string | null;
             /** Format: date */
             billableFrom: string;
             candidate: components["schemas"]["BillableCandidate"];
@@ -2976,11 +2982,15 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            joiningId: string;
+            joiningId: string | null;
+            /** Format: uuid */
+            submissionId: string | null;
             candidateName: string;
             requirementTitle: string;
             /** Format: date */
-            joiningDate: string;
+            joiningDate: string | null;
+            /** Format: date */
+            selectedOn: string | null;
             feePaise: number;
         };
         InvoiceVoidResponse: {
@@ -3027,8 +3037,10 @@ export interface components {
         CreateInvoiceDto: {
             /** Format: uuid */
             clientId: string;
-            /** @description The joinings to bill, from `GET /invoices/billable-joinings`. */
-            joiningIds: string[];
+            /** @description The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both. */
+            joiningIds?: string[];
+            /** @description The selected candidates to bill (a client billed per selection, D-047): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both. */
+            submissionIds?: string[];
             /** Format: date */
             invoiceDate?: string | null;
             /** Format: date */

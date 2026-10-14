@@ -125,7 +125,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
 
         <section aria-labelledby="invoice-lines" className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <h3 id="invoice-lines" className="text-overline uppercase text-muted-foreground">
-            Billed joinings
+            Billed candidates
           </h3>
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
             {invoice.lines.map((line) => (
@@ -133,7 +133,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{line.candidateName}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {line.requirementTitle} · joined {formatBusinessDate(line.joiningDate)}
+                    {line.requirementTitle} · {line.submissionId ? "selected" : "joined"} {formatBusinessDate(line.selectedOn ?? line.joiningDate)}
                   </span>
                 </span>
                 <span className="tabular shrink-0 font-medium">{formatPaise(line.feePaise)}</span>

@@ -225,11 +225,22 @@ export function paymentScope(user: Caller): Prisma.PaymentWhereInput {
 }
 
 /**
+ * The submissions finance may bill (T-513, D-047: a candidate of a client billed per selection has
+ * no joining to point at), by the client they were placed with. A finance-only view:
+ * `submissionScope` is unchanged and still gives Accounts no submissions.
+ */
+export function billableSubmissionScope(
+  user: Caller,
+): Prisma.SubmissionWhereInput {
+  return { requirement: { client: invoiceClientScope(user) } };
+}
+
+/**
  * The joinings finance may bill (T-501, D-038), by the client they were placed with. A finance-only
  * view: `joiningScope` is unchanged and still gives Accounts no joinings (D-037).
  */
 export function billableJoiningScope(user: Caller): Prisma.JoiningWhereInput {
-  return { submission: { requirement: { client: invoiceClientScope(user) } } };
+  return { submission: billableSubmissionScope(user) };
 }
 
 /**

@@ -43,7 +43,7 @@ export function useInvoicePayments(invoiceId: string) {
   });
 }
 
-/** Joined candidates ready to invoice (`GET /invoices/billable-joinings`), oldest first. */
+/** Joined (or, per selection, selected) candidates ready to invoice (`GET /invoices/billable-joinings`). */
 export function useBillableJoinings(params: BillableParams, enabled: boolean) {
   return useQuery({
     queryKey: [INVOICES, "billable", params],

@@ -10898,13 +10898,31 @@
       "BillableJoiningResponse": {
         "type": "object",
         "properties": {
-          "joiningId": {
+          "feeModel": {
+            "type": "string",
+            "enum": [
+              "PER_JOINING",
+              "PER_SELECTION"
+            ]
+          },
+          "submissionId": {
             "type": "string",
             "format": "uuid"
           },
+          "joiningId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "joiningDate": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "nullable": true
+          },
+          "selectedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           },
           "billableFrom": {
             "type": "string",
@@ -10929,8 +10947,11 @@
           }
         },
         "required": [
+          "feeModel",
+          "submissionId",
           "joiningId",
           "joiningDate",
+          "selectedOn",
           "billableFrom",
           "candidate",
           "requirement",
@@ -10974,7 +10995,13 @@
           },
           "joiningId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
+          },
+          "submissionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           },
           "candidateName": {
             "type": "string"
@@ -10984,7 +11011,13 @@
           },
           "joiningDate": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "nullable": true
+          },
+          "selectedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           },
           "feePaise": {
             "type": "number"
@@ -10993,9 +11026,11 @@
         "required": [
           "id",
           "joiningId",
+          "submissionId",
           "candidateName",
           "requirementTitle",
           "joiningDate",
+          "selectedOn",
           "feePaise"
         ]
       },
@@ -11175,7 +11210,17 @@
           "joiningIds": {
             "minItems": 1,
             "maxItems": 100,
-            "description": "The joinings to bill, from `GET /invoices/billable-joinings`.",
+            "description": "The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "submissionIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "The selected candidates to bill (a client billed per selection, D-047): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both.",
             "type": "array",
             "items": {
               "type": "string",
@@ -11199,8 +11244,7 @@
           }
         },
         "required": [
-          "clientId",
-          "joiningIds"
+          "clientId"
         ]
       },
       "VoidInvoiceDto": {

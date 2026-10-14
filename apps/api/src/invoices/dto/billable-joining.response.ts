@@ -1,4 +1,4 @@
-import { type Page } from '@fa/shared';
+import { CLIENT_FEE_MODELS, type ClientFeeModel, type Page } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class BillableClient {
@@ -29,17 +29,33 @@ export class BillableRequirement {
   title: string;
 }
 
-/** A joined candidate whose billing period is over and who is on no live invoice. */
+/**
+ * A candidate ready to be invoiced and on no live invoice: a joined one whose billing period is
+ * over (client billed per joining), or a selected one whose billing period since the selection is
+ * over (client billed per selection, D-047).
+ */
 export class BillableJoiningResponse {
-  /** Send this in `CreateInvoiceDto.joiningIds`. */
+  /** How the client is billed: tells which of `joiningId` and `selectedOn` is set. */
+  @ApiProperty({ enum: CLIENT_FEE_MODELS })
+  feeModel: ClientFeeModel;
+
+  /** The submission. Send it in `CreateInvoiceDto.submissionIds` when `feeModel` is PER_SELECTION. */
   @ApiProperty({ format: 'uuid' })
-  joiningId: string;
+  submissionId: string;
 
-  /** Business date, `YYYY-MM-DD`. */
-  @ApiProperty({ type: String, format: 'date' })
-  joiningDate: string;
+  /** The joining. Send it in `CreateInvoiceDto.joiningIds` when `feeModel` is PER_JOINING; null for a per-selection item. */
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  joiningId: string | null;
 
-  /** The day it became billable: the joining date plus the client's billing days. */
+  /** Business date, `YYYY-MM-DD`. Null for a per-selection item. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  joiningDate: string | null;
+
+  /** The India day the submission was last moved to Selected, `YYYY-MM-DD`. Null for a per-joining item. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  selectedOn: string | null;
+
+  /** The day it became billable: the joining date (or selection day) plus the client's billing days. */
   @ApiProperty({ type: String, format: 'date' })
   billableFrom: string;
 

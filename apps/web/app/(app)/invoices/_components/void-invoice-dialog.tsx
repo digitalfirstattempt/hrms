@@ -12,7 +12,7 @@ import { useVoidInvoice, type Invoice } from "./queries";
 
 /**
  * "Void invoice" (T-501, D-038): confirms voiding a wrong invoice, with the reason the audit row keeps.
- * Its joinings can be billed again on a new invoice. A void invoice can't be undone.
+ * Its candidates can be billed again on a new invoice. A void invoice can't be undone.
  */
 export function VoidInvoiceDialog({ invoice, onOpenChange }: { invoice: Invoice | null; onOpenChange: (open: boolean) => void }) {
   return (
@@ -39,7 +39,7 @@ function VoidForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void })
       { id: invoice.id, reason: reason.trim() },
       {
         onSuccess: () => {
-          toast.success(`${code} voided. Its joinings can be invoiced again.`);
+          toast.success(`${code} voided. Its candidates can be invoiced again.`);
           onDone();
         },
       },
@@ -51,7 +51,7 @@ function VoidForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void })
       <DialogHeader>
         <DialogTitle>Void invoice {code}?</DialogTitle>
         <DialogDescription>
-          The invoice to {invoice.client.name} is marked void and its joinings can be billed again on a new invoice. This can&apos;t be undone.
+          The invoice to {invoice.client.name} is marked void and its candidates can be billed again on a new invoice. This can&apos;t be undone.
         </DialogDescription>
       </DialogHeader>
       <Field id="void-reason" name="reason" label="Reason" required error={reasonError}>
