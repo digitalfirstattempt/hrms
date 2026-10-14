@@ -173,6 +173,10 @@ model User {
   attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
   leaveRequests          LeaveRequest[]          @relation("LeaveRequester")
   leaveStatusChanges     LeaveStatusChange[]     @relation("LeaveStatusChangeBy")
+  performanceTargets     PerformanceTarget[]     @relation("PerformanceTargetUser")
+  performanceTargetsSet  PerformanceTarget[]     @relation("PerformanceTargetSetBy")
+  rewardsReceived        PerformanceReward[]     @relation("PerformanceRewardRecipient")
+  rewardsGranted         PerformanceReward[]     @relation("PerformanceRewardGrantedBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -1182,4 +1186,54 @@ model VendorUser {
 
   @@index([createdById])
   @@map("vendor_users")
+}
+
+// Performance (T-405, D-049): monthly targets and manual rewards. The leaderboard has no table: it is
+// counted from `submissions` and `submission_stage_changes` every time.
+
+/// A recruiter's target for one month (T-405, D-049): how many submissions and how many joinings
+/// they should reach. 0 means no target for that measure. One row per recruiter per month; setting it
+/// again updates it. Set by their TL, a Manager above them or the Owner (`setById` is the last one).
+model PerformanceTarget {
+  id                String   @id @default(uuid())
+  userId            String
+  /// First day of the month (India), a business date.
+  month             DateTime @db.Date
+  submissionsTarget Int      @default(0)
+  joiningsTarget    Int      @default(0)
+  setById           String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user  User @relation("PerformanceTargetUser", fields: [userId], references: [id])
+  setBy User @relation("PerformanceTargetSetBy", fields: [setById], references: [id])
+
+  @@unique([userId, month])
+  @@index([month])
+  @@index([setById])
+  @@map("performance_targets")
+}
+
+/// A manual reward or badge for one person and one month (T-405, D-049). Given by the Owner or a
+/// Manager inside their scope; read by the recipient and by the people who may see them. Withdrawn by
+/// archiving, never deleted.
+model PerformanceReward {
+  id          String    @id @default(uuid())
+  recipientId String
+  /// First day of the month (India) the reward is for.
+  month       DateTime  @db.Date
+  title       String
+  note        String?
+  grantedById String
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  recipient User @relation("PerformanceRewardRecipient", fields: [recipientId], references: [id])
+  grantedBy User @relation("PerformanceRewardGrantedBy", fields: [grantedById], references: [id])
+
+  @@index([recipientId, month])
+  @@index([month])
+  @@index([grantedById])
+  @@map("performance_rewards")
 }
