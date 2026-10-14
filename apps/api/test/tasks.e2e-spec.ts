@@ -247,7 +247,9 @@ describe('Tasks, meetings and notifications (e2e)', () => {
         dueDate: dateIn(1),
       });
       expect(toLead.status).toBe(400);
-      expect(toLead.body.message).toBe('Follow-ups can only go to a recruiter.');
+      expect(toLead.body.message).toBe(
+        'Follow-ups can only go to a recruiter.',
+      );
       await post(tlA, '/tasks', {
         title: 'x',
         dueDate: '2026-02-30',
@@ -423,6 +425,66 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       await post(tlB, `/meetings/${meeting.body.id}/archive`).expect(403);
       await post(manager, `/meetings/${meeting.body.id}/archive`).expect(200);
       expect((await get(tlB, '/meetings')).body.total).toBe(0);
+    });
+
+    it('rescheduling writes a notification for each attendee, never for the caller (T-411)', async () => {
+      const { manager, tlA, tlB } = await branch();
+      const meeting = await post(
+        manager,
+        '/meetings',
+        newMeeting([tlA.id, tlB.id]),
+      );
+      const moved = newMeeting([], 3);
+      await patch(manager, `/meetings/${meeting.body.id}`, {
+        startsAt: moved.startsAt,
+        endsAt: moved.endsAt,
+      }).expect(200);
+
+      for (const person of [tlA, tlB]) {
+        const kinds = (await get(person, '/notifications')).body.items.map(
+          (n: { kind: string }) => n.kind,
+        );
+        expect(kinds.sort()).toEqual([
+          'MEETING_INVITED',
+          'MEETING_RESCHEDULED',
+        ]);
+      }
+      const note = (await get(tlA, '/notifications')).body.items.find(
+        (n: { kind: string }) => n.kind === 'MEETING_RESCHEDULED',
+      );
+      expect(note).toMatchObject({ meetingId: meeting.body.id, taskId: null });
+      expect(note.message).toMatch(/^Deepa moved Weekly review to /);
+      expect((await get(manager, '/notifications')).body.total).toBe(0);
+
+      // A title change alone moves nothing, so nobody is told.
+      await patch(manager, `/meetings/${meeting.body.id}`, {
+        title: 'Monthly review',
+      }).expect(200);
+      expect((await get(tlA, '/notifications')).body.total).toBe(2);
+    });
+
+    it('cancelling writes a notification for each attendee, never for the caller (T-411)', async () => {
+      const { boss, manager, tlA, tlB } = await branch();
+      const meeting = await post(
+        manager,
+        '/meetings',
+        newMeeting([tlA.id, tlB.id]),
+      );
+      await post(boss, `/meetings/${meeting.body.id}/archive`).expect(200);
+
+      for (const person of [tlA, tlB]) {
+        const kinds = (await get(person, '/notifications')).body.items.map(
+          (n: { kind: string }) => n.kind,
+        );
+        expect(kinds.sort()).toEqual(['MEETING_CANCELLED', 'MEETING_INVITED']);
+      }
+      const note = (await get(tlB, '/notifications')).body.items.find(
+        (n: { kind: string }) => n.kind === 'MEETING_CANCELLED',
+      );
+      expect(note).toMatchObject({ meetingId: meeting.body.id });
+      expect(note.message).toMatch(/^Deepa cancelled Weekly review on /);
+      expect((await get(boss, '/notifications')).body.total).toBe(0);
+      expect((await get(manager, '/notifications')).body.total).toBe(0);
     });
   });
 

@@ -52,6 +52,16 @@ export function invitedMessage(by: string, title: string, startsAt: Date) {
   return `${by} invited you to ${title} on ${KOLKATA_TIME.format(startsAt)}`;
 }
 
+/** The notification sentence when a meeting's time moves, with the new start time in Asia/Kolkata. */
+export function rescheduledMessage(by: string, title: string, startsAt: Date) {
+  return `${by} moved ${title} to ${KOLKATA_TIME.format(startsAt)}`;
+}
+
+/** The notification sentence when a meeting is cancelled, with the start time it had in Asia/Kolkata. */
+export function cancelledMessage(by: string, title: string, startsAt: Date) {
+  return `${by} cancelled ${title} on ${KOLKATA_TIME.format(startsAt)}`;
+}
+
 /** Attendee ids without the organiser, or a 400 when nobody else is left. */
 export function otherAttendees(
   attendeeIds: readonly string[],
@@ -84,8 +94,9 @@ function toResponse(row: MeetingRow): MeetingResponse {
 
 /**
  * Team meetings (T-403, D-019). Visibility is `meetingScope`; attendees must be in the organiser's
- * `peopleScope`. Each newly invited person gets an in-app notification in the same transaction,
- * except the caller: nobody is notified of their own action (T-030).
+ * `peopleScope`. Each newly invited person gets an in-app notification in the same transaction;
+ * so do the people who stay on a meeting whose time moves, and every attendee of one that is
+ * cancelled (T-411). The caller is never notified of their own action (T-030).
  * Only the organiser (or the Owner) changes or cancels a meeting.
  */
 @Injectable()
@@ -162,13 +173,18 @@ export class MeetingsService {
     const endsAt = dto.endsAt ? new Date(dto.endsAt) : meeting.endsAt;
     assertEndsAfterStart(startsAt, endsAt);
 
+    const timeMoved =
+      startsAt.getTime() !== meeting.startsAt.getTime() ||
+      endsAt.getTime() !== meeting.endsAt.getTime();
     const current = meeting.attendees.map((a) => a.userId);
     let added: string[] = [];
     let removed: string[] = [];
+    let staying = current;
     if (dto.attendeeIds) {
       const next = otherAttendees(dto.attendeeIds, meeting.organizerId);
       added = next.filter((userId) => !current.includes(userId));
       removed = current.filter((userId) => !next.includes(userId));
+      staying = current.filter((userId) => next.includes(userId));
       await this.assertInvitable(caller, added);
     }
 
@@ -193,19 +209,39 @@ export class MeetingsService {
         select: MEETING_SELECT,
       });
       await this.notifyInvited(tx, caller, row, added);
+      if (timeMoved) {
+        await this.notify(
+          tx,
+          caller,
+          row.id,
+          staying,
+          'MEETING_RESCHEDULED',
+          rescheduledMessage(caller.name, row.title, row.startsAt),
+        );
+      }
       return toResponse(row);
     });
   }
 
-  /** Cancels a meeting: archives it, so it leaves every list. */
+  /** Cancels a meeting: archives it, so it leaves every list, and tells its attendees. */
   async archive(caller: Caller, id: string): Promise<MeetingResponse> {
-    await this.ownMeeting(caller, id);
-    const row = await this.prisma.meeting.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-      select: MEETING_SELECT,
+    const meeting = await this.ownMeeting(caller, id);
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.meeting.update({
+        where: { id },
+        data: { archivedAt: new Date() },
+        select: MEETING_SELECT,
+      });
+      await this.notify(
+        tx,
+        caller,
+        id,
+        meeting.attendees.map((a) => a.userId),
+        'MEETING_CANCELLED',
+        cancelledMessage(caller.name, meeting.title, meeting.startsAt),
+      );
+      return toResponse(row);
     });
-    return toResponse(row);
   }
 
   /** An active meeting the caller can see (else 404) and organises (else 403; the Owner always may). */
@@ -214,6 +250,7 @@ export class MeetingsService {
       where: { AND: [{ id }, { archivedAt: null }, meetingScope(caller)] },
       select: {
         id: true,
+        title: true,
         organizerId: true,
         startsAt: true,
         endsAt: true,
@@ -252,20 +289,29 @@ export class MeetingsService {
     meeting: MeetingRow,
     userIds: readonly string[],
   ) {
+    await this.notify(
+      tx,
+      caller,
+      meeting.id,
+      userIds,
+      'MEETING_INVITED',
+      invitedMessage(caller.name, meeting.title, meeting.startsAt),
+    );
+  }
+
+  /** One notification per person, never for the caller (T-030), in the caller's transaction. */
+  private async notify(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    meetingId: string,
+    userIds: readonly string[],
+    kind: 'MEETING_INVITED' | 'MEETING_RESCHEDULED' | 'MEETING_CANCELLED',
+    message: string,
+  ) {
     const recipients = userIds.filter((userId) => userId !== caller.id);
     if (recipients.length === 0) return;
-    const message = invitedMessage(
-      caller.name,
-      meeting.title,
-      meeting.startsAt,
-    );
     await tx.notification.createMany({
-      data: recipients.map((userId) => ({
-        userId,
-        kind: 'MEETING_INVITED' as const,
-        message,
-        meetingId: meeting.id,
-      })),
+      data: recipients.map((userId) => ({ userId, kind, message, meetingId })),
     });
   }
 }
