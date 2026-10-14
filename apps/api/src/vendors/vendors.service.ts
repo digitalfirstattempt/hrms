@@ -62,6 +62,49 @@ const ORDER_BY: Record<VendorSort, Prisma.VendorOrderByWithRelationInput> = {
   '-createdAt': { createdAt: 'desc' },
 };
 
+/** The Prisma `orderBy` of an allow-listed `sort` value. */
+export function vendorOrderBy(
+  sort: VendorSort,
+): Prisma.VendorOrderByWithRelationInput {
+  return ORDER_BY[sort];
+}
+
+/**
+ * The `where` of the vendor list: the caller's scope, not archived, and the query's filters.
+ * The vendors list and the performance page (T-703) both take their rows from it, so they show the same
+ * vendors for the same filters.
+ */
+export function vendorListWhere(
+  caller: Caller,
+  query: ListVendorsQuery,
+): Prisma.VendorWhereInput {
+  const filters: Prisma.VendorWhereInput[] = [
+    vendorScope(caller),
+    { archivedAt: null },
+  ];
+  if (query.status) filters.push({ status: query.status });
+  if (query.ownerId) filters.push({ ownerId: query.ownerId });
+  if (query.q) {
+    const contains = { contains: query.q, mode: 'insensitive' } as const;
+    const match: Prisma.VendorWhereInput[] = [
+      { name: contains },
+      { city: contains },
+      { contactName: contains },
+      { contactEmail: contains },
+      { gstin: contains },
+    ];
+    // A number typed as `+91 98765-43210` is looked up in its stored form.
+    const digits = normalizePhone(query.q) ?? query.q.replace(/\D/g, '');
+    if (digits.length >= 3 && /^[\d\s()+.-]+$/.test(query.q)) {
+      match.push({ contactPhone: { contains: digits } });
+    }
+    const code = parseVendorCode(query.q);
+    if (code !== null) match.push({ code });
+    filters.push({ OR: match });
+  }
+  return { AND: filters };
+}
+
 /** `VEN-0001`, `ven 12`, `0001` or `12` → the code number; anything else → `null`. */
 export function parseVendorCode(q: string): number | null {
   const match = /^(?:VEN[-\s]?)?(\d{1,9})$/i.exec(q);
@@ -112,36 +155,12 @@ export class VendorsService {
 
   /** Active vendors in the caller's scope. */
   async list(caller: Caller, query: ListVendorsQuery): Promise<VendorPage> {
-    const filters: Prisma.VendorWhereInput[] = [
-      vendorScope(caller),
-      { archivedAt: null },
-    ];
-    if (query.status) filters.push({ status: query.status });
-    if (query.ownerId) filters.push({ ownerId: query.ownerId });
-    if (query.q) {
-      const contains = { contains: query.q, mode: 'insensitive' } as const;
-      const match: Prisma.VendorWhereInput[] = [
-        { name: contains },
-        { city: contains },
-        { contactName: contains },
-        { contactEmail: contains },
-        { gstin: contains },
-      ];
-      // A number typed as `+91 98765-43210` is looked up in its stored form.
-      const digits = normalizePhone(query.q) ?? query.q.replace(/\D/g, '');
-      if (digits.length >= 3 && /^[\d\s()+.-]+$/.test(query.q)) {
-        match.push({ contactPhone: { contains: digits } });
-      }
-      const code = parseVendorCode(query.q);
-      if (code !== null) match.push({ code });
-      filters.push({ OR: match });
-    }
-    const where: Prisma.VendorWhereInput = { AND: filters };
+    const where = vendorListWhere(caller, query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.vendor.findMany({
         where,
         select: VENDOR_SELECT,
-        orderBy: [ORDER_BY[query.sort], { id: 'asc' }],
+        orderBy: [vendorOrderBy(query.sort), { id: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.vendor.count({ where }),

@@ -5417,6 +5417,97 @@
         ]
       }
     },
+    "/vendors/performance": {
+      "get": {
+        "operationId": "VendorsController_performanceList",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "ON_HOLD",
+                "INACTIVE"
+              ]
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "name",
+              "type": "string",
+              "enum": [
+                "name",
+                "-name",
+                "code",
+                "-code",
+                "createdAt",
+                "-createdAt"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPerformancePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
     "/vendors/{id}": {
       "get": {
         "operationId": "VendorsController_findOne",
@@ -11561,6 +11652,91 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/VendorResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "VendorPerformanceRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE"
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "supplied": {
+            "type": "integer"
+          },
+          "submitted": {
+            "type": "integer"
+          },
+          "shortlisted": {
+            "type": "integer"
+          },
+          "placed": {
+            "type": "integer"
+          },
+          "successPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "averageDaysToSubmit": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "status",
+          "owner",
+          "supplied",
+          "submitted",
+          "shortlisted",
+          "placed",
+          "successPercent",
+          "averageDaysToSubmit"
+        ]
+      },
+      "VendorPerformancePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorPerformanceRow"
             }
           },
           "total": {

@@ -10,6 +10,8 @@ export type UpdateVendorBody = components["schemas"]["UpdateVendorDto"];
 export type CreateVendorLoginBody = components["schemas"]["CreateVendorLoginDto"];
 export type VendorListParams = NonNullable<operations["VendorsController_list"]["parameters"]["query"]>;
 
+export type VendorPerformanceParams = NonNullable<operations["VendorsController_performanceList"]["parameters"]["query"]>;
+
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open vendor. */
 const VENDORS = "vendors";
 
@@ -18,6 +20,15 @@ export function useVendors(params: VendorListParams) {
   return useQuery({
     queryKey: [VENDORS, "list", params],
     queryFn: () => unwrap(api.GET("/vendors", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of vendor performance (`GET /vendors/performance`, T-703): the same filters as the list. */
+export function useVendorPerformance(params: VendorPerformanceParams) {
+  return useQuery({
+    queryKey: [VENDORS, "performance", params],
+    queryFn: () => unwrap(api.GET("/vendors/performance", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

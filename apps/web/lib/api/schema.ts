@@ -1428,6 +1428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_performanceList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{id}": {
         parameters: {
             query?: never;
@@ -3133,6 +3149,27 @@ export interface components {
         };
         VendorPage: {
             items: components["schemas"]["VendorResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        VendorPerformanceRow: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            owner: components["schemas"]["PersonSummary"];
+            supplied: number;
+            submitted: number;
+            shortlisted: number;
+            placed: number;
+            successPercent: number | null;
+            averageDaysToSubmit: number | null;
+        };
+        VendorPerformancePage: {
+            items: components["schemas"]["VendorPerformanceRow"][];
             total: number;
             page: number;
             pageSize: number;
@@ -7090,6 +7127,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    VendorsController_performanceList: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+                ownerId?: string;
+                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPerformancePage"];
+                };
             };
         };
     };

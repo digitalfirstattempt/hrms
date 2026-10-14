@@ -27,7 +27,9 @@ import {
   CreateVendorLoginDto,
   ResetVendorLoginDto,
 } from './dto/vendor-login.dto.js';
+import { VendorPerformancePage } from './dto/vendor-performance.response.js';
 import { VendorPage, VendorResponse } from './dto/vendor.response.js';
+import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorsService } from './vendors.service.js';
 
 /**
@@ -38,7 +40,10 @@ import { VendorsService } from './vendors.service.js';
  */
 @Controller('vendors')
 export class VendorsController {
-  constructor(private readonly vendors: VendorsService) {}
+  constructor(
+    private readonly vendors: VendorsService,
+    private readonly performance: VendorPerformanceService,
+  ) {}
 
   @Get()
   @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
@@ -48,6 +53,21 @@ export class VendorsController {
     @Query() query: ListVendorsQuery,
   ): Promise<VendorPage> {
     return this.vendors.list(user, query);
+  }
+
+  /**
+   * Each vendor's track record (T-703, D-047): candidates supplied, shortlisted and placed, the
+   * success rate and the average time to submit. Same filters and scope as the list; declared
+   * before `:id` so `performance` is not read as an id.
+   */
+  @Get('performance')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: VendorPerformancePage })
+  performanceList(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListVendorsQuery,
+  ): Promise<VendorPerformancePage> {
+    return this.performance.list(user, query);
   }
 
   @Get(':id')

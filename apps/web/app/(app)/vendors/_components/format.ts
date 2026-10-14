@@ -6,3 +6,14 @@ export function generatePassword(random: (bytes: Uint8Array) => Uint8Array = (by
   const bytes = random(new Uint8Array(12));
   return Array.from(bytes, (b) => PASSWORD_ALPHABET[b % PASSWORD_ALPHABET.length]).join("");
 }
+
+/** A success rate from the API ("14.3%"); the API sends `null` when the vendor supplied nobody. */
+export function formatPercent(value: number | null): string {
+  return value === null ? "—" : `${value}%`;
+}
+
+/** Average days from the API ("3.5 days", "1 day"); `null` when no candidate has been submitted yet. */
+export function formatDays(value: number | null): string {
+  if (value === null) return "—";
+  return `${value} ${value === 1 ? "day" : "days"}`;
+}

@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { generatePassword } from "./format";
+import { formatDays, formatPercent, generatePassword } from "./format";
+
+describe("formatPercent and formatDays", () => {
+  it("show the API's numbers and a dash for none", () => {
+    expect(formatPercent(14.3)).toBe("14.3%");
+    expect(formatPercent(0)).toBe("0%");
+    expect(formatPercent(null)).toBe("—");
+    expect(formatDays(3.5)).toBe("3.5 days");
+    expect(formatDays(1)).toBe("1 day");
+    expect(formatDays(0)).toBe("0 days");
+    expect(formatDays(null)).toBe("—");
+  });
+});
 
 describe("generatePassword", () => {
   it("is 12 characters from the readable alphabet, so it passes the API's 8-character minimum", () => {
