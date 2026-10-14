@@ -1,0 +1,153 @@
+import { REWARD_RECIPIENT_ROLES, isOwner } from '@fa/shared';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { peopleScope, rewardScope } from '../common/data-scope.js';
+import { fromDbDate } from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateRewardDto } from './dto/create-reward.dto.js';
+import type { ListRewardsQuery } from './dto/performance.query.js';
+import type { RewardPage, RewardResponse } from './dto/performance.response.js';
+import { monthDate } from './performance-counts.js';
+import { currentMonth } from './performance.service.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+
+/** The fields of `RewardResponse`. */
+const REWARD_SELECT = {
+  id: true,
+  month: true,
+  title: true,
+  note: true,
+  recipient: { select: { id: true, name: true, role: true } },
+  grantedBy: { select: { id: true, name: true } },
+  createdAt: true,
+} satisfies Prisma.PerformanceRewardSelect;
+
+type RewardRow = Prisma.PerformanceRewardGetPayload<{
+  select: typeof REWARD_SELECT;
+}>;
+
+function toResponse(row: RewardRow): RewardResponse {
+  return {
+    ...row,
+    month: fromDbDate(row.month).slice(0, 7),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** Manual rewards and badges (T-405, D-049). */
+@Injectable()
+export class RewardsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Rewards the caller may read (`rewardScope`), newest month first. */
+  async list(user: Caller, query: ListRewardsQuery): Promise<RewardPage> {
+    const filters: Prisma.PerformanceRewardWhereInput[] = [
+      rewardScope(user),
+      { archivedAt: null },
+    ];
+    if (query.month) filters.push({ month: monthDate(query.month) });
+    if (query.recipientId) filters.push({ recipientId: query.recipientId });
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        OR: [{ title: contains }, { recipient: { name: contains } }],
+      });
+    }
+    const where: Prisma.PerformanceRewardWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.performanceReward.findMany({
+        where,
+        select: REWARD_SELECT,
+        orderBy: [{ month: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.performanceReward.count({ where }),
+    ]);
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * Gives a reward to a team lead or recruiter in the caller's `peopleScope`, never to themselves,
+   * for this month or an earlier one. Outside the scope is a 404.
+   */
+  async grant(
+    user: Caller,
+    dto: CreateRewardDto,
+    now = new Date(),
+  ): Promise<RewardResponse> {
+    if (dto.month > currentMonth(now)) {
+      throw new BadRequestException(
+        'A reward can be for this month or an earlier one.',
+      );
+    }
+    const recipient = await this.prisma.user.findFirst({
+      where: {
+        AND: [
+          { id: dto.recipientId },
+          peopleScope(user),
+          { role: { in: [...REWARD_RECIPIENT_ROLES] } },
+          { archivedAt: null },
+          { id: { not: user.id } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!recipient) throw new NotFoundException('This person was not found.');
+    const row = await this.prisma.performanceReward.create({
+      data: {
+        recipientId: recipient.id,
+        month: monthDate(dto.month),
+        title: dto.title,
+        note: dto.note ?? null,
+        grantedById: user.id,
+      },
+      select: REWARD_SELECT,
+    });
+    return toResponse(row);
+  }
+
+  /**
+   * Withdraws a reward (archives it). The Owner may withdraw any; a Manager only the ones they gave,
+   * and only while the recipient is in their scope. Anything else is a 404.
+   */
+  async withdraw(user: Caller, id: string): Promise<RewardResponse> {
+    const found = await this.prisma.performanceReward.findFirst({
+      where: {
+        AND: [
+          { id },
+          rewardScope(user),
+          { archivedAt: null },
+          isOwner(user.role) ? {} : { grantedById: user.id },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!found) throw new NotFoundException('This reward was not found.');
+    // `archivedAt: null` again, so a withdrawal racing this one changes nothing.
+    const { count } = await this.prisma.performanceReward.updateMany({
+      where: { id, archivedAt: null },
+      data: { archivedAt: new Date() },
+    });
+    if (count === 0) {
+      throw new ConflictException('This reward was already withdrawn.');
+    }
+    const row = await this.prisma.performanceReward.findUniqueOrThrow({
+      where: { id },
+      select: REWARD_SELECT,
+    });
+    return toResponse(row);
+  }
+}

@@ -5964,6 +5964,283 @@
           "Reports"
         ]
       }
+    },
+    "/performance/leaderboard": {
+      "get": {
+        "operationId": "PerformanceController_leaderboard",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaderboardPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month is not valid."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
+    "/performance/me": {
+      "get": {
+        "operationId": "PerformanceController_mine",
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPerformanceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month is not valid."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
+    "/performance/targets": {
+      "put": {
+        "operationId": "PerformanceController_setTarget",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTargetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A number or the month is not valid."
+          },
+          "404": {
+            "description": "Not a recruiter in your scope."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
+    "/performance/rewards": {
+      "get": {
+        "operationId": "PerformanceController_listRewards",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "description": "Only rewards for this month.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "recipientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RewardPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      },
+      "post": {
+        "operationId": "PerformanceController_grant",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRewardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RewardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field or the month is not valid."
+          },
+          "404": {
+            "description": "Not a team lead or recruiter in your scope."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
+    "/performance/rewards/{id}/withdraw": {
+      "post": {
+        "operationId": "PerformanceController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RewardResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, not yours to withdraw, or outside your scope."
+          },
+          "409": {
+            "description": "Already withdrawn."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
     }
   },
   "info": {
@@ -12009,6 +12286,326 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "PerformancePerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LeaderboardRow": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "number",
+            "minimum": 1
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reportsTo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PerformancePerson"
+              }
+            ]
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "submissionsTarget": {
+            "type": "number"
+          },
+          "joiningsTarget": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rank",
+          "userId",
+          "name",
+          "reportsTo",
+          "submissions",
+          "joinings",
+          "submissionsTarget",
+          "joiningsTarget"
+        ]
+      },
+      "LeaderboardPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "month"
+        ]
+      },
+      "MyPerformanceResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "submissionsTarget": {
+            "type": "number"
+          },
+          "joiningsTarget": {
+            "type": "number"
+          },
+          "rank": {
+            "type": "number",
+            "minimum": 1
+          },
+          "outOf": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "month",
+          "submissions",
+          "joinings",
+          "submissionsTarget",
+          "joiningsTarget",
+          "rank",
+          "outOf"
+        ]
+      },
+      "SetTargetDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The recruiter."
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "submissionsTarget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000,
+            "example": 40
+          },
+          "joiningsTarget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000,
+            "example": 4
+          }
+        },
+        "required": [
+          "userId",
+          "month",
+          "submissionsTarget",
+          "joiningsTarget"
+        ]
+      },
+      "TargetResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "submissionsTarget": {
+            "type": "number"
+          },
+          "joiningsTarget": {
+            "type": "number"
+          },
+          "setBy": {
+            "$ref": "#/components/schemas/PerformancePerson"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "userId",
+          "month",
+          "submissionsTarget",
+          "joiningsTarget",
+          "setBy",
+          "updatedAt"
+        ]
+      },
+      "RewardRecipient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "RewardResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "title": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/RewardRecipient"
+          },
+          "grantedBy": {
+            "$ref": "#/components/schemas/PerformancePerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "title",
+          "note",
+          "recipient",
+          "grantedBy",
+          "createdAt"
+        ]
+      },
+      "RewardPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewardResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateRewardDto": {
+        "type": "object",
+        "properties": {
+          "recipientId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A team lead or recruiter."
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "The month it is for: this month or an earlier one."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "Top recruiter"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "recipientId",
+          "month",
+          "title"
         ]
       }
     }

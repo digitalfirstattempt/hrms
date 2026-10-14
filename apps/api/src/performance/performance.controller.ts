@@ -1,0 +1,124 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { CreateRewardDto } from './dto/create-reward.dto.js';
+import {
+  LeaderboardQuery,
+  ListRewardsQuery,
+  MyPerformanceQuery,
+} from './dto/performance.query.js';
+import {
+  LeaderboardPage,
+  MyPerformanceResponse,
+  RewardPage,
+  RewardResponse,
+  TargetResponse,
+} from './dto/performance.response.js';
+import { SetTargetDto } from './dto/set-target.dto.js';
+import { PerformanceService } from './performance.service.js';
+import { RewardsService } from './rewards.service.js';
+
+/**
+ * Performance (T-405, D-049). Roles follow the Performance `NavItem` (Owner, Manager, TL,
+ * Recruiter; Accounts has none). The leaderboard and targets are for the people who run a team
+ * (`TARGET_WRITE_ROLES`), a recruiter reads only their own month, and rewards are given by the
+ * Owner and Managers (`REWARD_WRITE_ROLES`). Rows follow `peopleScope` and `rewardScope`.
+ */
+@Controller('performance')
+@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
+export class PerformanceController {
+  constructor(
+    private readonly performance: PerformanceService,
+    private readonly rewards: RewardsService,
+  ) {}
+
+  @Get('leaderboard')
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiOkResponse({ type: LeaderboardPage })
+  @ApiBadRequestResponse({ description: 'The month is not valid.' })
+  leaderboard(
+    @CurrentUser() user: SessionUser,
+    @Query() query: LeaderboardQuery,
+  ): Promise<LeaderboardPage> {
+    return this.performance.leaderboard(user, query);
+  }
+
+  @Get('me')
+  @Roles('RECRUITER')
+  @ApiOkResponse({ type: MyPerformanceResponse })
+  @ApiBadRequestResponse({ description: 'The month is not valid.' })
+  mine(
+    @CurrentUser() user: SessionUser,
+    @Query() query: MyPerformanceQuery,
+  ): Promise<MyPerformanceResponse> {
+    return this.performance.mine(user, query);
+  }
+
+  @Put('targets')
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiOkResponse({ type: TargetResponse })
+  @ApiBadRequestResponse({ description: 'A number or the month is not valid.' })
+  @ApiNotFoundResponse({ description: 'Not a recruiter in your scope.' })
+  setTarget(
+    @CurrentUser() user: SessionUser,
+    @Body() body: SetTargetDto,
+  ): Promise<TargetResponse> {
+    return this.performance.setTarget(user, body);
+  }
+
+  @Get('rewards')
+  @ApiOkResponse({ type: RewardPage })
+  listRewards(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListRewardsQuery,
+  ): Promise<RewardPage> {
+    return this.rewards.list(user, query);
+  }
+
+  @Post('rewards')
+  @Roles('BOSS', 'MANAGER')
+  @ApiCreatedResponse({ type: RewardResponse })
+  @ApiBadRequestResponse({ description: 'A field or the month is not valid.' })
+  @ApiNotFoundResponse({
+    description: 'Not a team lead or recruiter in your scope.',
+  })
+  grant(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateRewardDto,
+  ): Promise<RewardResponse> {
+    return this.rewards.grant(user, body);
+  }
+
+  @Post('rewards/:id/withdraw')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RewardResponse })
+  @ApiNotFoundResponse({
+    description: 'Not found, not yours to withdraw, or outside your scope.',
+  })
+  @ApiConflictResponse({ description: 'Already withdrawn.' })
+  withdraw(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RewardResponse> {
+    return this.rewards.withdraw(user, id);
+  }
+}

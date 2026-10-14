@@ -1556,6 +1556,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/performance/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PerformanceController_leaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PerformanceController_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PerformanceController_setTarget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/rewards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PerformanceController_listRewards"];
+        put?: never;
+        post: operations["PerformanceController_grant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/rewards/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PerformanceController_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3258,6 +3338,104 @@ export interface components {
             page: number;
             pageSize: number;
             totals: ((string | number) | null)[];
+        };
+        PerformancePerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        LeaderboardRow: {
+            rank: number;
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            reportsTo: components["schemas"]["PerformancePerson"] | null;
+            submissions: number;
+            joinings: number;
+            submissionsTarget: number;
+            joiningsTarget: number;
+        };
+        LeaderboardPage: {
+            items: components["schemas"]["LeaderboardRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /** @example 2026-10 */
+            month: string;
+        };
+        MyPerformanceResponse: {
+            /** @example 2026-10 */
+            month: string;
+            submissions: number;
+            joinings: number;
+            submissionsTarget: number;
+            joiningsTarget: number;
+            rank: number;
+            outOf: number;
+        };
+        SetTargetDto: {
+            /**
+             * Format: uuid
+             * @description The recruiter.
+             */
+            userId: string;
+            /** @example 2026-10 */
+            month: string;
+            /** @example 40 */
+            submissionsTarget: number;
+            /** @example 4 */
+            joiningsTarget: number;
+        };
+        TargetResponse: {
+            /** Format: uuid */
+            userId: string;
+            /** @example 2026-10 */
+            month: string;
+            submissionsTarget: number;
+            joiningsTarget: number;
+            setBy: components["schemas"]["PerformancePerson"];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RewardRecipient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        RewardResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example 2026-10 */
+            month: string;
+            title: string;
+            note: string | null;
+            recipient: components["schemas"]["RewardRecipient"];
+            grantedBy: components["schemas"]["PerformancePerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RewardPage: {
+            items: components["schemas"]["RewardResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateRewardDto: {
+            /**
+             * Format: uuid
+             * @description A team lead or recruiter.
+             */
+            recipientId: string;
+            /**
+             * @description The month it is for: this month or an earlier one.
+             * @example 2026-10
+             */
+            month: string;
+            /** @example Top recruiter */
+            title: string;
+            note?: string | null;
         };
     };
     responses: never;
@@ -7501,6 +7679,202 @@ export interface operations {
             };
             /** @description There is no such report. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PerformanceController_leaderboard: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaderboardPage"];
+                };
+            };
+            /** @description The month is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PerformanceController_mine: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPerformanceResponse"];
+                };
+            };
+            /** @description The month is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PerformanceController_setTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTargetDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetResponse"];
+                };
+            };
+            /** @description A number or the month is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a recruiter in your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PerformanceController_listRewards: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description Only rewards for this month. */
+                month?: string;
+                recipientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RewardPage"];
+                };
+            };
+        };
+    };
+    PerformanceController_grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRewardDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RewardResponse"];
+                };
+            };
+            /** @description A field or the month is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a team lead or recruiter in your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PerformanceController_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RewardResponse"];
+                };
+            };
+            /** @description Not found, not yours to withdraw, or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already withdrawn. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
