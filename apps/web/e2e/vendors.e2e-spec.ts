@@ -6,7 +6,7 @@ test("a Manager adds a vendor through the form and finds it in the list", async 
   await signInAs(page, "MANAGER");
   await page.goto("/vendors");
 
-  await page.getByRole("button", { name: "Add vendor" }).click();
+  await page.getByRole("button", { name: "Add vendor" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add vendor" });
   await sheet.getByLabel("Agency name").fill(name);
   await sheet.getByLabel("City").fill("Pune");

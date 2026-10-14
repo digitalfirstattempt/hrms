@@ -5,7 +5,7 @@ test("a 400 with two messages shows each next to its field and marks it invalid 
   await signInAs(page, "MANAGER");
   await page.goto("/clients");
 
-  await page.getByRole("button", { name: "Add client" }).click();
+  await page.getByRole("button", { name: "Add client" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add client" });
   // Spaces pass the browser's `required`; the API trims them to nothing. 14 characters is not a GSTIN.
   await sheet.getByLabel("Client name").fill("   ");
@@ -31,7 +31,7 @@ test("a form with the shared Field shows the API sentence next to the field and 
   await signInAs(page, "BOSS");
   await page.goto("/employees");
 
-  await page.getByRole("button", { name: "Add employee" }).click();
+  await page.getByRole("button", { name: "Add employee" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add employee" });
   // Spaces pass the browser's `required`; the API trims them to nothing.
   await sheet.getByLabel("Full name").fill("   ");
