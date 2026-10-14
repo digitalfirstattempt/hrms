@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { lastMonths, percentOfTarget, rankText, targetText } from "./format";
+
+describe("performance format", () => {
+  it("measures progress toward a target, capped at 100", () => {
+    expect(percentOfTarget(0, 40)).toBe(0);
+    expect(percentOfTarget(10, 40)).toBe(25);
+    expect(percentOfTarget(1, 3)).toBe(33);
+    expect(percentOfTarget(50, 40)).toBe(100);
+  });
+
+  it("treats a target of 0 as no target", () => {
+    expect(percentOfTarget(5, 0)).toBe(0);
+    expect(targetText(5, 0)).toBe("5");
+    expect(targetText(12, 40)).toBe("12 of 40");
+  });
+
+  it("writes a rank as words", () => {
+    expect(rankText(1, 5)).toBe("1st of 5");
+    expect(rankText(2, 5)).toBe("2nd of 5");
+    expect(rankText(3, 5)).toBe("3rd of 5");
+    expect(rankText(4, 5)).toBe("4th of 5");
+    expect(rankText(11, 20)).toBe("11th of 20");
+    expect(rankText(12, 20)).toBe("12th of 20");
+    expect(rankText(21, 30)).toBe("21st of 30");
+  });
+
+  it("lists months newest first across a year end", () => {
+    expect(lastMonths("2026-02", 4)).toEqual(["2026-02", "2026-01", "2025-12", "2025-11"]);
+  });
+});

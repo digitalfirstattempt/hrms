@@ -1,7 +1,15 @@
-import { ModulePlaceholder, moduleMetadata } from "@/components/patterns/module-placeholder";
+import { Suspense } from "react";
+import { moduleMetadata } from "@/components/patterns/module-placeholder";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PerformanceView } from "./_components/performance-view";
 
 export const metadata = moduleMetadata("performance");
 
+// The view reads the month and tab from the URL (`useSearchParams`), so it renders below a Suspense boundary.
 export default function Page() {
-  return <ModulePlaceholder slug="performance" />;
+  return (
+    <Suspense fallback={<Skeleton className="h-64" />}>
+      <PerformanceView />
+    </Suspense>
+  );
 }

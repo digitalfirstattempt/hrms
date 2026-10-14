@@ -1620,6 +1620,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/performance/rewards/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PerformanceController_recipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/rewards/{id}/withdraw": {
         parameters: {
             query?: never;
@@ -3418,6 +3434,12 @@ export interface components {
         };
         RewardPage: {
             items: components["schemas"]["RewardResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RecipientPage: {
+            items: components["schemas"]["RewardRecipient"][];
             total: number;
             page: number;
             pageSize: number;
@@ -7844,6 +7866,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    PerformanceController_recipients: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientPage"];
+                };
             };
         };
     };

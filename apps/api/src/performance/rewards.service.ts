@@ -8,12 +8,16 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope, rewardScope } from '../common/data-scope.js';
 import { fromDbDate } from '../common/date-only.js';
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateRewardDto } from './dto/create-reward.dto.js';
 import type { ListRewardsQuery } from './dto/performance.query.js';
-import type { RewardPage, RewardResponse } from './dto/performance.response.js';
+import type {
+  RecipientPage,
+  RewardPage,
+  RewardResponse,
+} from './dto/performance.response.js';
 import { monthDate } from './performance-counts.js';
 import { currentMonth } from './performance.service.js';
 
@@ -77,6 +81,32 @@ export class RewardsService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /** The people the caller may give a reward to (the rule `grant` applies), by name; `q` searches the name. */
+  async recipients(
+    user: Caller,
+    query: PaginationQuery,
+  ): Promise<RecipientPage> {
+    const where: Prisma.UserWhereInput = {
+      AND: [
+        peopleScope(user),
+        { role: { in: [...REWARD_RECIPIENT_ROLES] } },
+        { archivedAt: null },
+        { id: { not: user.id } },
+        query.q ? { name: { contains: query.q, mode: 'insensitive' } } : {},
+      ],
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        select: { id: true, name: true, role: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return { items: rows, total, page: query.page, pageSize: query.pageSize };
   }
 
   /**

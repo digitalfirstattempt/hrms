@@ -746,6 +746,50 @@ describe('Performance (e2e, T-405)', () => {
       expect((await grant(fx.accounts, fx.ann)).status).toBe(403);
     });
 
+    it('lists who each giver may reward, and refuses other roles', async () => {
+      const recipients = async (user: TestUser, q = run) => {
+        const res = await get(user, '/performance/rewards/recipients', {
+          q,
+          pageSize: 100,
+        });
+        expect(res.status).toBe(200);
+        return (res.body as { items: { id: string; role: Role }[] }).items;
+      };
+      const ids = async (user: TestUser) =>
+        (await recipients(user)).map((p) => p.id).sort();
+      // Team leads and recruiters in scope (earlier tests added a few more), never the giver, a
+      // Manager or Accounts, and nobody outside the chain.
+      const mine = await ids(fx.manager);
+      for (const user of [fx.tl, fx.otherTl, fx.ann, fx.bea, fx.cara]) {
+        expect(mine).toContain(user.id);
+      }
+      for (const user of [
+        fx.dina,
+        fx.thirdTl,
+        fx.manager,
+        fx.otherManager,
+        fx.accounts,
+        fx.boss,
+      ]) {
+        expect(mine).not.toContain(user.id);
+      }
+      expect(await ids(fx.otherManager)).toEqual(
+        [fx.thirdTl.id, fx.dina.id].sort(),
+      );
+      const owner = await ids(fx.boss);
+      expect(owner).toContain(fx.dina.id);
+      expect(owner).not.toContain(fx.manager.id);
+      expect(owner).not.toContain(fx.accounts.id);
+      expect(owner).not.toContain(fx.boss.id);
+      expect(
+        (await recipients(fx.manager, `${run} ann`)).map((p) => p.id),
+      ).toEqual([fx.ann.id]);
+      for (const user of [fx.tl, fx.ann, fx.accounts]) {
+        const res = await get(user, '/performance/rewards/recipients');
+        expect(res.status, user.role).toBe(403);
+      }
+    });
+
     it('refuses a future month and bad fields with 400', async () => {
       expect((await grant(fx.boss, fx.ann, { month: nextMonth })).status).toBe(
         400,

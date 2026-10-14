@@ -10,6 +10,7 @@ import {
   formatDay,
   formatMonth,
   formatTime,
+  shiftMonth,
   isMonth,
   isoToKolkataLocal,
   kolkataDay,
@@ -162,5 +163,14 @@ describe("monthRange", () => {
     for (const bad of ["", "2026", "2026-13", "2026-00", "2026-1", "2026-10-01"]) {
       expect(monthRange(bad)).toBeNull();
     }
+  });
+});
+
+describe("shiftMonth", () => {
+  it("moves a month across year ends", () => {
+    expect(shiftMonth("2026-10", 1)).toBe("2026-11");
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonth("2026-03", -13)).toBe("2025-02");
   });
 });

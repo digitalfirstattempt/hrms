@@ -6,9 +6,9 @@ import { LoadError } from "@/components/patterns/load-error";
 import { ATTENDANCE_TONE, StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, isMonth, todayInIndia } from "@/lib/datetime";
+import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, isMonth, shiftMonth, todayInIndia } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shiftMonth } from "./format";
+import { dayStatusLabel, formatMinutes, lateLabel, mondayOffset } from "./format";
 import { useAttendanceMonth, type AttendanceMonthDay } from "./queries";
 import { useListParams } from "./use-list-params";
 

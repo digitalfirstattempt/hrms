@@ -31,13 +31,6 @@ export const LEAVE_TONE: Record<LeaveStatus, Tone> = {
   CANCELLED: "neutral",
 };
 
-/** `month` moved by `delta` months (negative goes back), as `YYYY-MM`. */
-export function shiftMonth(month: string, delta: number) {
-  const date = new Date(`${month}-01T00:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + delta);
-  return date.toISOString().slice(0, 7);
-}
-
 /** How many blank cells precede the 1st in a Monday-first week: Monday 0 to Sunday 6. */
 export function mondayOffset(month: string) {
   const weekday = new Date(`${month}-01T00:00:00Z`).getUTCDay();

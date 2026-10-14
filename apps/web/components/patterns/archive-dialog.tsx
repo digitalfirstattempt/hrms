@@ -10,6 +10,7 @@ export function ArchiveDialog({
   title,
   description,
   confirmLabel,
+  pendingLabel = "Archiving…",
   pending,
   onConfirm,
 }: {
@@ -18,6 +19,8 @@ export function ArchiveDialog({
   title: string;
   description: string;
   confirmLabel: string;
+  /** Button text while the request runs; defaults to "Archiving…". */
+  pendingLabel?: string;
   pending: boolean;
   onConfirm: () => void;
 }) {
@@ -33,7 +36,7 @@ export function ArchiveDialog({
             Cancel
           </Button>
           <Button type="button" variant="destructive" disabled={pending} onClick={onConfirm}>
-            {pending ? "Archiving…" : confirmLabel}
+            {pending ? pendingLabel : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

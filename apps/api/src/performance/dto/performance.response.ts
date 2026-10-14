@@ -149,3 +149,17 @@ export class RewardPage implements Page<RewardResponse> {
   @ApiProperty()
   pageSize: number;
 }
+
+export class RecipientPage implements Page<RewardRecipient> {
+  @ApiProperty({ type: [RewardRecipient] })
+  items: RewardRecipient[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
