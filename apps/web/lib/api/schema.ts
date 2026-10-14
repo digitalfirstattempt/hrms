@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/leads/{id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LeadsController_assign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions": {
         parameters: {
             query?: never;
@@ -2004,6 +2020,10 @@ export interface components {
             location?: string | null;
             notes?: string | null;
         };
+        AssignLeadDto: {
+            /** Format: uuid */
+            requirementId: string;
+        };
         SubmissionCandidateSummary: {
             /** Format: uuid */
             id: string;
@@ -2040,6 +2060,10 @@ export interface components {
             owner: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
+        };
+        LeadAssignResponse: {
+            lead: components["schemas"]["LeadResponse"];
+            submission: components["schemas"]["SubmissionResponse"];
         };
         SubmissionPage: {
             items: components["schemas"]["SubmissionResponse"][];
@@ -4431,6 +4455,52 @@ export interface operations {
                 content?: never;
             };
             /** @description Already a candidate, or a candidate has this phone number or email. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeadsController_assign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignLeadDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadAssignResponse"];
+                };
+            };
+            /** @description The requirement is not open or not yours to work on, or the candidate is not yours to put forward. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement. */
             409: {
                 headers: {
                     [name: string]: unknown;

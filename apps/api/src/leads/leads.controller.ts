@@ -23,7 +23,9 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { AssignLeadDto } from './dto/assign-lead.dto.js';
 import { CreateLeadDto } from './dto/create-lead.dto.js';
+import { LeadAssignResponse } from './dto/lead-assign.response.js';
 import { LeadImportResponse } from './dto/lead-import.response.js';
 import { LeadPage, LeadResponse } from './dto/lead.response.js';
 import { ListLeadsQuery } from './dto/list-leads.query.js';
@@ -139,5 +141,25 @@ export class LeadsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<LeadResponse> {
     return this.leads.convert(user, id);
+  }
+
+  @Post(':id/assign')
+  @HttpCode(200)
+  @ApiOkResponse({ type: LeadAssignResponse })
+  @ApiBadRequestResponse({
+    description:
+      'The requirement is not open or not yours to work on, or the candidate is not yours to put forward.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({
+    description:
+      'A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement.',
+  })
+  assign(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: AssignLeadDto,
+  ): Promise<LeadAssignResponse> {
+    return this.leads.assign(user, id, body);
   }
 }

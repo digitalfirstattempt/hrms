@@ -2,8 +2,10 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { CandidatesService } from '../candidates/candidates.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { SubmissionsService } from '../submissions/submissions.service.js';
 import {
   ALREADY_CONVERTED,
+  ASSIGNED_FROM_LEAD,
   candidateFromLead,
   LEAD_PHONE_TAKEN,
   leadSearch,
@@ -12,6 +14,7 @@ import {
 
 const id = '00000000-0000-4000-8000-000000000030';
 const candidateId = '00000000-0000-4000-8000-000000000031';
+const requirementId = '00000000-0000-4000-8000-000000000032';
 const caller = {
   id: '00000000-0000-4000-8000-000000000001',
   role: 'TL' as const,
@@ -87,6 +90,7 @@ describe('LeadsService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let candidates: { create: ReturnType<typeof vi.fn> };
+  let submissions: { create: ReturnType<typeof vi.fn> };
   let service: LeadsService;
 
   const row = {
@@ -118,14 +122,19 @@ describe('LeadsService', () => {
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     };
     candidates = { create: vi.fn().mockResolvedValue({ id: candidateId }) };
+    submissions = { create: vi.fn().mockResolvedValue({ id: 'submission-1' }) };
     service = new LeadsService(
       prisma as unknown as PrismaService,
       candidates as unknown as CandidatesService,
+      submissions as unknown as SubmissionsService,
     );
   });
 
   describe('convert', () => {
     it('creates the candidate inside the transaction and links it to the lead', async () => {
+      tx.lead.findUniqueOrThrow
+        .mockResolvedValueOnce(lead)
+        .mockResolvedValueOnce(row);
       const res = await service.convert(caller, id);
       expect(candidates.create).toHaveBeenCalledWith(
         caller,
@@ -165,6 +174,67 @@ describe('LeadsService', () => {
       candidates.create.mockRejectedValue(new ConflictException('taken'));
       await expect(service.convert(caller, id)).rejects.toThrow('taken');
       expect(tx.lead.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('assign', () => {
+    it('converts an open lead, then puts the candidate forward in the same transaction', async () => {
+      tx.lead.findUniqueOrThrow
+        .mockResolvedValueOnce(lead)
+        .mockResolvedValueOnce(row);
+      const res = await service.assign(caller, id, { requirementId });
+      expect(candidates.create).toHaveBeenCalledWith(
+        caller,
+        candidateFromLead(lead),
+        tx,
+      );
+      expect(submissions.create).toHaveBeenCalledWith(
+        caller,
+        { candidateId, requirementId },
+        tx,
+        ASSIGNED_FROM_LEAD,
+      );
+      expect(res.submission).toEqual({ id: 'submission-1' });
+      expect(res.lead.candidate).toEqual({ id: candidateId, code: 12 });
+    });
+
+    it('uses the existing candidate of a lead converted earlier, without creating another', async () => {
+      tx.$queryRaw.mockResolvedValue([{ candidateId }]);
+      tx.lead.findUniqueOrThrow.mockResolvedValue(row);
+      await service.assign(caller, id, { requirementId });
+      expect(candidates.create).not.toHaveBeenCalled();
+      expect(tx.lead.update).not.toHaveBeenCalled();
+      expect(submissions.create).toHaveBeenCalledWith(
+        caller,
+        { candidateId, requirementId },
+        tx,
+        ASSIGNED_FROM_LEAD,
+      );
+    });
+
+    it('is 404 outside the scope, before the transaction', async () => {
+      prisma.lead.findFirst.mockResolvedValue(null);
+      await expect(
+        service.assign(caller, id, { requirementId }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('does not put anyone forward when the candidate is a duplicate', async () => {
+      candidates.create.mockRejectedValue(new ConflictException('taken'));
+      await expect(
+        service.assign(caller, id, { requirementId }),
+      ).rejects.toThrow('taken');
+      expect(submissions.create).not.toHaveBeenCalled();
+    });
+
+    it('passes a submission refusal up so the transaction rolls back', async () => {
+      submissions.create.mockRejectedValue(
+        new ConflictException('in pipeline'),
+      );
+      await expect(
+        service.assign(caller, id, { requirementId }),
+      ).rejects.toThrow('in pipeline');
     });
   });
 
