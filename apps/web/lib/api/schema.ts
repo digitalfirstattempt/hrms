@@ -1476,6 +1476,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/{id}/agreement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_downloadAgreement"];
+        put: operations["VendorsController_uploadAgreement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{id}/login": {
         parameters: {
             query?: never;
@@ -3120,6 +3136,14 @@ export interface components {
             /** @example Cheque bounced. */
             reason: string;
         };
+        VendorAgreementResponse: {
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf";
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
         VendorLoginSummary: {
             email: string;
             /** Format: date-time */
@@ -3137,6 +3161,8 @@ export interface components {
             contactEmail: string | null;
             gstin: string | null;
             payoutTerms: string | null;
+            replacementDays: number | null;
+            agreement: components["schemas"]["VendorAgreementResponse"] | null;
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             owner: components["schemas"]["PersonSummary"];
@@ -3188,6 +3214,8 @@ export interface components {
             /** @example 27AAPFU0939F1ZV */
             gstin?: string | null;
             payoutTerms?: string | null;
+            /** @example 90 */
+            replacementDays?: number | null;
             /**
              * @default ACTIVE
              * @enum {string}
@@ -3210,6 +3238,8 @@ export interface components {
             /** @example 27AAPFU0939F1ZV */
             gstin?: string | null;
             payoutTerms?: string | null;
+            /** @example 90 */
+            replacementDays?: number | null;
             /**
              * @default ACTIVE
              * @enum {string}
@@ -7251,6 +7281,78 @@ export interface operations {
                 };
             };
             /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_downloadAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agreement file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Not found, outside your vendors, or no agreement. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_uploadAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description A signed PDF, at most 2 MB. Replaces the current agreement. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementResponse"];
+                };
+            };
+            /** @description No file, not a PDF, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived, or outside your vendors. */
             404: {
                 headers: {
                     [name: string]: unknown;

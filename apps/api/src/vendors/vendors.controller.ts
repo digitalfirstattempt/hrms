@@ -7,19 +7,30 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import type { UploadedResume } from '../candidates/resume-file.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
+import { AGREEMENT_MIME_TYPES } from './agreement-file.js';
+import { AgreementUploadInterceptor } from './agreement-upload.interceptor.js';
 import { CreateVendorDto } from './dto/create-vendor.dto.js';
 import { ListVendorsQuery } from './dto/list-vendors.query.js';
 import { UpdateVendorDto } from './dto/update-vendor.dto.js';
@@ -28,7 +39,12 @@ import {
   ResetVendorLoginDto,
 } from './dto/vendor-login.dto.js';
 import { VendorPerformancePage } from './dto/vendor-performance.response.js';
-import { VendorPage, VendorResponse } from './dto/vendor.response.js';
+import {
+  VendorAgreementResponse,
+  VendorPage,
+  VendorResponse,
+} from './dto/vendor.response.js';
+import { VendorAgreementService } from './vendor-agreement.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorsService } from './vendors.service.js';
 
@@ -43,6 +59,7 @@ export class VendorsController {
   constructor(
     private readonly vendors: VendorsService,
     private readonly performance: VendorPerformanceService,
+    private readonly agreements: VendorAgreementService,
   ) {}
 
   @Get()
@@ -117,6 +134,57 @@ export class VendorsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<VendorResponse> {
     return this.vendors.archive(user, id);
+  }
+
+  /** Uploads the signed agreement (T-704, D-048), replacing the current one. */
+  @Put(':id/agreement')
+  @Roles('BOSS', 'MANAGER')
+  @UseInterceptors(AgreementUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'A signed PDF, at most 2 MB. Replaces the current agreement.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: VendorAgreementResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF, or larger than 2 MB.',
+  })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived, or outside your vendors.',
+  })
+  uploadAgreement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedResume | undefined,
+  ): Promise<VendorAgreementResponse> {
+    return this.agreements.upload(user, id, file);
+  }
+
+  /** The signed agreement as an attachment: Owner, Manager and Accounts who may see the vendor. */
+  @Get(':id/agreement')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The agreement file, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'Not found, outside your vendors, or no agreement.',
+  })
+  async downloadAgreement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    const file = await this.agreements.download(user, id);
+    return new StreamableFile(file.stream, {
+      type: file.mimeType,
+      length: file.sizeBytes,
+      disposition: attachmentDisposition(file.fileName),
+    });
   }
 
   /** Gives the vendor its portal login (T-701). One per vendor. */

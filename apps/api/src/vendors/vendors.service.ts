@@ -22,7 +22,12 @@ import type {
   CreateVendorLoginDto,
   ResetVendorLoginDto,
 } from './dto/vendor-login.dto.js';
-import type { VendorPage, VendorResponse } from './dto/vendor.response.js';
+import { isAgreementMimeType } from './agreement-file.js';
+import type {
+  VendorAgreementResponse,
+  VendorPage,
+  VendorResponse,
+} from './dto/vendor.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
@@ -43,6 +48,11 @@ const VENDOR_SELECT = {
   contactEmail: true,
   gstin: true,
   payoutTerms: true,
+  replacementDays: true,
+  agreementFileName: true,
+  agreementMimeType: true,
+  agreementSizeBytes: true,
+  agreementUploadedAt: true,
   status: true,
   owner: { select: PERSON_SELECT },
   _count: { select: { candidates: { where: { archivedAt: null } } } },
@@ -132,9 +142,38 @@ export function ownerIdFor(
 }
 
 function toResponse(row: VendorRow): VendorResponse {
-  const { _count, login, archivedAt, createdAt, ...fields } = row;
+  const {
+    _count,
+    login,
+    archivedAt,
+    createdAt,
+    agreementFileName,
+    agreementMimeType,
+    agreementSizeBytes,
+    agreementUploadedAt,
+    ...fields
+  } = row;
+  // The agreement columns are all set or all null (CHECK vendors_agreement_complete).
+  let agreement: VendorAgreementResponse | null = null;
+  if (
+    agreementFileName &&
+    agreementMimeType &&
+    agreementSizeBytes !== null &&
+    agreementUploadedAt
+  ) {
+    if (!isAgreementMimeType(agreementMimeType)) {
+      throw new Error(`Vendor ${row.id} has an unknown agreement type.`);
+    }
+    agreement = {
+      fileName: agreementFileName,
+      mimeType: agreementMimeType,
+      sizeBytes: agreementSizeBytes,
+      uploadedAt: agreementUploadedAt.toISOString(),
+    };
+  }
   return {
     ...fields,
+    agreement,
     candidatesCount: _count.candidates,
     login: login
       ? { email: login.email, createdAt: login.createdAt.toISOString() }

@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { formatDays, formatPercent, generatePassword } from "./format";
+import { agreementProblem, formatDays, formatPercent, formatReplacementDays, generatePassword } from "./format";
+
+describe("agreementProblem", () => {
+  it("accepts a PDF up to 2 MB and says why anything else is refused", () => {
+    expect(agreementProblem({ name: "Deepa agreement.PDF", size: 1000 })).toBeNull();
+    expect(agreementProblem({ name: "a.pdf", size: 2 * 1024 * 1024 })).toBeNull();
+    expect(agreementProblem({ name: "a.docx", size: 1000 })).toBe("The agreement must be a PDF file.");
+    expect(agreementProblem({ name: "a.pdf", size: 0 })).toBe("The agreement file is empty.");
+    expect(agreementProblem({ name: "a.pdf", size: 2 * 1024 * 1024 + 1 })).toBe("The agreement must be 2 MB or smaller.");
+  });
+});
+
+describe("formatReplacementDays", () => {
+  it("says days after joining and keeps null for not agreed", () => {
+    expect(formatReplacementDays(90)).toBe("90 days after joining");
+    expect(formatReplacementDays(1)).toBe("1 day after joining");
+    expect(formatReplacementDays(0)).toBe("0 days after joining");
+    expect(formatReplacementDays(null)).toBeNull();
+  });
+});
 
 describe("formatPercent and formatDays", () => {
   it("show the API's numbers and a dash for none", () => {

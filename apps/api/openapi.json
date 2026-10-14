@@ -5621,6 +5621,94 @@
         ]
       }
     },
+    "/vendors/{id}/agreement": {
+      "put": {
+        "operationId": "VendorsController_uploadAgreement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A signed PDF, at most 2 MB. Replaces the current agreement.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Not found, archived, or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      },
+      "get": {
+        "operationId": "VendorsController_downloadAgreement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agreement file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, outside your vendors, or no agreement."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
     "/vendors/{id}/login": {
       "post": {
         "operationId": "VendorsController_createLogin",
@@ -11543,6 +11631,33 @@
           "reason"
         ]
       },
+      "VendorAgreementResponse": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedAt"
+        ]
+      },
       "VendorLoginSummary": {
         "type": "object",
         "properties": {
@@ -11594,6 +11709,19 @@
             "type": "string",
             "nullable": true
           },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "agreement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorAgreementResponse"
+              }
+            ]
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -11637,6 +11765,8 @@
           "contactEmail",
           "gstin",
           "payoutTerms",
+          "replacementDays",
+          "agreement",
           "status",
           "owner",
           "candidatesCount",
@@ -11789,6 +11919,13 @@
             "type": "string",
             "nullable": true
           },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 90
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -11842,6 +11979,13 @@
           "payoutTerms": {
             "type": "string",
             "nullable": true
+          },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 90
           },
           "status": {
             "type": "string",

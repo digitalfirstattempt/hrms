@@ -13,7 +13,9 @@ import { vendorCode } from "@/lib/codes";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { formatReplacementDays } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
+import { VendorAgreement } from "./vendor-agreement";
 import { VendorLogin } from "./vendor-login";
 import { VendorStatusBadge } from "./vendor-status-badge";
 
@@ -93,6 +95,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
     ["City", vendor.city],
     ["GSTIN", vendor.gstin && <span className="font-mono">{vendor.gstin}</span>],
     ["Payout terms", vendor.payoutTerms],
+    ["Replacement period", formatReplacementDays(vendor.replacementDays)],
     ["Manager", vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name],
     ["Candidates", <span key="count" className="tabular">{vendor.candidatesCount}</span>],
     ["Added", formatDateTime(vendor.createdAt)],
@@ -132,6 +135,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
             </div>
           ))}
         </dl>
+        <VendorAgreement vendor={vendor} canWrite={canWrite} />
         <VendorLogin vendor={vendor} canWrite={canWrite} />
       </div>
       <ArchiveDialog

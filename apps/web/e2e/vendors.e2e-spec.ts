@@ -61,6 +61,49 @@ test("the performance page lists a new vendor with zero counts, and a TL has no 
   await expect(page.getByText("No access")).toBeVisible();
 });
 
+test("a Manager uploads the signed agreement and sets the replacement period; Accounts can download but not upload", async ({ page }) => {
+  const name = `Deepa Staffing ${Date.now().toString(36)}`;
+  await signInAs(page, "MANAGER");
+  const created = await page.request.post(`${API_URL}/vendors`, {
+    data: { name, city: "Pune", contactName: "Deepa", contactPhone: "9876543210" },
+    headers: WRITE_HEADERS,
+  });
+  expect(created.ok(), "add vendor").toBe(true);
+
+  const openVendor = async () => {
+    await page.goto(`/vendors?q=${encodeURIComponent(name)}`);
+    await page.getByRole("button", { name }).click();
+    return page.getByRole("dialog", { name });
+  };
+
+  let sheet = await openVendor();
+  await expect(sheet.getByText("No signed agreement yet.")).toBeVisible();
+  // Anything but a PDF is refused before it is sent.
+  await sheet.getByLabel("Signed agreement file").setInputFiles({ name: "Deepa agreement.docx", mimeType: "application/msword", buffer: Buffer.from("Deepa") });
+  await expect(sheet.getByText("The agreement must be a PDF file.")).toBeVisible();
+  await sheet.getByLabel("Signed agreement file").setInputFiles({ name: "Deepa agreement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\nDeepa signed agreement\n%%EOF\n") });
+  await expect(sheet.getByText("Deepa agreement.pdf")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Replace agreement" })).toBeVisible();
+
+  const [download] = await Promise.all([page.waitForEvent("download"), sheet.getByRole("button", { name: "Download" }).click()]);
+  expect(download.suggestedFilename()).toBe("Deepa agreement.pdf");
+
+  await sheet.getByRole("button", { name: "Edit" }).click();
+  const form = page.getByRole("dialog", { name: "Edit vendor" });
+  await form.getByLabel("Replacement period (days)").fill("45");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText(`${name} updated.`)).toBeVisible();
+  sheet = page.getByRole("dialog", { name });
+  await expect(sheet.getByText("45 days after joining")).toBeVisible();
+
+  await signInAs(page, "ACCOUNTS");
+  sheet = await openVendor();
+  await expect(sheet.getByText("Deepa agreement.pdf")).toBeVisible();
+  await expect(sheet.getByText("45 days after joining")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Download" })).toBeVisible();
+  await expect(sheet.getByLabel("Signed agreement file")).toHaveCount(0);
+});
+
 test("Accounts reads vendors but sees no add button", async ({ page }) => {
   await signInAs(page, "ACCOUNTS");
   await page.goto("/vendors");

@@ -1,6 +1,10 @@
 import { VENDOR_STATUSES, type Page, type VendorStatus } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
+import {
+  AGREEMENT_MIME_TYPES,
+  type AgreementMimeType,
+} from '../agreement-file.js';
 
 /** A vendor's portal login: who signs in, never the password. */
 export class VendorLoginSummary {
@@ -9,6 +13,22 @@ export class VendorLoginSummary {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+}
+
+/** A vendor's signed agreement. The file itself is `GET /vendors/:id/agreement`. */
+export class VendorAgreementResponse {
+  /** The name the file was uploaded with. */
+  @ApiProperty()
+  fileName: string;
+
+  @ApiProperty({ enum: AGREEMENT_MIME_TYPES })
+  mimeType: AgreementMimeType;
+
+  @ApiProperty()
+  sizeBytes: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  uploadedAt: string;
 }
 
 /** A vendor (partner agency), in the list and as the body of get, create, update, archive and login writes. */
@@ -41,6 +61,14 @@ export class VendorResponse {
 
   @ApiProperty({ type: String, nullable: true })
   payoutTerms: string | null;
+
+  /** Days after joining within which the vendor replaces a candidate who leaves; null = not agreed. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  replacementDays: number | null;
+
+  /** The signed agreement (PDF), or null when none is uploaded. */
+  @ApiProperty({ type: VendorAgreementResponse, nullable: true })
+  agreement: VendorAgreementResponse | null;
 
   @ApiProperty({ enum: VENDOR_STATUSES })
   status: VendorStatus;

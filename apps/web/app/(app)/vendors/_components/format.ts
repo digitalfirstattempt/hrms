@@ -7,6 +7,24 @@ export function generatePassword(random: (bytes: Uint8Array) => Uint8Array = (by
   return Array.from(bytes, (b) => PASSWORD_ALPHABET[b % PASSWORD_ALPHABET.length]).join("");
 }
 
+/** The API's limit on a vendor's agreement (D-048): a PDF, at most 2 MB, like a resume. */
+export const AGREEMENT_MAX_BYTES = 2 * 1024 * 1024;
+export const AGREEMENT_ACCEPT = ".pdf,application/pdf";
+
+/** A sentence when the chosen agreement can't be uploaded, else `null`. The API checks again. */
+export function agreementProblem(file: { name: string; size: number }): string | null {
+  if (!file.name.toLowerCase().endsWith(".pdf")) return "The agreement must be a PDF file.";
+  if (file.size === 0) return "The agreement file is empty.";
+  if (file.size > AGREEMENT_MAX_BYTES) return "The agreement must be 2 MB or smaller.";
+  return null;
+}
+
+/** The replacement period for people ("90 days after joining"); `null` = not agreed. */
+export function formatReplacementDays(days: number | null): string | null {
+  if (days === null) return null;
+  return `${days} ${days === 1 ? "day" : "days"} after joining`;
+}
+
 /** A success rate from the API ("14.3%"); the API sends `null` when the vendor supplied nobody. */
 export function formatPercent(value: number | null): string {
   return value === null ? "—" : `${value}%`;

@@ -88,6 +88,34 @@ export function useCreateVendorLogin(id: string) {
   });
 }
 
+/** Replaces the signed agreement (`PUT /vendors/:id/agreement`, multipart; T-704). */
+export function useUploadVendorAgreement(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.PUT("/vendors/{id}/agreement", {
+          params: { path: { id } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/** The signed agreement as a blob (`GET /vendors/:id/agreement`), for a download link. */
+export function useDownloadVendorAgreement(id: string) {
+  return useMutation({
+    mutationFn: () => unwrap(api.GET("/vendors/{id}/agreement", { params: { path: { id } }, parseAs: "blob" })),
+  });
+}
+
 /** Sets a new password on the vendor's login (`POST /vendors/:id/login/reset`); its open sessions end. */
 export function useResetVendorLogin(id: string) {
   const queryClient = useQueryClient();
