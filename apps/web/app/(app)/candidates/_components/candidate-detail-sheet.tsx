@@ -14,6 +14,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, vendorCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { formatFileSize } from "@/lib/file-size";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
@@ -35,10 +36,6 @@ export function CandidateDetailSheet({
       </SheetContent>
     </Sheet>
   );
-}
-
-function formatSize(bytes: number) {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** Where the candidate is in the pipeline: their latest submissions and a link to the board filtered to them (T-038). */
@@ -212,7 +209,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
               <div className="min-w-0">
                 <p className="truncate font-medium">{candidate.resume.fileName}</p>
                 <p className="text-xs text-muted-foreground">
-                  {formatSize(candidate.resume.sizeBytes)} · uploaded {formatDateTime(candidate.resume.uploadedAt)}
+                  {formatFileSize(candidate.resume.sizeBytes)} · uploaded {formatDateTime(candidate.resume.uploadedAt)}
                 </p>
               </div>
               <Button type="button" variant="outline" size="sm" disabled={download.isPending} onClick={() => onDownload(candidate.resume?.fileName ?? "resume")}>

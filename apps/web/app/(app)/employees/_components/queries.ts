@@ -56,3 +56,53 @@ export function useUpdateEmployee() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
   });
 }
+
+export type EmployeeDocument = components["schemas"]["EmployeeDocumentResponse"];
+
+/** One page of an employee's live documents (`GET /employees/:id/documents`, D-056). 403 for a role with no access. */
+export function useEmployeeDocuments(employeeId: string, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "documents", employeeId, { page, pageSize }],
+    queryFn: () => unwrap(api.GET("/employees/{id}/documents", { params: { path: { id: employeeId }, query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Adds a document (`POST /employees/:id/documents`, multipart, Owner and Accounts only). */
+export function useUploadEmployeeDocument() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, file }: { employeeId: string; file: File }) =>
+      unwrap(
+        api.POST("/employees/{id}/documents", {
+          params: { path: { id: employeeId } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSuccess: (_saved, { employeeId }) => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "documents", employeeId] }),
+  });
+}
+
+/** The file as a blob (`GET /employees/:id/documents/:documentId`), for a download link. */
+export function useDownloadEmployeeDocument() {
+  return useMutation({
+    mutationFn: ({ employeeId, documentId }: { employeeId: string; documentId: string }) =>
+      unwrap(api.GET("/employees/{id}/documents/{documentId}", { params: { path: { id: employeeId, documentId } }, parseAs: "blob" })),
+  });
+}
+
+/** Archives a document (`POST /employees/:id/documents/:documentId/archive`, Owner and Accounts only). */
+export function useArchiveEmployeeDocument() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, documentId }: { employeeId: string; documentId: string }) =>
+      unwrap(api.POST("/employees/{id}/documents/{documentId}/archive", { params: { path: { id: employeeId, documentId } } })),
+    onSuccess: (_done, { employeeId }) => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "documents", employeeId] }),
+  });
+}

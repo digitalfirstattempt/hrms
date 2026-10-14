@@ -47,19 +47,30 @@ export function resumeType(file: UploadedResume): ResumeType | null {
   const extension = extname(file.originalname).toLowerCase();
   const type = TYPES[extension];
   if (!type) return null;
-  const head = file.buffer.subarray(0, type.magic.length);
-  if (head.length < type.magic.length) return null;
-  if (!type.magic.every((byte, i) => head[i] === byte)) return null;
+  if (!hasSignature(file.buffer, type.magic)) return null;
   return { extension, mimeType: type.mimeType };
+}
+
+/** True when the buffer starts with exactly these bytes (a file format's magic number). */
+export function hasSignature(
+  buffer: Buffer,
+  magic: readonly number[],
+): boolean {
+  const head = buffer.subarray(0, magic.length);
+  return (
+    head.length === magic.length && magic.every((byte, i) => head[i] === byte)
+  );
 }
 
 /**
  * The file name to keep for a download: the base name the browser sent, without any
  * directory part or control characters, at most 200 characters (extension kept).
+ * `fallback` is the base name used when nothing usable is left (`resume.pdf`).
  */
 export function storedFileName(
   originalName: string,
   extension: string,
+  fallback = 'resume',
 ): string {
   const base = originalName.split(/[\\/]/).pop() ?? '';
   const clean = [...base]
@@ -69,7 +80,8 @@ export function storedFileName(
     })
     .join('')
     .trim();
-  if (clean.length === 0 || clean === extension) return `resume${extension}`;
+  if (clean.length === 0 || clean === extension)
+    return `${fallback}${extension}`;
   if (clean.length <= 200) return clean;
   return `${clean.slice(0, 200 - extension.length)}${extension}`;
 }

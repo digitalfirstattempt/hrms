@@ -29,6 +29,7 @@ export function EmployeeDirectory({
   pageSize,
   onSearch,
   onPage,
+  onView,
   canEdit,
   onEdit,
   onMove,
@@ -41,6 +42,8 @@ export function EmployeeDirectory({
   pageSize: number;
   onSearch: (q: string) => void;
   onPage: (page: number) => void;
+  /** Opens the employee's detail sheet (profile and, where the role may, documents). */
+  onView: (employee: Employee) => void;
   canEdit: (employee: Employee) => boolean;
   onEdit: (employee: Employee) => void;
   onMove: (employee: Employee) => void;
@@ -108,7 +111,9 @@ export function EmployeeDirectory({
                           <AvatarFallback className="bg-primary-soft text-primary">{employee.name.charAt(0).toUpperCase()}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
-                          <p className="font-medium">{employee.name}</p>
+                          <button type="button" className="text-left font-medium hover:underline focus-visible:underline" onClick={() => onView(employee)}>
+                            {employee.name}
+                          </button>
                           <p className="text-xs text-muted-foreground">{employee.email}</p>
                         </div>
                       </div>
