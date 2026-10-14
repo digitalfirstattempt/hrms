@@ -1,7 +1,7 @@
 "use client";
 
 import { LEAD_SOURCE_LABEL } from "@fa/shared";
-import { Archive, Pencil, UserCheck } from "lucide-react";
+import { Archive, Briefcase, Pencil, UserCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
@@ -23,21 +23,23 @@ export function LeadDetailSheet({
   leadId,
   onOpenChange,
   onEdit,
+  onAssign,
 }: {
   leadId: string | null;
   onOpenChange: (open: boolean) => void;
   onEdit: (lead: Lead) => void;
+  onAssign: (lead: Lead) => void;
 }) {
   return (
     <Sheet open={leadId !== null} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
-        {leadId && <LeadDetail key={leadId} leadId={leadId} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
+        {leadId && <LeadDetail key={leadId} leadId={leadId} onClose={() => onOpenChange(false)} onEdit={onEdit} onAssign={onAssign} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function LeadDetail({ leadId, onClose, onEdit }: { leadId: string; onClose: () => void; onEdit: (lead: Lead) => void }) {
+function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onClose: () => void; onEdit: (lead: Lead) => void; onAssign: (lead: Lead) => void }) {
   const me = useCurrentUser();
   const { data: lead, error } = useLead(leadId);
   const archive = useArchiveLead();
@@ -125,6 +127,9 @@ function LeadDetail({ leadId, onClose, onEdit }: { leadId: string; onClose: () =
             <Button type="button" size="sm" onClick={() => setConfirm("convert")}>
               <UserCheck /> Convert to candidate
             </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => onAssign(lead)}>
+              <Briefcase /> Assign to requirement
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => onEdit(lead)}>
               <Pencil /> Edit
             </Button>
@@ -134,7 +139,10 @@ function LeadDetail({ leadId, onClose, onEdit }: { leadId: string; onClose: () =
           </div>
         )}
         {active && lead.candidate && (
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={() => onAssign(lead)}>
+              <Briefcase /> Assign to requirement
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => setConfirm("archive")}>
               <Archive /> Archive
             </Button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, LEAD_SOURCE_LABEL, LEAD_SOURCES, LEAD_STATUS_LABEL, LEAD_STATUSES, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { Lock, Magnet, Plus, Search, Upload } from "lucide-react";
+import { Briefcase, Lock, Magnet, Plus, Search, Upload } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { useCurrentUser } from "@/lib/session";
+import { AssignLeadSheet } from "./assign-lead-sheet";
 import { LeadDetailSheet } from "./lead-detail-sheet";
 import { LeadFormSheet } from "./lead-form-sheet";
 import { LeadImportSheet } from "./lead-import-sheet";
@@ -54,6 +55,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
   const [editing, setEditing] = useState<Lead | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [assigning, setAssigning] = useState<Lead | null>(null);
 
   const { data, isPending, error, isFetching } = useLeads({ q: q || undefined, source, status, page, pageSize: DEFAULT_PAGE_SIZE });
 
@@ -155,6 +157,9 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Location</TableHead>
                   <TableHead className="text-overline uppercase">Added</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
+                  <TableHead className="w-0">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -183,6 +188,11 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
                     <TableCell>
                       <LeadStatusBadge lead={lead} />
                     </TableCell>
+                    <TableCell className="text-right">
+                      <Button type="button" variant="outline" size="sm" aria-label={`Assign ${lead.name} to a requirement`} onClick={() => setAssigning(lead)}>
+                        <Briefcase /> Assign
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -204,12 +214,17 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
         }}
       />
       <LeadImportSheet open={importing} onOpenChange={setImporting} />
+      <AssignLeadSheet lead={assigning} onOpenChange={(isOpen) => !isOpen && setAssigning(null)} />
       <LeadDetailSheet
         leadId={openId}
         onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
         onEdit={(lead) => {
           setOpenId(null);
           setEditing(lead);
+        }}
+        onAssign={(lead) => {
+          setOpenId(null);
+          setAssigning(lead);
         }}
       />
     </>

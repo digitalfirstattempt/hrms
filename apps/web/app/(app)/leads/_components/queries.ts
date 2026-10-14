@@ -64,6 +64,20 @@ export function useConvertLead() {
   });
 }
 
+/**
+ * Assigns a lead to a requirement (`POST /leads/:id/assign`): converts an open lead and puts the
+ * candidate forward at Interested in one step. Refreshes leads, candidates and the pipeline board.
+ */
+export function useAssignLead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, requirementId }: { id: string; requirementId: string }) =>
+      unwrap(api.POST("/leads/{id}/assign", { params: { path: { id } }, body: { requirementId } })),
+    onSuccess: () =>
+      Promise.all([queryClient.invalidateQueries({ queryKey: [LEADS] }), queryClient.invalidateQueries({ queryKey: ["candidates"] })]),
+  });
+}
+
 /** Imports leads from a CSV file (`POST /leads/import`, multipart field `file`). Rejected rows come back in the result, not as an error. */
 export function useImportLeads() {
   const queryClient = useQueryClient();
