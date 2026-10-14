@@ -2447,6 +2447,12 @@ export interface components {
         ReviewFeedbackDto: {
             reply?: string | null;
         };
+        TaskCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
         TaskResponse: {
             /** Format: uuid */
             id: string;
@@ -2462,6 +2468,7 @@ export interface components {
             completedAt: string | null;
             assignee: components["schemas"]["PersonSummary"];
             createdBy: components["schemas"]["PersonSummary"];
+            candidate: components["schemas"]["TaskCandidate"] | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2503,6 +2510,8 @@ export interface components {
             dueDate?: string | null;
             /** Format: uuid */
             assigneeId?: string;
+            /** Format: uuid */
+            candidateId?: string | null;
         };
         UpdateTaskDto: {
             /** @example Call Deepa about the interview */
@@ -2515,6 +2524,8 @@ export interface components {
             dueDate?: string | null;
             /** Format: uuid */
             assigneeId?: string;
+            /** Format: uuid */
+            candidateId?: string | null;
             /** @enum {string} */
             status?: "TODO" | "IN_PROGRESS" | "DONE";
         };

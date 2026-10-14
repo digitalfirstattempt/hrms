@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ROLES, type Role } from '@fa/shared';
@@ -21,6 +21,7 @@ describe('Tasks, meetings and notifications (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const userIds: string[] = [];
+  const candidateIds: string[] = [];
   const cookies = new Map<string, string>();
 
   async function createDeepa(
@@ -98,6 +99,20 @@ describe('Tasks, meetings and notifications (e2e)', () => {
     return people;
   }
 
+  /** A candidate owned by `owner`, written straight to the database (a valid 10-digit mobile number, D-025). */
+  async function candidateOf(owner: TestUser) {
+    const candidate = await prisma.candidate.create({
+      data: {
+        name: 'Deepa',
+        phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
+        ownerId: owner.id,
+      },
+      select: { id: true, code: true, name: true },
+    });
+    candidateIds.push(candidate.id);
+    return candidate;
+  }
+
   /** A meeting body starting `days` from now, one hour long. */
   function newMeeting(attendeeIds: string[], days = 1) {
     const startsAt = new Date(Date.now() + days * DAY_MS);
@@ -133,6 +148,7 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       where: { organizerId: { in: userIds } },
     });
     await prisma.task.deleteMany({ where: { createdById: { in: userIds } } });
+    await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -485,6 +501,149 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       expect(note.message).toMatch(/^Deepa cancelled Weekly review on /);
       expect((await get(boss, '/notifications')).body.total).toBe(0);
       expect((await get(manager, '/notifications')).body.total).toBe(0);
+    });
+  });
+
+  describe('follow-ups linked to a candidate (T-410)', () => {
+    const followUp = (extra: object) => ({
+      kind: 'FOLLOW_UP',
+      title: 'Call back',
+      dueDate: dateIn(2),
+      ...extra,
+    });
+
+    it('a recruiter links a follow-up to their candidate; it shows in the list', async () => {
+      const { recA } = await branch();
+      const candidate = await candidateOf(recA);
+      const res = await post(
+        recA,
+        '/tasks',
+        followUp({ candidateId: candidate.id }),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body.candidate).toEqual(candidate);
+      expect(res.body).not.toHaveProperty('candidateId');
+
+      const list = await get(recA, '/tasks?kind=FOLLOW_UP&view=MINE').expect(
+        200,
+      );
+      expect(list.body.items).toMatchObject([{ id: res.body.id, candidate }]);
+
+      // Clear it again, then link it back.
+      const cleared = await patch(recA, `/tasks/${res.body.id}`, {
+        candidateId: null,
+      });
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.candidate).toBeNull();
+      const linked = await patch(recA, `/tasks/${res.body.id}`, {
+        candidateId: candidate.id,
+      });
+      expect(linked.body.candidate).toEqual(candidate);
+    });
+
+    it('a candidate outside the caller scope, a plain task or a bad id is a 400', async () => {
+      const { recA, recB } = await branch();
+      const theirs = await candidateOf(recB);
+      const outside = await post(
+        recA,
+        '/tasks',
+        followUp({ candidateId: theirs.id }),
+      );
+      expect(outside.status).toBe(400);
+      expect(outside.body.message).toBe('Choose a candidate you can see.');
+      expect(
+        (await get(recA, '/tasks?kind=FOLLOW_UP&view=ALL')).body.total,
+      ).toBe(0);
+
+      const mine = await candidateOf(recA);
+      const plain = await post(recA, '/tasks', {
+        title: 'Send CVs',
+        candidateId: mine.id,
+      });
+      expect(plain.status).toBe(400);
+      expect(plain.body.message).toBe(
+        'Only a follow-up can be linked to a candidate.',
+      );
+
+      const bad = await post(
+        recA,
+        '/tasks',
+        followUp({ candidateId: 'not-an-id' }),
+      );
+      expect(bad.status).toBe(400);
+      expect(bad.body.fields.candidateId).toEqual([
+        'Choose a candidate from the list.',
+      ]);
+
+      const missing = await post(
+        recA,
+        '/tasks',
+        followUp({ candidateId: randomUUID() }),
+      );
+      expect(missing.status).toBe(400);
+
+      const own = await post(
+        recA,
+        '/tasks',
+        followUp({ candidateId: mine.id }),
+      );
+      await patch(recA, `/tasks/${own.body.id}`, {
+        candidateId: theirs.id,
+      }).expect(400);
+    });
+
+    it('a candidate the reader cannot see is left out of the response', async () => {
+      const { tlA, recA } = await branch();
+      const other = await createDeepa('RECRUITER', tlA.id);
+      const candidate = await candidateOf(other);
+      // The TL sees their team's candidate and links it on a follow-up for recA, who cannot see it.
+      const created = await post(
+        tlA,
+        '/tasks',
+        followUp({ assigneeId: recA.id, candidateId: candidate.id }),
+      );
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body.candidate).toEqual(candidate);
+
+      const seenByTl = await get(
+        tlA,
+        '/tasks?kind=FOLLOW_UP&view=CREATED',
+      ).expect(200);
+      expect(seenByTl.body.items[0].candidate).toEqual(candidate);
+      const seenByRecruiter = await get(
+        recA,
+        '/tasks?kind=FOLLOW_UP&view=MINE',
+      ).expect(200);
+      expect(seenByRecruiter.body.items[0].candidate).toBeNull();
+      expect(JSON.stringify(seenByRecruiter.body)).not.toContain(candidate.id);
+
+      // The assignee changes only the status, never the link.
+      await patch(recA, `/tasks/${created.body.id}`, {
+        candidateId: null,
+      }).expect(403);
+      const done = await patch(recA, `/tasks/${created.body.id}`, {
+        status: 'DONE',
+      });
+      expect(done.status).toBe(200);
+      expect(done.body.candidate).toBeNull();
+    });
+
+    it('an archived candidate is not shown', async () => {
+      const { recA } = await branch();
+      const candidate = await candidateOf(recA);
+      await post(
+        recA,
+        '/tasks',
+        followUp({ candidateId: candidate.id }),
+      ).expect(201);
+      await prisma.candidate.update({
+        where: { id: candidate.id },
+        data: { archivedAt: new Date() },
+      });
+      const list = await get(recA, '/tasks?kind=FOLLOW_UP&view=MINE').expect(
+        200,
+      );
+      expect(list.body.items[0].candidate).toBeNull();
     });
   });
 

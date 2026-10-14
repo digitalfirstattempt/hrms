@@ -373,6 +373,8 @@ model Candidate {
   owner       User         @relation("CandidateOwner", fields: [ownerId], references: [id])
   vendor      Vendor?      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   submissions Submission[]
+  /// Follow-ups about this candidate (T-410).
+  tasks       Task[]
   /// The lead it was converted from (T-306); relation only, no column on candidates.
   lead        Lead?
 
@@ -691,16 +693,20 @@ model Task {
   /// Who does it. Task data scope filters on it.
   assigneeId  String
   createdById String
+  /// The candidate a follow-up is about (T-410). Only follow-ups carry one (the API checks it).
+  candidateId String?
   archivedAt  DateTime?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
   assignee      User           @relation("TaskAssignee", fields: [assigneeId], references: [id])
   createdBy     User           @relation("TaskCreatedBy", fields: [createdById], references: [id])
+  candidate     Candidate?     @relation(fields: [candidateId], references: [id])
   notifications Notification[]
 
   @@index([assigneeId])
   @@index([createdById])
+  @@index([candidateId])
   @@index([kind])
   @@index([status])
   @@index([dueDate])

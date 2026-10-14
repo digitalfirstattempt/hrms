@@ -2,6 +2,7 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Check, Lock, PhoneCall, Plus, RotateCcw } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
+import { candidateCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { FollowUpSheet } from "./follow-up-sheet";
@@ -115,6 +117,11 @@ export function FollowUpsView() {
                   <TableRow key={followUp.id}>
                     <TableCell className="min-w-48 max-w-96">
                       <p className="font-medium whitespace-normal">{followUp.title}</p>
+                      {followUp.candidate && (
+                        <Link href={`/candidates?candidate=${followUp.candidate.id}`} className="text-xs whitespace-normal text-primary underline-offset-2 hover:underline">
+                          {followUp.candidate.name} <span className="font-mono">{candidateCode(followUp.candidate.code)}</span>
+                        </Link>
+                      )}
                       {followUp.notes && <p className="line-clamp-2 text-xs whitespace-normal text-muted-foreground">{followUp.notes}</p>}
                       {followUp.createdBy.id !== me.id && <p className="text-xs text-muted-foreground">From {followUp.createdBy.name}</p>}
                     </TableCell>

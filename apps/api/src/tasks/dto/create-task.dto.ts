@@ -59,4 +59,13 @@ export class CreateTaskDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsUUID('all', { message: 'Choose who the task is for.' })
   assigneeId?: string;
+
+  /**
+   * The candidate a follow-up is about (T-410). Only a follow-up may have one, and the caller must
+   * be able to see the candidate. `null` clears it.
+   */
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a candidate from the list.' })
+  candidateId?: string | null;
 }
