@@ -45,7 +45,7 @@ function toResponse(row: AssignmentRow): VendorRequirementResponse {
 }
 
 /**
- * The requirements shared with a vendor, for staff (T-705, D-049). Owner and Manager only (the
+ * The requirements shared with a vendor, for staff (T-705, D-051). Owner and Manager only (the
  * route's `@Roles`): the vendor must be an active one in `vendorScope`, and the requirement an
  * active one in `requirementScope`, so a Manager shares only the jobs of their own clients with
  * their own vendors. Either one outside the scope is 404. Sharing is a link row; unsharing deletes

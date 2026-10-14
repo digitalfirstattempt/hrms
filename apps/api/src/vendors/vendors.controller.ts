@@ -82,7 +82,7 @@ export class VendorsController {
   }
 
   /**
-   * Each vendor's track record (T-703, D-047): candidates supplied, shortlisted and placed, the
+   * Each vendor's track record (T-703, D-049): candidates supplied, shortlisted and placed, the
    * success rate and the average time to submit. Same filters and scope as the list; declared
    * before `:id` so `performance` is not read as an id.
    */
@@ -145,7 +145,7 @@ export class VendorsController {
     return this.vendors.archive(user, id);
   }
 
-  /** Uploads the signed agreement (T-704, D-048), replacing the current one. */
+  /** Uploads the signed agreement (T-704, D-050), replacing the current one. */
   @Put(':id/agreement')
   @Roles('BOSS', 'MANAGER')
   @UseInterceptors(AgreementUploadInterceptor)
@@ -196,7 +196,7 @@ export class VendorsController {
     });
   }
 
-  /** The requirements shared with the vendor (T-705, D-049): Owner and Manager, within their scope. */
+  /** The requirements shared with the vendor (T-705, D-051): Owner and Manager, within their scope. */
   @Get(':id/requirements')
   @Roles('BOSS', 'MANAGER')
   @ApiOkResponse({ type: VendorRequirementPage })

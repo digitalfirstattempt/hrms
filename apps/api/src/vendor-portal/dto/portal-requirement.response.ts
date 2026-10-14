@@ -3,7 +3,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
- * A requirement shared with the signed-in vendor (T-705, D-049). User decision: a vendor sees the
+ * A requirement shared with the signed-in vendor (T-705, D-051). User decision: a vendor sees the
  * job title, the location and the job text, and **nothing else** — no client, code, fee, priority,
  * openings, status, owner, assignees or submissions.
  */

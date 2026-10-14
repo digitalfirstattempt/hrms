@@ -43,7 +43,7 @@ const TRANSACTION = {
 } as const;
 
 /**
- * Vendor performance (T-703, D-047): one row per vendor in the caller's `vendorScope`, counted
+ * Vendor performance (T-703, D-049): one row per vendor in the caller's `vendorScope`, counted
  * from the vendor's candidates (`candidates.vendorId`) and their live submissions. The counts are
  * the vendor's own track record, like `candidatesCount` on the vendors list; they hold no names.
  * All of one page is read in one repeatable-read transaction, so a row's numbers add up.

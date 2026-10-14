@@ -5,7 +5,7 @@ import {
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
-/** The client of a shared requirement. Staff see it; the vendor portal never does (D-049). */
+/** The client of a shared requirement. Staff see it; the vendor portal never does (D-051). */
 export class VendorRequirementClient {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -14,7 +14,7 @@ export class VendorRequirementClient {
   name: string;
 }
 
-/** A requirement shared with a vendor, as staff see it in the vendor's sheet (T-705, D-049). */
+/** A requirement shared with a vendor, as staff see it in the vendor's sheet (T-705, D-051). */
 export class VendorRequirementResponse {
   /** The requirement's id. */
   @ApiProperty({ format: 'uuid' })

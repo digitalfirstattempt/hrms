@@ -428,7 +428,7 @@ export function vendorCandidateScope(
 }
 
 /**
- * The requirements shared with one vendor (T-705, D-049). Like `vendorCandidateScope`, the caller
+ * The requirements shared with one vendor (T-705, D-051). Like `vendorCandidateScope`, the caller
  * is the signed-in vendor, not a staff user: the vendor id comes from the vendor session
  * (`@CurrentVendor()`), never from the request. A vendor sees a requirement only through this
  * builder; compose it with `{ archivedAt: null, status: 'OPEN' }` as the portal service does.

@@ -14,7 +14,7 @@ import { requirementCode } from "@/lib/codes";
 import { useRequirementOptions, useShareRequirement, useUnshareRequirement, useVendorRequirements, type Vendor } from "./queries";
 
 /**
- * The requirements shared with a vendor (T-705, D-049), in the vendor's detail sheet, for the Owner
+ * The requirements shared with a vendor (T-705, D-051), in the vendor's detail sheet, for the Owner
  * and Managers. A vendor sees each shared job in its portal (title, location and job text, never the
  * client) and can download its JD. Staff pick from open requirements they can see; the API refuses any
  * other. Unsharing takes the job out of the portal at once.

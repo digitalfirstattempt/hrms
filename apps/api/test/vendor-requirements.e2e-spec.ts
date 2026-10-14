@@ -43,7 +43,7 @@ function textBody(
   res.on('end', () => done(null, Buffer.concat(chunks).toString('utf8')));
 }
 
-// T-705 (D-049): requirements shared with a vendor. Staff share them; the vendor portal lists them and
+// T-705 (D-051): requirements shared with a vendor. Staff share them; the vendor portal lists them and
 // downloads the JD, and never sees a client (user decision).
 describe('Vendor requirements (e2e)', () => {
   let app: INestApplication;

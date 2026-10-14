@@ -17,7 +17,7 @@ import { jdFileName } from "./format";
 import { useAssignedRequirements, useDownloadJd, type AssignedRequirement } from "./queries";
 
 /**
- * "Assigned requirements" (T-705, D-049): the open jobs First Attempt shared with this vendor, each
+ * "Assigned requirements" (T-705, D-051): the open jobs First Attempt shared with this vendor, each
  * with its location and job text and a "Download JD" button. By decision a vendor sees no client name:
  * the API sends only the title, location and job text. Search and page live in the URL (`rq`, `rpage`,
  * so they do not clash with "My submissions").

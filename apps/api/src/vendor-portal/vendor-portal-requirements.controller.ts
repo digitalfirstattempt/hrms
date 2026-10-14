@@ -24,7 +24,7 @@ import {
 import { VendorPortalRequirementsService } from './vendor-portal-requirements.service.js';
 
 /**
- * The requirements shared with the signed-in vendor (T-705, D-049): a list, one requirement and its
+ * The requirements shared with the signed-in vendor (T-705, D-051): a list, one requirement and its
  * JD as a text file. `@VendorPortal()` as for the submissions (a staff session is 401 here, a vendor
  * session 401 on every staff route); no roles. A vendor sees the title, location and job text only,
  * never the client; a requirement not shared with it is 404.

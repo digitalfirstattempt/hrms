@@ -36,7 +36,7 @@ function binary(
   res.on('end', () => done(null, Buffer.concat(chunks)));
 }
 
-// T-704 (D-048): the vendor's signed agreement (a PDF, resume file rules) and replacement period.
+// T-704 (D-050): the vendor's signed agreement (a PDF, resume file rules) and replacement period.
 describe('Vendor agreement (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

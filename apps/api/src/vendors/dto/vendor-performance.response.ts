@@ -3,8 +3,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 
 /**
- * One vendor's track record (T-703, D-047). Every count is of the vendor's candidates, never of
- * anyone else's; the exact definitions are in `docs/decisions.md` (D-047).
+ * One vendor's track record (T-703, D-049). Every count is of the vendor's candidates, never of
+ * anyone else's; the exact definitions are in `docs/decisions.md` (D-049).
  */
 export class VendorPerformanceRow {
   @ApiProperty({ format: 'uuid' })

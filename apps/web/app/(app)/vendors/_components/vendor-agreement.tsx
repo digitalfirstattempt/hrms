@@ -12,7 +12,7 @@ import { AGREEMENT_ACCEPT, agreementProblem } from "./format";
 import { useDownloadVendorAgreement, useUploadVendorAgreement, type Vendor } from "./queries";
 
 /**
- * The vendor's signed agreement (T-704, D-048), in the vendor's detail sheet: the current PDF with
+ * The vendor's signed agreement (T-704, D-050), in the vendor's detail sheet: the current PDF with
  * a download button for everyone who opens the sheet (Owner, Manager, Accounts), and upload or
  * replace for the Owner and Managers (`canWrite`). The file rules are the resume's, narrowed to
  * PDF; the API checks them again.

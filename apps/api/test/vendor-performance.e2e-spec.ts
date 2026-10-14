@@ -35,7 +35,7 @@ function randomPhone(): string {
   return `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
 
-// T-703 (D-047): vendor performance. Counts come from `candidates.vendorId` and the live submissions.
+// T-703 (D-049): vendor performance. Counts come from `candidates.vendorId` and the live submissions.
 describe('Vendor performance (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

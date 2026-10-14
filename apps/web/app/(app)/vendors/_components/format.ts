@@ -7,7 +7,7 @@ export function generatePassword(random: (bytes: Uint8Array) => Uint8Array = (by
   return Array.from(bytes, (b) => PASSWORD_ALPHABET[b % PASSWORD_ALPHABET.length]).join("");
 }
 
-/** The API's limit on a vendor's agreement (D-048): a PDF, at most 2 MB, like a resume. */
+/** The API's limit on a vendor's agreement (D-050): a PDF, at most 2 MB, like a resume. */
 export const AGREEMENT_MAX_BYTES = 2 * 1024 * 1024;
 export const AGREEMENT_ACCEPT = ".pdf,application/pdf";
 

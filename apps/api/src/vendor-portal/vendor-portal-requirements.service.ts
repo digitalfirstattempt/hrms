@@ -21,7 +21,7 @@ const REQUIREMENT_SELECT = {
   description: true,
 } satisfies Prisma.RequirementSelect;
 
-/** A requirement the vendor may see: shared with it, open and not archived (D-049). */
+/** A requirement the vendor may see: shared with it, open and not archived (D-051). */
 function visibleTo(vendorId: string): Prisma.RequirementWhereInput {
   return {
     AND: [
@@ -35,7 +35,7 @@ function visibleTo(vendorId: string): Prisma.RequirementWhereInput {
 export type JdDownload = { fileName: string; content: Buffer };
 
 /**
- * The requirements shared with the signed-in vendor, for the portal (T-705, D-049). Every query is
+ * The requirements shared with the signed-in vendor, for the portal (T-705, D-051). Every query is
  * limited by `vendorRequirementScope(vendor.id)`; one that is not shared with this vendor, is
  * closed or archived, or does not exist is the same 404, so no id reveals another vendor's job.
  */

@@ -291,7 +291,7 @@ model Requirement {
   createdBy         User                    @relation("RequirementCreatedBy", fields: [createdById], references: [id])
   assignments       RequirementAssignment[]
   submissions       Submission[]
-  /// Vendors this requirement is shared with (T-705, D-049).
+  /// Vendors this requirement is shared with (T-705, D-051).
   vendorAssignments VendorRequirement[]
 
   @@index([clientId])
@@ -1150,7 +1150,7 @@ model Vendor {
   /// Replacement period in days (T-704): how long after joining the vendor replaces a candidate who
   /// leaves. Null = not agreed. CHECK 0..3650 in the migration; shown, never computed.
   replacementDays     Int?
-  // Signed agreement (T-704, D-048): one PDF, an upload replaces it. All five set together or all null
+  // Signed agreement (T-704, D-050): one PDF, an upload replaces it. All five set together or all null
   // (CHECK vendors_agreement_complete); the key is server-made under UPLOAD_DIR (D-023).
   agreementKey        String?
   agreementFileName   String?
@@ -1170,7 +1170,7 @@ model Vendor {
   createdBy    User                @relation("VendorCreatedBy", fields: [createdById], references: [id])
   login        VendorUser?
   candidates   Candidate[]
-  /// Requirements shared with this vendor (T-705, D-049).
+  /// Requirements shared with this vendor (T-705, D-051).
   requirements VendorRequirement[]
 
   @@index([ownerId])
@@ -1199,7 +1199,7 @@ model VendorUser {
   @@map("vendor_users")
 }
 
-/// A requirement shared with a vendor (T-705, D-049): the vendor portal lists and downloads the job
+/// A requirement shared with a vendor (T-705, D-051): the vendor portal lists and downloads the job
 /// text of the requirements assigned to it, and nothing else. A link, so it is deleted to unassign
 /// (like `RequirementAssignment`).
 model VendorRequirement {

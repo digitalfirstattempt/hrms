@@ -20,7 +20,7 @@ import { VendorsViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
-/** The metric definitions, the same sentences as D-047, so a number on the page is never a guess. */
+/** The metric definitions, the same sentences as D-049, so a number on the page is never a guess. */
 const DEFINITIONS = [
   ["Supplied", "Candidates the vendor sent that are not archived."],
   ["Submitted", "Supplied candidates put forward for at least one requirement."],

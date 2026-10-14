@@ -5,7 +5,7 @@ import {
 } from '../candidates/resume-file.js';
 
 /**
- * The signed agreement is one PDF (T-704, D-048). It follows the resume file rules (D-023): the
+ * The signed agreement is one PDF (T-704, D-050). It follows the resume file rules (D-023): the
  * type is checked by extension **and** first bytes, the stored MIME type comes from that check,
  * and the size limit is the same 2 MB; only the allow-list is narrower (no DOC or DOCX).
  */

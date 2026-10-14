@@ -38,7 +38,7 @@ export type AgreementDownload = {
 };
 
 /**
- * A vendor's signed agreement (T-704, D-048): one PDF on the vendor row, written through
+ * A vendor's signed agreement (T-704, D-050): one PDF on the vendor row, written through
  * `FileStorageService` under the resume rules (D-023). Upload needs an active vendor in the
  * caller's scope (the route allows Owner and Manager); download needs a vendor in scope, archived
  * or not (Owner, Manager and Accounts). Out of scope is 404, before the file is looked at.
