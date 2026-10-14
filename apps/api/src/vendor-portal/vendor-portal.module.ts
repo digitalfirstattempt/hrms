@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
 import { CandidatesModule } from '../candidates/candidates.module.js';
+import { VendorPortalRequirementsController } from './vendor-portal-requirements.controller.js';
+import { VendorPortalRequirementsService } from './vendor-portal-requirements.service.js';
 import { VendorPortalController } from './vendor-portal.controller.js';
 import { VendorPortalService } from './vendor-portal.service.js';
 
 @Module({
   imports: [CandidatesModule],
-  controllers: [VendorPortalController],
-  providers: [VendorPortalService],
+  controllers: [VendorPortalController, VendorPortalRequirementsController],
+  providers: [VendorPortalService, VendorPortalRequirementsService],
 })
 export class VendorPortalModule {}

@@ -15,6 +15,9 @@ export type VendorPerformanceParams = NonNullable<operations["VendorsController_
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open vendor. */
 const VENDORS = "vendors";
 
+/** Shared requirements shown at once in the vendor sheet. */
+const REQUIREMENTS_PAGE_SIZE = 5;
+
 /** One page of vendors (`GET /vendors`). The previous page stays on screen while the next loads. */
 export function useVendors(params: VendorListParams) {
   return useQuery({
@@ -113,6 +116,41 @@ export function useUploadVendorAgreement(id: string) {
 export function useDownloadVendorAgreement(id: string) {
   return useMutation({
     mutationFn: () => unwrap(api.GET("/vendors/{id}/agreement", { params: { path: { id } }, parseAs: "blob" })),
+  });
+}
+
+/** The requirements shared with a vendor (`GET /vendors/:id/requirements`, T-705); Owner and Manager. */
+export function useVendorRequirements(id: string, page: number) {
+  return useQuery({
+    queryKey: [VENDORS, "requirements", id, page],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/requirements", { params: { path: { id }, query: { page, pageSize: REQUIREMENTS_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Open requirements to pick from when sharing a job (`GET /requirements?status=OPEN&q=`), at most a handful at once. */
+export function useRequirementOptions(q: string) {
+  return useQuery({
+    queryKey: [VENDORS, "requirement-options", q],
+    queryFn: () => unwrap(api.GET("/requirements", { params: { query: { status: "OPEN", q: q || undefined, page: 1, pageSize: 6 } } })),
+  });
+}
+
+/** Shares a requirement with the vendor (`POST /vendors/:id/requirements`). */
+export function useShareRequirement(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requirementId: string) => unwrap(api.POST("/vendors/{id}/requirements", { params: { path: { id } }, body: { requirementId } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "requirements", id] }),
+  });
+}
+
+/** Stops sharing a requirement with the vendor (`DELETE /vendors/:id/requirements/:requirementId`). */
+export function useUnshareRequirement(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requirementId: string) => unwrap(api.DELETE("/vendors/{id}/requirements/{requirementId}", { params: { path: { id, requirementId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "requirements", id] }),
   });
 }
 

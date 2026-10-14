@@ -17,6 +17,7 @@ import { formatReplacementDays } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
 import { VendorAgreement } from "./vendor-agreement";
 import { VendorLogin } from "./vendor-login";
+import { VendorRequirements } from "./vendor-requirements";
 import { VendorStatusBadge } from "./vendor-status-badge";
 
 /** One vendor in a right-hand sheet: every field. Edit and archive for the Owner and Managers. */
@@ -136,6 +137,8 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           ))}
         </dl>
         <VendorAgreement vendor={vendor} canWrite={canWrite} />
+        {/* Shared jobs name their clients, and Accounts has no requirements to see: Owner and Managers only. */}
+        {canWriteVendors(me.role) && <VendorRequirements vendor={vendor} canWrite={canWrite} />}
         <VendorLogin vendor={vendor} canWrite={canWrite} />
       </div>
       <ArchiveDialog

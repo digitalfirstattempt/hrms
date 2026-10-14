@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -31,6 +32,8 @@ import type { UploadedResume } from '../candidates/resume-file.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { AGREEMENT_MIME_TYPES } from './agreement-file.js';
 import { AgreementUploadInterceptor } from './agreement-upload.interceptor.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { AssignVendorRequirementDto } from './dto/assign-vendor-requirement.dto.js';
 import { CreateVendorDto } from './dto/create-vendor.dto.js';
 import { ListVendorsQuery } from './dto/list-vendors.query.js';
 import { UpdateVendorDto } from './dto/update-vendor.dto.js';
@@ -38,6 +41,10 @@ import {
   CreateVendorLoginDto,
   ResetVendorLoginDto,
 } from './dto/vendor-login.dto.js';
+import {
+  VendorRequirementPage,
+  VendorRequirementResponse,
+} from './dto/vendor-requirement.response.js';
 import { VendorPerformancePage } from './dto/vendor-performance.response.js';
 import {
   VendorAgreementResponse,
@@ -45,6 +52,7 @@ import {
   VendorResponse,
 } from './dto/vendor.response.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
+import { VendorRequirementsService } from './vendor-requirements.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorsService } from './vendors.service.js';
 
@@ -60,6 +68,7 @@ export class VendorsController {
     private readonly vendors: VendorsService,
     private readonly performance: VendorPerformanceService,
     private readonly agreements: VendorAgreementService,
+    private readonly sharedRequirements: VendorRequirementsService,
   ) {}
 
   @Get()
@@ -185,6 +194,51 @@ export class VendorsController {
       length: file.sizeBytes,
       disposition: attachmentDisposition(file.fileName),
     });
+  }
+
+  /** The requirements shared with the vendor (T-705, D-049): Owner and Manager, within their scope. */
+  @Get(':id/requirements')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: VendorRequirementPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  listRequirements(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorRequirementPage> {
+    return this.sharedRequirements.list(user, id, query);
+  }
+
+  /** Shares a requirement with the vendor, so the portal lists it and lets the vendor download its JD. */
+  @Post(':id/requirements')
+  @Roles('BOSS', 'MANAGER')
+  @ApiCreatedResponse({ type: VendorRequirementResponse })
+  @ApiBadRequestResponse({ description: 'Invalid requirement id.' })
+  @ApiNotFoundResponse({
+    description: 'The vendor or the requirement was not found in your scope.',
+  })
+  @ApiConflictResponse({ description: 'Already shared with this vendor.' })
+  assignRequirement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: AssignVendorRequirementDto,
+  ): Promise<VendorRequirementResponse> {
+    return this.sharedRequirements.assign(user, id, body.requirementId);
+  }
+
+  /** Stops sharing a requirement with the vendor. */
+  @Delete(':id/requirements/:requirementId')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: VendorRequirementResponse })
+  @ApiNotFoundResponse({
+    description: 'Not found, or not shared with this vendor.',
+  })
+  unassignRequirement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('requirementId', ParseUUIDPipe) requirementId: string,
+  ): Promise<VendorRequirementResponse> {
+    return this.sharedRequirements.unassign(user, id, requirementId);
   }
 
   /** Gives the vendor its portal login (T-701). One per vendor. */

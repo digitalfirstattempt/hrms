@@ -126,6 +126,60 @@ test("a vendor submits a candidate with a resume and sees only their own submiss
   await otherContext.close();
 });
 
+test("a Manager shares a requirement with a vendor; the vendor sees the job and downloads the JD, never the client", async ({ page, browser }) => {
+  await signInAs(page, "MANAGER");
+  const tag = randomUUID().slice(0, 8);
+  const clientName = `Deepa Textiles ${tag}`;
+  const title = `Sales executive ${tag}`;
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), path).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const client = await post("/clients", { name: clientName });
+  await post("/requirements", { clientId: client.id, title, openings: 2, location: "Surat", description: "Field sales of fabrics.\nTwo years of experience." });
+  const first = await createVendorWithLogin(page, "R1");
+  const second = await createVendorWithLogin(page, "R2");
+
+  // Staff share the job from the vendor's sheet.
+  await page.goto(`/vendors?q=${encodeURIComponent(first.name)}`);
+  await page.getByRole("button", { name: first.name }).click();
+  const sheet = page.getByRole("dialog", { name: first.name });
+  await expect(sheet.getByText("No requirements shared yet.")).toBeVisible();
+  await sheet.getByRole("button", { name: "Assign requirement" }).click();
+  await sheet.getByRole("searchbox", { name: "Search open requirements" }).fill(title);
+  await sheet.getByRole("button", { name: `Share ${title}` }).click();
+  await expect(page.getByText(`${title} shared with ${first.name}.`)).toBeVisible();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(sheet.getByText(title)).toBeVisible();
+  await expect(sheet.getByText(clientName)).toBeVisible();
+
+  // The vendor sees the job, its location and text, but no client; the JD downloads as a text file.
+  const { context, page: vendor } = await vendorPage(browser, first);
+  const card = vendor.getByRole("article", { name: title });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Surat");
+  await card.getByText("Show job description").click();
+  await expect(card).toContainText("Field sales of fabrics.");
+  await expect(vendor.getByText(clientName)).toHaveCount(0);
+  const [download] = await Promise.all([vendor.waitForEvent("download"), card.getByRole("button", { name: `Download JD for ${title}` }).click()]);
+  expect(download.suggestedFilename()).toBe(`${title}-JD.txt`);
+
+  // Another vendor sees nothing of it.
+  const { context: otherContext, page: other } = await vendorPage(browser, second);
+  await expect(other.getByText("No requirements assigned yet")).toBeVisible();
+  await expect(other.getByText(title)).toHaveCount(0);
+
+  // Staff stop sharing: it leaves the vendor's list.
+  await sheet.getByRole("button", { name: `Stop sharing ${title}` }).click();
+  await expect(page.getByText(`${title} is no longer shared with ${first.name}.`)).toBeVisible();
+  await vendor.reload();
+  await expect(vendor.getByText("No requirements assigned yet")).toBeVisible();
+
+  await context.close();
+  await otherContext.close();
+});
+
 test("a signed-in staff member is sent to the vendor sign-in, and the vendor sign-in says what is wrong", async ({ page }) => {
   await signInAs(page, "BOSS");
   await page.goto("/vendor");

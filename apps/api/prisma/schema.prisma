@@ -168,6 +168,7 @@ model User {
   ownedLeads             Lead[]                  @relation("LeadOwner")
   ownedVendors           Vendor[]                @relation("VendorOwner")
   createdVendors         Vendor[]                @relation("VendorCreatedBy")
+  vendorAssignmentsMade  VendorRequirement[]     @relation("VendorRequirementAssignedBy")
   vendorLoginsMade       VendorUser[]            @relation("VendorUserCreatedBy")
   convertedLeads         Lead[]                  @relation("LeadConvertedBy")
   attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
@@ -286,10 +287,12 @@ model Requirement {
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 
-  client      Client                  @relation(fields: [clientId], references: [id])
-  createdBy   User                    @relation("RequirementCreatedBy", fields: [createdById], references: [id])
-  assignments RequirementAssignment[]
-  submissions Submission[]
+  client            Client                  @relation(fields: [clientId], references: [id])
+  createdBy         User                    @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  assignments       RequirementAssignment[]
+  submissions       Submission[]
+  /// Vendors this requirement is shared with (T-705, D-049).
+  vendorAssignments VendorRequirement[]
 
   @@index([clientId])
   @@index([createdById])
@@ -1163,10 +1166,12 @@ model Vendor {
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
-  owner      User        @relation("VendorOwner", fields: [ownerId], references: [id])
-  createdBy  User        @relation("VendorCreatedBy", fields: [createdById], references: [id])
-  login      VendorUser?
-  candidates Candidate[]
+  owner        User                @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy    User                @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login        VendorUser?
+  candidates   Candidate[]
+  /// Requirements shared with this vendor (T-705, D-049).
+  requirements VendorRequirement[]
 
   @@index([ownerId])
   @@index([createdById])
@@ -1192,4 +1197,25 @@ model VendorUser {
 
   @@index([createdById])
   @@map("vendor_users")
+}
+
+/// A requirement shared with a vendor (T-705, D-049): the vendor portal lists and downloads the job
+/// text of the requirements assigned to it, and nothing else. A link, so it is deleted to unassign
+/// (like `RequirementAssignment`).
+model VendorRequirement {
+  id            String   @id @default(uuid())
+  vendorId      String
+  requirementId String
+  assignedById  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  vendor      Vendor      @relation(fields: [vendorId], references: [id])
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  assignedBy  User        @relation("VendorRequirementAssignedBy", fields: [assignedById], references: [id])
+
+  @@unique([vendorId, requirementId])
+  @@index([requirementId])
+  @@index([assignedById])
+  @@map("vendor_requirements")
 }

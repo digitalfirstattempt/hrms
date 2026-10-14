@@ -32,6 +32,7 @@ import {
   taskScope,
   userEditScope,
   vendorCandidateScope,
+  vendorRequirementScope,
   vendorScope,
 } from './../src/common/data-scope.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -724,6 +725,7 @@ describe('Data scope role matrix (e2e)', () => {
     );
     await prisma.submission.deleteMany(where('id', created.submissionIds));
     await prisma.candidate.deleteMany(where('ownerId', userIds));
+    await prisma.vendorRequirement.deleteMany(where('assignedById', userIds));
     await prisma.vendorUser.deleteMany(where('createdById', userIds));
     await prisma.vendor.deleteMany(where('createdById', userIds));
     await prisma.requirementAssignment.deleteMany(
@@ -1906,6 +1908,30 @@ describe('Data scope role matrix (e2e)', () => {
       expect(await seen(fx.vendorA)).toEqual([fx.vendCandA]);
       expect(await seen(fx.vendorB)).toEqual([fx.vendCandB]);
       // A vendor id nobody has sees nothing; a staff-owned candidate is in no vendor's scope.
+      expect(await seen(randomUUID())).toEqual([]);
+    });
+
+    it('vendorRequirementScope (T-705) shows a vendor exactly the requirements shared with it', async () => {
+      await prisma.vendorRequirement.create({
+        data: {
+          vendorId: fx.vendorA,
+          requirementId: fx.reqA,
+          assignedById: users.boss.id,
+        },
+      });
+      const all = [fx.reqA, fx.reqB];
+      const seen = async (vendorId: string) =>
+        (
+          await prisma.requirement.findMany({
+            where: {
+              AND: [vendorRequirementScope(vendorId), { id: { in: all } }],
+            },
+            select: { id: true },
+          })
+        ).map((r) => r.id);
+      expect(await seen(fx.vendorA)).toEqual([fx.reqA]);
+      // Another vendor and a vendor id nobody has see nothing; reqB is shared with no one.
+      expect(await seen(fx.vendorB)).toEqual([]);
       expect(await seen(randomUUID())).toEqual([]);
     });
 

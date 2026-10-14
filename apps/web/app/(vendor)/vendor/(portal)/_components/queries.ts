@@ -6,6 +6,8 @@ import { VENDOR_PORTAL } from "@/lib/vendor-session";
 
 export type VendorSubmission = components["schemas"]["VendorSubmissionResponse"];
 export type SubmitCandidateBody = components["schemas"]["SubmitCandidateDto"];
+export type AssignedRequirement = components["schemas"]["PortalRequirementResponse"];
+export type RequirementListParams = NonNullable<operations["VendorPortalRequirementsController_list"]["parameters"]["query"]>;
 export type SubmissionListParams = NonNullable<operations["VendorPortalController_list"]["parameters"]["query"]>;
 
 /** Every key of the vendor portal starts with this slug; `lib/vendor-session.ts` owns the session key under it. */
@@ -17,6 +19,22 @@ export function useSubmissions(params: SubmissionListParams) {
     queryKey: [...SUBMISSIONS, "list", params],
     queryFn: () => unwrap(api.GET("/vendor-portal/submissions", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the requirements assigned to the signed-in vendor (`GET /vendor-portal/requirements`, T-705). */
+export function useAssignedRequirements(params: RequirementListParams) {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "requirements", "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-portal/requirements", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A requirement's JD as a text blob (`GET /vendor-portal/requirements/:id/jd`), for a download link. */
+export function useDownloadJd() {
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.GET("/vendor-portal/requirements/{id}/jd", { params: { path: { id } }, parseAs: "blob" })),
   });
 }
 

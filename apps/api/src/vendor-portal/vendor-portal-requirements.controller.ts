@@ -1,0 +1,78 @@
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
+import {
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiProduces,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { VendorPortal } from '../auth/audience.decorator.js';
+import { CurrentVendor } from '../auth/current-vendor.decorator.js';
+import type { VendorSession } from '../auth/vendor-session.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
+import {
+  ListPortalRequirementsQuery,
+  PortalRequirementPage,
+  PortalRequirementResponse,
+} from './dto/portal-requirement.response.js';
+import { VendorPortalRequirementsService } from './vendor-portal-requirements.service.js';
+
+/**
+ * The requirements shared with the signed-in vendor (T-705, D-049): a list, one requirement and its
+ * JD as a text file. `@VendorPortal()` as for the submissions (a staff session is 401 here, a vendor
+ * session 401 on every staff route); no roles. A vendor sees the title, location and job text only,
+ * never the client; a requirement not shared with it is 404.
+ */
+@Controller('vendor-portal/requirements')
+@VendorPortal()
+export class VendorPortalRequirementsController {
+  constructor(private readonly requirements: VendorPortalRequirementsService) {}
+
+  @Get()
+  @ApiOkResponse({ type: PortalRequirementPage })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  list(
+    @CurrentVendor() vendor: VendorSession,
+    @Query() query: ListPortalRequirementsQuery,
+  ): Promise<PortalRequirementPage> {
+    return this.requirements.list(vendor, query);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: PortalRequirementResponse })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({ description: 'Not found or not shared with you.' })
+  findOne(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PortalRequirementResponse> {
+    return this.requirements.findOne(vendor, id);
+  }
+
+  /** The job description as a plain-text attachment. */
+  @Get(':id/jd')
+  @ApiProduces('text/plain')
+  @ApiOkResponse({
+    description: 'The job description, as a UTF-8 text attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({ description: 'Not found or not shared with you.' })
+  async jd(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    const file = await this.requirements.jd(vendor, id);
+    return new StreamableFile(file.content, {
+      type: 'text/plain; charset=utf-8',
+      length: file.content.length,
+      disposition: attachmentDisposition(file.fileName),
+    });
+  }
+}

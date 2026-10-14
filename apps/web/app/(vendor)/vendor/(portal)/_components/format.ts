@@ -22,6 +22,17 @@ export function noticeLabel(days: number) {
   return days === 0 ? "Can join at once" : `${days} days`;
 }
 
+/** The file name for a downloaded JD: the title without characters a file name cannot hold, plus "-JD.txt" (as the API's header). */
+export function jdFileName(title: string): string {
+  const base = Array.from(title, (ch) => (ch.charCodeAt(0) < 0x20 || /[\\/:*?"<>|]/.test(ch) ? " " : ch))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120)
+    .trim();
+  return `${base || "Job description"}-JD.txt`;
+}
+
 /** Experience in a table cell: "Fresher", "8 mos", "1 yr", "2 yrs 3 mos". */
 export function formatExperienceMonths(months: number | null) {
   if (months === null) return null;
