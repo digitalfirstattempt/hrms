@@ -1,0 +1,75 @@
+import type { InvoiceStanding } from '@fa/shared';
+import { toDbDate } from '../common/date-only.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+/**
+ * The `where` for each standing, the same order as `standingOf` (`gst.ts`): void; paid (settled =
+ * total); overdue (not paid, due before today); part paid (some settled, not overdue); open (none
+ * settled, not overdue). Settled is compared with the total column through Prisma's field
+ * references (`prisma.invoice.fields`).
+ */
+export function standingWhere(
+  standing: InvoiceStanding,
+  today: string,
+  fields: Prisma.InvoiceFieldRefs,
+): Prisma.InvoiceWhereInput {
+  const day = toDbDate(today);
+  const total = fields.totalPaise;
+  switch (standing) {
+    case 'VOID':
+      return { status: 'VOID' };
+    case 'PAID':
+      return { status: 'ISSUED', settledPaise: { equals: total } };
+    case 'OVERDUE':
+      return {
+        status: 'ISSUED',
+        settledPaise: { lt: total },
+        dueDate: { lt: day },
+      };
+    case 'PART_PAID':
+      return {
+        status: 'ISSUED',
+        settledPaise: { gt: 0, lt: total },
+        dueDate: { gte: day },
+      };
+    case 'OPEN':
+      return { status: 'ISSUED', settledPaise: 0, dueDate: { gte: day } };
+  }
+}
+
+/** What the invoice list and the dashboard total: issued invoices (void ones left out) as integer paise. */
+export type InvoiceTotals = { invoicedPaise: number; outstandingPaise: number };
+
+/**
+ * The one definition of "invoiced" and "outstanding" money (T-502, T-515): over the issued invoices
+ * that match `where`, invoiced = the sum of the totals and outstanding = invoiced less what is
+ * settled (cash plus TDS). The list totals on `/invoices` and the dashboard tiles both come from
+ * here, so they cannot differ.
+ */
+export async function invoiceTotals(
+  db: Pick<Prisma.TransactionClient, 'invoice'>,
+  where: Prisma.InvoiceWhereInput,
+): Promise<InvoiceTotals> {
+  const sum = await db.invoice.aggregate(totalsArgs(where));
+  return totalsOf(sum._sum);
+}
+
+/** The totals from an aggregate's `_sum`, for a caller that runs the aggregate inside its own `$transaction([...])`. */
+export function totalsOf(sum: {
+  totalPaise: number | null;
+  settledPaise: number | null;
+}): InvoiceTotals {
+  const invoicedPaise = sum.totalPaise ?? 0;
+  return {
+    invoicedPaise,
+    outstandingPaise: invoicedPaise - (sum.settledPaise ?? 0),
+  };
+}
+
+/** The aggregate `invoiceTotals` runs, for a caller that batches it into its own `$transaction([...])` (the list). */
+export function totalsArgs(where: Prisma.InvoiceWhereInput) {
+  return {
+    where: { AND: [where, { status: 'ISSUED' as const }] },
+    _sum: { totalPaise: true as const, settledPaise: true as const },
+  };
+}

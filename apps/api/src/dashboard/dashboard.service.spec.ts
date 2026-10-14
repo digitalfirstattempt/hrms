@@ -26,6 +26,11 @@ function setup() {
     expense: model(),
     payslip: model(),
     task: model(),
+    // The invoice sums answer 0 too; `fields` holds the column references the overdue filter compares.
+    invoice: {
+      aggregate: vi.fn().mockResolvedValue({ _sum: {} }),
+      fields: { totalPaise: 'totalPaise' },
+    },
   };
   const prisma = {
     $transaction: vi.fn((fn: (tx: typeof db) => unknown) => fn(db)),
@@ -79,6 +84,8 @@ describe('DashboardService', () => {
       'pendingExpenses',
       'payslipsThisMonth',
       'payslipsGrossThisMonth',
+      'invoicesOutstanding',
+      'invoicesOverdue',
     ]);
     expect(body.pipeline).toHaveLength(8);
   });
@@ -87,12 +94,14 @@ describe('DashboardService', () => {
     const { keys } = await keysFor('MANAGER');
     expect(keys).toContain('pendingExpenses');
     expect(keys.some((k) => k.startsWith('payslips'))).toBe(false);
+    expect(keys.some((k) => k.startsWith('invoices'))).toBe(false);
   });
 
   it('gives a TL neither expenses nor payroll', async () => {
     const { keys } = await keysFor('TL');
     expect(keys).not.toContain('pendingExpenses');
     expect(keys.some((k) => k.startsWith('payslips'))).toBe(false);
+    expect(keys.some((k) => k.startsWith('invoices'))).toBe(false);
   });
 
   it('gives a Recruiter their own tiles and the pipeline', async () => {
@@ -120,8 +129,44 @@ describe('DashboardService', () => {
       'PAISE',
       'COUNT',
       'PAISE',
+      'PAISE',
+      'PAISE',
     ]);
     expect(db.submission.groupBy).not.toHaveBeenCalled();
+  });
+
+  it('gives the Owner and Accounts the outstanding and overdue amounts, and nobody else', async () => {
+    for (const role of ['BOSS', 'ACCOUNTS'] as const) {
+      const { service, db } = setup();
+      // Outstanding first: 4,248,000 invoiced, 1,000,000 settled. Then the overdue ones.
+      db.invoice.aggregate
+        .mockResolvedValueOnce({
+          _sum: { totalPaise: 4_248_000, settledPaise: 1_000_000 },
+        })
+        .mockResolvedValueOnce({
+          _sum: { totalPaise: 1_180_000, settledPaise: 180_000 },
+        });
+      const body = await service.get({ id: ME, role }, NOW);
+      expect(body.tiles.find((t) => t.key === 'invoicesOutstanding')).toEqual({
+        key: 'invoicesOutstanding',
+        label: 'Outstanding invoices',
+        value: 3_248_000,
+        unit: 'PAISE',
+        href: '/invoices',
+      });
+      expect(body.tiles.find((t) => t.key === 'invoicesOverdue')).toEqual({
+        key: 'invoicesOverdue',
+        label: 'Overdue invoices',
+        value: 1_000_000,
+        unit: 'PAISE',
+        href: '/invoices?standing=OVERDUE',
+      });
+    }
+    for (const role of ['MANAGER', 'TL', 'RECRUITER'] as const) {
+      const { service, db } = setup();
+      await service.get({ id: ME, role }, NOW);
+      expect(db.invoice.aggregate).not.toHaveBeenCalled();
+    }
   });
 
   it('counts paise from the sums and turns a missing sum into 0', async () => {

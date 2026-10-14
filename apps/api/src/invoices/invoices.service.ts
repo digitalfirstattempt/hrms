@@ -41,6 +41,7 @@ import type {
 import type { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
 import type { ListInvoicesQuery } from './dto/list-invoices.query.js';
 import { invoiceCode } from './invoice-pdf.js';
+import { standingWhere, totalsArgs, totalsOf } from './invoice-totals.js';
 import {
   defaultDueDate,
   gstSplit,
@@ -373,39 +374,6 @@ type RaiseLine = {
 export class InvoicesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * The `where` for each standing, the same order as `standingOf`: void; paid (settled = total);
-   * overdue (not paid, due before today); part paid (some settled, not overdue); open (none settled,
-   * not overdue). Settled is compared with the total column through Prisma's field references.
-   */
-  private standingWhere(
-    standing: InvoiceStanding,
-    today: string,
-  ): Prisma.InvoiceWhereInput {
-    const day = toDbDate(today);
-    const total = this.prisma.invoice.fields.totalPaise;
-    switch (standing) {
-      case 'VOID':
-        return { status: 'VOID' };
-      case 'PAID':
-        return { status: 'ISSUED', settledPaise: { equals: total } };
-      case 'OVERDUE':
-        return {
-          status: 'ISSUED',
-          settledPaise: { lt: total },
-          dueDate: { lt: day },
-        };
-      case 'PART_PAID':
-        return {
-          status: 'ISSUED',
-          settledPaise: { gt: 0, lt: total },
-          dueDate: { gte: day },
-        };
-      case 'OPEN':
-        return { status: 'ISSUED', settledPaise: 0, dueDate: { gte: day } };
-    }
-  }
-
   /** Cash received and TDS withheld over an invoice's live payments. */
   private async paymentTotals(invoiceId: string): Promise<PaymentTotals> {
     const sum = await this.prisma.payment.aggregate({
@@ -427,7 +395,9 @@ export class InvoicesService {
     const filters: Prisma.InvoiceWhereInput[] = [invoiceScope(caller)];
     if (query.clientId) filters.push({ clientId: query.clientId });
     if (query.standing) {
-      filters.push(this.standingWhere(query.standing, today));
+      filters.push(
+        standingWhere(query.standing, today, this.prisma.invoice.fields),
+      );
     }
     if (query.outstanding) {
       filters.push({
@@ -459,9 +429,6 @@ export class InvoicesService {
       });
     }
     const where: Prisma.InvoiceWhereInput = { AND: filters };
-    const issued: Prisma.InvoiceWhereInput = {
-      AND: [where, { status: 'ISSUED' }],
-    };
     const [rows, total, sum] = await this.prisma.$transaction([
       this.prisma.invoice.findMany({
         where,
@@ -470,19 +437,14 @@ export class InvoicesService {
         ...pageArgs(query),
       }),
       this.prisma.invoice.count({ where }),
-      this.prisma.invoice.aggregate({
-        where: issued,
-        _sum: { totalPaise: true, settledPaise: true },
-      }),
+      this.prisma.invoice.aggregate(totalsArgs(where)),
     ]);
-    const invoicedPaise = sum._sum.totalPaise ?? 0;
     return {
       items: rows.map((row) => toSummary(row, today)),
       total,
       page: query.page,
       pageSize: query.pageSize,
-      invoicedPaise,
-      outstandingPaise: invoicedPaise - (sum._sum.settledPaise ?? 0),
+      ...totalsOf(sum._sum),
     };
   }
 
