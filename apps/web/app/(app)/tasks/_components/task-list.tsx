@@ -28,7 +28,7 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { useArchiveTask, useTasks, useUpdateTask, type Task, type TaskView } from "./queries";
-import { isUpdatingTask } from "./task-writes";
+import { addPendingTask, isUpdatingTask, NO_PENDING_TASKS, removePendingTask, type PendingTasks } from "./task-writes";
 
 const VIEW_LABEL: Record<TaskView, string> = {
   MINE: "Assigned to me",
@@ -60,6 +60,7 @@ export function TaskList({
 }) {
   const { data, isPending, error, isFetching } = useTasks({ kind: "TASK", view, status, q: q || undefined, page, pageSize });
   const update = useUpdateTask();
+  const [pending, setPending] = useState<PendingTasks>(NO_PENDING_TASKS);
   const archive = useArchiveTask();
   const [removing, setRemoving] = useState<Task | null>(null);
   const today = todayInIndia();
@@ -74,16 +75,19 @@ export function TaskList({
     onParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
   };
 
-  const setStatus = (task: Task, value: string) => {
+  // mutateAsync, not mutate: per-call callbacks of `mutate` only fire for the latest call, so an earlier task's toast would be lost.
+  const setStatus = async (task: Task, value: string) => {
     const next = TASK_STATUSES.find((s) => s === value);
-    if (!next || next === task.status || isUpdatingTask(update, task.id)) return;
-    update.mutate(
-      { id: task.id, body: { status: next } },
-      {
-        onSuccess: () => toast.success(`Marked ${TASK_STATUS_LABEL[next].toLowerCase()}.`),
-        onError: (e) => toast.error(errorMessage(e)),
-      },
-    );
+    if (!next || next === task.status || isUpdatingTask(pending, task.id)) return;
+    setPending((current) => addPendingTask(current, task.id));
+    try {
+      await update.mutateAsync({ id: task.id, body: { status: next } });
+      toast.success(`Marked ${TASK_STATUS_LABEL[next].toLowerCase()}.`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setPending((current) => removePendingTask(current, task.id));
+    }
   };
 
   const onRemove = () => {
@@ -190,7 +194,7 @@ export function TaskList({
                             <DropdownMenuLabel>Status</DropdownMenuLabel>
                             <DropdownMenuRadioGroup value={task.status} onValueChange={(v) => setStatus(task, v)}>
                               {TASK_STATUSES.map((s) => (
-                                <DropdownMenuRadioItem key={s} value={s} disabled={isUpdatingTask(update, task.id)}>
+                                <DropdownMenuRadioItem key={s} value={s} disabled={isUpdatingTask(pending, task.id)}>
                                   {TASK_STATUS_LABEL[s]}
                                 </DropdownMenuRadioItem>
                               ))}
