@@ -12,7 +12,7 @@ import { candidateCode } from "@/lib/codes";
 import { useAssignLead, type Lead } from "./queries";
 
 /**
- * "Assign to requirement" (T-309, D-047): put a lead forward for an open requirement you work on.
+ * "Assign to requirement" (T-309, D-054): put a lead forward for an open requirement you work on.
  * An open lead becomes a candidate first, in the same step; the candidate starts at Interested.
  */
 export function AssignLeadSheet({ lead, onOpenChange }: { lead: Lead | null; onOpenChange: (open: boolean) => void }) {

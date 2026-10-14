@@ -116,7 +116,7 @@ export class SubmissionsService {
    * the first stage-log row (null → Interested) with it. The candidate and the requirement must
    * be active and in the caller's scope, and the requirement open (else 400). One submission per
    * candidate per requirement, whoever owns the first (409). Pass a transaction client as `db`
-   * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-047),
+   * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-054),
    * and a `note` to put on the first log row.
    */
   async create(

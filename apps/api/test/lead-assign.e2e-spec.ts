@@ -45,7 +45,7 @@ type Submission = {
 };
 type Assigned = { lead: Lead; submission: Submission };
 
-// T-309 (D-047): assign a lead to a requirement: convert it and put the candidate forward at
+// T-309 (D-054): assign a lead to a requirement: convert it and put the candidate forward at
 // INTERESTED in one transaction, logging the stage.
 describe('Lead assign (e2e)', () => {
   let app: INestApplication;

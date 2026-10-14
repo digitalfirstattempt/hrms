@@ -260,7 +260,7 @@ export class LeadsService {
   }
 
   /**
-   * Puts a lead forward for a requirement (T-309, D-047) in one transaction: an open lead is
+   * Puts a lead forward for a requirement (T-309, D-054) in one transaction: an open lead is
    * converted first (as `convert`), then its candidate gets a submission at `INTERESTED` owned
    * by the caller, with the first stage-log row (`SubmissionsService.create`). A lead converted
    * earlier is assigned through its existing candidate. The requirement must be open and in the
