@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -75,10 +76,15 @@ describe('VendorsService', () => {
     update: vi.fn(),
   };
   const user = { findFirst: vi.fn() };
+  const queryRaw = vi.fn();
+  const tx = { vendor, $queryRaw: queryRaw };
   const prisma = {
     vendor,
     user,
-    $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
+    // The array form (list: findMany + count) and the callback form (update: lock, then write).
+    $transaction: vi.fn((arg: unknown[] | ((t: typeof tx) => unknown)) =>
+      typeof arg === 'function' ? arg(tx) : Promise.all(arg),
+    ),
   } as unknown as PrismaService;
   let service: VendorsService;
 
@@ -152,6 +158,53 @@ describe('VendorsService', () => {
     // Writes look for an active vendor inside the scope.
     expect(vendor.findFirst.mock.calls[1][0].where).toEqual({
       AND: [{ id: 'v-9' }, { archivedAt: null }, { ownerId: manager.id }],
+    });
+  });
+
+  describe('update', () => {
+    beforeEach(() => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      queryRaw.mockResolvedValue([{ ownerId: manager.id }]);
+      vendor.update.mockResolvedValue(row);
+    });
+
+    it('a Manager edit leaves ownerId out of the write unless the body names it', async () => {
+      await service.update(manager, 'v-1', { city: 'Delhi' });
+      const data = vendor.update.mock.calls[0][0].data;
+      expect(data).toEqual({ city: 'Delhi', ownerId: undefined });
+      expect(user.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('the Owner moves a vendor only when the body names a manager', async () => {
+      user.findFirst.mockResolvedValue({ id: 'mgr-2' });
+      queryRaw.mockResolvedValue([{ ownerId: manager.id }]);
+      await service.update(boss, 'v-1', { ownerId: 'mgr-2' });
+      expect(vendor.update.mock.calls[0][0].data).toMatchObject({
+        ownerId: 'mgr-2',
+      });
+    });
+
+    it('locks the vendor row before it writes', async () => {
+      await service.update(manager, 'v-1', { city: 'Delhi' });
+      expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        vendor.update.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('a vendor archived before the lock is a 404 and nothing is written', async () => {
+      queryRaw.mockResolvedValue([]);
+      await expect(
+        service.update(manager, 'v-1', { city: 'Delhi' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(vendor.update).not.toHaveBeenCalled();
+    });
+
+    it('a vendor given to another manager after the scope check is a 409 and nothing is written', async () => {
+      queryRaw.mockResolvedValue([{ ownerId: 'mgr-2' }]);
+      await expect(
+        service.update(manager, 'v-1', { ownerId: manager.id }),
+      ).rejects.toThrow(ConflictException);
+      expect(vendor.update).not.toHaveBeenCalled();
     });
   });
 

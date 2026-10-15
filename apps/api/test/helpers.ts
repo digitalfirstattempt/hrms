@@ -114,3 +114,47 @@ export async function sessionFor(user: { id: string; email: string }) {
   cookies.set(user.id, cookie);
   return cookie;
 }
+
+/**
+ * Runs a change to a row while an API request is parked behind that row's `FOR UPDATE` lock, the
+ * interleaving a race produces but without the luck (T-714). It locks the row, fires the request,
+ * waits until the database shows a backend blocked by this transaction, runs `change` in the same
+ * transaction, commits, and returns the request's response. The request therefore passed its
+ * checks before the change and writes after it.
+ */
+export async function changeBehindLock(
+  prisma: PrismaService,
+  table: 'clients' | 'vendors',
+  id: string,
+  change: (tx: Prisma.TransactionClient) => Promise<unknown>,
+  fire: () => PromiseLike<request.Response>,
+): Promise<request.Response> {
+  let response: Promise<request.Response> | undefined;
+  await prisma.$transaction(
+    async (tx) => {
+      const [{ pid }] = await tx.$queryRaw<
+        { pid: number }[]
+      >`SELECT pg_backend_pid()::int AS pid`;
+      if (table === 'clients') {
+        await tx.$queryRaw`SELECT "id" FROM "clients" WHERE "id" = ${id} FOR UPDATE`;
+      } else {
+        await tx.$queryRaw`SELECT "id" FROM "vendors" WHERE "id" = ${id} FOR UPDATE`;
+      }
+      response = Promise.resolve(fire());
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND ${pid} = ANY(pg_blocking_pids(pid))`;
+        if (n > 0) break;
+        if (Date.now() > deadline) {
+          throw new Error('The request never waited on the row lock.');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await change(tx);
+    },
+    { timeout: 20_000 },
+  );
+  return response!;
+}

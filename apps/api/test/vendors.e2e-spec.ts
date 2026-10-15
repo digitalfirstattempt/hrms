@@ -3,7 +3,13 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  changeBehindLock,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 /** A random Indian mobile number in its stored form (10 digits). */
 function randomPhone(): string {
@@ -353,6 +359,52 @@ describe('Vendors (e2e)', () => {
       expect((await get(managerCookie, `/vendors/${vendor.id}`)).status).toBe(
         404,
       );
+    });
+
+    it("a Manager's edit that waits behind the Owner's reassignment is a 409, not a write-back (T-714)", async () => {
+      const { manager, otherManager, managerCookie } = await org();
+      const vendor = await addVendor(managerCookie);
+      const res = await changeBehindLock(
+        prisma,
+        'vendors',
+        vendor.id,
+        (tx) =>
+          tx.vendor.update({
+            where: { id: vendor.id },
+            data: { ownerId: otherManager.id },
+          }),
+        () =>
+          patch(managerCookie, `/vendors/${vendor.id}`, {
+            ownerId: manager.id,
+            city: 'Overwrite',
+          }),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(409);
+      expect(res.body.message).toBe(
+        'This vendor was changed by someone else. Reload and try again.',
+      );
+      const after = await prisma.vendor.findUniqueOrThrow({
+        where: { id: vendor.id },
+        select: { ownerId: true, city: true },
+      });
+      expect(after).toEqual({ ownerId: otherManager.id, city: 'Pune' });
+    });
+
+    it('a vendor archived while an edit waits is a 404', async () => {
+      const { managerCookie } = await org();
+      const vendor = await addVendor(managerCookie);
+      const res = await changeBehindLock(
+        prisma,
+        'vendors',
+        vendor.id,
+        (tx) =>
+          tx.vendor.update({
+            where: { id: vendor.id },
+            data: { archivedAt: new Date() },
+          }),
+        () => patch(managerCookie, `/vendors/${vendor.id}`, { city: 'X' }),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(404);
     });
 
     it('another manager gets 404 on edit and archive', async () => {
