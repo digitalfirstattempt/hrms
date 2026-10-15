@@ -556,6 +556,10 @@ describe('Reports (e2e, T-602)', () => {
     expect((await get({ from: '2026-13-40' })).status).toBe(400);
     expect((await get({ to: 'yesterday' })).status).toBe(400);
     expect((await get({ page: 0 })).status).toBe(400);
+    const tooFar = await get({ page: 10_001 });
+    expect(tooFar.status).toBe(400);
+    expect(JSON.stringify(tooFar.body)).toContain('Page can be at most 10000.');
+    expect((await get({ page: 1e20 })).status).toBe(400);
     expect((await get({ pageSize: 101 })).status).toBe(400);
     expect((await get({ sort: 'name' })).status).toBe(400);
     const reversed = await get({ from: '2026-10-10', to: '2026-10-01' });
