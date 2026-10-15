@@ -5,5 +5,6 @@ import { SubmissionsService } from './submissions.service.js';
 @Module({
   controllers: [SubmissionsController],
   providers: [SubmissionsService],
+  exports: [SubmissionsService],
 })
 export class SubmissionsModule {}

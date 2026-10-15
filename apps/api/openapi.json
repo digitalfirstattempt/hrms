@@ -1506,6 +1506,55 @@
         ]
       }
     },
+    "/leads/{id}/assign": {
+      "post": {
+        "operationId": "LeadsController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignLeadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadAssignResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The requirement is not open or not yours to work on, or the candidate is not yours to put forward."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement."
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      }
+    },
     "/submissions": {
       "get": {
         "operationId": "SubmissionsController_list",
@@ -7574,6 +7623,18 @@
           }
         }
       },
+      "AssignLeadDto": {
+        "type": "object",
+        "properties": {
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "requirementId"
+        ]
+      },
       "SubmissionCandidateSummary": {
         "type": "object",
         "properties": {
@@ -7701,6 +7762,21 @@
           "requirement",
           "owner",
           "createdAt"
+        ]
+      },
+      "LeadAssignResponse": {
+        "type": "object",
+        "properties": {
+          "lead": {
+            "$ref": "#/components/schemas/LeadResponse"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/SubmissionResponse"
+          }
+        },
+        "required": [
+          "lead",
+          "submission"
         ]
       },
       "SubmissionPage": {

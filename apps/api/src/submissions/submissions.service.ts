@@ -115,13 +115,17 @@ export class SubmissionsService {
    * Puts a candidate forward for a requirement at `INTERESTED`, owned by the caller, and writes
    * the first stage-log row (null → Interested) with it. The candidate and the requirement must
    * be active and in the caller's scope, and the requirement open (else 400). One submission per
-   * candidate per requirement, whoever owns the first (409).
+   * candidate per requirement, whoever owns the first (409). Pass a transaction client as `db`
+   * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-054),
+   * and a `note` to put on the first log row.
    */
   async create(
     caller: Caller,
     dto: CreateSubmissionDto,
+    db: Prisma.TransactionClient = this.prisma,
+    note: string | null = null,
   ): Promise<SubmissionResponse> {
-    const candidate = await this.prisma.candidate.findFirst({
+    const candidate = await db.candidate.findFirst({
       where: {
         AND: [
           { id: dto.candidateId },
@@ -132,7 +136,7 @@ export class SubmissionsService {
       select: { id: true },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
-    const requirement = await this.prisma.requirement.findFirst({
+    const requirement = await db.requirement.findFirst({
       where: {
         AND: [
           { id: dto.requirementId },
@@ -146,14 +150,14 @@ export class SubmissionsService {
     if (requirement.status !== 'OPEN') {
       throw new BadRequestException(NOT_OPEN);
     }
-    const existing = await this.prisma.submission.findFirst({
+    const existing = await db.submission.findFirst({
       where: { candidateId: candidate.id, requirementId: requirement.id },
       select: { id: true },
     });
     if (existing) throw new ConflictException(ALREADY_SUBMITTED);
 
     try {
-      const row = await this.prisma.submission.create({
+      const row = await db.submission.create({
         data: {
           candidateId: candidate.id,
           requirementId: requirement.id,
@@ -164,6 +168,7 @@ export class SubmissionsService {
               fromStage: null,
               toStage: 'INTERESTED',
               changedById: caller.id,
+              note,
             },
           },
         },

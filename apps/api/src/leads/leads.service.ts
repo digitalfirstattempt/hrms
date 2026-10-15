@@ -18,7 +18,10 @@ import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SubmissionsService } from '../submissions/submissions.service.js';
+import type { AssignLeadDto } from './dto/assign-lead.dto.js';
 import { CreateLeadDto } from './dto/create-lead.dto.js';
+import type { LeadAssignResponse } from './dto/lead-assign.response.js';
 import type {
   LeadImportRejected,
   LeadImportResponse,
@@ -58,6 +61,8 @@ const NOT_FOUND = 'This lead was not found.';
 export const LEAD_PHONE_TAKEN = 'A lead with this phone number already exists.';
 export const ALREADY_CONVERTED =
   'This lead is already a candidate. Edit the candidate instead.';
+/** The note on the first stage-log row of a submission made by assigning a lead. */
+export const ASSIGNED_FROM_LEAD = 'Assigned from the lead bank.';
 
 /** The fields of `LeadResponse`. Every role that may see a lead sees all of them. */
 const LEAD_SELECT = {
@@ -143,6 +148,7 @@ export class LeadsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly candidates: CandidatesService,
+    private readonly submissions: SubmissionsService,
   ) {}
 
   /** Leads in the caller's scope, newest first. Archived ones are left out. */
@@ -246,40 +252,39 @@ export class LeadsService {
   async convert(caller: Caller, id: string): Promise<LeadResponse> {
     await this.findInScope(caller, id);
     return this.prisma.$transaction(async (tx) => {
-      // Row lock: Prisma can't express FOR UPDATE.
-      const [locked] = await tx.$queryRaw<{ candidateId: string | null }[]>`
-        SELECT "candidateId" FROM "leads"
-        WHERE "id" = ${id} AND "archivedAt" IS NULL
-        FOR UPDATE`;
-      if (!locked) throw new NotFoundException(NOT_FOUND);
+      const locked = await this.lockActiveLead(tx, id);
       if (locked.candidateId) throw new ConflictException(ALREADY_CONVERTED);
-      const lead = await tx.lead.findUniqueOrThrow({
-        where: { id },
-        select: {
-          name: true,
-          phone: true,
-          email: true,
-          skills: true,
-          experienceMonths: true,
-          location: true,
-          notes: true,
-        },
-      });
-      const candidate = await this.candidates.create(
+      await this.convertLocked(caller, tx, id);
+      return this.readLead(tx, id);
+    });
+  }
+
+  /**
+   * Puts a lead forward for a requirement (T-309, D-054) in one transaction: an open lead is
+   * converted first (as `convert`), then its candidate gets a submission at `INTERESTED` owned
+   * by the caller, with the first stage-log row (`SubmissionsService.create`). A lead converted
+   * earlier is assigned through its existing candidate. The requirement must be open and in the
+   * caller's scope (400), the candidate the caller's to put forward (400), and a second
+   * submission for the same pair is 409. Any refusal rolls everything back, so a failed assign
+   * never leaves the lead converted.
+   */
+  async assign(
+    caller: Caller,
+    id: string,
+    dto: AssignLeadDto,
+  ): Promise<LeadAssignResponse> {
+    await this.findInScope(caller, id);
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockActiveLead(tx, id);
+      const candidateId =
+        locked.candidateId ?? (await this.convertLocked(caller, tx, id));
+      const submission = await this.submissions.create(
         caller,
-        candidateFromLead(lead),
+        { candidateId, requirementId: dto.requirementId },
         tx,
+        ASSIGNED_FROM_LEAD,
       );
-      const row = await tx.lead.update({
-        where: { id },
-        data: {
-          candidateId: candidate.id,
-          convertedAt: new Date(),
-          convertedById: caller.id,
-        },
-        select: LEAD_SELECT,
-      });
-      return toResponse(row);
+      return { lead: await this.readLead(tx, id), submission };
     });
   }
 
@@ -423,6 +428,61 @@ export class LeadsService {
         ? { code: 'INVALID_PHONE' as const }
         : {}),
     };
+  }
+
+  /** Locks an active lead's row (Prisma can't express FOR UPDATE), so two writers can't both convert it. 404 when gone or archived. */
+  private async lockActiveLead(tx: Prisma.TransactionClient, id: string) {
+    const [locked] = await tx.$queryRaw<{ candidateId: string | null }[]>`
+      SELECT "candidateId" FROM "leads"
+      WHERE "id" = ${id} AND "archivedAt" IS NULL
+      FOR UPDATE`;
+    if (!locked) throw new NotFoundException(NOT_FOUND);
+    return locked;
+  }
+
+  /** Creates the candidate for a locked, open lead and links the two; returns the candidate's id. */
+  private async convertLocked(
+    caller: Caller,
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<string> {
+    const lead = await tx.lead.findUniqueOrThrow({
+      where: { id },
+      select: {
+        name: true,
+        phone: true,
+        email: true,
+        skills: true,
+        experienceMonths: true,
+        location: true,
+        notes: true,
+      },
+    });
+    const candidate = await this.candidates.create(
+      caller,
+      candidateFromLead(lead),
+      tx,
+    );
+    await tx.lead.update({
+      where: { id },
+      data: {
+        candidateId: candidate.id,
+        convertedAt: new Date(),
+        convertedById: caller.id,
+      },
+    });
+    return candidate.id;
+  }
+
+  private async readLead(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<LeadResponse> {
+    const row = await tx.lead.findUniqueOrThrow({
+      where: { id },
+      select: LEAD_SELECT,
+    });
+    return toResponse(row);
   }
 
   /** An active lead the caller can see, or 404 (out of scope looks like missing). */

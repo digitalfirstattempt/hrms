@@ -74,13 +74,3 @@ export function useCandidateOptions(q: string) {
     placeholderData: keepPreviousData,
   });
 }
-
-/** Open requirements the caller works on matching `q`, for the add picker (`GET /requirements`). */
-export function useRequirementOptions(q: string) {
-  return useQuery({
-    queryKey: [...PIPELINE, "requirement-options", q],
-    queryFn: () =>
-      unwrap(api.GET("/requirements", { params: { query: { q: q || undefined, status: "OPEN", pageSize: PICKER_SIZE } } })),
-    placeholderData: keepPreviousData,
-  });
-}

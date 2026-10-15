@@ -181,12 +181,44 @@ describe('SubmissionsService', () => {
                 fromStage: null,
                 toStage: 'INTERESTED',
                 changedById: ME,
+                note: null,
               },
             },
           },
         }),
       );
       expect(res.stage).toBe('INTERESTED');
+    });
+
+    it('works inside the caller’s transaction and writes the note on the first log row', async () => {
+      const own = {
+        candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
+        requirement: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ id: REQUIREMENT, status: 'OPEN' }),
+        },
+        submission: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue(row()),
+        },
+      };
+      await service.create(
+        as('TL'),
+        { candidateId: CANDIDATE, requirementId: REQUIREMENT },
+        own as never,
+        'From the lead bank.',
+      );
+      expect(prisma.submission.create).not.toHaveBeenCalled();
+      expect(own.submission.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            stageChanges: {
+              create: expect.objectContaining({ note: 'From the lead bank.' }),
+            },
+          }),
+        }),
+      );
     });
 
     it('refuses a candidate outside the caller’s scope (400)', async () => {
