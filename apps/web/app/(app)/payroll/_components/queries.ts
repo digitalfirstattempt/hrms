@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { saveBlob } from "@/lib/save-blob";
 import { payslipFileName } from "./format";
 
 export type Payslip = components["schemas"]["PayslipResponse"];
@@ -47,13 +48,7 @@ export function useDownloadPayslip() {
   return useMutation({
     mutationFn: async (payslip: Payslip) => {
       const blob = await unwrap(api.GET("/payslips/{id}/pdf", { params: { path: { id: payslip.id } }, parseAs: "blob" }));
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = payslipFileName(payslip.code, payslip.month);
-      link.click();
-      // Let the click start the download before the URL goes away.
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      saveBlob(blob, payslipFileName(payslip.code, payslip.month));
     },
   });
 }

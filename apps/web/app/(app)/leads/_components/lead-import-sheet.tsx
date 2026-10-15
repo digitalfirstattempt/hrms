@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { saveBlob } from "@/lib/save-blob";
 import { useImportLeads, type LeadImportResult } from "./queries";
 
 const TEMPLATE = "name,phone,source,email,skills,experience_months,location,notes\n";
@@ -24,12 +25,7 @@ function importSummary(result: LeadImportResult) {
 
 /** Downloads the header row as a ready-to-fill CSV. */
 function downloadTemplate() {
-  const url = URL.createObjectURL(new Blob([TEMPLATE], { type: "text/csv" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "leads-template.csv";
-  link.click();
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([TEMPLATE], { type: "text/csv" }), "leads-template.csv");
 }
 
 /**
