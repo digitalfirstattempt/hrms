@@ -9,6 +9,9 @@ const BASE = "http://same-origin.invalid";
 export function safeNextPath(value: string | undefined): string {
   if (!value?.startsWith("/")) return DEFAULT_PATH;
   const url = new URL(value, BASE);
-  if (url.origin !== BASE || url.pathname === "/login") return DEFAULT_PATH;
-  return url.pathname + url.search + url.hash;
+  if (url.origin !== BASE || url.pathname.replace(/\/+$/, "") === "/login") return DEFAULT_PATH;
+  const path = url.pathname + url.search + url.hash;
+  // Dot segments can collapse into a protocol-relative URL: `/.//evil.com` resolves to the path `//evil.com`.
+  if (path.startsWith("//")) return DEFAULT_PATH;
+  return path;
 }
