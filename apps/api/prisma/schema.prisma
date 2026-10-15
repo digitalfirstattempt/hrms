@@ -151,6 +151,10 @@ model User {
   joiningChanges         JoiningChange[]         @relation("JoiningChangeBy")
   salaryChanges          SalaryChange[]          @relation("SalaryChangeUser")
   salaryChangesMade      SalaryChange[]          @relation("SalaryChangeBy")
+  userChanges            UserChange[]            @relation("UserChangeUser")
+  userChangesMade        UserChange[]            @relation("UserChangeBy")
+  userChangesFromLine    UserChange[]            @relation("UserChangeFromLine")
+  userChangesToLine      UserChange[]            @relation("UserChangeToLine")
   employeeDocuments      EmployeeDocument[]      @relation("EmployeeDocumentOwner")
   documentsUploaded      EmployeeDocument[]      @relation("EmployeeDocumentUploadedBy")
   documentsArchived      EmployeeDocument[]      @relation("EmployeeDocumentArchivedBy")
@@ -206,6 +210,40 @@ model SalaryChange {
   @@index([userId])
   @@index([changedById])
   @@map("salary_changes")
+}
+
+enum UserChangeKind {
+  ROLE
+  REPORTING_LINE
+  ARCHIVE
+}
+
+/// Audit log: one row per change to what decides a person's data scope (T-414, D-060): role, reporting line, archive.
+/// Written in the same transaction as the change. One `PATCH` that changes both role and line writes two rows.
+/// ROLE rows carry `fromRole`/`toRole`; REPORTING_LINE rows carry `fromReportsToId`/`toReportsToId` (either side null =
+/// no manager); an ARCHIVE row carries neither (the person went from active to archived at `createdAt`).
+model UserChange {
+  id              String         @id @default(uuid())
+  userId          String
+  kind            UserChangeKind
+  fromRole        Role?
+  toRole          Role?
+  fromReportsToId String?
+  toReportsToId   String?
+  changedById     String
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user          User  @relation("UserChangeUser", fields: [userId], references: [id])
+  changedBy     User  @relation("UserChangeBy", fields: [changedById], references: [id])
+  fromReportsTo User? @relation("UserChangeFromLine", fields: [fromReportsToId], references: [id], onDelete: Restrict)
+  toReportsTo   User? @relation("UserChangeToLine", fields: [toReportsToId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([changedById])
+  @@index([fromReportsToId])
+  @@index([toReportsToId])
+  @@map("user_changes")
 }
 
 /// A file kept on an employee (T-408, D-056): the file is on disk under `key` (FileStorageService, D-023), this row

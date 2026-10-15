@@ -101,6 +101,11 @@ describe('Employees (e2e)', () => {
         OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
       },
     });
+    await prisma.userChange.deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
+      },
+    });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -337,6 +342,138 @@ describe('Employees (e2e)', () => {
         .set('X-Requested-With', 'fetch')
         .send({ email: recA.email, password: PASSWORD })
         .expect(401);
+    });
+  });
+
+  describe('Change log (T-414, D-060)', () => {
+    const patch = (cookie: string, id: string, body: object) =>
+      http()
+        .patch(`/api/v1/employees/${id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body);
+
+    const log = (userId: string) =>
+      prisma.userChange.findMany({
+        where: { userId },
+        orderBy: [{ createdAt: 'asc' }, { kind: 'asc' }],
+        select: {
+          kind: true,
+          fromRole: true,
+          toRole: true,
+          fromReportsToId: true,
+          toReportsToId: true,
+          changedById: true,
+          createdAt: true,
+        },
+      });
+
+    it('a role change writes one ROLE row and, as the line moves with it, one REPORTING_LINE row', async () => {
+      const { boss, manager } = await branch();
+      const spare = await createDeepa('TL', manager.id);
+      const cookie = await sessionFor(boss);
+      const before = Date.now();
+      await patch(cookie, spare.id, {
+        role: 'MANAGER',
+        reportsToId: boss.id,
+      }).expect(200);
+      const rows = await log(spare.id);
+      expect(rows).toEqual([
+        {
+          kind: 'ROLE',
+          fromRole: 'TL',
+          toRole: 'MANAGER',
+          fromReportsToId: null,
+          toReportsToId: null,
+          changedById: boss.id,
+          createdAt: expect.any(Date),
+        },
+        {
+          kind: 'REPORTING_LINE',
+          fromRole: null,
+          toRole: null,
+          fromReportsToId: manager.id,
+          toReportsToId: boss.id,
+          changedById: boss.id,
+          createdAt: expect.any(Date),
+        },
+      ]);
+      for (const row of rows) {
+        expect(row.createdAt.getTime()).toBeGreaterThanOrEqual(before - 5000);
+      }
+    });
+
+    it('a manager move writes one REPORTING_LINE row, from the old line to the new one', async () => {
+      const { manager, tlA, tlB, recA } = await branch();
+      const cookie = await sessionFor(manager);
+      await patch(cookie, recA.id, { reportsToId: tlB.id }).expect(200);
+      expect(await log(recA.id)).toEqual([
+        {
+          kind: 'REPORTING_LINE',
+          fromRole: null,
+          toRole: null,
+          fromReportsToId: tlA.id,
+          toReportsToId: tlB.id,
+          changedById: manager.id,
+          createdAt: expect.any(Date),
+        },
+      ]);
+      await patch(cookie, recA.id, { reportsToId: tlA.id }).expect(200);
+      const rows = await log(recA.id);
+      expect(rows.map((r) => [r.fromReportsToId, r.toReportsToId])).toEqual([
+        [tlA.id, tlB.id],
+        [tlB.id, tlA.id],
+      ]);
+    });
+
+    it('an archive writes one ARCHIVE row', async () => {
+      const { manager, recA } = await branch();
+      const cookie = await sessionFor(manager);
+      await http()
+        .post(`/api/v1/employees/${recA.id}/archive`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .expect(200);
+      expect(await log(recA.id)).toEqual([
+        {
+          kind: 'ARCHIVE',
+          fromRole: null,
+          toRole: null,
+          fromReportsToId: null,
+          toReportsToId: null,
+          changedById: manager.id,
+          createdAt: expect.any(Date),
+        },
+      ]);
+      // Archived: a second archive is a 404 and writes nothing.
+      await http()
+        .post(`/api/v1/employees/${recA.id}/archive`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .expect(404);
+      expect(await log(recA.id)).toHaveLength(1);
+    });
+
+    it('writes nothing for an edit that leaves role, line and archive alone, or that fails', async () => {
+      const { boss, manager, tlA, recA } = await branch();
+      const cookie = await sessionFor(manager);
+      // A profile edit, and "moving" to the line they already have.
+      await patch(cookie, recA.id, { designation: 'Deepa' }).expect(200);
+      await patch(cookie, recA.id, { reportsToId: tlA.id }).expect(200);
+      // Refused: a Recruiter must report to a TL; a Manager may not promote above TL.
+      await patch(cookie, recA.id, { reportsToId: manager.id }).expect(400);
+      await patch(cookie, recA.id, {
+        role: 'MANAGER',
+        reportsToId: boss.id,
+      }).expect(403);
+      // Refused archive: still has reports.
+      await http()
+        .post(`/api/v1/employees/${tlA.id}/archive`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .expect(400);
+      expect(await log(recA.id)).toEqual([]);
+      expect(await log(tlA.id)).toEqual([]);
     });
   });
 

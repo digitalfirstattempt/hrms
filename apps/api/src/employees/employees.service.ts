@@ -405,13 +405,38 @@ export class EmployeesService {
 
     const { joiningDate, shiftStart, shiftEnd, ...fields } = dto;
     const shift = shiftData({ shiftStart, shiftEnd });
-    try {
-      const row = await this.prisma.user.update({
-        where: { id },
-        data: { ...fields, ...shift, joiningDate: toDbDate(joiningDate) },
-        select: employeeSelect(caller),
+    const changes: Prisma.UserChangeCreateManyInput[] = [];
+    if (roleChanged) {
+      changes.push({
+        userId: id,
+        kind: 'ROLE',
+        fromRole: target.role,
+        toRole: role,
+        changedById: caller.id,
       });
-      return toResponse(row);
+    }
+    if (reportsToId !== target.reportsToId) {
+      changes.push({
+        userId: id,
+        kind: 'REPORTING_LINE',
+        fromReportsToId: target.reportsToId,
+        toReportsToId: reportsToId,
+        changedById: caller.id,
+      });
+    }
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        if (changes.length > 0) await this.lockUnchanged(tx, id, target);
+        const row = await tx.user.update({
+          where: { id },
+          data: { ...fields, ...shift, joiningDate: toDbDate(joiningDate) },
+          select: employeeSelect(caller),
+        });
+        // Role, line and archive decide data scope, so each change is logged (T-414, D-060).
+        if (changes.length > 0)
+          await tx.userChange.createMany({ data: changes });
+        return toResponse(row);
+      });
     } catch (error) {
       // A write racing the email pre-check hits the unique index; email is the only unique column.
       if (isUniqueViolation(error)) throw new ConflictException(EMAIL_TAKEN);
@@ -419,19 +444,56 @@ export class EmployeesService {
     }
   }
 
-  /** Archives a person (never deletes). Their sessions stop working at once (D-007). */
+  /** Archives a person (never deletes) and logs it (`user_changes`). Their sessions stop working at once (D-007). */
   async archive(caller: Caller, id: string): Promise<EmployeeResponse> {
     const target = await this.editable(caller, id);
     if (target.id === caller.id) {
       throw new BadRequestException("You can't archive yourself.");
     }
     if (target.activeReports > 0) throw new BadRequestException(HAS_REPORTS);
-    const row = await this.prisma.user.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-      select: employeeSelect(caller),
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockUnchanged(tx, id, target);
+      const reports = await tx.user.count({
+        where: { reportsToId: id, archivedAt: null },
+      });
+      if (reports > 0) throw new BadRequestException(HAS_REPORTS);
+      const row = await tx.user.update({
+        where: { id },
+        data: { archivedAt: new Date() },
+        select: employeeSelect(caller),
+      });
+      await tx.userChange.create({
+        data: { userId: id, kind: 'ARCHIVE', changedById: caller.id },
+      });
+      return toResponse(row);
     });
-    return toResponse(row);
+  }
+
+  /**
+   * Locks an active person's row and 409s when their role or reporting line moved since `expected`
+   * was read, so the `from` of the change log is always what was really there (the pattern of
+   * `setSalary`). A person archived in between is a 404.
+   */
+  private async lockUnchanged(
+    tx: Prisma.TransactionClient,
+    id: string,
+    expected: { role: Role; reportsToId: string | null },
+  ) {
+    const [current] = await tx.$queryRaw<
+      { role: Role; reportsToId: string | null }[]
+    >`
+      SELECT "role", "reportsToId" FROM "users"
+      WHERE "id" = ${id} AND "archivedAt" IS NULL
+      FOR UPDATE`;
+    if (!current) throw new NotFoundException('This person was not found.');
+    if (
+      current.role !== expected.role ||
+      current.reportsToId !== expected.reportsToId
+    ) {
+      throw new ConflictException(
+        'This person was changed by someone else. Reload and try again.',
+      );
+    }
   }
 
   /**
