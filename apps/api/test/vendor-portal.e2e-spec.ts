@@ -8,7 +8,10 @@ import request from 'supertest';
 import { hashPassword } from './../src/auth/password.js';
 import { MAX_FAILURES_PER_EMAIL } from './../src/auth/login-throttle.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { ALREADY_IN_DATABASE } from './../src/vendor-portal/vendor-portal.service.js';
+import {
+  ALREADY_IN_DATABASE,
+  SUBMISSIONS_UNAVAILABLE,
+} from './../src/vendor-portal/vendor-portal.service.js';
 import {
   PASSWORD,
   type TestUser,
@@ -524,6 +527,36 @@ describe('Vendor portal (e2e)', () => {
       const again = await submit(a, validBody({ phone: first.phone }));
       expect(again.status).toBe(409);
       expect(again.body.message).toBe(ALREADY_IN_DATABASE);
+    });
+
+    it('refuses with a vendor-safe 409, and creates no candidate, when the owner is archived or demoted (T-711)', async () => {
+      const { manager, a } = await world();
+      const body = validBody();
+      await addSubmission(a);
+
+      await prisma.user.update({
+        where: { id: manager.id },
+        data: { archivedAt: new Date() },
+      });
+      const archived = await submit(a, body);
+      expect(archived.status).toBe(409);
+      expect(archived.body.message).toBe(SUBMISSIONS_UNAVAILABLE);
+      expect(JSON.stringify(archived.body)).not.toContain(manager.id);
+
+      await prisma.user.update({
+        where: { id: manager.id },
+        data: { archivedAt: null, role: 'RECRUITER' },
+      });
+      const demoted = await submit(a, body);
+      expect(demoted.status).toBe(409);
+      expect(demoted.body.message).toBe(SUBMISSIONS_UNAVAILABLE);
+
+      // Neither refusal created the candidate: it is still free for the vendor to submit later.
+      await prisma.user.update({
+        where: { id: manager.id },
+        data: { role: 'MANAGER' },
+      });
+      expect((await submit(a, body)).status).toBe(201);
     });
   });
 

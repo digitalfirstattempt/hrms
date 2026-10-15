@@ -174,6 +174,8 @@ describe('EmployeesService rules', () => {
   let create: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
   let count: ReturnType<typeof vi.fn>;
+  let clientCount: ReturnType<typeof vi.fn>;
+  let vendorCount: ReturnType<typeof vi.fn>;
   let queryRaw: ReturnType<typeof vi.fn>;
   let logMany: ReturnType<typeof vi.fn>;
   let logOne: ReturnType<typeof vi.fn>;
@@ -202,11 +204,15 @@ describe('EmployeesService rules', () => {
       archivedAt: null,
     });
     count = vi.fn().mockResolvedValue(0);
+    clientCount = vi.fn().mockResolvedValue(0);
+    vendorCount = vi.fn().mockResolvedValue(0);
     queryRaw = vi.fn();
     logMany = vi.fn();
     logOne = vi.fn();
     const tx = {
       user: { update, count },
+      client: { count: clientCount },
+      vendor: { count: vendorCount },
       userChange: { createMany: logMany, create: logOne },
       $queryRaw: queryRaw,
     };
@@ -296,7 +302,7 @@ describe('EmployeesService rules', () => {
         id: id(5),
         role: 'RECRUITER',
         reportsToId: id(3),
-        _count: { reports: 0 },
+        _count: { reports: 0, managedClients: 0, ownedVendors: 0 },
       })
       .mockResolvedValueOnce(null); // email free
     update.mockRejectedValueOnce(uniqueViolation());
@@ -320,7 +326,7 @@ describe('EmployeesService rules', () => {
       id: BOSS.id,
       role: 'BOSS',
       reportsToId: null,
-      _count: { reports: 0 },
+      _count: { reports: 0, managedClients: 0, ownedVendors: 0 },
     });
     await expect(
       service.update(BOSS, BOSS.id, { role: 'MANAGER' }),
@@ -348,7 +354,7 @@ describe('EmployeesService rules', () => {
       id: id(5),
       role,
       reportsToId,
-      _count: { reports: 0 },
+      _count: { reports: 0, managedClients: 0, ownedVendors: 0 },
     });
 
     it('a move writes one REPORTING_LINE row from the locked line to the new one', async () => {
@@ -431,12 +437,138 @@ describe('EmployeesService rules', () => {
     });
   });
 
+  describe('owners of active clients and vendors (T-711)', () => {
+    const person = (
+      role: Role,
+      owned: { managedClients?: number; ownedVendors?: number } = {},
+    ) => ({
+      id: id(5),
+      role,
+      reportsToId: id(1),
+      _count: {
+        reports: 0,
+        managedClients: owned.managedClients ?? 0,
+        ownedVendors: owned.ownedVendors ?? 0,
+      },
+    });
+    const SENTENCE =
+      "Give this person's clients and vendors to someone else first, then try again.";
+
+    it('counts only active clients and vendors', async () => {
+      findFirst.mockResolvedValueOnce(person('MANAGER'));
+      queryRaw.mockResolvedValueOnce([{ role: 'MANAGER', reportsToId: id(1) }]);
+      await service.archive(BOSS, id(5));
+      expect(findFirst.mock.calls[0][0].select._count.select).toEqual({
+        reports: { where: { archivedAt: null } },
+        managedClients: { where: { archivedAt: null } },
+        ownedVendors: { where: { archivedAt: null } },
+      });
+    });
+
+    it('an archive is refused while the person manages an active client', async () => {
+      findFirst.mockResolvedValueOnce(person('MANAGER', { managedClients: 1 }));
+      await expect(service.archive(BOSS, id(5))).rejects.toThrow(
+        new BadRequestException(SENTENCE),
+      );
+      expect(update).not.toHaveBeenCalled();
+      expect(logOne).not.toHaveBeenCalled();
+    });
+
+    it('an archive is refused while the person owns an active vendor', async () => {
+      findFirst.mockResolvedValueOnce(person('MANAGER', { ownedVendors: 2 }));
+      await expect(service.archive(BOSS, id(5))).rejects.toThrow(
+        new BadRequestException(SENTENCE),
+      );
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('an archive goes through when every owned client and vendor is archived', async () => {
+      // Archived ones are not counted by the `_count` filter, so the person looks like they own none.
+      findFirst.mockResolvedValueOnce(person('MANAGER'));
+      queryRaw.mockResolvedValueOnce([{ role: 'MANAGER', reportsToId: id(1) }]);
+      await service.archive(BOSS, id(5));
+      expect(update).toHaveBeenCalledOnce();
+      expect(clientCount).toHaveBeenCalledWith({
+        where: { managerId: id(5), archivedAt: null },
+      });
+      expect(vendorCount).toHaveBeenCalledWith({
+        where: { ownerId: id(5), archivedAt: null },
+      });
+      expect(logOne).toHaveBeenCalledOnce();
+    });
+
+    it('an archive refuses, and logs nothing, when a client arrived since the check', async () => {
+      findFirst.mockResolvedValueOnce(person('MANAGER'));
+      queryRaw.mockResolvedValueOnce([{ role: 'MANAGER', reportsToId: id(1) }]);
+      clientCount.mockResolvedValueOnce(1);
+      await expect(service.archive(BOSS, id(5))).rejects.toThrow(
+        new BadRequestException(SENTENCE),
+      );
+      expect(update).not.toHaveBeenCalled();
+      expect(logOne).not.toHaveBeenCalled();
+    });
+
+    it('an archive refuses when a vendor arrived since the check', async () => {
+      findFirst.mockResolvedValueOnce(person('MANAGER'));
+      queryRaw.mockResolvedValueOnce([{ role: 'MANAGER', reportsToId: id(1) }]);
+      vendorCount.mockResolvedValueOnce(1);
+      await expect(service.archive(BOSS, id(5))).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['client', { managedClients: 1 }],
+      ['vendor', { ownedVendors: 1 }],
+    ])(
+      'a role change is refused while the person owns an active %s',
+      async (_name, owned) => {
+        findFirst.mockResolvedValueOnce(person('MANAGER', owned));
+        await expect(
+          service.update(BOSS, id(5), { role: 'TL' }),
+        ).rejects.toThrow(new BadRequestException(SENTENCE));
+        expect(update).not.toHaveBeenCalled();
+        expect(logMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('a role change refuses when a vendor arrived since the check', async () => {
+      findFirst
+        .mockResolvedValueOnce(person('MANAGER'))
+        .mockResolvedValueOnce({
+          id: id(1),
+          role: 'MANAGER',
+          archivedAt: null,
+          reportsToId: id(9),
+        })
+        .mockResolvedValueOnce({ reportsToId: null });
+      queryRaw.mockResolvedValueOnce([{ role: 'MANAGER', reportsToId: id(1) }]);
+      vendorCount.mockResolvedValueOnce(1);
+      await expect(
+        service.update(BOSS, id(5), { role: 'ACCOUNTS' }),
+      ).rejects.toThrow(new BadRequestException(SENTENCE));
+      expect(update).not.toHaveBeenCalled();
+      expect(logMany).not.toHaveBeenCalled();
+    });
+
+    it('a profile edit or a move that keeps the role is allowed for an owner', async () => {
+      findFirst.mockResolvedValueOnce(
+        person('MANAGER', { managedClients: 3, ownedVendors: 1 }),
+      );
+      await service.update(BOSS, id(5), { name: 'Deepa' });
+      expect(update).toHaveBeenCalledOnce();
+      expect(clientCount).not.toHaveBeenCalled();
+      expect(vendorCount).not.toHaveBeenCalled();
+    });
+  });
+
   it('cannot archive yourself or someone with reports', async () => {
     findFirst.mockResolvedValueOnce({
       id: BOSS.id,
       role: 'BOSS',
       reportsToId: null,
-      _count: { reports: 0 },
+      _count: { reports: 0, managedClients: 0, ownedVendors: 0 },
     });
     await expect(service.archive(BOSS, BOSS.id)).rejects.toThrow(
       "You can't archive yourself.",

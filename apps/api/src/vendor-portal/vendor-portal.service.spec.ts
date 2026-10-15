@@ -6,6 +6,7 @@ import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.q
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import {
   ALREADY_IN_DATABASE,
+  SUBMISSIONS_UNAVAILABLE,
   VendorPortalService,
 } from './vendor-portal.service.js';
 
@@ -53,8 +54,10 @@ describe('VendorPortalService', () => {
     count: vi.fn(),
     findFirst: vi.fn(),
   };
+  const user = { findFirst: vi.fn() };
   const prisma = {
     candidate,
+    user,
     $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
   } as unknown as PrismaService;
   const create = vi.fn();
@@ -64,6 +67,7 @@ describe('VendorPortalService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    user.findFirst.mockResolvedValue({ id: vendor.ownerId });
     service = new VendorPortalService(prisma, candidates);
   });
 
@@ -147,6 +151,23 @@ describe('VendorPortalService', () => {
     expect(db).toBeUndefined();
     expect(origin.vendorId).toBe(vendor.id);
     expect(origin.vendorConsentAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('submit refuses with a vendor-safe 409, and creates nothing, when the owner is archived or no longer an Owner or Manager', async () => {
+    user.findFirst.mockResolvedValueOnce(null);
+    const error = await service.submit(vendor, dto).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).message).toBe(SUBMISSIONS_UNAVAILABLE);
+    expect(SUBMISSIONS_UNAVAILABLE).not.toMatch(/archiv|manager|owner/i);
+    expect(user.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: vendor.ownerId,
+        archivedAt: null,
+        role: { in: ['BOSS', 'MANAGER'] },
+      },
+      select: { id: true },
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('submit turns either duplicate sentence into the same vendor-safe one', async () => {
