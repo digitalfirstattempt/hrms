@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { SubmissionPicker } from "@/components/patterns/submission-picker";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime, isoToKolkataLocal, kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
-import { InterviewStatusBadge } from "./interview-status-badge";
 
 /** "Schedule interview" (no `interview`) or "Reschedule" an existing round: time, status and details. */
 export function InterviewSheet({ open, onOpenChange, interview }: { open: boolean; onOpenChange: (open: boolean) => void; interview?: Interview }) {

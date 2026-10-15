@@ -3,12 +3,12 @@
 import { canAccess, findNavItem } from "@fa/shared";
 import { CalendarDays } from "lucide-react";
 import Link from "next/link";
-import { InterviewStatusBadge } from "@/app/(app)/interviews/_components/interview-status-badge";
-import { useInterviews } from "@/app/(app)/interviews/_components/queries";
 import { ErrorNote } from "@/components/patterns/error-note";
+import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatTime } from "@/lib/datetime";
+import { useInterviews } from "@/lib/interviews";
 import { useCurrentUser } from "@/lib/session";
 
 /** Most interviews listed on the dashboard; the Interviews page has the rest. */
