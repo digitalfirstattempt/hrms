@@ -1,4 +1,4 @@
-import { toDbDate } from '../common/date-only.js';
+import { sentenceDay } from '../common/date-only.js';
 import {
   A4,
   fitText,
@@ -26,21 +26,12 @@ const DESCRIPTION_WIDTH = JOINED_X - DESCRIPTION_X - 12;
 
 const GRAY = 0.4;
 
-const DAY_LABEL = new Intl.DateTimeFormat('en-IN', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 const KOLKATA_DAY = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
   timeZone: 'Asia/Kolkata',
 });
-
-/** `YYYY-MM-DD` as "13 Oct 2026". */
-const day = (value: string) => DAY_LABEL.format(toDbDate(value));
 
 /** "INV-0001". */
 export function invoiceCode(code: number): string {
@@ -150,8 +141,8 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   text(LEFT, 10, `GSTIN ${invoice.companyGstin}`);
   y = metaTop;
   meta('Invoice no', code);
-  meta('Invoice date', day(invoice.invoiceDate));
-  meta('Due date', day(invoice.dueDate));
+  meta('Invoice date', sentenceDay(invoice.invoiceDate));
+  meta('Due date', sentenceDay(invoice.dueDate));
   y = metaTop - 62;
   rule(y);
   y -= 22;
@@ -181,7 +172,11 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
       text: fitText(line.requirementTitle, 8.5, DESCRIPTION_WIDTH),
       gray: GRAY,
     });
-    text(JOINED_X, 9, day((line.joiningDate ?? line.selectedOn) as string));
+    text(
+      JOINED_X,
+      9,
+      sentenceDay((line.joiningDate ?? line.selectedOn) as string),
+    );
     text(RIGHT, 10, formatInr(line.feePaise), { right: true });
     y -= ROW_HEIGHT - 10;
     rule(y);
