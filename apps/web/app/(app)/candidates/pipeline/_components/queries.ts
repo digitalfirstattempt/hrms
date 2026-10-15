@@ -3,6 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import { invalidateStageDependents } from "@/lib/query-keys";
 
 export type Submission = components["schemas"]["SubmissionResponse"];
 export type StageChange = components["schemas"]["StageChangeResponse"];
@@ -53,7 +54,11 @@ export function useMoveSubmission() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: MoveSubmissionBody }) =>
       unwrap(api.POST("/submissions/{id}/move", { params: { path: { id } }, body })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: PIPELINE }),
+    onSettled: () => {
+      // A stage change also moves rows in other modules' lists (T-718). Not awaited: the move is done once the board has refreshed.
+      invalidateStageDependents(queryClient);
+      return queryClient.invalidateQueries({ queryKey: PIPELINE });
+    },
   });
 }
 
@@ -62,7 +67,10 @@ export function useCreateSubmission() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateSubmissionBody) => unwrap(api.POST("/submissions", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: PIPELINE }),
+    onSuccess: () => {
+      invalidateStageDependents(queryClient);
+      return queryClient.invalidateQueries({ queryKey: PIPELINE });
+    },
   });
 }
 

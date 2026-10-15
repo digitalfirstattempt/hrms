@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { invalidateStaffOptions } from "@/lib/query-keys";
 
 export type Employee = components["schemas"]["EmployeeResponse"];
 export type OrgNode = components["schemas"]["OrgNode"];
@@ -33,7 +34,7 @@ export function useCreateEmployee() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateEmployeeBody) => unwrap(api.POST("/employees", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }), invalidateStaffOptions(queryClient)]),
   });
 }
 
@@ -53,7 +54,7 @@ export function useUpdateEmployee() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateEmployeeBody }) =>
       unwrap(api.PATCH("/employees/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }), invalidateStaffOptions(queryClient)]),
   });
 }
 

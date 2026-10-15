@@ -3,6 +3,7 @@
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, isOutsideShift } from "@/lib/api/errors";
+import { DASHBOARD_KEY } from "@/lib/query-keys";
 import { SESSION_KEY } from "@/lib/session";
 import { VENDOR_PORTAL, VENDOR_SESSION_KEY } from "@/lib/vendor-session";
 
@@ -31,14 +32,22 @@ function endSessionOn401(queryClient: QueryClient, error: unknown, queryKey?: Qu
   if (!queryKey) void queryClient.invalidateQueries({ queryKey: VENDOR_SESSION_KEY });
 }
 
-export function QueryProvider({ children }: { children: React.ReactNode }) {
-  const [client] = useState(() => {
-    const queryClient: QueryClient = new QueryClient({
-      defaultOptions: { queries: { staleTime: 30_000, retry: shouldRetry } },
-      queryCache: new QueryCache({ onError: (error, query) => endSessionOn401(queryClient, error, query.queryKey) }),
-      mutationCache: new MutationCache({ onError: (error) => endSessionOn401(queryClient, error) }),
-    });
-    return queryClient;
+/** The one `QueryClient` of the app: defaults, 401 handling and the dashboard refresh after a write. Exported for its unit test. */
+export function createQueryClient() {
+  const queryClient: QueryClient = new QueryClient({
+    defaultOptions: { queries: { staleTime: 30_000, retry: shouldRetry } },
+    queryCache: new QueryCache({ onError: (error, query) => endSessionOn401(queryClient, error, query.queryKey) }),
+    // Any successful write may change a dashboard count, so the dashboard is marked stale after every one (T-718).
+    // It only refetches while mounted; a download or sign-in mutation costs nothing.
+    mutationCache: new MutationCache({
+      onError: (error) => endSessionOn401(queryClient, error),
+      onSuccess: () => void queryClient.invalidateQueries({ queryKey: DASHBOARD_KEY }),
+    }),
   });
+  return queryClient;
+}
+
+export function QueryProvider({ children }: { children: React.ReactNode }) {
+  const [client] = useState(createQueryClient);
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
