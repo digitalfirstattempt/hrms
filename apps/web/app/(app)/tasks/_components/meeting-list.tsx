@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDay, formatTime, kolkataDay } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
@@ -35,6 +36,7 @@ export function MeetingList({
   onEdit: (meeting: Meeting) => void;
 }) {
   const { data, isPending, error, isFetching } = useMeetings({ when, page, pageSize });
+  useClampPage(data, (p) => onParams({ mpage: p > 1 ? String(p) : null }));
   const cancel = useCancelMeeting();
   const [cancelling, setCancelling] = useState<Meeting | null>(null);
   const canChange = (meeting: Meeting) => isOwner(me.role) || meeting.organizer.id === me.id;

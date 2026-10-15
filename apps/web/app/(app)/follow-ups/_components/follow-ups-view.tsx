@@ -18,6 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { FollowUpSheet } from "./follow-up-sheet";
 import { useFollowUps, useSetFollowUpDone, type DueWindow } from "./queries";
@@ -44,11 +45,6 @@ export function FollowUpsView() {
   const { data, isPending, error, isFetching } = useFollowUps(due, page, DEFAULT_PAGE_SIZE, item !== undefined && canAccess(me.role, item));
   const setDone = useSetFollowUpDone();
 
-  if (!item) return null;
-  if (!canAccess(me.role, item)) {
-    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
-  }
-
   const go = (nextDue: DueWindow, nextPage = 1) => {
     const next = new URLSearchParams(searchParams);
     if (nextDue === "TODAY") next.delete("due");
@@ -58,6 +54,13 @@ export function FollowUpsView() {
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+
+  useClampPage(data, (p) => go(due, p));
+
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
 
   const toggle = (id: string, done: boolean) =>
     setDone.mutate(

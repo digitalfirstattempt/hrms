@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDay, formatTime } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useListParams } from "./use-list-params";
 import { formatMinutes, lateLabel } from "./format";
@@ -43,6 +44,7 @@ export function MyAttendance() {
 function AttendanceHistory({ userId }: { userId: string }) {
   const { page, setParams } = useListParams();
   const { data, isPending, error, isFetching } = useAttendanceDays({ userId, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   return (
     <>

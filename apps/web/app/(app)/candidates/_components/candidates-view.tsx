@@ -17,6 +17,7 @@ import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
@@ -87,6 +88,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

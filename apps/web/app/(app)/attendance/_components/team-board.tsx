@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTime, todayInIndia } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useListParams } from "./use-list-params";
 import { lateLabel, shiftLabel } from "./format";
 import { useTeamAttendance } from "./queries";
@@ -23,6 +24,7 @@ export function TeamBoard() {
   const raw = get("date");
   const date = DATE.test(raw) ? raw : todayInIndia();
   const { data, isPending, error, isFetching } = useTeamAttendance({ date, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

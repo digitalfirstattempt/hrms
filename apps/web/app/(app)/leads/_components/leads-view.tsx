@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { AssignLeadSheet } from "./assign-lead-sheet";
 import { LeadDetailSheet } from "./lead-detail-sheet";
@@ -69,6 +70,8 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { formatFileSize } from "@/lib/file-size";
+import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { DOCUMENT_ACCEPT, documentProblem } from "./document-file";
@@ -38,6 +39,7 @@ export function EmployeeDocuments({ employeeId, employeeName }: { employeeId: st
   const mayChange = canManageEmployeeDocuments(me.role);
   const [page, setPage] = useState(1);
   const { data, error, isPending } = useEmployeeDocuments(employeeId, page, PAGE_SIZE);
+  useClampPage(data, setPage);
   const download = useDownloadEmployeeDocument();
   const archive = useArchiveEmployeeDocument();
   const [archiving, setArchiving] = useState<EmployeeDocument | null>(null);
@@ -56,8 +58,6 @@ export function EmployeeDocuments({ employeeId, employeeName }: { employeeId: st
         onSuccess: () => {
           toast.success(`${document.fileName} archived.`);
           setArchiving(null);
-          // Archiving the last row of the last page leaves that page empty.
-          if (data && data.items.length === 1 && page > 1) setPage(page - 1);
         },
         onError: (e) => toast.error(errorMessage(e)),
       },

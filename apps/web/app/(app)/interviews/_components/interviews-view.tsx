@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { useInterviews, type When } from "@/lib/interviews";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { InterviewSheet } from "./interview-sheet";
 import { type Interview } from "./queries";
@@ -41,11 +42,6 @@ export function InterviewsView() {
   const [sheet, setSheet] = useState<{ interview?: Interview } | null>(null);
   const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, item !== undefined && canAccess(me.role, item));
 
-  if (!item) return null;
-  if (!canAccess(me.role, item)) {
-    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
-  }
-
   const go = (nextWhen: When, nextPage = 1) => {
     const next = new URLSearchParams(searchParams);
     if (nextWhen === "UPCOMING") next.delete("when");
@@ -55,6 +51,13 @@ export function InterviewsView() {
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+
+  useClampPage(data, (p) => go(when, p));
+
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
 
   return (
     <>

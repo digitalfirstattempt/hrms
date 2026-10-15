@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { invoiceCode } from "@/lib/codes";
 import { useBillableJoinings, useRaiseInvoice, type BillableJoining, type Invoice } from "./queries";
@@ -65,6 +66,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
   const first = pickedList[0];
   const client = first ? { ...first.client, feeModel: first.feeModel } : undefined;
   const { data, isPending, error } = useBillableJoinings({ q: q || undefined, clientId: client?.id, page, pageSize: PAGE_SIZE }, true);
+  useClampPage(data, setPage);
 
   const subtotal = pickedList.reduce((sum, joining) => sum + (joining.feePaise ?? 0), 0);
   const full = pickedList.length >= MAX_INVOICE_LINES;

@@ -28,6 +28,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { invoiceCode, paymentCode } from "@/lib/codes";
 import { formatBusinessDate, monthRange } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useOwingInvoices, usePayableInvoice, usePayments, type Payment } from "./queries";
@@ -154,6 +155,7 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
   const range = monthRange(month);
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const { data, isPending, error, isFetching } = usePayments({ q: q || undefined, method, from: range?.from, to: range?.to, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || method || range);
 
   return (
@@ -249,6 +251,7 @@ function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; 
   const standing = OWING_STANDINGS.find((s) => s === searchParams.get("standing"));
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const { data, isPending, error, isFetching } = useOwingInvoices({ q: q || undefined, standing, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || standing);
 
   return (

@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBusinessDay } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { LEAVE_TONE, leaveCode } from "./format";
 import { LeaveDetailSheet } from "./leave-detail-sheet";
@@ -27,6 +28,7 @@ export function LeaveList({ lead }: { lead: boolean }) {
   const params =
     view === "decide" ? { toDecide: true, page, pageSize: DEFAULT_PAGE_SIZE } : { userId: me.id, page, pageSize: DEFAULT_PAGE_SIZE };
   const { data, isPending, error, isFetching } = useLeaves(params);
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
