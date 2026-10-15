@@ -815,6 +815,7 @@ enum NotificationKind {
   MEETING_CANCELLED
   LEAVE_ASKED
   LEAVE_DECIDED
+  LEAVE_CANCELLED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

@@ -21,6 +21,7 @@ import {
   fromDbDate,
   indiaDay,
   indiaDayRange,
+  sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -58,18 +59,6 @@ const NOT_FOUND = 'This invoice was not found.';
 function codeFromSearch(q: string): number | null {
   const match = /^(?:INV[-\s]?)?(\d{1,9})$/i.exec(q);
   return match?.[1] ? Number(match[1]) : null;
-}
-
-const DAY = new Intl.DateTimeFormat('en-IN', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
-/** `YYYY-MM-DD` as "12 Nov 2026" for a sentence. */
-function sentenceDay(day: string): string {
-  return DAY.format(toDbDate(day));
 }
 
 const SUMMARY_SELECT = {

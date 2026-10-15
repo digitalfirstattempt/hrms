@@ -117,6 +117,15 @@ export function leaveDecidedMessage(
   return note ? `${base}. ${note}` : base;
 }
 
+/** The sentence for the approver when the person cancels leave they asked for (T-423, D-019). */
+export function leaveCancelledMessage(
+  by: string,
+  start: string,
+  end: string,
+): string {
+  return `${by} cancelled their leave: ${leaveRange(start, end)}`;
+}
+
 function toResponse(
   caller: Caller,
   row: LeaveRow,
@@ -307,9 +316,12 @@ export class LeavesService {
     return this.findOne(caller, id, now);
   }
 
-  /** Cancels the caller's own leave while it is pending, or approved and not started yet. */
+  /**
+   * Cancels the caller's own leave while it is pending, or approved and not started yet, and tells
+   * their direct manager (T-423, D-044): the one who was asked, or who approved it.
+   */
   async cancel(
-    caller: Caller,
+    caller: Actor,
     id: string,
     note: string | null,
     now = new Date(),
@@ -333,7 +345,33 @@ export class LeavesService {
           : `This leave is already ${LEAVE_STATUS_LABEL[leave.status].toLowerCase()}.`,
       );
     }
-    await this.move(caller, leave, ['PENDING', 'APPROVED'], 'CANCELLED', note);
+    const manager = leave.user.reportsToId
+      ? await this.prisma.user.findUnique({
+          where: { id: leave.user.reportsToId },
+          select: { id: true, archivedAt: true },
+        })
+      : null;
+    // The Owner has no manager, and an archived manager can't read the bell: nobody is told then.
+    const notify =
+      manager && !manager.archivedAt
+        ? {
+            userId: manager.id,
+            kind: 'LEAVE_CANCELLED' as const,
+            message: leaveCancelledMessage(
+              caller.name,
+              startDate,
+              leave.endDate.toISOString().slice(0, 10),
+            ),
+          }
+        : undefined;
+    await this.move(
+      caller,
+      leave,
+      ['PENDING', 'APPROVED'],
+      'CANCELLED',
+      note,
+      notify,
+    );
     return this.findOne(caller, id, now);
   }
 
@@ -356,7 +394,11 @@ export class LeavesService {
     allowed: LeaveStatus[],
     to: LeaveStatus,
     note: string | null,
-    notify?: { userId: string; kind: 'LEAVE_DECIDED'; message: string },
+    notify?: {
+      userId: string;
+      kind: 'LEAVE_DECIDED' | 'LEAVE_CANCELLED';
+      message: string;
+    },
   ): Promise<void> {
     if (!allowed.includes(leave.status)) {
       throw new ConflictException(

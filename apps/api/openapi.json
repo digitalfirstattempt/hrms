@@ -10943,7 +10943,8 @@
               "MEETING_RESCHEDULED",
               "MEETING_CANCELLED",
               "LEAVE_ASKED",
-              "LEAVE_DECIDED"
+              "LEAVE_DECIDED",
+              "LEAVE_CANCELLED"
             ]
           },
           "message": {
