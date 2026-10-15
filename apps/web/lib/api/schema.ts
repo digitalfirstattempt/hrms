@@ -4081,7 +4081,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmployeeResponse"];
                 };
             };
-            /** @description This person was not found. */
+            /** @description Not found, or archived and not yours to read (the Owner and the Manager of their chain may). */
             404: {
                 headers: {
                     [name: string]: unknown;

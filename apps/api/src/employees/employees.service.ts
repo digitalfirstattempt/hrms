@@ -9,6 +9,7 @@ import {
 import {
   canAssignRole,
   canSeeSalary,
+  isManager,
   isOwner,
   REPORTS_TO,
   type AttendanceStatus,
@@ -316,13 +317,28 @@ export class EmployeesService {
     return result;
   }
 
+  /**
+   * One person by id. Active people are readable by every role, as in the list. An archived
+   * person is hidden like they are in the list, with two exceptions (T-416, D-061): the Owner
+   * reads any, and a Manager reads those in their own `userEditScope` chain. Everyone else, and
+   * a Manager outside their chain, gets the same 404 as for an id that does not exist.
+   */
   async findOne(caller: Caller, id: string): Promise<EmployeeResponse> {
     const row = await this.prisma.user.findFirst({
-      where: { id },
+      where: { AND: [{ id }, this.readableArchive(caller)] },
       select: employeeSelect(caller),
     });
     if (!row) throw new NotFoundException('This person was not found.');
     return toResponse(row);
+  }
+
+  /** The archived-people rule of `findOne` as a filter. Branches on the role: a builder never goes inside `OR`. */
+  private readableArchive(caller: Caller): Prisma.UserWhereInput {
+    if (isOwner(caller.role)) return {};
+    if (isManager(caller.role)) {
+      return { OR: [{ archivedAt: null }, userEditScope(caller)] };
+    }
+    return { archivedAt: null };
   }
 
   /** Every active person, as a tree. The one full list in the API (D-013, `ORG_TREE_MAX`). */

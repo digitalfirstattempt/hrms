@@ -59,7 +59,10 @@ export class EmployeesController {
 
   @Get(':id')
   @ApiOkResponse({ type: EmployeeResponse })
-  @ApiNotFoundResponse({ description: 'This person was not found.' })
+  @ApiNotFoundResponse({
+    description:
+      'Not found, or archived and not yours to read (the Owner and the Manager of their chain may).',
+  })
   findOne(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,

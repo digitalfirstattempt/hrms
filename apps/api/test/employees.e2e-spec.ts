@@ -543,6 +543,33 @@ describe('Employees (e2e)', () => {
         .set('Cookie', cookie)
         .expect(404);
     });
+
+    it('an archived person by id is 404 for a Recruiter, TL and Accounts; the Owner and the Manager of their chain read them (T-416, D-061)', async () => {
+      const mine = await branch();
+      const other = await branch();
+      const accounts = await createDeepa('ACCOUNTS', mine.manager.id);
+      await prisma.user.update({
+        where: { id: mine.recB.id },
+        data: { archivedAt: new Date() },
+      });
+      const get = async (who: TestUser, id: string, status: number) =>
+        http()
+          .get(`/api/v1/employees/${id}`)
+          .set('Cookie', await sessionFor(who))
+          .expect(status);
+      for (const who of [mine.recA, mine.tlA, mine.tlB, accounts]) {
+        await get(who, mine.recB.id, 404);
+      }
+      const asOwner = await get(mine.boss, mine.recB.id, 200);
+      expect(asOwner.body).toMatchObject({ id: mine.recB.id });
+      expect(asOwner.body.archivedAt).not.toBeNull();
+      await get(mine.manager, mine.recB.id, 200);
+      // A Manager outside the chain gets the same 404 as for an unknown id.
+      await get(other.manager, mine.recB.id, 404);
+      // Active people are unchanged: readable by every role.
+      await get(mine.recA, mine.recA.id, 200);
+      await get(accounts, other.recA.id, 200);
+    });
   });
 
   describe('Salary (T-406)', () => {
