@@ -3,22 +3,24 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import { ROLES, type Role } from '@fa/shared';
+import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
 import { MAX_FAILURES_PER_EMAIL } from './../src/auth/login-throttle.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { ALREADY_IN_DATABASE } from './../src/vendor-portal/vendor-portal.service.js';
-import { testPasswordHash } from './helpers.js';
+import {
+  PASSWORD,
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
-const PASSWORD = 'correct-horse-battery';
 const VENDOR_PASSWORD = 'vendor-horse-battery';
 const PDF = Buffer.from('%PDF-1.7\nDeepa resume\n%%EOF\n');
 
-type TestUser = { id: string; email: string; role: Role };
 type TestVendor = { id: string; name: string; email: string; ownerId: string };
 
 /** A random Indian mobile number in its stored form (10 digits). */
@@ -49,27 +51,8 @@ describe('Vendor portal (e2e)', () => {
   let prisma: PrismaService;
   let uploadDir: string;
   const previousUploadDir = process.env.UPLOAD_DIR;
-  const userIds: string[] = [];
   const vendorIds: string[] = [];
   const clientIds: string[] = [];
-
-  async function createDeepa(
-    role: Role,
-    reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await testPasswordHash(),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
 
   /** A vendor with a portal login, managed by `owner`. Created through Prisma. */
   async function createVendor(
@@ -101,17 +84,6 @@ describe('Vendor portal (e2e)', () => {
   }
 
   const http = () => request(app.getHttpServer());
-
-  /** Signs in as this staff user and returns the `fa_session=...` cookie. */
-  async function staffSession(user: TestUser) {
-    const res = await http()
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
-  }
 
   function vendorLogin(email: string, password = VENDOR_PASSWORD) {
     return http()
@@ -206,13 +178,7 @@ describe('Vendor portal (e2e)', () => {
   beforeAll(async () => {
     uploadDir = await mkdtemp(join(tmpdir(), 'fa-t701-uploads-'));
     process.env.UPLOAD_DIR = uploadDir;
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {
@@ -366,7 +332,7 @@ describe('Vendor portal (e2e)', () => {
       await vget(a, '/submissions').expect(200);
 
       // A reset through the staff API ends the vendor's open sessions.
-      const bossCookie = await staffSession(boss);
+      const bossCookie = await sessionFor(boss);
       await http()
         .post(`/api/v1/vendors/${vendorA.id}/login/reset`)
         .set('Cookie', bossCookie)
@@ -416,7 +382,7 @@ describe('Vendor portal (e2e)', () => {
 
     it('a staff session gets 401 on every portal route, even an Owner', async () => {
       const { boss } = await world();
-      const cookie = await staffSession(boss);
+      const cookie = await sessionFor(boss);
       for (const path of ['/auth/me', '/submissions']) {
         const res = await vget(cookie, path);
         expect(res.status, path).toBe(401);
@@ -738,7 +704,7 @@ describe('Vendor portal (e2e)', () => {
     it('the vendor’s manager finds the candidate in their list, with the vendor shown and owner = themselves', async () => {
       const { a, manager, vendorA } = await world();
       const sub = await addSubmission(a);
-      const cookie = await staffSession(manager);
+      const cookie = await sessionFor(manager);
       const detail = await http()
         .get(`/api/v1/candidates/${sub.id}`)
         .set('Cookie', cookie)

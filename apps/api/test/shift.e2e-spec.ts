@@ -1,15 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import { OUTSIDE_SHIFT, type Role } from '@fa/shared';
+import { OUTSIDE_SHIFT } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
 import { formatShiftTime, kolkataMinuteOfDay } from './../src/auth/shift.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { testPasswordHash } from './helpers.js';
-
-const PASSWORD = 'correct-horse-battery';
+import { PASSWORD, bootApp, createDeepa, userIds } from './helpers.js';
 
 /** `minute` moved by `delta` minutes, wrapped to a minute of the day. */
 const wrap = (minute: number, delta: number) =>
@@ -30,25 +24,6 @@ function shiftNotNow() {
 describe('Shift login window (e2e, T-106)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const userIds: string[] = [];
-
-  async function createDeepa(
-    role: Role,
-    shift: { shiftStartMinute: number; shiftEndMinute: number } | null,
-  ) {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await testPasswordHash(),
-        role,
-        ...shift,
-      },
-      select: { id: true, email: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
 
   const http = () => request(app.getHttpServer());
 
@@ -65,14 +40,7 @@ describe('Shift login window (e2e, T-106)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listen on 127.0.0.1 ourselves (T-025).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {
@@ -81,13 +49,13 @@ describe('Shift login window (e2e, T-106)', () => {
   });
 
   it('signs in inside the shift', async () => {
-    const deepa = await createDeepa('RECRUITER', shiftCoveringNow());
+    const deepa = await createDeepa('RECRUITER', null, shiftCoveringNow());
     await login(deepa.email).expect(200);
   });
 
   it('refuses the right password outside the shift with a 403 that names the shift', async () => {
     const shift = shiftNotNow();
-    const deepa = await createDeepa('TL', shift);
+    const deepa = await createDeepa('TL', null, shift);
     const res = await login(deepa.email).expect(403);
     expect(res.body).toEqual({
       statusCode: 403,
@@ -99,20 +67,20 @@ describe('Shift login window (e2e, T-106)', () => {
   });
 
   it('a wrong password outside the shift is the usual 401', async () => {
-    const deepa = await createDeepa('RECRUITER', shiftNotNow());
+    const deepa = await createDeepa('RECRUITER', null, shiftNotNow());
     const res = await login(deepa.email, 'wrong-password').expect(401);
     expect(res.body.message).toBe('Email or password is incorrect.');
   });
 
   it('no shift means no window; the Owner is never held to one', async () => {
-    const free = await createDeepa('ACCOUNTS', null);
+    const free = await createDeepa('ACCOUNTS');
     await login(free.email).expect(200);
-    const owner = await createDeepa('BOSS', shiftNotNow());
+    const owner = await createDeepa('BOSS', null, shiftNotNow());
     await login(owner.email).expect(200);
   });
 
   it('an open session gets 403 OUTSIDE_SHIFT when the shift ends, and works again when it starts', async () => {
-    const deepa = await createDeepa('RECRUITER', shiftCoveringNow());
+    const deepa = await createDeepa('RECRUITER', null, shiftCoveringNow());
     const cookie = cookieFrom(await login(deepa.email).expect(200));
 
     await prisma.user.update({ where: { id: deepa.id }, data: shiftNotNow() });

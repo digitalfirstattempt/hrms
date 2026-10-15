@@ -1,51 +1,15 @@
-import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import { ROLES, type Role } from '@fa/shared';
+import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
 import { indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { testPasswordHash } from './helpers.js';
+import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
-const PASSWORD = 'correct-horse-battery';
-
-type TestUser = { id: string; email: string; role: Role };
 type Day = { day: string; status: string; onLeave: boolean };
 
 describe('GET /attendance/month (e2e, T-421)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const userIds: string[] = [];
-
-  async function createDeepa(
-    role: Role,
-    reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await testPasswordHash(),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  async function sessionFor(user: TestUser) {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
-  }
 
   const get = (cookie: string, path: string) =>
     request(app.getHttpServer()).get(`/api/v1${path}`).set('Cookie', cookie);
@@ -61,13 +25,7 @@ describe('GET /attendance/month (e2e, T-421)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {

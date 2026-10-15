@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
 import { REPORT_KINDS, ROLES, type ReportKind, type Role } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
 import {
   addDays,
   indiaDay,
@@ -13,11 +10,13 @@ import {
 } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import type { ReportResponse } from './../src/reports/dto/report.response.js';
-import { testPasswordHash } from './helpers.js';
-
-const PASSWORD = 'correct-horse-battery';
-
-type TestUser = { id: string; email: string; role: Role };
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 /**
  * Standard reports and their CSV export (T-602, D-046). Every person, client, job and vendor
@@ -29,52 +28,22 @@ describe('Reports (e2e, T-602)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
-  const userIds: string[] = [];
   const candidateIds: string[] = [];
   const requirementIds: string[] = [];
   const clientIds: string[] = [];
   const vendorIds: string[] = [];
-  const cookies = new Map<string, string>();
 
   const now = new Date();
   const today = indiaDay(now);
   const monthStart = monthStartOf(today);
   const longAgo = new Date(now.getTime() - 40 * 86_400_000);
 
-  async function createDeepa(
+  /** A Deepa whose name carries this run's tag, so a search finds only this file's people. */
+  const person = (
     role: Role,
     label: string,
     reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: `Deepa ${run} ${label}`,
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await testPasswordHash(),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  async function cookieFor(user: TestUser) {
-    const known = cookies.get(user.id);
-    if (known) return known;
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    const cookie = header
-      .find((c) => c.startsWith('fa_session='))!
-      .split(';')[0];
-    cookies.set(user.id, cookie);
-    return cookie;
-  }
+  ) => createDeepa(role, reportsToId, { name: `Deepa ${run} ${label}` });
 
   const query = (extra: Record<string, string | number> = {}) => ({
     q: run,
@@ -89,7 +58,7 @@ describe('Reports (e2e, T-602)', () => {
     const res = await request(app.getHttpServer())
       .get(`/api/v1/reports/${kind}`)
       .query(query(extra))
-      .set('Cookie', await cookieFor(user))
+      .set('Cookie', await sessionFor(user))
       .expect(200);
     return res.body as ReportResponse;
   }
@@ -102,7 +71,7 @@ describe('Reports (e2e, T-602)', () => {
     const res = await request(app.getHttpServer())
       .get(`/api/v1/reports/${kind}/export`)
       .query(query(extra))
-      .set('Cookie', await cookieFor(user));
+      .set('Cookie', await sessionFor(user));
     return res;
   }
 
@@ -175,18 +144,18 @@ describe('Reports (e2e, T-602)', () => {
    * the second Manager's client has an open job (5 openings). One vendor, owned by the Manager.
    */
   async function fixture() {
-    const boss = await createDeepa('BOSS', 'boss');
-    const manager = await createDeepa('MANAGER', 'manager', boss.id);
-    const otherManager = await createDeepa('MANAGER', 'other manager', boss.id);
-    const tl = await createDeepa('TL', 'tl', manager.id);
-    const recruiter = await createDeepa('RECRUITER', 'recruiter', tl.id);
-    const otherTl = await createDeepa('TL', 'other tl', manager.id);
-    const otherRecruiter = await createDeepa(
+    const boss = await person('BOSS', 'boss');
+    const manager = await person('MANAGER', 'manager', boss.id);
+    const otherManager = await person('MANAGER', 'other manager', boss.id);
+    const tl = await person('TL', 'tl', manager.id);
+    const recruiter = await person('RECRUITER', 'recruiter', tl.id);
+    const otherTl = await person('TL', 'other tl', manager.id);
+    const otherRecruiter = await person(
       'RECRUITER',
       'other recruiter',
       otherTl.id,
     );
-    const accounts = await createDeepa('ACCOUNTS', 'accounts', manager.id);
+    const accounts = await person('ACCOUNTS', 'accounts', manager.id);
 
     const client = async (label: string, managerId: string) => {
       const row = await prisma.client.create({
@@ -298,13 +267,7 @@ describe('Reports (e2e, T-602)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
     fx = await fixture();
     await rows();
   });
@@ -558,7 +521,7 @@ describe('Reports (e2e, T-602)', () => {
         await request(app.getHttpServer())
           .get('/api/v1/reports/VENDOR')
           .query(query())
-          .set('Cookie', await cookieFor(user))
+          .set('Cookie', await sessionFor(user))
           .expect(403);
       }
     });
@@ -572,14 +535,14 @@ describe('Reports (e2e, T-602)', () => {
       for (const kind of user === fx.recruiter ? REPORT_KINDS : recruitment) {
         await request(app.getHttpServer())
           .get(`/api/v1/reports/${kind}`)
-          .set('Cookie', await cookieFor(user))
+          .set('Cookie', await sessionFor(user))
           .expect(403);
         await exportCsv(user, kind).then((res) => expect(res.status).toBe(403));
       }
     }
     await request(app.getHttpServer())
       .get('/api/v1/reports/PAYROLL')
-      .set('Cookie', await cookieFor(fx.boss))
+      .set('Cookie', await sessionFor(fx.boss))
       .expect(404);
   });
 
@@ -588,7 +551,7 @@ describe('Reports (e2e, T-602)', () => {
       request(app.getHttpServer())
         .get(`/api/v1/reports/${kind}`)
         .query(query(extra))
-        .set('Cookie', await cookieFor(fx.boss));
+        .set('Cookie', await sessionFor(fx.boss));
 
     expect((await get({ from: '2026-13-40' })).status).toBe(400);
     expect((await get({ to: 'yesterday' })).status).toBe(400);

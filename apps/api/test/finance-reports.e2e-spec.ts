@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
 import { ROLES, type ReportKind, type Role } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
 import {
   addDays,
   indiaDay,
@@ -14,11 +11,14 @@ import {
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import type { ReportResponse } from './../src/reports/dto/report.response.js';
 import { rupeesText } from './../src/reports/report-csv.js';
-import { testPasswordHash } from './helpers.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
-const PASSWORD = 'correct-horse-battery';
-
-type TestUser = { id: string; email: string; role: Role };
 type Cells = Record<string, string | number | null>;
 
 /**
@@ -31,10 +31,8 @@ describe('Finance reports (e2e, T-604)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
-  const userIds: string[] = [];
   const clientIds: string[] = [];
   const expenseIds: string[] = [];
-  const cookies = new Map<string, string>();
 
   const today = indiaDay(new Date());
   const monthStart = monthStartOf(today);
@@ -42,40 +40,12 @@ describe('Finance reports (e2e, T-604)', () => {
   const lastMonthStart = monthStartOf(lastMonthDay);
   const BIG = 2_000_000_000;
 
-  async function createDeepa(
+  /** A Deepa whose name carries this run's tag, so a search finds only this file's people. */
+  const person = (
     role: Role,
     label: string,
     reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: `Deepa ${run} ${label}`,
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await testPasswordHash(),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  async function cookieFor(user: TestUser) {
-    const known = cookies.get(user.id);
-    if (known) return known;
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    const cookie = header
-      .find((c) => c.startsWith('fa_session='))!
-      .split(';')[0];
-    cookies.set(user.id, cookie);
-    return cookie;
-  }
+  ) => createDeepa(role, reportsToId, { name: `Deepa ${run} ${label}` });
 
   const query = (extra: Record<string, string | number> = {}) => ({
     q: run,
@@ -91,7 +61,7 @@ describe('Finance reports (e2e, T-604)', () => {
     return request(app.getHttpServer())
       .get(`/api/v1${path}`)
       .query(q ? query(extra) : extra)
-      .set('Cookie', await cookieFor(user));
+      .set('Cookie', await sessionFor(user));
   }
 
   async function report(
@@ -215,12 +185,12 @@ describe('Finance reports (e2e, T-604)', () => {
    * range, as D-039 allows for sums).
    */
   async function fixture() {
-    const boss = await createDeepa('BOSS', 'boss');
-    const manager = await createDeepa('MANAGER', 'manager', boss.id);
-    const otherManager = await createDeepa('MANAGER', 'other manager', boss.id);
-    const accounts = await createDeepa('ACCOUNTS', 'accounts', manager.id);
-    const tl = await createDeepa('TL', 'tl', manager.id);
-    const recruiter = await createDeepa('RECRUITER', 'recruiter', tl.id);
+    const boss = await person('BOSS', 'boss');
+    const manager = await person('MANAGER', 'manager', boss.id);
+    const otherManager = await person('MANAGER', 'other manager', boss.id);
+    const accounts = await person('ACCOUNTS', 'accounts', manager.id);
+    const tl = await person('TL', 'tl', manager.id);
+    const recruiter = await person('RECRUITER', 'recruiter', tl.id);
 
     const alpha = await client('Alpha', manager.id, boss);
     const beta = await client('Beta', manager.id, boss);
@@ -294,13 +264,7 @@ describe('Finance reports (e2e, T-604)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
     fx = await fixture();
   });
 
