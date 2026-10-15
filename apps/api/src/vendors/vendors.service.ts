@@ -32,6 +32,8 @@ import type {
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This vendor was not found.';
+const CHANGED =
+  'This vendor was changed by someone else. Reload and try again.';
 export const LOGIN_EXISTS = 'This vendor already has a portal login.';
 export const NO_LOGIN = 'This vendor has no portal login yet.';
 export const LOGIN_EMAIL_TAKEN =
@@ -240,10 +242,28 @@ export class VendorsService {
     const current = await this.editable(caller, id);
     const ownerId = ownerIdFor(caller, dto.ownerId, current.ownerId);
     if (ownerId !== current.ownerId) await this.assertActiveManager(ownerId);
-    const row = await this.prisma.vendor.update({
-      where: { id },
-      data: { ...dto, ownerId },
-      select: VENDOR_SELECT,
+    const row = await this.prisma.$transaction(async (tx) => {
+      // Row lock: Prisma can't express FOR UPDATE. The scope check in `editable` ran before it,
+      // so an Owner reassignment that landed in between is caught here (the pattern of
+      // `ClientsService.update`; a vendor has no change log).
+      const [before] = await tx.$queryRaw<{ ownerId: string }[]>`
+        SELECT "ownerId" FROM "vendors"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!before) throw new NotFoundException(NOT_FOUND);
+      if (before.ownerId !== current.ownerId) {
+        throw new ConflictException(CHANGED);
+      }
+      return tx.vendor.update({
+        where: { id },
+        data: {
+          ...dto,
+          // Left out when the body names no manager, so a Manager's edit never writes back
+          // the owner it read.
+          ownerId: dto.ownerId === undefined ? undefined : ownerId,
+        },
+        select: VENDOR_SELECT,
+      });
     });
     return toResponse(row);
   }

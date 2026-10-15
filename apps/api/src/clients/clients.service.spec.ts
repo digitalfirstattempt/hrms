@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -199,6 +200,18 @@ describe('ClientsService rules', () => {
     expect(changeCreate).not.toHaveBeenCalled();
   });
 
+  it('a client moved to another manager after the scope check is a 409 and nothing is written', async () => {
+    // The Manager passed `editable` as the manager, then the Owner reassigned the client; the
+    // locked read now shows someone else.
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: MANAGER.id });
+    queryRaw.mockResolvedValueOnce([{ managerId: id(5), status: 'ACTIVE' }]);
+    await expect(
+      service.update(MANAGER, id(10), { managerId: MANAGER.id }),
+    ).rejects.toThrow(ConflictException);
+    expect(update).not.toHaveBeenCalled();
+    expect(changeCreate).not.toHaveBeenCalled();
+  });
+
   it('checks a new manager only when it changes', async () => {
     clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
     await service.update(BOSS, id(10), { name: 'Deepa' });
@@ -213,14 +226,31 @@ describe('ClientsService rules', () => {
 describe('ClientContactsService primary contact', () => {
   let updateMany: ReturnType<typeof vi.fn>;
   let contactCreate: ReturnType<typeof vi.fn>;
+  let contactUpdate: ReturnType<typeof vi.fn>;
+  let contactFindFirst: ReturnType<typeof vi.fn>;
+  let queryRaw: ReturnType<typeof vi.fn>;
   let service: ClientContactsService;
 
   beforeEach(() => {
     updateMany = vi.fn().mockResolvedValue({ count: 1 });
     contactCreate = vi.fn().mockResolvedValue({ id: id(20), archivedAt: null });
-    const tx = { clientContact: { updateMany, create: contactCreate } };
+    contactUpdate = vi.fn().mockResolvedValue({ id: id(20), archivedAt: null });
+    contactFindFirst = vi.fn().mockResolvedValue({ id: id(20) });
+    // The client row lock; empty = archived before the lock.
+    queryRaw = vi.fn().mockResolvedValue([{ id: id(10) }]);
+    const tx = {
+      clientContact: {
+        updateMany,
+        create: contactCreate,
+        update: contactUpdate,
+        findFirst: contactFindFirst,
+      },
+      client: { findFirst: vi.fn().mockResolvedValue({ id: id(10) }) },
+      $queryRaw: queryRaw,
+    };
     const prisma = {
       client: { findFirst: vi.fn().mockResolvedValue({ id: id(10) }) },
+      clientContact: { findFirst: contactFindFirst },
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     } as unknown as PrismaService;
     service = new ClientContactsService(prisma);
@@ -237,9 +267,50 @@ describe('ClientContactsService primary contact', () => {
     );
   });
 
+  it('locks the client row before it clears and writes, on create and update', async () => {
+    await service.create(BOSS, id(10), { name: 'Deepa', isPrimary: true });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      updateMany.mock.invocationCallOrder[0],
+    );
+    await service.update(BOSS, id(10), id(20), { isPrimary: true });
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+    expect(queryRaw.mock.invocationCallOrder[1]).toBeLessThan(
+      updateMany.mock.invocationCallOrder[1],
+    );
+    expect(queryRaw.mock.invocationCallOrder[1]).toBeLessThan(
+      contactUpdate.mock.invocationCallOrder[0],
+    );
+  });
+
   it('leaves the primary alone for a non-primary contact', async () => {
     await service.create(BOSS, id(10), { name: 'Deepa' });
     expect(updateMany).not.toHaveBeenCalled();
     expect(contactCreate).toHaveBeenCalled();
+  });
+
+  it('a contact archived before the lock is a 404 and no primary is cleared', async () => {
+    // Passes the check outside the transaction, is gone when read again under the lock.
+    contactFindFirst
+      .mockResolvedValueOnce({ id: id(20) })
+      .mockResolvedValueOnce(null);
+    await expect(
+      service.update(BOSS, id(10), id(20), { isPrimary: true }),
+    ).rejects.toThrow(NotFoundException);
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(contactUpdate).not.toHaveBeenCalled();
+  });
+
+  it('a client archived before the lock is a 404 on create and update', async () => {
+    queryRaw.mockResolvedValue([]);
+    await expect(
+      service.create(BOSS, id(10), { name: 'Deepa', isPrimary: true }),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      service.update(BOSS, id(10), id(20), { isPrimary: true }),
+    ).rejects.toThrow(NotFoundException);
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(contactCreate).not.toHaveBeenCalled();
+    expect(contactUpdate).not.toHaveBeenCalled();
   });
 });

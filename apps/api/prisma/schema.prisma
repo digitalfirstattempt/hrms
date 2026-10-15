@@ -366,7 +366,7 @@ model ClientContact {
   /// Stored as given: a contact is not a login, so it is not lower-cased like users.email.
   email       String?
   phone       String?
-  /// The client's main contact. The API keeps at most one per client (T-202, D-012).
+  /// The client's main contact. At most one per client not archived: the API clears the others under a lock on the client row, and the partial unique index below backs it up (T-202, D-012, T-714).
   isPrimary   Boolean   @default(false)
   archivedAt  DateTime?
   createdAt   DateTime  @default(now())
@@ -374,6 +374,7 @@ model ClientContact {
 
   client Client @relation(fields: [clientId], references: [id])
 
+  @@unique([clientId], where: raw("\"isPrimary\" = true AND \"archivedAt\" IS NULL"))
   @@index([clientId])
   @@map("client_contacts")
 }

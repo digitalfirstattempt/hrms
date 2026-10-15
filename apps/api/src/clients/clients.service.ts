@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -58,6 +59,8 @@ const ORDER_BY: Record<ClientSort, Prisma.ClientOrderByWithRelationInput> = {
 };
 
 const NOT_FOUND = 'This client was not found.';
+const CHANGED =
+  'This client was changed by someone else. Reload and try again.';
 
 /** A person on a change row, the shape of `ClientManager`. */
 const PERSON = { select: { id: true, name: true } } as const;
@@ -200,6 +203,12 @@ export class ClientsService {
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
+      // The scope check in `editable` ran before this lock. If the Owner moved the client in
+      // between, this edit (a Manager's, say) is no longer allowed and must not write back the
+      // manager it read (the pattern of `EmployeesService.lockUnchanged`).
+      if (before.managerId !== current.managerId) {
+        throw new ConflictException(CHANGED);
+      }
       const updated = await tx.client.update({
         where: { id },
         data: {

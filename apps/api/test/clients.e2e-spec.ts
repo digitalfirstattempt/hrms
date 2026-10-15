@@ -6,6 +6,7 @@ import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
   bootApp,
+  changeBehindLock,
   createDeepa,
   sessionFor,
   userIds,
@@ -466,6 +467,87 @@ describe('Clients (e2e)', () => {
         managerId: otherManager.id,
       }).then((r) => r.expect(403));
     });
+
+    it("a Manager's edit that waits behind the Owner's reassignment is a 409, not a write-back (T-714)", async () => {
+      const { boss, manager, otherManager } = await org();
+      const client = await seedClient(manager);
+      const cookie = await sessionFor(manager);
+      // The Manager's PATCH passes the scope check, then waits on the row lock while the Owner's
+      // reassignment (and its log row) commits; it must not write the manager it read back.
+      const res = await changeBehindLock(
+        prisma,
+        'clients',
+        client.id,
+        async (tx) => {
+          await tx.client.update({
+            where: { id: client.id },
+            data: { managerId: otherManager.id },
+          });
+          await tx.clientChange.create({
+            data: {
+              clientId: client.id,
+              fromManagerId: manager.id,
+              toManagerId: otherManager.id,
+              fromStatus: 'ACTIVE',
+              toStatus: 'ACTIVE',
+              changedById: boss.id,
+            },
+          });
+        },
+        () =>
+          http()
+            .patch(`/api/v1/clients/${client.id}`)
+            .set('Cookie', cookie)
+            .set('X-Requested-With', 'fetch')
+            .send({ managerId: manager.id, name: 'Deepa Overwrite' }),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(409);
+      expect(res.body.message).toBe(
+        'This client was changed by someone else. Reload and try again.',
+      );
+      const after = await prisma.client.findUniqueOrThrow({
+        where: { id: client.id },
+        select: { managerId: true, name: true },
+      });
+      expect(after.managerId).toBe(otherManager.id);
+      expect(after.name).toBe(client.name);
+      // Only the Owner's reassignment is logged; the refused edit wrote nothing.
+      expect(
+        await prisma.clientChange.count({ where: { clientId: client.id } }),
+      ).toBe(1);
+      // Once the Owner's change has landed, the Manager no longer sees the client at all.
+      await send(manager, 'patch', `/clients/${client.id}`, {
+        name: 'Deepa Again',
+      }).then((r) => r.expect(404));
+    });
+
+    it('a Manager edit racing the Owner reassignment never leaves the client with the Manager (T-714)', async () => {
+      const { boss, manager, otherManager } = await org();
+      const client = await seedClient(manager);
+      const managerCookie = await sessionFor(manager);
+      const bossCookie = await sessionFor(boss);
+      const patch = (cookie: string, body: object) =>
+        http()
+          .patch(`/api/v1/clients/${client.id}`)
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send(body);
+      const [mine, owners] = await Promise.all([
+        patch(managerCookie, { managerId: manager.id, city: 'Pune' }),
+        patch(bossCookie, { managerId: otherManager.id }),
+      ]);
+      // Either order is fine for the Manager (done first, or turned away after), never a
+      // silent write-back.
+      expect([200, 404, 409]).toContain(mine.status);
+      expect(owners.status).toBe(200);
+      const after = await prisma.client.findUniqueOrThrow({
+        where: { id: client.id },
+        select: { managerId: true, city: true },
+      });
+      expect(after.managerId).toBe(otherManager.id);
+      // A 200 means the Manager's edit ran first and stuck; a refusal wrote nothing.
+      expect(after.city).toBe(mine.status === 200 ? 'Pune' : null);
+    });
   });
 
   describe('POST /clients/:id/archive', () => {
@@ -787,6 +869,123 @@ describe('Clients (e2e)', () => {
       await send(manager, 'patch', `/clients/${b.id}/contacts/${contact.id}`, {
         name: 'Deepa',
       }).then((r) => r.expect(404));
+    });
+
+    // T-714: the lock on the client row and the partial unique index (D-012).
+    describe('one primary at a time under concurrent writes', () => {
+      /** The client's active primary contacts, from the database. */
+      const primaries = (clientId: string) =>
+        prisma.clientContact.findMany({
+          where: { clientId, isPrimary: true, archivedAt: null },
+          select: { id: true },
+        });
+
+      it('two make-primary creates at once leave exactly one primary', async () => {
+        const { manager } = await org();
+        const client = await seedClient(manager);
+        const path = `/clients/${client.id}/contacts`;
+        const cookie = await sessionFor(manager);
+        const results = await Promise.all(
+          ['Deepa A', 'Deepa B', 'Deepa C', 'Deepa D'].map((name) =>
+            http()
+              .post(`/api/v1${path}`)
+              .set('Cookie', cookie)
+              .set('X-Requested-With', 'fetch')
+              .send({ name, isPrimary: true }),
+          ),
+        );
+        expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201]);
+        expect(await primaries(client.id)).toHaveLength(1);
+        const list = await get(manager, path).then((r) => r.expect(200));
+        expect(list.body.total).toBe(4);
+        expect(
+          list.body.items.filter((c: { isPrimary: boolean }) => c.isPrimary),
+        ).toHaveLength(1);
+      });
+
+      it('two make-primary edits at once leave exactly one primary', async () => {
+        const { manager } = await org();
+        const client = await seedClient(manager);
+        const contacts = await Promise.all(
+          ['Deepa A', 'Deepa B', 'Deepa C'].map((name) =>
+            prisma.clientContact.create({
+              data: { clientId: client.id, name },
+              select: { id: true },
+            }),
+          ),
+        );
+        const cookie = await sessionFor(manager);
+        const results = await Promise.all(
+          contacts.map((c) =>
+            http()
+              .patch(`/api/v1/clients/${client.id}/contacts/${c.id}`)
+              .set('Cookie', cookie)
+              .set('X-Requested-With', 'fetch')
+              .send({ isPrimary: true }),
+          ),
+        );
+        expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+        expect(await primaries(client.id)).toHaveLength(1);
+      });
+
+      it('a contact archived before a make-primary edit lands is a 404, never an archived primary', async () => {
+        const { manager } = await org();
+        const client = await seedClient(manager);
+        const contact = await prisma.clientContact.create({
+          data: { clientId: client.id, name: 'Deepa' },
+          select: { id: true },
+        });
+        const cookie = await sessionFor(manager);
+        const res = await changeBehindLock(
+          prisma,
+          'clients',
+          client.id,
+          (tx) =>
+            tx.clientContact.update({
+              where: { id: contact.id },
+              data: { archivedAt: new Date() },
+            }),
+          () =>
+            http()
+              .patch(`/api/v1/clients/${client.id}/contacts/${contact.id}`)
+              .set('Cookie', cookie)
+              .set('X-Requested-With', 'fetch')
+              .send({ isPrimary: true }),
+        );
+        expect(res.status, JSON.stringify(res.body)).toBe(404);
+        const after = await prisma.clientContact.findUniqueOrThrow({
+          where: { id: contact.id },
+          select: { isPrimary: true, archivedAt: true },
+        });
+        expect(after.isPrimary).toBe(false);
+        expect(after.archivedAt).not.toBeNull();
+      });
+
+      it('the database refuses a second active primary but not an archived one', async () => {
+        const { manager } = await org();
+        const client = await seedClient(manager);
+        await prisma.clientContact.create({
+          data: { clientId: client.id, name: 'Deepa', isPrimary: true },
+        });
+        await expect(
+          prisma.clientContact.create({
+            data: { clientId: client.id, name: 'Deepa K', isPrimary: true },
+          }),
+        ).rejects.toMatchObject({ code: 'P2002' });
+        // An archived primary and any number of non-primary contacts sit beside it.
+        await prisma.clientContact.create({
+          data: {
+            clientId: client.id,
+            name: 'Deepa old',
+            isPrimary: true,
+            archivedAt: new Date(),
+          },
+        });
+        await prisma.clientContact.create({
+          data: { clientId: client.id, name: 'Deepa N' },
+        });
+        expect(await primaries(client.id)).toHaveLength(1);
+      });
     });
   });
 });

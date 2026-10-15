@@ -40,6 +40,20 @@ function clearPrimary(tx: Prisma.TransactionClient, clientId: string) {
   });
 }
 
+/**
+ * Locks the client's row so contact writes on one client run one at a time. Two make-primary calls
+ * at once would otherwise both clear, then both write, and leave two primaries (READ COMMITTED).
+ * The client is also re-checked here: archived in between is a 404. Prisma can't express
+ * FOR UPDATE.
+ */
+async function lockClient(tx: Prisma.TransactionClient, clientId: string) {
+  const [locked] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "clients"
+    WHERE "id" = ${clientId} AND "archivedAt" IS NULL
+    FOR UPDATE`;
+  if (!locked) throw new NotFoundException(CLIENT_NOT_FOUND);
+}
+
 function toResponse(row: ContactRow): ClientContactResponse {
   return { ...row, archivedAt: row.archivedAt?.toISOString() ?? null };
 }
@@ -47,7 +61,8 @@ function toResponse(row: ContactRow): ClientContactResponse {
 /**
  * People at a client (T-202). They follow their client's scope (`clientContactScope`). A client
  * has at most one active primary contact: making one primary clears the others in the same
- * transaction (D-012).
+ * transaction, under a `FOR UPDATE` lock on the client row, and a partial unique index backs it up
+ * (D-012).
  */
 @Injectable()
 export class ClientContactsService {
@@ -100,6 +115,9 @@ export class ClientContactsService {
   ): Promise<ClientContactResponse> {
     await this.visibleClient(caller, clientId, true);
     const row = await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, clientId);
+      // The scope check above ran before the lock; the client may have moved to another manager.
+      await this.visibleClient(caller, clientId, true, tx);
       if (dto.isPrimary) await clearPrimary(tx, clientId);
       return tx.clientContact.create({
         data: { ...dto, clientId },
@@ -117,6 +135,10 @@ export class ClientContactsService {
   ): Promise<ClientContactResponse> {
     await this.editable(caller, clientId, id);
     const row = await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, clientId);
+      // Read again under the lock: the contact may have been archived, or the client moved out
+      // of the caller's scope, since the check above.
+      await this.editable(caller, clientId, id, tx);
       if (dto.isPrimary) await clearPrimary(tx, clientId);
       return tx.clientContact.update({
         where: { id },
@@ -134,10 +156,16 @@ export class ClientContactsService {
     id: string,
   ): Promise<ClientContactResponse> {
     await this.editable(caller, clientId, id);
-    const row = await this.prisma.clientContact.update({
-      where: { id },
-      data: { archivedAt: new Date(), isPrimary: false },
-      select: CONTACT_SELECT,
+    const row = await this.prisma.$transaction(async (tx) => {
+      // Same lock as the writes above, so an archive can't land between an update's check and its
+      // write and leave an archived primary.
+      await lockClient(tx, clientId);
+      await this.editable(caller, clientId, id, tx);
+      return tx.clientContact.update({
+        where: { id },
+        data: { archivedAt: new Date(), isPrimary: false },
+        select: CONTACT_SELECT,
+      });
     });
     return toResponse(row);
   }
@@ -147,8 +175,9 @@ export class ClientContactsService {
     caller: Caller,
     clientId: string,
     forWrite: boolean,
+    db: Pick<Prisma.TransactionClient, 'client'> = this.prisma,
   ) {
-    const row = await this.prisma.client.findFirst({
+    const row = await db.client.findFirst({
       where: {
         AND: [
           { id: clientId },
@@ -162,8 +191,13 @@ export class ClientContactsService {
   }
 
   /** An active contact of an active client in scope, or 404. */
-  private async editable(caller: Caller, clientId: string, id: string) {
-    const row = await this.prisma.clientContact.findFirst({
+  private async editable(
+    caller: Caller,
+    clientId: string,
+    id: string,
+    db: Pick<Prisma.TransactionClient, 'clientContact'> = this.prisma,
+  ) {
+    const row = await db.clientContact.findFirst({
       where: {
         AND: [
           { id, clientId, archivedAt: null },
