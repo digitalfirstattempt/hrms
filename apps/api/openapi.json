@@ -9093,6 +9093,26 @@
           }
         }
       },
+      "TaskCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
       "TaskResponse": {
         "type": "object",
         "properties": {
@@ -9138,6 +9158,15 @@
           "createdBy": {
             "$ref": "#/components/schemas/PersonSummary"
           },
+          "candidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskCandidate"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -9158,6 +9187,7 @@
           "completedAt",
           "assignee",
           "createdBy",
+          "candidate",
           "createdAt",
           "archivedAt"
         ]
@@ -9274,6 +9304,11 @@
           "assigneeId": {
             "type": "string",
             "format": "uuid"
+          },
+          "candidateId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "required": [
@@ -9300,6 +9335,11 @@
           "assigneeId": {
             "type": "string",
             "format": "uuid"
+          },
+          "candidateId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           },
           "status": {
             "type": "string",
@@ -9475,6 +9515,8 @@
               "TASK_ASSIGNED",
               "FOLLOW_UP_ASSIGNED",
               "MEETING_INVITED",
+              "MEETING_RESCHEDULED",
+              "MEETING_CANCELLED",
               "LEAVE_ASKED",
               "LEAVE_DECIDED"
             ]

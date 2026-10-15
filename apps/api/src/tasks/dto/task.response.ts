@@ -10,6 +10,19 @@ import {
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 
+/** The candidate a follow-up is about (T-410). Shown only when the caller can see that candidate. */
+export class TaskCandidate {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code, shown as CAND-0001. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+}
+
 /** A task or follow-up, and the body of create, update and archive. */
 export class TaskResponse {
   @ApiProperty({ format: 'uuid' })
@@ -39,6 +52,10 @@ export class TaskResponse {
 
   @ApiProperty({ type: PersonSummary })
   createdBy: PersonSummary;
+
+  /** `null` when nothing is linked, or the caller cannot see the candidate (data scope). */
+  @ApiProperty({ type: TaskCandidate, nullable: true })
+  candidate: TaskCandidate | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;

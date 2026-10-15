@@ -25,6 +25,8 @@ import { ViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Notice periods the filter offers, in days; 0 means "can join at once". */
 const NOTICE_CHOICES = [0, 15, 30, 60, 90] as const;
 
@@ -61,7 +63,9 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
 
   // `"new"` = the add form; a candidate = its edit form.
   const [editing, setEditing] = useState<Candidate | "new" | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // `?candidate=<id>` (linked from a follow-up, T-410) opens that candidate's detail.
+  const candidateParam = searchParams.get("candidate");
+  const [openId, setOpenId] = useState<string | null>(candidateParam && UUID.test(candidateParam) ? candidateParam : null);
 
   const owners = useOwnerOptions(canFilterOwner);
   const { data, isPending, error, isFetching } = useCandidates({
@@ -241,7 +245,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
       />
       <CandidateDetailSheet
         candidateId={openId}
-        onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
+        onOpenChange={(isOpen) => {
+          if (isOpen) return;
+          setOpenId(null);
+          if (candidateParam) setParams({ candidate: null });
+        }}
         onEdit={(candidate) => {
           setOpenId(null);
           setEditing(candidate);

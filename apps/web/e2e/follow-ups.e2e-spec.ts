@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import { API_URL, WRITE_HEADERS } from "./env";
+import { signInAs } from "./users";
+
+test("a follow-up shows its candidate and links to them (T-410)", async ({ page }) => {
+  const runId = Date.now().toString(36);
+  const name = `Deepa Textiles ${runId}`;
+  const title = `Call about the offer ${runId}`;
+  const phone = `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}`;
+  await signInAs(page, "RECRUITER");
+  const created = await page.request.post(`${API_URL}/candidates`, { data: { name, phone }, headers: WRITE_HEADERS });
+  expect(created.ok(), "create the candidate").toBe(true);
+
+  await page.goto("/follow-ups");
+  await page.getByRole("button", { name: "Add follow-up" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add follow-up" });
+  await sheet.getByLabel("Who and why").fill(title);
+  await sheet.getByRole("searchbox").fill(name);
+  await sheet.getByRole("button", { name: new RegExp(name) }).click();
+  await expect(sheet.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
+  await sheet.getByRole("button", { name: "Add follow-up" }).click();
+  await expect(page.getByText("Follow-up added.")).toBeVisible();
+  await expect(sheet).toBeHidden();
+
+  const row = page.getByRole("row").filter({ hasText: title });
+  await expect(row).toHaveCount(1);
+  const link = row.getByRole("link", { name: new RegExp(name) });
+  await expect(link).toContainText(/CAND-\d{4,}/);
+  await link.click();
+
+  await expect(page).toHaveURL(/\/candidates\?candidate=/);
+  const detail = page.getByRole("dialog");
+  await expect(detail.getByText(name)).toBeVisible();
+  await expect(detail.getByText(phone)).toBeVisible();
+});
+
+test("a follow-up without a candidate shows no candidate link", async ({ page }) => {
+  const title = `Remind about the CV ${Date.now().toString(36)}`;
+  await signInAs(page, "RECRUITER");
+  await page.goto("/follow-ups");
+  await page.getByRole("button", { name: "Add follow-up" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add follow-up" });
+  await sheet.getByLabel("Who and why").fill(title);
+  await sheet.getByRole("button", { name: "Add follow-up" }).click();
+  await expect(sheet).toBeHidden();
+
+  const row = page.getByRole("row").filter({ hasText: title });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByRole("link")).toHaveCount(0);
+});

@@ -6,9 +6,11 @@ import {
 import type { Role } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
+  cancelledMessage,
   invitedMessage,
   MeetingsService,
   otherAttendees,
+  rescheduledMessage,
 } from './meetings.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -41,6 +43,23 @@ describe('invitedMessage', () => {
         new Date('2026-10-09T04:30:00Z'),
       ),
     ).toBe('Deepa invited you to Weekly review on 9 Oct, 10:00 am');
+  });
+});
+
+describe('rescheduledMessage and cancelledMessage', () => {
+  // 04:30 UTC is 10:00 in India.
+  const startsAt = new Date('2026-10-09T04:30:00Z');
+
+  it('names the new start in Asia/Kolkata time', () => {
+    expect(rescheduledMessage('Deepa', 'Weekly review', startsAt)).toBe(
+      'Deepa moved Weekly review to 9 Oct, 10:00 am',
+    );
+  });
+
+  it('names the start the meeting had', () => {
+    expect(cancelledMessage('Deepa', 'Weekly review', startsAt)).toBe(
+      'Deepa cancelled Weekly review on 9 Oct, 10:00 am',
+    );
   });
 });
 
@@ -85,6 +104,7 @@ describe('MeetingsService', () => {
   const existing = (organizerId = ME, attendees: string[] = [A]) => {
     prisma.meeting.findFirst.mockResolvedValueOnce({
       id: MEETING,
+      title: 'Weekly review',
       organizerId,
       startsAt: new Date(START),
       endsAt: new Date(END),
@@ -351,6 +371,81 @@ describe('MeetingsService', () => {
       );
     });
 
+    it('tells every attendee when the time moves (T-411)', async () => {
+      existing(ME, [A, B]);
+      const startsAt = '2026-10-11T04:30:00.000Z';
+      const endsAt = '2026-10-11T05:30:00.000Z';
+      tx.meeting.update.mockResolvedValueOnce({
+        ...row([A, B]),
+        startsAt: new Date(startsAt),
+      });
+      await service.update(as('TL'), MEETING, { startsAt, endsAt });
+      expect(tx.notification.createMany).toHaveBeenCalledTimes(1);
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [A, B].map((userId) => ({
+          userId,
+          kind: 'MEETING_RESCHEDULED',
+          message: rescheduledMessage(
+            'Deepa',
+            'Weekly review',
+            new Date(startsAt),
+          ),
+          meetingId: MEETING,
+        })),
+      });
+    });
+
+    it('a new end alone is a time change too', async () => {
+      existing(ME, [A]);
+      await service.update(as('TL'), MEETING, {
+        endsAt: '2026-10-10T06:30:00.000Z',
+      });
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({ userId: A, kind: 'MEETING_RESCHEDULED' }),
+        ],
+      });
+    });
+
+    it('sending the same times again notifies nobody', async () => {
+      existing(ME, [A]);
+      await service.update(as('TL'), MEETING, { startsAt: START, endsAt: END });
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('a time change notifies the people who stay and invites the people added', async () => {
+      existing(ME, [A, B]);
+      prisma.user.count.mockResolvedValueOnce(1);
+      const startsAt = '2026-10-11T04:30:00.000Z';
+      const endsAt = '2026-10-11T05:30:00.000Z';
+      tx.meeting.update.mockResolvedValueOnce({
+        ...row([A, C]),
+        startsAt: new Date(startsAt),
+      });
+      await service.update(as('TL'), MEETING, {
+        startsAt,
+        endsAt,
+        attendeeIds: [A, C],
+      });
+      const calls = tx.notification.createMany.mock.calls.map(
+        ([arg]) => (arg as { data: { userId: string; kind: string }[] }).data,
+      );
+      expect(calls).toEqual([
+        [expect.objectContaining({ userId: C, kind: 'MEETING_INVITED' })],
+        [expect.objectContaining({ userId: A, kind: 'MEETING_RESCHEDULED' })],
+      ]);
+    });
+
+    it('does not notify the Owner who moves a meeting they also attend', async () => {
+      existing(A, [ME, B]);
+      const startsAt = '2026-10-11T04:30:00.000Z';
+      const endsAt = '2026-10-11T05:30:00.000Z';
+      await service.update(as('BOSS'), MEETING, { startsAt, endsAt });
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ userId: B })],
+      });
+    });
+
     it('replaces the attendees and notifies only the people added', async () => {
       existing(ME, [A, B]);
       prisma.user.count.mockResolvedValueOnce(1);
@@ -437,7 +532,7 @@ describe('MeetingsService', () => {
     it("archives the organiser's meeting", async () => {
       existing();
       const res = await service.archive(as('TL'), MEETING);
-      expect(prisma.meeting.update).toHaveBeenCalledWith(
+      expect(tx.meeting.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: MEETING },
           data: { archivedAt: NOW },
@@ -446,12 +541,37 @@ describe('MeetingsService', () => {
       expect(res.id).toBe(MEETING);
     });
 
+    it('tells every attendee except the caller that it is cancelled (T-411)', async () => {
+      existing(A, [B, C, ME]);
+      await service.archive(as('BOSS'), MEETING);
+      const message = cancelledMessage(
+        'Deepa',
+        'Weekly review',
+        new Date(START),
+      );
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [B, C].map((userId) => ({
+          userId,
+          kind: 'MEETING_CANCELLED',
+          message,
+          meetingId: MEETING,
+        })),
+      });
+    });
+
+    it('writes no notification when the caller is the only attendee', async () => {
+      existing(A, [ME]);
+      await service.archive(as('BOSS'), MEETING);
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
+
     it('nobody else may cancel it', async () => {
       existing(A);
       await expect(service.archive(as('TL'), MEETING)).rejects.toThrow(
         ForbiddenException,
       );
-      expect(prisma.meeting.update).not.toHaveBeenCalled();
+      expect(tx.meeting.update).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('a meeting outside the scope is a 404', async () => {
@@ -459,7 +579,7 @@ describe('MeetingsService', () => {
       await expect(service.archive(as('TL'), MEETING)).rejects.toThrow(
         NotFoundException,
       );
-      expect(prisma.meeting.update).not.toHaveBeenCalled();
+      expect(tx.meeting.update).not.toHaveBeenCalled();
     });
   });
 });

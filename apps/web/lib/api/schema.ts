@@ -2447,6 +2447,12 @@ export interface components {
         ReviewFeedbackDto: {
             reply?: string | null;
         };
+        TaskCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
         TaskResponse: {
             /** Format: uuid */
             id: string;
@@ -2462,6 +2468,7 @@ export interface components {
             completedAt: string | null;
             assignee: components["schemas"]["PersonSummary"];
             createdBy: components["schemas"]["PersonSummary"];
+            candidate: components["schemas"]["TaskCandidate"] | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2503,6 +2510,8 @@ export interface components {
             dueDate?: string | null;
             /** Format: uuid */
             assigneeId?: string;
+            /** Format: uuid */
+            candidateId?: string | null;
         };
         UpdateTaskDto: {
             /** @example Call Deepa about the interview */
@@ -2515,6 +2524,8 @@ export interface components {
             dueDate?: string | null;
             /** Format: uuid */
             assigneeId?: string;
+            /** Format: uuid */
+            candidateId?: string | null;
             /** @enum {string} */
             status?: "TODO" | "IN_PROGRESS" | "DONE";
         };
@@ -2565,7 +2576,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "LEAVE_ASKED" | "LEAVE_DECIDED";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED";
             message: string;
             /** Format: uuid */
             taskId: string | null;

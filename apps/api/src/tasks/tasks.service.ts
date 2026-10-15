@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import { isOwner, isRecruiter } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { peopleScope, taskScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  peopleScope,
+  taskScope,
+} from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -16,6 +20,7 @@ import type { CreateTaskDto } from './dto/create-task.dto.js';
 import type { ListTasksQuery, TaskDueWindow } from './dto/list-tasks.query.js';
 import type {
   AssigneePage,
+  TaskCandidate,
   TaskPage,
   TaskResponse,
 } from './dto/task.response.js';
@@ -33,9 +38,16 @@ const TASK_SELECT = {
   completedAt: true,
   assignee: { select: PERSON_SELECT },
   createdBy: { select: PERSON_SELECT },
+  candidateId: true,
   createdAt: true,
   archivedAt: true,
 } satisfies Prisma.TaskSelect;
+
+const CANDIDATE_REF_SELECT = {
+  id: true,
+  code: true,
+  name: true,
+} satisfies Prisma.CandidateSelect;
 
 type TaskRow = Prisma.TaskGetPayload<{ select: typeof TASK_SELECT }>;
 
@@ -89,9 +101,16 @@ export function assignedMessage(
   return `${by} gave you a ${kind === 'TASK' ? 'task' : 'follow-up'}: ${title}`;
 }
 
-function toResponse(row: TaskRow): TaskResponse {
+/** The candidate each row points at, among those the caller may see (`candidateScope`, not archived). */
+type VisibleCandidates = ReadonlyMap<string, TaskCandidate>;
+
+function toResponse(
+  { candidateId, ...row }: TaskRow,
+  candidates: VisibleCandidates,
+): TaskResponse {
   return {
     ...row,
+    candidate: (candidateId && candidates.get(candidateId)) || null,
     dueDate: fromDbDate(row.dueDate),
     completedAt: row.completedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -100,11 +119,15 @@ function toResponse(row: TaskRow): TaskResponse {
 }
 
 const FOLLOW_UP_NEEDS_DATE = 'Choose when to follow up.';
+const ONLY_FOLLOW_UPS_LINK = 'Only a follow-up can be linked to a candidate.';
+const CANDIDATE_NOT_VISIBLE = 'Choose a candidate you can see.';
 
 /**
  * Tasks, personal to-dos and follow-ups (T-403, D-019). Visibility is `taskScope`; assignees must
  * be in `peopleScope`. Giving a task to someone else writes their in-app notification in the same
- * transaction.
+ * transaction. A follow-up may name the candidate it is about (T-410): the caller must see that
+ * candidate (`candidateScope`) to link it, and every reader gets the candidate only when they can
+ * see it themselves.
  */
 @Injectable()
 export class TasksService {
@@ -140,8 +163,9 @@ export class TasksService {
       }),
       this.prisma.task.count({ where }),
     ]);
+    const candidates = await this.visibleCandidates(this.prisma, caller, rows);
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => toResponse(row, candidates)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -180,6 +204,9 @@ export class TasksService {
     }
     const assigneeId = dto.assigneeId ?? caller.id;
     await this.assertAssignable(caller, assigneeId, kind);
+    if (dto.candidateId) {
+      await this.assertLinkable(caller, kind, dto.candidateId);
+    }
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.task.create({
         data: {
@@ -189,6 +216,7 @@ export class TasksService {
           dueDate: toDbDate(dto.dueDate) ?? null,
           assigneeId,
           createdById: caller.id,
+          candidateId: dto.candidateId ?? null,
         },
         select: TASK_SELECT,
       });
@@ -202,7 +230,7 @@ export class TasksService {
           },
         });
       }
-      return toResponse(row);
+      return toResponse(row, await this.visibleCandidates(tx, caller, [row]));
     });
   }
 
@@ -224,6 +252,9 @@ export class TasksService {
     if (newAssigneeId) {
       await this.assertAssignable(caller, newAssigneeId, task.kind);
     }
+    if (dto.candidateId) {
+      await this.assertLinkable(caller, task.kind, dto.candidateId);
+    }
 
     let completedAt: Date | null | undefined;
     if (dto.status !== undefined && dto.status !== task.status) {
@@ -238,6 +269,7 @@ export class TasksService {
           notes: dto.notes,
           dueDate: toDbDate(dto.dueDate),
           assigneeId: dto.assigneeId,
+          candidateId: dto.candidateId,
           status: dto.status,
           completedAt,
         },
@@ -253,7 +285,7 @@ export class TasksService {
           },
         });
       }
-      return toResponse(row);
+      return toResponse(row, await this.visibleCandidates(tx, caller, [row]));
     });
   }
 
@@ -270,7 +302,54 @@ export class TasksService {
       data: { archivedAt: new Date() },
       select: TASK_SELECT,
     });
-    return toResponse(row);
+    return toResponse(
+      row,
+      await this.visibleCandidates(this.prisma, caller, [row]),
+    );
+  }
+
+  /** The candidates these rows point at that the caller may see: one query for the whole page. */
+  private async visibleCandidates(
+    db: Pick<Prisma.TransactionClient, 'candidate'>,
+    caller: Caller,
+    rows: readonly Pick<TaskRow, 'candidateId'>[],
+  ): Promise<VisibleCandidates> {
+    const ids = [
+      ...new Set(rows.flatMap((r) => (r.candidateId ? [r.candidateId] : []))),
+    ];
+    if (ids.length === 0) return new Map();
+    const found = await db.candidate.findMany({
+      where: {
+        AND: [
+          { id: { in: ids } },
+          { archivedAt: null },
+          candidateScope(caller),
+        ],
+      },
+      select: CANDIDATE_REF_SELECT,
+    });
+    return new Map(found.map((c) => [c.id, c]));
+  }
+
+  /** 400 unless this is a follow-up and the caller may see the candidate (`candidateScope`). */
+  private async assertLinkable(
+    caller: Caller,
+    kind: 'TASK' | 'FOLLOW_UP',
+    candidateId: string,
+  ) {
+    if (kind !== 'FOLLOW_UP') {
+      throw new BadRequestException(ONLY_FOLLOW_UPS_LINK);
+    }
+    const found = await this.prisma.candidate.count({
+      where: {
+        AND: [
+          { id: candidateId },
+          { archivedAt: null },
+          candidateScope(caller),
+        ],
+      },
+    });
+    if (found === 0) throw new BadRequestException(CANDIDATE_NOT_VISIBLE);
   }
 
   /** An active task the caller can see, or 404. */

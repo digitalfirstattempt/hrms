@@ -6,6 +6,8 @@ import type { components, operations } from "@/lib/api/schema";
 /** A follow-up is a task of kind `FOLLOW_UP` (D-019). */
 export type FollowUp = components["schemas"]["TaskResponse"];
 export type FollowUpBody = components["schemas"]["CreateTaskDto"];
+/** The candidate a follow-up is about: `TaskResponse.candidate`, also what the picker hands back. */
+export type FollowUpCandidate = components["schemas"]["TaskCandidate"];
 export type DueWindow = NonNullable<NonNullable<operations["TasksController_list"]["parameters"]["query"]>["due"]>;
 
 /** Every key of this module starts with the slug. Follow-ups are tasks, so writes also refresh the Tasks module. */
@@ -17,6 +19,16 @@ export function useFollowUps(due: DueWindow, page: number, pageSize: number, ena
   return useQuery({
     queryKey: [FOLLOW_UPS, "list", { due, page, pageSize }],
     queryFn: () => unwrap(api.GET("/tasks", { params: { query: { kind: "FOLLOW_UP", view: "MINE", due, page, pageSize } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** Candidates the caller can see, for the picker (`GET /candidates?q=`, first page). */
+export function useCandidateSearch(q: string, pageSize: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [FOLLOW_UPS, "candidate-search", q, pageSize],
+    queryFn: () => unwrap(api.GET("/candidates", { params: { query: { q: q || undefined, page: 1, pageSize } } })),
     placeholderData: keepPreviousData,
     enabled,
   });

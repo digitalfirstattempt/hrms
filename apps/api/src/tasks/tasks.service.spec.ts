@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
+import { candidateScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   assignedMessage,
@@ -14,6 +15,7 @@ import {
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e5f1a-3c4d-4e6f-8a9b-1c2d3e4f5a6b';
+const CAND = '4f6c9d5e-7081-4ca3-8def-5a6b7c8d9e0f';
 
 describe('dueWindowWhere', () => {
   const today = new Date('2026-10-09T00:00:00.000Z');
@@ -101,7 +103,10 @@ describe('TasksService', () => {
   const NEW = '2d4a7b3c-5e6f-4a81-8bcd-3e4f5a6b7c8d';
   const as = (role: Role) => ({ id: ME, name: 'Deepa', role });
   const person = (id: string) => ({ id, name: 'Deepa', role: 'RECRUITER' });
-  const row = (over: { kind?: string; assigneeId?: string } = {}) => ({
+  const candidate = { id: CAND, code: 7, name: 'Deepa' };
+  const row = (
+    over: { kind?: string; assigneeId?: string; candidateId?: string } = {},
+  ) => ({
     id: TASK,
     kind: over.kind ?? 'TASK',
     title: 'Send the CVs',
@@ -111,6 +116,7 @@ describe('TasksService', () => {
     completedAt: null,
     assignee: person(over.assigneeId ?? OTHER),
     createdBy: person(ME),
+    candidateId: over.candidateId ?? null,
     createdAt: new Date('2026-10-09T10:00:00Z'),
     archivedAt: null,
   });
@@ -127,11 +133,13 @@ describe('TasksService', () => {
       ReturnType<typeof vi.fn>
     >;
     user: Record<'findMany' | 'count' | 'findFirst', ReturnType<typeof vi.fn>>;
+    candidate: Record<'findMany' | 'count', ReturnType<typeof vi.fn>>;
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
     task: Record<'create' | 'update', ReturnType<typeof vi.fn>>;
     notification: { create: ReturnType<typeof vi.fn> };
+    candidate: { findMany: ReturnType<typeof vi.fn> };
   };
   let service: TasksService;
 
@@ -163,6 +171,7 @@ describe('TasksService', () => {
         update: vi.fn().mockResolvedValue(row()),
       },
       notification: { create: vi.fn() },
+      candidate: { findMany: vi.fn().mockResolvedValue([]) },
     };
     prisma = {
       task: {
@@ -175,6 +184,10 @@ describe('TasksService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
         findFirst: vi.fn(),
+      },
+      candidate: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(1),
       },
       $transaction: vi.fn((arg: unknown) =>
         Array.isArray(arg)
@@ -210,10 +223,14 @@ describe('TasksService', () => {
         }),
       );
       expect(prisma.task.count).toHaveBeenCalledWith({ where });
+      const shown = Object.fromEntries(
+        Object.entries(row()).filter(([key]) => key !== 'candidateId'),
+      );
       expect(page).toEqual({
         items: [
           {
-            ...row(),
+            ...shown,
+            candidate: null,
             dueDate: '2026-10-12',
             completedAt: null,
             createdAt: '2026-10-09T10:00:00.000Z',
@@ -224,6 +241,42 @@ describe('TasksService', () => {
         page: 2,
         pageSize: 25,
       });
+    });
+
+    it('shows the linked candidate only when the caller can see them (T-410)', async () => {
+      prisma.task.findMany.mockResolvedValue([
+        row({ kind: 'FOLLOW_UP', candidateId: CAND }),
+      ]);
+      prisma.candidate.findMany.mockResolvedValueOnce([candidate]);
+      const seen = await service.list(as('RECRUITER'), {
+        view: 'ALL',
+        page: 1,
+        pageSize: 20,
+      });
+      expect(prisma.candidate.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: { in: [CAND] } },
+            { archivedAt: null },
+            candidateScope(as('RECRUITER')),
+          ],
+        },
+        select: { id: true, code: true, name: true },
+      });
+      expect(seen.items[0].candidate).toEqual(candidate);
+      expect(seen.items[0]).not.toHaveProperty('candidateId');
+
+      const hidden = await service.list(as('RECRUITER'), {
+        view: 'ALL',
+        page: 1,
+        pageSize: 20,
+      });
+      expect(hidden.items[0].candidate).toBeNull();
+    });
+
+    it('does not look candidates up when no row has one', async () => {
+      await service.list(as('TL'), { view: 'ALL', page: 1, pageSize: 20 });
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
     });
 
     it('applies every filter, with the due window from the Kolkata date', async () => {
@@ -329,6 +382,7 @@ describe('TasksService', () => {
             dueDate: null,
             assigneeId: ME,
             createdById: ME,
+            candidateId: null,
           },
         }),
       );
@@ -383,6 +437,70 @@ describe('TasksService', () => {
           message: 'Deepa gave you a follow-up: Send the CVs',
         }) as unknown,
       });
+    });
+
+    it('a follow-up may be linked to a candidate the caller can see (T-410)', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce({
+        id: ME,
+        role: 'RECRUITER',
+      });
+      tx.task.create.mockResolvedValueOnce(
+        row({ kind: 'FOLLOW_UP', assigneeId: ME, candidateId: CAND }),
+      );
+      tx.candidate.findMany.mockResolvedValueOnce([candidate]);
+      const res = await service.create(as('RECRUITER'), {
+        kind: 'FOLLOW_UP',
+        title: 'Call back',
+        dueDate: '2026-10-12',
+        candidateId: CAND,
+      });
+      expect(prisma.candidate.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: CAND },
+            { archivedAt: null },
+            candidateScope(as('RECRUITER')),
+          ],
+        },
+      });
+      expect(tx.task.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ candidateId: CAND }) as unknown,
+        }),
+      );
+      expect(res.candidate).toEqual(candidate);
+    });
+
+    it('a candidate outside the caller scope is a 400 and nothing is written (T-410)', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce({
+        id: ME,
+        role: 'RECRUITER',
+      });
+      prisma.candidate.count.mockResolvedValueOnce(0);
+      await expect(
+        service.create(as('RECRUITER'), {
+          kind: 'FOLLOW_UP',
+          title: 'Call back',
+          dueDate: '2026-10-12',
+          candidateId: CAND,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException('Choose a candidate you can see.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('a plain task cannot be linked to a candidate (T-410)', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
+      await expect(
+        service.create(as('TL'), { title: 'Send the CVs', candidateId: CAND }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Only a follow-up can be linked to a candidate.',
+        ),
+      );
+      expect(prisma.candidate.count).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('someone outside the scope is a 400 and nothing is written', async () => {
@@ -445,6 +563,58 @@ describe('TasksService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
+    it('links a follow-up to a visible candidate and clears the link with null (T-410)', async () => {
+      existing({ kind: 'FOLLOW_UP' });
+      await service.update(as('TL'), TASK, { candidateId: CAND });
+      expect(prisma.candidate.count).toHaveBeenCalledWith({
+        where: {
+          AND: [{ id: CAND }, { archivedAt: null }, candidateScope(as('TL'))],
+        },
+      });
+      expect(tx.task.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ candidateId: CAND }) as unknown,
+        }),
+      );
+
+      prisma.candidate.count.mockClear();
+      existing({ kind: 'FOLLOW_UP' });
+      await service.update(as('TL'), TASK, { candidateId: null });
+      expect(prisma.candidate.count).not.toHaveBeenCalled();
+      expect(tx.task.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ candidateId: null }) as unknown,
+        }),
+      );
+    });
+
+    it('a candidate outside the scope, or on a plain task, is a 400 (T-410)', async () => {
+      existing({ kind: 'FOLLOW_UP' });
+      prisma.candidate.count.mockResolvedValueOnce(0);
+      await expect(
+        service.update(as('TL'), TASK, { candidateId: CAND }),
+      ).rejects.toThrow(
+        new BadRequestException('Choose a candidate you can see.'),
+      );
+      existing({ kind: 'TASK' });
+      await expect(
+        service.update(as('TL'), TASK, { candidateId: CAND }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Only a follow-up can be linked to a candidate.',
+        ),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('the assignee may not relink the candidate (T-410)', async () => {
+      existing({ kind: 'FOLLOW_UP', assigneeId: ME, createdById: OTHER });
+      await expect(
+        service.update(as('RECRUITER'), TASK, { candidateId: CAND }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('marking it done stamps the completion time', async () => {
       existing({ assigneeId: ME, createdById: OTHER });
       await service.update(as('RECRUITER'), TASK, { status: 'DONE' });
@@ -456,6 +626,7 @@ describe('TasksService', () => {
             notes: undefined,
             dueDate: undefined,
             assigneeId: undefined,
+            candidateId: undefined,
             status: 'DONE',
             completedAt: NOW,
           },
