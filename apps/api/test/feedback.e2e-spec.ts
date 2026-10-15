@@ -5,9 +5,9 @@ import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import type { FeedbackResponse } from './../src/feedback/dto/feedback.response.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { testPasswordHash } from './helpers.js';
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -26,7 +26,7 @@ describe('Daily feedback (e2e)', () => {
       data: {
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
+        passwordHash: await testPasswordHash(),
         role,
         reportsToId,
       },
@@ -303,7 +303,7 @@ describe('Daily feedback (e2e)', () => {
         .expect(404);
     });
 
-    it('the Owner reviews any recruiter\'s feedback (200)', async () => {
+    it("the Owner reviews any recruiter's feedback (200)", async () => {
       const { recB } = await branch();
       const owner = await createDeepa('BOSS');
       const sent = await send(recB, 'Update');
@@ -330,19 +330,16 @@ describe('Daily feedback (e2e)', () => {
         .expect(400);
     });
 
-    it.each<Role>(['RECRUITER', 'ACCOUNTS'])(
-      'a %s gets 403',
-      async (role) => {
-        const { recA } = await branch();
-        const sent = await send(recA, 'Update');
-        const user = role === 'RECRUITER' ? recA : await createDeepa(role);
-        await http()
-          .post(`/api/v1/feedback/${sent.id}/review`)
-          .set('Cookie', await sessionFor(user))
-          .set('X-Requested-With', 'fetch')
-          .send({})
-          .expect(403);
-      },
-    );
+    it.each<Role>(['RECRUITER', 'ACCOUNTS'])('a %s gets 403', async (role) => {
+      const { recA } = await branch();
+      const sent = await send(recA, 'Update');
+      const user = role === 'RECRUITER' ? recA : await createDeepa(role);
+      await http()
+        .post(`/api/v1/feedback/${sent.id}/review`)
+        .set('Cookie', await sessionFor(user))
+        .set('X-Requested-With', 'fetch')
+        .send({})
+        .expect(403);
+    });
   });
 });

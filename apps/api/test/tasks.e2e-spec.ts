@@ -5,8 +5,8 @@ import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { testPasswordHash } from './helpers.js';
 
 const PASSWORD = 'correct-horse-battery';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -32,7 +32,7 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       data: {
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
+        passwordHash: await testPasswordHash(),
         role,
         reportsToId,
       },

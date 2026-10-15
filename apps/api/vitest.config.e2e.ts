@@ -7,6 +7,12 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // The 39 files run in parallel on one database, and every sign-in is an argon2id check, so a
+    // test's first request can take several seconds while the other files are still starting
+    // (T-031). The 5 s default failed 1 full run in about 10 with a timeout in some file's first
+    // test, never an assertion. A hung test still fails, 30 s later.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     // Opt-in (T-024): only active with `--coverage` (`pnpm test:e2e:cov`), so a plain run is unchanged.
     coverage: {
       provider: 'v8',

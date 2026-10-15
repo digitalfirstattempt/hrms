@@ -4,8 +4,8 @@ import { INestApplication } from '@nestjs/common';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { normalizeEmail } from './../src/auth/email.js';
-import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { testPasswordHash } from './helpers.js';
 
 /** A random Indian mobile number in its stored form (10 digits, D-025, CHECK candidates_phone_mobile). */
 function randomPhone(): string {
@@ -46,7 +46,7 @@ describe('Candidate email (e2e)', () => {
       data: {
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword('correct-horse-battery'),
+        passwordHash: await testPasswordHash(),
         role: 'RECRUITER',
       },
       select: { id: true },

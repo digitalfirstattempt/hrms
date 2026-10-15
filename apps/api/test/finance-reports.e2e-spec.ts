@@ -5,7 +5,6 @@ import { ROLES, type ReportKind, type Role } from '@fa/shared';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import {
   addDays,
   indiaDay,
@@ -15,6 +14,7 @@ import {
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import type { ReportResponse } from './../src/reports/dto/report.response.js';
 import { rupeesText } from './../src/reports/report-csv.js';
+import { testPasswordHash } from './helpers.js';
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -51,7 +51,7 @@ describe('Finance reports (e2e, T-604)', () => {
       data: {
         name: `Deepa ${run} ${label}`,
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
+        passwordHash: await testPasswordHash(),
         role,
         reportsToId,
       },
@@ -576,10 +576,7 @@ describe('Finance reports (e2e, T-604)', () => {
         ...both,
         status: 'TRAVEL',
       });
-      expect(travel.items.map((r) => r.cells[1])).toEqual([
-        'Travel',
-        'Travel',
-      ]);
+      expect(travel.items.map((r) => r.cells[1])).toEqual(['Travel', 'Travel']);
       const bad = await get(fx.accounts, '/reports/EXPENSES', {
         status: 'PENDING',
       });

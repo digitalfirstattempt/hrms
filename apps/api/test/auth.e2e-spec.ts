@@ -4,8 +4,8 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { testPasswordHash } from './helpers.js';
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -25,7 +25,7 @@ describe('Auth (e2e)', () => {
       data: {
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
+        passwordHash: await testPasswordHash(),
         role: 'RECRUITER',
       },
       select: {
@@ -110,7 +110,7 @@ describe('Auth (e2e)', () => {
         data: {
           name: 'Deepa',
           email: `Deepa+${randomUUID()}@example.test`,
-          passwordHash: await hashPassword(PASSWORD),
+          passwordHash: await testPasswordHash(),
           role: 'RECRUITER',
         },
       }),

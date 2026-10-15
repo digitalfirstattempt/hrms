@@ -5,7 +5,6 @@ import { ROLES, type Role, type Stage } from '@fa/shared';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import {
   addDays,
   indiaDay,
@@ -17,6 +16,7 @@ import {
   COMPANY_GSTIN,
   ensureCompanySettings,
 } from './company-settings-fixture.js';
+import { testPasswordHash } from './helpers.js';
 
 const PASSWORD = 'correct-horse-battery';
 /** Same state code (27) as the company's GSTIN: CGST + SGST. */
@@ -102,7 +102,7 @@ describe('Invoices (e2e)', () => {
       data: {
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
+        passwordHash: await testPasswordHash(),
         role,
         reportsToId,
       },

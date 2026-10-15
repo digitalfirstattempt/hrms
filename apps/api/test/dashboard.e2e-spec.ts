@@ -5,7 +5,6 @@ import { ROLES, STAGES, type Role } from '@fa/shared';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import {
   addDays,
   indiaDay,
@@ -16,6 +15,7 @@ import {
 import type { DashboardResponse } from './../src/dashboard/dto/dashboard.response.js';
 import { periodsAt } from './../src/dashboard/periods.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { testPasswordHash } from './helpers.js';
 
 const PASSWORD = 'correct-horse-battery';
 
@@ -51,7 +51,7 @@ describe('Dashboard (e2e, T-601)', () => {
       data: {
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
+        passwordHash: await testPasswordHash(),
         role,
         reportsToId,
       },

@@ -12,6 +12,7 @@ import { hashPassword } from './../src/auth/password.js';
 import { MAX_FAILURES_PER_EMAIL } from './../src/auth/login-throttle.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { ALREADY_IN_DATABASE } from './../src/vendor-portal/vendor-portal.service.js';
+import { testPasswordHash } from './helpers.js';
 
 const PASSWORD = 'correct-horse-battery';
 const VENDOR_PASSWORD = 'vendor-horse-battery';
@@ -60,7 +61,7 @@ describe('Vendor portal (e2e)', () => {
       data: {
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
+        passwordHash: await testPasswordHash(),
         role,
         reportsToId,
       },
