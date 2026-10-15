@@ -5,12 +5,11 @@ import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { SubmissionPicker } from "@/components/patterns/submission-picker";
-import { ErrorNote } from "@/components/patterns/error-note";
+import { ChangeLog } from "@/components/patterns/change-log";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate, formatDateTime, todayInIndia } from "@/lib/datetime";
+import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { useJoiningChanges, useMoveJoining, useScheduleJoining, type Joining } from "./queries";
 
 /** "Schedule joining" for a selected candidate (no `joining`), or move an existing joining date. */
@@ -94,7 +93,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
           <Input id="note" name="note" maxLength={500} autoComplete="off" />
         </Field>
         <FormErrorNote id="joining-error" />
-        {joining && <ChangeLog id={joining.id} />}
+        {joining && <JoiningHistory id={joining.id} />}
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -109,33 +108,16 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
 }
 
 /** Who set or moved this joining date, newest first. */
-function ChangeLog({ id }: { id: string }) {
+function JoiningHistory({ id }: { id: string }) {
   const { data, isPending, error } = useJoiningChanges(id);
   return (
-    <section aria-label="Change history" className="grid gap-2">
-      <h3 className="text-overline uppercase text-muted-foreground">History</h3>
-      {error ? (
-        <ErrorNote variant="plain" size="xs">
-          {errorMessage(error)}
-        </ErrorNote>
-      ) : isPending ? (
-        <p className="text-xs text-muted-foreground">Loading…</p>
-      ) : (
-        <ul className="grid gap-2">
-          {data.items.map((change) => (
-            <li key={change.id} className="grid gap-0.5 rounded-md border px-3 py-2 text-xs">
-              <span className="tabular font-medium">
-                {change.fromDate ? `${formatBusinessDate(change.fromDate)} → ` : ""}
-                {formatBusinessDate(change.toDate)}
-              </span>
-              {change.note && <span>{change.note}</span>}
-              <span className="text-muted-foreground">
-                {change.changedBy.name} · {formatDateTime(change.createdAt)}
-              </span>
-            </li>
-          ))}
-        </ul>
+    <ChangeLog data={data} isPending={isPending} error={error}>
+      {(change) => (
+        <span className="tabular font-medium">
+          {change.fromDate ? `${formatBusinessDate(change.fromDate)} → ` : ""}
+          {formatBusinessDate(change.toDate)}
+        </span>
       )}
-    </section>
+    </ChangeLog>
   );
 }

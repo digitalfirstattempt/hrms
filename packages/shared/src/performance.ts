@@ -22,9 +22,6 @@ export function canGrantRewards(role: Role): boolean {
 /** Who can be given a reward: Team Leads and Recruiters. Only recruiters are ranked and get targets. */
 export const REWARD_RECIPIENT_ROLES = ["TL", "RECRUITER"] as const satisfies readonly Role[];
 
-/** A month is `YYYY-MM`, India time. */
-export const PERFORMANCE_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
-
 /** The largest monthly target of either kind. 0 means "no target" for that measure. */
 export const MAX_MONTHLY_TARGET = 10_000;
 

@@ -17,6 +17,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { advanceStage } from '../submissions/stage-move.js';
+import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { CreateInterviewDto } from './dto/create-interview.dto.js';
 import type { ListInterviewsQuery } from './dto/list-interviews.query.js';
 import type {
@@ -29,7 +30,6 @@ import type { UpdateInterviewDto } from './dto/update-interview.dto.js';
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This interview was not found.';
-export const NO_SUBMISSION = 'This candidate was not found in the pipeline.';
 export const DROPPED =
   'This candidate is dropped, so no interview can be scheduled.';
 export const COMPLETED_FIRST =
@@ -74,13 +74,19 @@ export function nextRound(lastRound: number | null): number {
   return (lastRound ?? 0) + 1;
 }
 
-/** The pipeline stage an interview status moves the candidate to; null leaves the stage alone. */
-export function stageForStatus(status: InterviewStatus): Stage | null {
+/**
+ * The pipeline stage an interview status moves the candidate to, with the note its stage-change
+ * row carries; null leaves the stage alone.
+ */
+export function stageForStatus(
+  status: InterviewStatus,
+  round: number,
+): { stage: Stage; note: string } | null {
   switch (status) {
     case 'SCHEDULED':
-      return 'INTERVIEW_SCHEDULED';
+      return { stage: 'INTERVIEW_SCHEDULED', note: `Round ${round} scheduled` };
     case 'COMPLETED':
-      return 'INTERVIEW_COMPLETED';
+      return { stage: 'INTERVIEW_COMPLETED', note: `Round ${round} completed` };
     default:
       return null;
   }
@@ -220,13 +226,10 @@ export class InterviewsService {
         },
         select: { id: true },
       });
-      await advanceStage(
-        tx,
-        submission.id,
-        'INTERVIEW_SCHEDULED',
-        caller.id,
-        `Round ${round} scheduled`,
-      );
+      const move = stageForStatus('SCHEDULED', round);
+      if (move) {
+        await advanceStage(tx, submission.id, move.stage, caller.id, move.note);
+      }
       return created.id;
     });
     return this.findOne(caller, id);
@@ -286,16 +289,14 @@ export class InterviewsService {
           note: dto.note ?? null,
         },
       });
-      const stage = stageForStatus(status);
-      if (stage) {
+      const move = stageForStatus(status, current.round);
+      if (move) {
         await advanceStage(
           tx,
           current.submission.id,
-          stage,
+          move.stage,
           caller.id,
-          `Round ${current.round} ${
-            status === 'COMPLETED' ? 'completed' : 'scheduled'
-          }`,
+          move.note,
         );
       }
     });

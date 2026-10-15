@@ -1,6 +1,7 @@
+import { LEAD_IMPORT_MAX_ROWS } from '@fa/shared';
 import {
   decodeCsv,
-  LEAD_IMPORT_MAX_ROWS,
+  LEAD_IMPORT_TOO_LARGE,
   LEAD_IMPORT_TOO_MANY,
   LeadCsvError,
   parseCsv,
@@ -96,6 +97,15 @@ describe('parseLeadCsv', () => {
     ).join('\n');
     expect(() => parseLeadCsv(csv(`name,phone,source\n${rows}`))).toThrow(
       LEAD_IMPORT_TOO_MANY,
+    );
+  });
+});
+
+describe('import limit sentences', () => {
+  it('state the limits from the shared constants', () => {
+    expect(LEAD_IMPORT_TOO_LARGE).toBe('The CSV file must be 1 MB or smaller.');
+    expect(LEAD_IMPORT_TOO_MANY).toBe(
+      `Import at most ${LEAD_IMPORT_MAX_ROWS} leads at a time.`,
     );
   });
 });

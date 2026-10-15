@@ -7,13 +7,12 @@ import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { SubmissionPicker } from "@/components/patterns/submission-picker";
-import { ErrorNote } from "@/components/patterns/error-note";
+import { ChangeLog } from "@/components/patterns/change-log";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime, isoToKolkataLocal, kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 
@@ -137,7 +136,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           </Field>
         )}
         <FormErrorNote id="interview-error" />
-        {interview && <ChangeLog id={interview.id} />}
+        {interview && <InterviewHistory id={interview.id} />}
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
@@ -152,34 +151,19 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
 }
 
 /** Who changed this round's time or status, newest first. */
-function ChangeLog({ id }: { id: string }) {
+function InterviewHistory({ id }: { id: string }) {
   const { data, isPending, error } = useInterviewChanges(id);
   return (
-    <section aria-label="Change history" className="grid gap-2">
-      <h3 className="text-overline uppercase text-muted-foreground">History</h3>
-      {error ? (
-        <ErrorNote variant="plain" size="xs">
-          {errorMessage(error)}
-        </ErrorNote>
-      ) : isPending ? (
-        <p className="text-xs text-muted-foreground">Loading…</p>
-      ) : (
-        <ul className="grid gap-2">
-          {data.items.map((change) => (
-            <li key={change.id} className="grid gap-0.5 rounded-md border px-3 py-2 text-xs">
-              <span className="flex flex-wrap items-center gap-1.5">
-                <InterviewStatusBadge status={change.toStatus} />
-                <span className="tabular">{formatDateTime(change.toScheduledAt)}</span>
-              </span>
-              {change.fromScheduledAt && <span className="text-muted-foreground">Was {formatDateTime(change.fromScheduledAt)}</span>}
-              {change.note && <span>{change.note}</span>}
-              <span className="text-muted-foreground">
-                {change.changedBy.name} · {formatDateTime(change.createdAt)}
-              </span>
-            </li>
-          ))}
-        </ul>
+    <ChangeLog data={data} isPending={isPending} error={error}>
+      {(change) => (
+        <>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <InterviewStatusBadge status={change.toStatus} />
+            <span className="tabular">{formatDateTime(change.toScheduledAt)}</span>
+          </span>
+          {change.fromScheduledAt && <span className="text-muted-foreground">Was {formatDateTime(change.fromScheduledAt)}</span>}
+        </>
       )}
-    </section>
+    </ChangeLog>
   );
 }

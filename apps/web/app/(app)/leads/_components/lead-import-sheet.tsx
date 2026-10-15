@@ -1,5 +1,6 @@
 "use client";
 
+import { LEAD_IMPORT_MAX_MB, LEAD_IMPORT_MAX_ROWS } from "@fa/shared";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -95,7 +96,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
             <span className="font-mono text-xs">skills</span>, <span className="font-mono text-xs">experience_months</span>,{" "}
             <span className="font-mono text-xs">location</span>, <span className="font-mono text-xs">notes</span>.
           </p>
-          <p>UTF-8 CSV, up to 1 MB and 500 leads. A phone that another lead already has, or that repeats in the file, is not imported.</p>
+          <p>UTF-8 CSV, up to {LEAD_IMPORT_MAX_MB} MB and {LEAD_IMPORT_MAX_ROWS} leads. A phone that another lead already has, or that repeats in the file, is not imported.</p>
           <div>
             <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
               <Download /> Download template

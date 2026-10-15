@@ -3,10 +3,9 @@
  * no new dependency: quoted fields, `""` for a quote, commas and line breaks inside quotes, LF
  * or CRLF line ends, and a leading UTF-8 byte-order mark.
  */
+import { LEAD_IMPORT_MAX_MB, LEAD_IMPORT_MAX_ROWS } from '@fa/shared';
 
-export const LEAD_IMPORT_MAX_BYTES = 1024 * 1024;
-export const LEAD_IMPORT_MAX_ROWS = 500;
-
+export const LEAD_IMPORT_TOO_LARGE = `The CSV file must be ${LEAD_IMPORT_MAX_MB} MB or smaller.`;
 export const LEAD_IMPORT_TOO_MANY = `Import at most ${LEAD_IMPORT_MAX_ROWS} leads at a time.`;
 export const LEAD_IMPORT_NOT_TEXT =
   'This file is not a CSV text file. Save it as CSV (UTF-8) and try again.';

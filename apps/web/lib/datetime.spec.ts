@@ -11,7 +11,6 @@ import {
   formatMonth,
   formatTime,
   shiftMonth,
-  isMonth,
   isoToKolkataLocal,
   kolkataDay,
   kolkataLocalToIso,
@@ -78,15 +77,7 @@ describe("currentMonthInIndia", () => {
   });
 });
 
-describe("isMonth and formatMonth", () => {
-  it("validates a YYYY-MM month", () => {
-    expect(isMonth("2026-10")).toBe(true);
-    expect(isMonth("2026-13")).toBe(false);
-    expect(isMonth("2026-00")).toBe(false);
-    expect(isMonth("2026-1")).toBe(false);
-    expect(isMonth("")).toBe(false);
-  });
-
+describe("formatMonth", () => {
   it("writes a month as a label", () => {
     expect(formatMonth("2026-10")).toBe("October 2026");
     expect(formatMonth("2027-01")).toBe("January 2027");

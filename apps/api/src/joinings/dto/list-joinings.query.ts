@@ -1,3 +1,4 @@
+import { MONTH_PATTERN } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
@@ -9,9 +10,7 @@ import { PaginationQuery } from '../../common/pagination.query.js';
 export class ListJoiningsQuery extends PaginationQuery {
   @ApiPropertyOptional({ example: '2026-11' })
   @IsOptional()
-  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, {
-    message: 'Enter the month as YYYY-MM.',
-  })
+  @Matches(MONTH_PATTERN, { message: 'Enter the month as YYYY-MM.' })
   month?: string;
 
   @ApiPropertyOptional({ example: '2026-11-01' })

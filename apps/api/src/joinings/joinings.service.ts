@@ -21,6 +21,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { CreateJoiningDto } from './dto/create-joining.dto.js';
 import type {
   JoiningChangePage,
@@ -33,7 +34,6 @@ import type { UpdateJoiningDto } from './dto/update-joining.dto.js';
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This joining was not found.';
-export const NO_SUBMISSION = 'This candidate was not found in the pipeline.';
 export const NOT_SELECTED =
   'Only a selected candidate can be given a joining date.';
 export const ALREADY_SCHEDULED =

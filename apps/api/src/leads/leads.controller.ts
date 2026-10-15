@@ -1,3 +1,4 @@
+import { LEAD_IMPORT_MAX_MB, LEAD_IMPORT_MAX_ROWS } from '@fa/shared';
 import {
   Body,
   Controller,
@@ -58,8 +59,7 @@ export class LeadsController {
   @UseInterceptors(LeadImportInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
-    description:
-      'A UTF-8 CSV file, at most 1 MB and 500 rows. Header row required with name, phone and source; optional email, skills, experience_months, location, notes.',
+    description: `A UTF-8 CSV file, at most ${LEAD_IMPORT_MAX_MB} MB and ${LEAD_IMPORT_MAX_ROWS} rows. Header row required with name, phone and source; optional email, skills, experience_months, location, notes.`,
     schema: {
       type: 'object',
       required: ['file'],
