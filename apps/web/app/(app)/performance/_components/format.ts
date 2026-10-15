@@ -19,6 +19,14 @@ export function rankText(rank: number, outOf: number) {
   return `${rank}${suffix} of ${outOf}`;
 }
 
+/**
+ * The months a picker offers: the last `count` ending at `thisMonth`, plus `selected` when it is older, so the picker
+ * never shows a blank for the value it holds. Newest first, no repeats.
+ */
+export function monthChoices(thisMonth: string, selected: string, count: number) {
+  return [...new Set([...lastMonths(thisMonth, count), selected])].sort().reverse();
+}
+
 /** The last `count` months ending at `month`, newest first, as `YYYY-MM`. */
 export function lastMonths(month: string, count: number) {
   return Array.from({ length: count }, (_, i) => shiftMonth(month, -i));

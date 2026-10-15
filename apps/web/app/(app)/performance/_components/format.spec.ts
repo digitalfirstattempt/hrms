@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastMonths, percentOfTarget, rankText, targetText } from "./format";
+import { lastMonths, monthChoices, percentOfTarget, rankText, targetText } from "./format";
 
 describe("performance format", () => {
   it("measures progress toward a target, capped at 100", () => {
@@ -27,5 +27,11 @@ describe("performance format", () => {
 
   it("lists months newest first across a year end", () => {
     expect(lastMonths("2026-02", 4)).toEqual(["2026-02", "2026-01", "2025-12", "2025-11"]);
+  });
+
+  it("offers the last months and always the selected one, newest first", () => {
+    expect(monthChoices("2026-10", "2026-09", 3)).toEqual(["2026-10", "2026-09", "2026-08"]);
+    expect(monthChoices("2026-10", "2025-08", 3)).toEqual(["2026-10", "2026-09", "2026-08", "2025-08"]);
+    expect(monthChoices("2026-01", "2024-12", 2)).toEqual(["2026-01", "2025-12", "2024-12"]);
   });
 });

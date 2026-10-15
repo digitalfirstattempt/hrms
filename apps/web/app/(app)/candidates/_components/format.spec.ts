@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { experienceToMonths, monthsToYearsAndMonths, resumeProblem, wholeOrNull } from "./format";
+import { experienceToMonths, monthsToYearsAndMonths, resumeProblem } from "./format";
 
 describe("experienceToMonths", () => {
   it.each([
@@ -35,12 +35,5 @@ describe("resumeProblem", () => {
     expect(resumeProblem({ name: "cv.png", size: 1000 })).toMatch(/PDF, DOC or DOCX/);
     expect(resumeProblem({ name: "cv.pdf", size: 0 })).toMatch(/empty/);
     expect(resumeProblem({ name: "cv.pdf", size: 2 * 1024 * 1024 + 1 })).toMatch(/2 MB/);
-  });
-});
-
-describe("wholeOrNull", () => {
-  it("maps empty to null", () => {
-    expect(wholeOrNull(" ")).toBeNull();
-    expect(wholeOrNull("30")).toBe(30);
   });
 });

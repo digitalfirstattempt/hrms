@@ -3,6 +3,8 @@
  * Business dates (`YYYY-MM-DD`) have no time zone. Which style to use where: `docs/design-system.md` → Dates and money.
  */
 
+import { isMonth } from "@fa/shared";
+
 const ZONE = "Asia/Kolkata";
 
 const DATE_TIME = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: ZONE });
@@ -104,8 +106,7 @@ export function formatAge(days: number) {
 
 /** `YYYY-MM` as its first and last day, for a list's `from` / `to`; anything else is `null`. */
 export function monthRange(month: string): { from: string; to: string } | null {
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
-  if (!match) return null;
-  const lastDay = new Date(Date.UTC(Number(match[1]), Number(match[2]), 0)).getUTCDate();
+  if (!isMonth(month)) return null;
+  const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, "0")}` };
 }
