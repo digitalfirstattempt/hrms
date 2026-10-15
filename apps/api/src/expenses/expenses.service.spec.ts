@@ -138,8 +138,9 @@ describe('ExpensesService', () => {
         }),
       );
       expect(prisma.expense.count).toHaveBeenCalledWith({ where });
+      // No status filter: rejected expenses stay out of the total (D-063).
       expect(prisma.expense.aggregate).toHaveBeenCalledWith({
-        where,
+        where: { AND: [where, { status: { not: 'REJECTED' } }] },
         _sum: { amountPaise: true },
       });
       expect(page).toEqual({
@@ -205,6 +206,27 @@ describe('ExpensesService', () => {
         },
       });
       expect(page.totalAmountPaise).toBe(0);
+      // A status filter is the caller's choice, so the total follows it as it is.
+      const countWhere = prisma.expense.count.mock.calls.at(-1)?.[0].where;
+      expect(prisma.expense.aggregate).toHaveBeenLastCalledWith({
+        where: countWhere,
+        _sum: { amountPaise: true },
+      });
+    });
+
+    it('still sums rejected expenses when the list is filtered to rejected', async () => {
+      await service.list(as('MANAGER'), {
+        status: 'REJECTED',
+        page: 1,
+        pageSize: 20,
+      });
+      const where = {
+        AND: [managerScope, { archivedAt: null }, { status: 'REJECTED' }],
+      };
+      expect(prisma.expense.aggregate).toHaveBeenCalledWith({
+        where,
+        _sum: { amountPaise: true },
+      });
     });
 
     it.each<Role>(['TL', 'RECRUITER'])(

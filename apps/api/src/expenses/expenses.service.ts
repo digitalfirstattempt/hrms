@@ -108,6 +108,11 @@ export class ExpensesService {
       filters.push({ OR: [{ title: contains }, { notes: contains }] });
     }
     const where: Prisma.ExpenseWhereInput = { AND: filters };
+    // A rejected expense is not money spent (D-063): the total skips it unless the list is
+    // filtered to rejected. The rows and their count are unchanged.
+    const sumWhere: Prisma.ExpenseWhereInput = query.status
+      ? where
+      : { AND: [where, { status: { not: 'REJECTED' } }] };
     const [rows, total, sum] = await this.prisma.$transaction([
       this.prisma.expense.findMany({
         where,
@@ -116,7 +121,10 @@ export class ExpensesService {
         ...pageArgs(query),
       }),
       this.prisma.expense.count({ where }),
-      this.prisma.expense.aggregate({ where, _sum: { amountPaise: true } }),
+      this.prisma.expense.aggregate({
+        where: sumWhere,
+        _sum: { amountPaise: true },
+      }),
     ]);
     return {
       items: rows.map((row) => toResponse(caller, row)),

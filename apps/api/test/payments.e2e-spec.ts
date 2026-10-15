@@ -2,7 +2,12 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
+import {
+  addDays,
+  indiaDay,
+  sentenceDay,
+  toDbDate,
+} from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { ensureCompanySettings } from './company-settings-fixture.js';
 import {
@@ -463,6 +468,25 @@ describe('Payments (e2e)', () => {
       );
     });
 
+    it("rejects a date before the invoice date (400) and allows the invoice's own day", async () => {
+      const invoiceDate = addDays(TODAY, -10);
+      const inv = await invoiceFor({ invoiceDate });
+      const res = await record(cookies.accounts, inv.id, {
+        receivedOn: addDays(invoiceDate, -1),
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        `The date received can't be before the invoice date (${sentenceDay(invoiceDate)}).`,
+      );
+      expect(await prisma.payment.count({ where: { invoiceId: inv.id } })).toBe(
+        0,
+      );
+      await recorded(inv.id, { receivedOn: invoiceDate });
+      expect(await prisma.payment.count({ where: { invoiceId: inv.id } })).toBe(
+        1,
+      );
+    });
+
     it('is for the Owner and Accounts only: Manager, TL and Recruiter get 403', async () => {
       const inv = await invoiceFor();
       for (const who of ['manager', 'tl', 'recruiter'] as const) {
@@ -584,7 +608,7 @@ describe('Payments (e2e)', () => {
 
   describe('GET /payments and GET /payments/:id', () => {
     it('lists latest first with the totals of every match, filters by method and date, and searches', async () => {
-      const inv = await invoiceFor();
+      const inv = await invoiceFor({ invoiceDate: addDays(TODAY, -10) });
       const old = await recorded(inv.id, {
         amountPaise: 500_000,
         receivedOn: addDays(TODAY, -3),
