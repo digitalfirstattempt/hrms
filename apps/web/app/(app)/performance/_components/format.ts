@@ -1,0 +1,25 @@
+import { shiftMonth } from "@/lib/datetime";
+
+/** How far `actual` is toward `target`, 0 to 100. No target (0) is 0, and over target stays 100. */
+export function percentOfTarget(actual: number, target: number) {
+  if (target <= 0) return 0;
+  return Math.min(100, Math.round((actual / target) * 100));
+}
+
+/** "12 of 40" when there is a target, plain "12" when there is none (a target of 0 means none). */
+export function targetText(actual: number, target: number) {
+  return target > 0 ? `${actual} of ${target}` : String(actual);
+}
+
+/** "2nd of 5": a rank as words, for the recruiter's own card. */
+export function rankText(rank: number, outOf: number) {
+  const rem100 = rank % 100;
+  const rem10 = rank % 10;
+  const suffix = rem100 >= 11 && rem100 <= 13 ? "th" : rem10 === 1 ? "st" : rem10 === 2 ? "nd" : rem10 === 3 ? "rd" : "th";
+  return `${rank}${suffix} of ${outOf}`;
+}
+
+/** The last `count` months ending at `month`, newest first, as `YYYY-MM`. */
+export function lastMonths(month: string, count: number) {
+  return Array.from({ length: count }, (_, i) => shiftMonth(month, -i));
+}

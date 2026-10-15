@@ -27,6 +27,7 @@ import {
   payslipScope,
   peopleScope,
   requirementScope,
+  rewardScope,
   stageChangeScope,
   submissionScope,
   taskScope,
@@ -603,6 +604,22 @@ describe('Data scope role matrix (e2e)', () => {
     f.feedbackB = await feedback(recB.id, 'recB');
     f.feedbackT = await feedback(tlA.id, 'tlA');
 
+    // Performance rewards (T-405): to recruiter A, recruiter B and TL A, all given by the Owner.
+    const reward = async (recipientId: string, label: string) =>
+      (
+        await prisma.performanceReward.create({
+          data: {
+            recipientId,
+            month: new Date('2026-01-01T00:00:00.000Z'),
+            title: `Deepa ${label} ${TAG}`,
+            grantedById: boss.id,
+          },
+        })
+      ).id;
+    f.rewardA = await reward(recA.id, 'recA');
+    f.rewardB = await reward(recB.id, 'recB');
+    f.rewardT = await reward(tlA.id, 'tlA');
+
     // Tasks: given to the A and B recruiters by their Managers.
     f.taskA = (
       await prisma.task.create({
@@ -703,6 +720,7 @@ describe('Data scope role matrix (e2e)', () => {
     await prisma.meeting.deleteMany(where('organizerId', userIds));
     await prisma.task.deleteMany(where('createdById', userIds));
     await prisma.dailyFeedback.deleteMany(where('authorId', userIds));
+    await prisma.performanceReward.deleteMany(where('recipientId', userIds));
     await prisma.announcement.deleteMany(where('createdById', userIds));
     await prisma.payslipVoid.deleteMany(where('voidedById', userIds));
     await prisma.payslip.deleteMany(where('userId', userIds));
@@ -1707,6 +1725,24 @@ describe('Data scope role matrix (e2e)', () => {
         }),
     );
     add(
+      'rewardScope',
+      'reward',
+      {
+        boss: ['rewardA', 'rewardB', 'rewardT'],
+        mgrA: ['rewardA', 'rewardT'],
+        mgrB: ['rewardB'],
+        tlA: ['rewardA', 'rewardT'],
+        tlB: ['rewardB'],
+        recA: ['rewardA'],
+        recB: ['rewardB'],
+      },
+      (u, ids) =>
+        prisma.performanceReward.findMany({
+          where: { AND: [rewardScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
       'taskScope',
       'task',
       {
@@ -1861,6 +1897,7 @@ describe('Data scope role matrix (e2e)', () => {
         'billableJoiningScope',
         'announcementScope',
         'dailyFeedbackScope',
+        'rewardScope',
         'taskScope',
         'meetingScope',
         'userEditScope',
@@ -1926,6 +1963,7 @@ describe('Data scope role matrix (e2e)', () => {
         () => billableJoiningScope(stranger),
         () => announcementScope(stranger),
         () => dailyFeedbackScope(stranger),
+        () => rewardScope(stranger),
         () => peopleScope(stranger),
         () => taskScope(stranger),
         () => meetingScope(stranger),

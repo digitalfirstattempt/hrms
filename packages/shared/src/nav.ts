@@ -63,7 +63,7 @@ export const NAV: NavSection[] = [
       { slug: "employees", title: "Employees", icon: "IdCard", purpose: "Your internal team: profiles, roles and reporting lines.", labels: { TL: "My team" } },
       { slug: "attendance", title: "Attendance", icon: "CalendarClock", purpose: "Check-ins, shifts, leaves and attendance reports." },
       { slug: "tasks", title: "Tasks & meetings", icon: "ListChecks", purpose: "Assign daily tasks, schedule meetings and follow-ups.", roles: RECRUITING, labels: { RECRUITER: "Tasks" } },
-      { slug: "performance", title: "Performance", icon: "Trophy", purpose: "Targets, leaderboards, incentives and rewards for the team.", roles: RECRUITING, labels: { RECRUITER: "My performance" } },
+      { slug: "performance", title: "Performance", icon: "Trophy", purpose: "Monthly targets, the leaderboard and rewards for the team.", roles: RECRUITING, labels: { RECRUITER: "My performance" } },
     ],
   },
   {

@@ -73,6 +73,13 @@ export function formatMonth(month: string) {
   return MONTH_LABEL.format(new Date(`${month}-01T00:00:00Z`));
 }
 
+/** `month` moved by `delta` months (negative goes back), as `YYYY-MM`. */
+export function shiftMonth(month: string, delta: number) {
+  const date = new Date(`${month}-01T00:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() + delta);
+  return date.toISOString().slice(0, 7);
+}
+
 /** The India day of an instant, `YYYY-MM-DD`, for grouping. */
 export function kolkataDay(iso: string) {
   return ISO_DAY.format(new Date(iso));

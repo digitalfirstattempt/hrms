@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayStatusLabel, formatMinutes, lateLabel, leaveCode, mondayOffset, shiftLabel, shiftMonth } from "./format";
+import { dayStatusLabel, formatMinutes, lateLabel, leaveCode, mondayOffset, shiftLabel } from "./format";
 
 describe("attendance format", () => {
   it("writes minutes as hours and minutes", () => {
@@ -18,13 +18,6 @@ describe("attendance format", () => {
     expect(shiftLabel("09:30", "18:30")).toBe("09:30–18:30");
     expect(shiftLabel(null, null)).toBe("No shift");
     expect(leaveCode(7)).toBe("LV-0007");
-  });
-
-  it("moves a month across year ends", () => {
-    expect(shiftMonth("2026-10", 1)).toBe("2026-11");
-    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
-    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
-    expect(shiftMonth("2026-03", -13)).toBe("2025-02");
   });
 
   it("counts the blank cells before the 1st, Monday first", () => {

@@ -328,6 +328,27 @@ export function peopleScope(user: Caller): Prisma.UserWhereInput {
   }
 }
 
+/**
+ * Performance rewards (T-405, D-049), for reading: the Owner all; a Manager and a TL the rewards of
+ * people in their `peopleScope`; a Recruiter their own. Accounts none. Who may give or withdraw one
+ * is `canGrantRewards` and the recipient rules in `RewardsService`, not this.
+ */
+export function rewardScope(user: Caller): Prisma.PerformanceRewardWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+    case 'TL':
+      return { recipient: peopleScope(user) };
+    case 'RECRUITER':
+      return { recipientId: user.id };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** Tasks: the Owner sees all; others the tasks they created or whose assignee is in `peopleScope`. */
 export function taskScope(user: Caller): Prisma.TaskWhereInput {
   switch (user.role) {

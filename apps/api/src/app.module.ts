@@ -20,6 +20,7 @@ import { MeetingsModule } from './meetings/meetings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
+import { PerformanceModule } from './performance/performance.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
@@ -60,6 +61,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     VendorsModule,
     VendorPortalModule,
     ReportsModule,
+    PerformanceModule,
   ],
 })
 export class AppModule implements NestModule {
