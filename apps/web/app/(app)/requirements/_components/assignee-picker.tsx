@@ -1,0 +1,38 @@
+"use client";
+
+import { ROLE_LABEL } from "@fa/shared";
+import { OptionPicker, useSettledSearch, type PickerProps } from "@/components/patterns/option-picker";
+import { useCurrentUser } from "@/lib/session";
+import { PICKER_SIZE, useAssignablePeople } from "./queries";
+
+/**
+ * Picks a team lead or recruiter to put on a requirement by searching name, email or designation
+ * (T-719). Offers only the people the caller may assign (D-015) who aren't on it yet, `PICKER_SIZE` at
+ * a time; the chosen person stays shown when a later search hides them.
+ */
+export function AssigneePicker({ assignedIds, ...props }: PickerProps & { assignedIds: Set<string> }) {
+  const me = useCurrentUser();
+  const search = useSettledSearch();
+  const { people, truncated, error } = useAssignablePeople(me, true, search.q);
+  const options = people?.filter((p) => !assignedIds.has(p.id)).slice(0, PICKER_SIZE);
+  return (
+    <OptionPicker
+      {...props}
+      id="assignee"
+      label="Assign a team lead or recruiter"
+      placeholder="Search by name or email"
+      typed={search.typed}
+      onType={search.setTyped}
+      loadError={error}
+      isPending={options === undefined}
+      options={options?.map((p) => ({
+        id: p.id,
+        title: p.id === me.id ? `${p.name} (you)` : p.name,
+        detail: ROLE_LABEL[p.role],
+      }))}
+      emptyHint={
+        search.q !== "" ? "No one you can assign matches." : truncated ? "There are too many people to list. Search by name." : "No one left to assign."
+      }
+    />
+  );
+}

@@ -4,15 +4,14 @@ import { ROLE_LABEL, isOwner } from "@fa/shared";
 import { UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import type { PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { assignableFor } from "./format";
-import { useAssign, useRecruitingStaff, useUnassign, type Requirement } from "./queries";
+import { AssigneePicker } from "./assignee-picker";
+import { useAssign, useAssignablePeople, useUnassign, type Requirement } from "./queries";
 
 type Assignment = Requirement["assignments"][number];
 
@@ -25,28 +24,28 @@ const MAX_ASSIGNEES = 50;
  */
 export function RequirementAssignments({ requirement, canAssign }: { requirement: Requirement; canAssign: boolean }) {
   const me = useCurrentUser();
-  const { staff, error: staffError } = useRecruitingStaff(canAssign);
+  // Who the caller may assign (first page), to know whose row gets a remove button; the picker below searches its own.
+  const { people, truncated } = useAssignablePeople(me, canAssign, "");
   const assign = useAssign(requirement.id);
   const unassign = useUnassign(requirement.id);
-  const [userId, setUserId] = useState("");
+  const [person, setPerson] = useState<PickerOption | null>(null);
   const [removing, setRemoving] = useState<Assignment | null>(null);
 
-  const assignable = staff ? assignableFor(me, staff) : [];
-  const assignableIds = new Set(assignable.map((p) => p.id));
+  const assignableIds = new Set(people?.map((p) => p.id));
   const assignedIds = new Set(requirement.assignments.map((a) => a.user.id));
-  const options = assignable.filter((p) => !assignedIds.has(p.id));
+  // With more people than one page the list can't say who is out of reach, so every row gets the button and the API decides.
+  const canRemove = (userId: string) => isOwner(me.role) || truncated || assignableIds.has(userId);
   const full = requirement.assignments.length >= MAX_ASSIGNEES;
 
   const nameOf = (user: { id: string; name: string }) => (user.id === me.id ? `${user.name} (you)` : user.name);
 
   const onAssign = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!userId) return;
-    assign.mutate(userId, {
+    if (!person) return;
+    assign.mutate(person.id, {
       onSuccess: () => {
-        const person = options.find((p) => p.id === userId);
-        toast.success(person ? `${person.name} assigned.` : "Assigned.");
-        setUserId("");
+        toast.success(`${person.title.replace(/ \(you\)$/, "")} assigned.`);
+        setPerson(null);
       },
       onError: (e) => toast.error(errorMessage(e)),
     });
@@ -82,7 +81,7 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
                   By {nameOf(a.assignedBy)} · {formatDateTime(a.assignedAt)}
                 </p>
               </div>
-              {canAssign && (isOwner(me.role) || assignableIds.has(a.user.id)) && (
+              {canAssign && canRemove(a.user.id) && (
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${a.user.name}`} onClick={() => setRemoving(a)}>
                   <UserMinus />
                 </Button>
@@ -92,27 +91,15 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
         </ul>
       )}
       {canAssign && (
-        <form onSubmit={onAssign} className="grid grid-cols-[minmax(0,1fr)] gap-2">
-          <Label htmlFor="assignee">Assign a team lead or recruiter</Label>
-          <div className="flex gap-2">
-            <Select value={userId} onValueChange={setUserId} disabled={!staff || options.length === 0 || full}>
-              <SelectTrigger id="assignee" className="min-w-0 flex-1">
-                <SelectValue placeholder={!staff ? "Loading people…" : options.length === 0 ? "No one left to assign" : "Choose a person"} />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {nameOf(p)} · {ROLE_LABEL[p.role]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button type="submit" variant="outline" disabled={!userId || assign.isPending}>
-              <UserPlus /> {assign.isPending ? "Assigning…" : "Assign"}
-            </Button>
-          </div>
-          {full && <p className="text-xs text-muted-foreground">A requirement can have at most {MAX_ASSIGNEES} people assigned.</p>}
-          {staffError && <p className="text-xs text-danger">{errorMessage(staffError)}</p>}
+        <form onSubmit={onAssign} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          {full ? (
+            <p className="text-xs text-muted-foreground">A requirement can have at most {MAX_ASSIGNEES} people assigned.</p>
+          ) : (
+            <AssigneePicker selected={person} onSelect={setPerson} assignedIds={assignedIds} />
+          )}
+          <Button type="submit" variant="outline" className="justify-self-start" disabled={!person || assign.isPending}>
+            <UserPlus /> {assign.isPending ? "Assigning…" : "Assign"}
+          </Button>
         </form>
       )}
       <Dialog open={removing !== null} onOpenChange={(isOpen) => !isOpen && setRemoving(null)}>

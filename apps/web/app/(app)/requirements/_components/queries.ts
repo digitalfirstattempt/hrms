@@ -1,8 +1,9 @@
-import { MAX_PAGE_SIZE } from "@fa/shared";
+import { MAX_PAGE_SIZE, type Role } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { assignableMatches } from "./format";
 
 export type Requirement = components["schemas"]["RequirementResponse"];
 export type CreateRequirementBody = components["schemas"]["CreateRequirementDto"];
@@ -41,37 +42,75 @@ export function useAssignmentChanges(id: string, page: number) {
   });
 }
 
+/** Matches a picker shows at once; the person searches for the rest. */
+export const PICKER_SIZE = 8;
+
 /**
- * Clients for the client filter and the add form (`GET /clients`, sorted by name), in the caller's
- * scope. `status` = `ACTIVE` for the add form (the API only takes active clients). One page of
- * `MAX_PAGE_SIZE` covers the agency; Recruiters can't read clients, so they never call it.
+ * Clients matching `q` (`GET /clients`, sorted by name), in the caller's scope. `status` = `ACTIVE`
+ * for the add form (the API only takes active clients). One page only (T-719): the client filter asks
+ * for `MAX_PAGE_SIZE` and offers a search box when there are more, the add form's picker asks for
+ * `PICKER_SIZE` and always searches. Recruiters can't read clients, so they never call it.
  */
-export function useClientOptions(enabled: boolean, status?: "ACTIVE") {
+export function useClientOptions(
+  enabled: boolean,
+  q: string,
+  { status, pageSize = MAX_PAGE_SIZE }: { status?: "ACTIVE"; pageSize?: number } = {},
+) {
   return useQuery({
-    queryKey: [REQUIREMENTS, "clients", status ?? "all"],
-    queryFn: () => unwrap(api.GET("/clients", { params: { query: { status, pageSize: MAX_PAGE_SIZE } } })),
+    queryKey: [REQUIREMENTS, "clients", status ?? "all", q, pageSize],
+    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, status, pageSize } } })),
     enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One client by id (`GET /clients/:id`), to name the client filter's choice when it is not on the current page. */
+export function useClientName(id: string | undefined) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "client", id],
+    queryFn: () => unwrap(api.GET("/clients/{id}", { params: { path: { id: id ?? "" } } })),
+    enabled: id !== undefined,
+  });
+}
+
+/** One person by id (`GET /employees/:id`), to name the assignee filter's choice when it is not on the current page. */
+export function useStaffName(id: string | undefined) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "staff-name", id],
+    queryFn: () => unwrap(api.GET("/employees/{id}", { params: { path: { id: id ?? "" } } })),
+    enabled: id !== undefined,
+  });
+}
+
+/** One page (`MAX_PAGE_SIZE`) of active people of one role matching `q` (`GET /employees?role=…`, sorted by name). */
+function useStaff(role: "TL" | "RECRUITER", q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "staff", role, q],
+    queryFn: () => unwrap(api.GET("/employees", { params: { query: { role, q: q || undefined, pageSize: MAX_PAGE_SIZE } } })),
+    enabled,
+    placeholderData: keepPreviousData,
   });
 }
 
 /**
- * Active team leads and recruiters (`GET /employees?role=…`), for the assignee filter and the assign
- * picker. One page of `MAX_PAGE_SIZE` per role covers the agency. Who of them the caller may assign
- * is `assignableFor` in `format.ts`; the API decides.
+ * Active team leads and recruiters matching `q` that `me` may put on a requirement, for the assignee
+ * filter and the assign picker (T-719). The API can't filter by reporting line, so each role's first
+ * `MAX_PAGE_SIZE` matches load and `assignableMatches` narrows them; `truncated` says a role has more
+ * matches than that, so the caller offers a search box. A Manager's recruiters can report to a team
+ * lead that `q` doesn't match, so while a Manager searches the unfiltered team leads load too, to
+ * resolve who is in their line. `people` is undefined until all of it has loaded. The API still decides.
  */
-export function useRecruitingStaff(enabled: boolean) {
-  const tls = useQuery({
-    queryKey: [REQUIREMENTS, "staff", "TL"],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { role: "TL", pageSize: MAX_PAGE_SIZE } } })),
-    enabled,
-  });
-  const recruiters = useQuery({
-    queryKey: [REQUIREMENTS, "staff", "RECRUITER"],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { role: "RECRUITER", pageSize: MAX_PAGE_SIZE } } })),
-    enabled,
-  });
-  const staff: Employee[] | undefined = tls.data && recruiters.data ? [...tls.data.items, ...recruiters.data.items] : undefined;
-  return { staff, error: tls.error ?? recruiters.error };
+export function useAssignablePeople(me: { id: string; role: Role }, enabled: boolean, q: string) {
+  const tls = useStaff("TL", q, enabled);
+  const recruiters = useStaff("RECRUITER", q, enabled);
+  const needsLine = q !== "" && me.role === "MANAGER";
+  const line = useStaff("TL", "", enabled && needsLine);
+  const people: Employee[] | undefined =
+    tls.data && recruiters.data && (!needsLine || line.data)
+      ? assignableMatches(me, [...tls.data.items, ...recruiters.data.items], line.data?.items ?? [])
+      : undefined;
+  const truncated = [tls.data, recruiters.data].some((page) => page !== undefined && page.total > page.items.length);
+  return { people, truncated, error: tls.error ?? recruiters.error ?? line.error };
 }
 
 export function useCreateRequirement() {

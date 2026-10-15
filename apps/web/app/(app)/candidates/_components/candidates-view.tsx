@@ -20,7 +20,8 @@ import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
-import { useCandidates, useOwnerOptions, type Candidate } from "./queries";
+import { OwnerFilter } from "./owner-filter";
+import { useCandidates, type Candidate } from "./queries";
 import { ViewSwitch } from "./view-switch";
 
 const ALL = "all";
@@ -67,7 +68,6 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const candidateParam = searchParams.get("candidate");
   const [openId, setOpenId] = useState<string | null>(candidateParam && UUID.test(candidateParam) ? candidateParam : null);
 
-  const owners = useOwnerOptions(canFilterOwner);
   const { data, isPending, error, isFetching } = useCandidates({
     q: q || undefined,
     location: location || undefined,
@@ -111,7 +111,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     <>
       <PageHeader title={title} description={purpose} actions={actions} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <form role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <form role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="relative sm:max-w-xs sm:flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input key={q} name="q" defaultValue={q} placeholder="Search name, phone, email, company or code" aria-label="Search candidates" className="pl-8" />
@@ -138,24 +138,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          {canFilterOwner && (
-            <Select value={ownerId ?? ALL} onValueChange={(v) => setParams({ owner: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-48" aria-label="Filter by owner">
-                <SelectValue placeholder="All owners" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All owners</SelectItem>
-                <SelectItem value={me.id}>Me ({ROLE_LABEL[me.role]})</SelectItem>
-                {owners.data?.items
-                  .filter((o) => o.id !== me.id)
-                  .map((o) => (
-                    <SelectItem key={o.id} value={o.id}>
-                      {o.name}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          )}
+          {canFilterOwner && <OwnerFilter value={ownerId} onChange={(v) => setParams({ owner: v ?? null, page: null })} />}
           <button type="submit" className="sr-only">
             Search
           </button>
