@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCurrentUser } from "@/lib/session";
+import { EmployeeDetailSheet } from "./employee-detail-sheet";
 import { EmployeeDirectory } from "./employee-directory";
 import { EmployeeFormSheet } from "./employee-form-sheet";
 import { MoveRecruiterDialog } from "./move-recruiter-dialog";
@@ -22,7 +23,7 @@ type View = (typeof VIEWS)[number];
 
 /**
  * Employees: directory and org tree for everyone; add, edit and move for the Owner and Managers;
- * salary for the Owner and Accounts (T-406).
+ * salary for the Owner and Accounts (T-406); a detail sheet with documents for those who may read them (T-408).
  * The role checks here only hide controls; the API decides (`userEditScope`, D-013).
  */
 export function EmployeesView() {
@@ -44,6 +45,7 @@ export function EmployeesView() {
   const [sheet, setSheet] = useState<{ open: boolean; employee?: Employee }>({ open: false });
   const [moving, setMoving] = useState<Employee | null>(null);
   const [salaryFor, setSalaryFor] = useState<Employee | null>(null);
+  const [viewing, setViewing] = useState<Employee | null>(null);
 
   if (!item) return null;
   if (!canAccess(me.role, item)) {
@@ -86,6 +88,7 @@ export function EmployeesView() {
             pageSize={DEFAULT_PAGE_SIZE}
             onSearch={(value) => setParams({ q: value, page: null })}
             onPage={(value) => setParams({ page: value > 1 ? String(value) : null })}
+            onView={setViewing}
             canEdit={(employee) => editable.has(employee.id)}
             onEdit={(employee) => setSheet({ open: true, employee })}
             onMove={setMoving}
@@ -111,6 +114,7 @@ export function EmployeesView() {
           <MoveRecruiterDialog recruiter={moving} onOpenChange={(open) => !open && setMoving(null)} tree={tree} me={me} />
         </>
       )}
+      <EmployeeDetailSheet employee={viewing} onOpenChange={(open) => !open && setViewing(null)} />
       {salaryRole && <SalaryDialog employee={salaryFor} onOpenChange={(open) => !open && setSalaryFor(null)} />}
     </>
   );

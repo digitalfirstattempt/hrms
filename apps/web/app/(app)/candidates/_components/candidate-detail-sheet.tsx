@@ -15,6 +15,7 @@ import { candidateCode, vendorCode } from "@/lib/codes";
 import { formatFileSize, saveBlob } from "@/lib/file-size";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { formatFileSize } from "@/lib/file-size";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";

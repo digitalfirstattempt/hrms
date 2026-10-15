@@ -1,9 +1,10 @@
 "use client";
 
 import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL, isRecruiter } from "@fa/shared";
-import { ArrowRightLeft, ChevronLeft, ChevronRight, IndianRupee, MoreVertical, Pencil, Search, Users } from "lucide-react";
+import { ArrowRightLeft, IndianRupee, MoreVertical, Pencil, Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
+import { Pager } from "@/components/patterns/pager";
 import { AttendanceStatusBadge } from "@/components/patterns/status-badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ export function EmployeeDirectory({
   pageSize,
   onSearch,
   onPage,
+  onView,
   canEdit,
   onEdit,
   onMove,
@@ -40,6 +42,8 @@ export function EmployeeDirectory({
   pageSize: number;
   onSearch: (q: string) => void;
   onPage: (page: number) => void;
+  /** Opens the employee's detail sheet (profile and, where the role may, documents). */
+  onView: (employee: Employee) => void;
   canEdit: (employee: Employee) => boolean;
   onEdit: (employee: Employee) => void;
   onMove: (employee: Employee) => void;
@@ -54,9 +58,6 @@ export function EmployeeDirectory({
     event.preventDefault();
     onSearch(String(new FormData(event.currentTarget).get("q") ?? "").trim());
   };
-
-  const first = data && data.total > 0 ? (data.page - 1) * data.pageSize + 1 : 0;
-  const last = data ? Math.min(data.page * data.pageSize, data.total) : 0;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -110,7 +111,9 @@ export function EmployeeDirectory({
                           <AvatarFallback className="bg-primary-soft text-primary">{employee.name.charAt(0).toUpperCase()}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
-                          <p className="font-medium">{employee.name}</p>
+                          <button type="button" className="text-left font-medium hover:underline focus-visible:underline" onClick={() => onView(employee)}>
+                            {employee.name}
+                          </button>
                           <p className="text-xs text-muted-foreground">{employee.email}</p>
                         </div>
                       </div>
@@ -174,18 +177,8 @@ export function EmployeeDirectory({
               })}
             </TableBody>
           </Table>
-          <div className="flex items-center justify-between gap-2 border-t px-4 py-3">
-            <p className="tabular text-xs text-muted-foreground">
-              Showing {first}–{last} of {data.total}
-            </p>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={data.page <= 1} onClick={() => onPage(data.page - 1)}>
-                <ChevronLeft /> Previous
-              </Button>
-              <Button variant="outline" size="sm" disabled={last >= data.total} onClick={() => onPage(data.page + 1)}>
-                Next <ChevronRight />
-              </Button>
-            </div>
+          <div className="border-t px-4 py-3">
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={onPage} />
           </div>
         </div>
       )}

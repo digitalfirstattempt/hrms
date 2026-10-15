@@ -479,6 +479,223 @@
         ]
       }
     },
+    "/employees/{id}/documents": {
+      "get": {
+        "operationId": "EmployeeDocumentsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDocumentPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your own documents, and not the Owner or Accounts."
+          },
+          "404": {
+            "description": "This person was not found."
+          }
+        },
+        "tags": [
+          "EmployeeDocuments"
+        ]
+      },
+      "post": {
+        "operationId": "EmployeeDocumentsController_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, JPG or PNG, at most 2 MB.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/JPG/PNG, or larger than 2 MB."
+          },
+          "403": {
+            "description": "Only the Owner and Accounts."
+          },
+          "404": {
+            "description": "This person was not found."
+          }
+        },
+        "tags": [
+          "EmployeeDocuments"
+        ]
+      }
+    },
+    "/employees/{id}/documents/{documentId}": {
+      "get": {
+        "operationId": "EmployeeDocumentsController_download",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your own documents, and not the Owner or Accounts."
+          },
+          "404": {
+            "description": "No such person or document, or it was archived."
+          }
+        },
+        "tags": [
+          "EmployeeDocuments"
+        ]
+      }
+    },
+    "/employees/{id}/documents/{documentId}/archive": {
+      "post": {
+        "operationId": "EmployeeDocumentsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The document is archived."
+          },
+          "403": {
+            "description": "Only the Owner and Accounts."
+          },
+          "404": {
+            "description": "No such person or document, or already archived."
+          }
+        },
+        "tags": [
+          "EmployeeDocuments"
+        ]
+      }
+    },
     "/requirements": {
       "get": {
         "operationId": "RequirementsController_list",
@@ -7374,6 +7591,86 @@
         },
         "required": [
           "salaryPaise"
+        ]
+      },
+      "DocumentUploader": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "EmployeeDocumentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedBy": {
+            "$ref": "#/components/schemas/DocumentUploader"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedAt",
+          "uploadedBy"
+        ]
+      },
+      "EmployeeDocumentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeDocumentResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "Object": {

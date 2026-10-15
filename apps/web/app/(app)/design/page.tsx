@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PagerDemo } from "./_components/pager-demo";
 
 export const metadata: Metadata = { title: "Design system" };
 
@@ -136,9 +137,8 @@ export default function DesignPage() {
                   ))}
                 </TableBody>
               </Table>
-              <div className="flex items-center justify-between border-t p-3 text-xs text-muted-foreground">
-                <span>Page 1 of 1</span>
-                <div className="flex gap-2"><Button variant="outline" size="sm" disabled>Previous</Button><Button variant="outline" size="sm" disabled>Next</Button></div>
+              <div className="border-t px-4 py-3">
+                <PagerDemo />
               </div>
             </div>
           </TabsContent>

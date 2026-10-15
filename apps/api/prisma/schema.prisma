@@ -151,6 +151,9 @@ model User {
   joiningChanges         JoiningChange[]         @relation("JoiningChangeBy")
   salaryChanges          SalaryChange[]          @relation("SalaryChangeUser")
   salaryChangesMade      SalaryChange[]          @relation("SalaryChangeBy")
+  employeeDocuments      EmployeeDocument[]      @relation("EmployeeDocumentOwner")
+  documentsUploaded      EmployeeDocument[]      @relation("EmployeeDocumentUploadedBy")
+  documentsArchived      EmployeeDocument[]      @relation("EmployeeDocumentArchivedBy")
   submittedExpenses      Expense[]               @relation("ExpenseSubmittedBy")
   expenseStatusChanges   ExpenseStatusChange[]   @relation("ExpenseStatusChangeBy")
   announcements          Announcement[]          @relation("AnnouncementCreatedBy")
@@ -203,6 +206,34 @@ model SalaryChange {
   @@index([userId])
   @@index([changedById])
   @@map("salary_changes")
+}
+
+/// A file kept on an employee (T-408, D-056): the file is on disk under `key` (FileStorageService, D-023), this row
+/// holds its metadata and the audit: who uploaded it (`uploadedById`, `createdAt`) and who archived it. Never deleted.
+model EmployeeDocument {
+  id           String    @id @default(uuid())
+  employeeId   String
+  /// Storage key made by the API (UUID + extension); the client's name is never part of a path.
+  key          String    @unique
+  /// The name the file was uploaded with, for display and downloads only.
+  fileName     String
+  /// From the magic-byte check, never the browser: one of `EMPLOYEE_DOCUMENT_MIME_TYPES`.
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  employee   User  @relation("EmployeeDocumentOwner", fields: [employeeId], references: [id])
+  uploadedBy User  @relation("EmployeeDocumentUploadedBy", fields: [uploadedById], references: [id])
+  archivedBy User? @relation("EmployeeDocumentArchivedBy", fields: [archivedById], references: [id])
+
+  @@index([employeeId, archivedAt, createdAt])
+  @@index([uploadedById])
+  @@index([archivedById])
+  @@map("employee_documents")
 }
 
 /// A company First Attempt hires for, under an agreement.
