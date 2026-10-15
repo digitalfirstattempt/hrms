@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { MANAGEMENT_ROLES } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
@@ -32,6 +33,13 @@ const NOT_FOUND = 'This submission was not found.';
  */
 export const ALREADY_IN_DATABASE =
   'We already have this candidate, so it cannot be submitted again.';
+
+/**
+ * What a vendor is told when the staff member who manages it is archived or no longer an Owner or
+ * Manager (T-711). It says nothing about who or why: staff data never reaches the portal.
+ */
+export const SUBMISSIONS_UNAVAILABLE =
+  'Submissions are not available right now. Please contact First Attempt.';
 
 /** The fields of `VendorSubmissionResponse`: nothing about staff, clients, requirements or other vendors. */
 const SUBMISSION_SELECT = {
@@ -160,6 +168,18 @@ export class VendorPortalService {
     dto: SubmitCandidateDto,
   ): Promise<VendorSubmissionResponse> {
     const { consent: _consent, ...fields } = dto;
+    // The owner is read fresh: a candidate must never be created under someone who left or was
+    // demoted, because only the Owner could see it (D-041). Archive and demotion are refused while
+    // the person owns a vendor (T-711), so this is the backstop for data that predates that rule.
+    const owner = await this.prisma.user.findFirst({
+      where: {
+        id: vendor.ownerId,
+        archivedAt: null,
+        role: { in: [...MANAGEMENT_ROLES] },
+      },
+      select: { id: true },
+    });
+    if (!owner) throw new ConflictException(SUBMISSIONS_UNAVAILABLE);
     const candidate: CreateCandidateDto = fields;
     let created: { id: string };
     try {

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   canAssignRole,
+  canManage,
   canSeeSalary,
   isManager,
   isOwner,
@@ -94,6 +95,13 @@ const MAX_CHAIN_DEPTH = 10;
 
 const HAS_REPORTS =
   "Move this person's reports to someone else first, then try again.";
+
+/**
+ * A client's manager and a vendor's owner own the records created under them (the vendor portal
+ * submits candidates for `vendors.ownerId`), so they stay in place while either is in use (T-711).
+ */
+const OWNS_CLIENTS_OR_VENDORS =
+  "Give this person's clients and vendors to someone else first, then try again.";
 
 const EMAIL_TAKEN = 'Someone with this email already exists.';
 
@@ -414,6 +422,11 @@ export class EmployeesService {
     if (roleChanged && target.activeReports > 0) {
       throw new BadRequestException(HAS_REPORTS);
     }
+    // Only a role outside Owner and Manager breaks "owner of live clients and vendors" (T-711).
+    const losesOwnership = roleChanged && !canManage(role);
+    if (losesOwnership && target.activeOwned > 0) {
+      throw new BadRequestException(OWNS_CLIENTS_OR_VENDORS);
+    }
     if (lineChanged) {
       await this.assertValidLine(caller, { id, role }, reportsToId);
     }
@@ -443,6 +456,7 @@ export class EmployeesService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         if (changes.length > 0) await this.lockUnchanged(tx, id, target);
+        if (losesOwnership) await this.assertOwnsNothing(tx, id);
         const row = await tx.user.update({
           where: { id },
           data: { ...fields, ...shift, joiningDate: toDbDate(joiningDate) },
@@ -467,12 +481,16 @@ export class EmployeesService {
       throw new BadRequestException("You can't archive yourself.");
     }
     if (target.activeReports > 0) throw new BadRequestException(HAS_REPORTS);
+    if (target.activeOwned > 0) {
+      throw new BadRequestException(OWNS_CLIENTS_OR_VENDORS);
+    }
     return this.prisma.$transaction(async (tx) => {
       await this.lockUnchanged(tx, id, target);
       const reports = await tx.user.count({
         where: { reportsToId: id, archivedAt: null },
       });
       if (reports > 0) throw new BadRequestException(HAS_REPORTS);
+      await this.assertOwnsNothing(tx, id);
       const row = await tx.user.update({
         where: { id },
         data: { archivedAt: new Date() },
@@ -483,6 +501,23 @@ export class EmployeesService {
       });
       return toResponse(row);
     });
+  }
+
+  /**
+   * 400 while the person still manages an active client or owns an active vendor. Counted inside
+   * the transaction after `lockUnchanged` has the row locked: a client or vendor row being written
+   * for this person holds a key-share lock on it, so that write finishes first and is counted here.
+   */
+  private async assertOwnsNothing(tx: Prisma.TransactionClient, id: string) {
+    const clients = await tx.client.count({
+      where: { managerId: id, archivedAt: null },
+    });
+    const vendors = await tx.vendor.count({
+      where: { ownerId: id, archivedAt: null },
+    });
+    if (clients + vendors > 0) {
+      throw new BadRequestException(OWNS_CLIENTS_OR_VENDORS);
+    }
   }
 
   /**
@@ -560,7 +595,13 @@ export class EmployeesService {
         id: true,
         role: true,
         reportsToId: true,
-        _count: { select: { reports: { where: { archivedAt: null } } } },
+        _count: {
+          select: {
+            reports: { where: { archivedAt: null } },
+            managedClients: { where: { archivedAt: null } },
+            ownedVendors: { where: { archivedAt: null } },
+          },
+        },
       },
     });
     if (!row) throw new NotFoundException('This person was not found.');
@@ -569,6 +610,7 @@ export class EmployeesService {
       role: row.role,
       reportsToId: row.reportsToId,
       activeReports: row._count.reports,
+      activeOwned: row._count.managedClients + row._count.ownedVendors,
     };
   }
 

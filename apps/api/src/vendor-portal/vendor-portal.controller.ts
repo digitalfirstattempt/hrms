@@ -61,7 +61,8 @@ export class VendorPortalController {
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
   @ApiConflictResponse({
-    description: 'We already have a candidate with this phone number or email.',
+    description:
+      'We already have a candidate with this phone number or email, or submissions are not available right now.',
   })
   submit(
     @CurrentVendor() vendor: VendorSession,

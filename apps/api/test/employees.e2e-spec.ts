@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
@@ -17,6 +17,8 @@ import {
 describe('Employees (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  const clientIds: string[] = [];
+  const vendorIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
 
@@ -49,6 +51,11 @@ describe('Employees (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.clientChange.deleteMany({
+      where: { clientId: { in: clientIds } },
+    });
+    await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
+    await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
     await prisma.leaveRequest.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -301,6 +308,178 @@ describe('Employees (e2e)', () => {
         .set('X-Requested-With', 'fetch')
         .send({ email: recA.email, password: PASSWORD })
         .expect(401);
+    });
+  });
+
+  describe('owners of active clients and vendors (T-711)', () => {
+    const SENTENCE =
+      "Give this person's clients and vendors to someone else first, then try again.";
+
+    /** A client managed by `manager`, created directly in the database. */
+    async function seedClient(manager: TestUser, archived = false) {
+      const client = await prisma.client.create({
+        data: {
+          name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+          managerId: manager.id,
+          createdById: manager.id,
+          ...(archived ? { archivedAt: new Date() } : {}),
+        },
+        select: { id: true },
+      });
+      clientIds.push(client.id);
+      return client;
+    }
+
+    /** A vendor owned by `owner`, created directly in the database. */
+    async function seedVendor(owner: TestUser, archived = false) {
+      const vendor = await prisma.vendor.create({
+        data: {
+          name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
+          city: 'Pune',
+          contactName: 'Deepa',
+          contactPhone: `6${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
+          ownerId: owner.id,
+          createdById: owner.id,
+          ...(archived ? { archivedAt: new Date() } : {}),
+        },
+        select: { id: true },
+      });
+      vendorIds.push(vendor.id);
+      return vendor;
+    }
+
+    const archive = (cookie: string, id: string) =>
+      http()
+        .post(`/api/v1/employees/${id}/archive`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch');
+    const patch = (cookie: string, id: string, body: object) =>
+      http()
+        .patch(`/api/v1/employees/${id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body);
+
+    it('archive is refused while the Manager manages an active client, and nothing changes', async () => {
+      const boss = await createDeepa('BOSS');
+      const manager = await createDeepa('MANAGER', boss.id);
+      await seedClient(manager);
+      const res = await archive(await sessionFor(boss), manager.id);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(SENTENCE);
+      const row = await prisma.user.findUniqueOrThrow({
+        where: { id: manager.id },
+        select: { archivedAt: true },
+      });
+      expect(row.archivedAt).toBeNull();
+      expect(
+        await prisma.userChange.count({
+          where: { userId: manager.id, kind: 'ARCHIVE' },
+        }),
+      ).toBe(0);
+    });
+
+    it('archive is refused while the Manager owns an active vendor', async () => {
+      const boss = await createDeepa('BOSS');
+      const manager = await createDeepa('MANAGER', boss.id);
+      await seedVendor(manager);
+      const res = await archive(await sessionFor(boss), manager.id);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(SENTENCE);
+    });
+
+    it('a role change is refused while the Manager owns an active client or vendor', async () => {
+      const boss = await createDeepa('BOSS');
+      const withClient = await createDeepa('MANAGER', boss.id);
+      const withVendor = await createDeepa('MANAGER', boss.id);
+      await seedClient(withClient);
+      await seedVendor(withVendor);
+      const cookie = await sessionFor(boss);
+      const other = await createDeepa('MANAGER', boss.id);
+      for (const person of [withClient, withVendor]) {
+        const res = await patch(cookie, person.id, {
+          role: 'ACCOUNTS',
+          reportsToId: other.id,
+        });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe(SENTENCE);
+        const row = await prisma.user.findUniqueOrThrow({
+          where: { id: person.id },
+          select: { role: true },
+        });
+        expect(row.role).toBe('MANAGER');
+      }
+      expect(
+        await prisma.userChange.count({
+          where: { userId: { in: [withClient.id, withVendor.id] } },
+        }),
+      ).toBe(0);
+    });
+
+    it('a profile edit is still allowed for an owner of clients and vendors', async () => {
+      const boss = await createDeepa('BOSS');
+      const manager = await createDeepa('MANAGER', boss.id);
+      await seedClient(manager);
+      await seedVendor(manager);
+      const res = await patch(await sessionFor(boss), manager.id, {
+        designation: 'Deepa lead',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.designation).toBe('Deepa lead');
+    });
+
+    it('archive and a role change go through once the clients and vendors are archived or moved', async () => {
+      const boss = await createDeepa('BOSS');
+      const archivedOnly = await createDeepa('MANAGER', boss.id);
+      const moved = await createDeepa('MANAGER', boss.id);
+      const target = await createDeepa('MANAGER', boss.id);
+      await seedClient(archivedOnly, true);
+      await seedVendor(archivedOnly, true);
+      const client = await seedClient(moved);
+      const vendor = await seedVendor(moved);
+      const cookie = await sessionFor(boss);
+
+      expect((await archive(cookie, archivedOnly.id)).status).toBe(200);
+
+      expect((await archive(cookie, moved.id)).status).toBe(400);
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { managerId: target.id },
+      });
+      expect((await archive(cookie, moved.id)).status).toBe(400);
+      await prisma.vendor.update({
+        where: { id: vendor.id },
+        data: { ownerId: target.id },
+      });
+      const res = await archive(cookie, moved.id);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.archivedAt).not.toBeNull();
+    });
+
+    it('a promotion to Owner keeps the Manager eligible, so it is allowed with active clients and vendors', async () => {
+      const boss = await createDeepa('BOSS');
+      const manager = await createDeepa('MANAGER', boss.id);
+      await seedClient(manager);
+      await seedVendor(manager);
+      const res = await patch(await sessionFor(boss), manager.id, {
+        role: 'BOSS',
+        reportsToId: null,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.role).toBe('BOSS');
+    });
+
+    it('a role change goes through once the Manager owns nothing active', async () => {
+      const boss = await createDeepa('BOSS');
+      const manager = await createDeepa('MANAGER', boss.id);
+      const other = await createDeepa('MANAGER', boss.id);
+      await seedClient(manager, true);
+      const res = await patch(await sessionFor(boss), manager.id, {
+        role: 'ACCOUNTS',
+        reportsToId: other.id,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.role).toBe('ACCOUNTS');
     });
   });
 

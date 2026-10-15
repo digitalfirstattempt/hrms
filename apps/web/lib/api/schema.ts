@@ -8400,7 +8400,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description We already have a candidate with this phone number or email. */
+            /** @description We already have a candidate with this phone number or email, or submissions are not available right now. */
             409: {
                 headers: {
                     [name: string]: unknown;
