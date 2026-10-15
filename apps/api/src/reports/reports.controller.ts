@@ -34,12 +34,12 @@ const KIND = {
 } as const;
 
 /**
- * Standard reports (T-602, D-046). Roles are the Reports `NavItem` minus Accounts: Owner, Manager
- * and TL; the vendor report is Owner and Manager only (`REPORT_ROLES` in `@fa/shared`, checked in
- * the service). Rows and counts follow the caller's data scope.
+ * Standard reports (T-602, T-604, D-046, D-063). Roles are the Reports `NavItem`: Owner, Manager,
+ * TL and Accounts; which of them opens which report is `REPORT_ROLES` in `@fa/shared`, checked in
+ * the service. Rows and counts follow the caller's data scope.
  */
 @Controller('reports')
-@Roles('BOSS', 'MANAGER', 'TL')
+@Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 

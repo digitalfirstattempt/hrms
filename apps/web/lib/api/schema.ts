@@ -3703,7 +3703,7 @@ export interface components {
             key: string;
             label: string;
             /** @enum {string} */
-            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS";
+            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS" | "MONEY";
         };
         ReportRow: {
             id: string;
@@ -3711,7 +3711,7 @@ export interface components {
         };
         ReportResponse: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
             title: string;
             /** Format: date */
             from: string;
@@ -8576,7 +8576,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
             };
             cookie?: never;
         };
@@ -8626,7 +8626,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
             };
             cookie?: never;
         };

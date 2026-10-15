@@ -128,7 +128,7 @@ export class ReportsService {
         throw new BadRequestException('This report has no status filter.');
       }
       if (!allowed.values.includes(status)) {
-        throw new BadRequestException('Choose a valid status.');
+        throw new BadRequestException(`Choose a valid ${allowed.noun}.`);
       }
     }
     return { from, to, q: query.q || undefined, status };

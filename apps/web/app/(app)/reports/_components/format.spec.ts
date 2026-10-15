@@ -18,6 +18,13 @@ describe("formatCell", () => {
     expect(formatCell("PERCENT", 0)).toBe("0.0%");
   });
 
+  it("shows money, which the API sends as paise, as rupees with two decimals", () => {
+    expect(formatCell("MONEY", 0)).toBe("₹0.00");
+    expect(formatCell("MONEY", 5)).toBe("₹0.05");
+    expect(formatCell("MONEY", 123456789)).toBe("₹12,34,567.89");
+    expect(formatCell("MONEY", null)).toBe("—");
+  });
+
   it("shows text and codes as they are", () => {
     expect(formatCell("TEXT", "Deepa")).toBe("Deepa");
     expect(formatCell("CODE", "REQ-0001")).toBe("REQ-0001");
@@ -25,9 +32,9 @@ describe("formatCell", () => {
 });
 
 describe("isNumeric", () => {
-  it("is true for counts, percentages and days only", () => {
-    const formats = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS"] as const;
-    expect(formats.filter(isNumeric)).toEqual(["COUNT", "PERCENT", "DAYS"]);
+  it("is true for counts, percentages, days and money only", () => {
+    const formats = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY"] as const;
+    expect(formats.filter(isNumeric)).toEqual(["COUNT", "PERCENT", "DAYS", "MONEY"]);
   });
 });
 

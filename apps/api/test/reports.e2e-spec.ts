@@ -564,9 +564,12 @@ describe('Reports (e2e, T-602)', () => {
     });
   });
 
-  it('refuses Recruiter and Accounts on every report, and unknown kinds are 404', async () => {
+  it('refuses Recruiter on every report and Accounts on the recruitment ones (finance reports are in finance-reports.e2e-spec.ts), and unknown kinds are 404', async () => {
+    const recruitment = REPORT_KINDS.filter(
+      (kind) => kind !== 'CLIENT_BILLING' && kind !== 'EXPENSES',
+    );
     for (const user of [fx.recruiter, fx.accounts]) {
-      for (const kind of REPORT_KINDS) {
+      for (const kind of user === fx.recruiter ? REPORT_KINDS : recruitment) {
         await request(app.getHttpServer())
           .get(`/api/v1/reports/${kind}`)
           .set('Cookie', await cookieFor(user))

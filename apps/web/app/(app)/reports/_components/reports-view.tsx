@@ -4,7 +4,9 @@ import {
   DEFAULT_PAGE_SIZE,
   REPORT_EXPORT_MAX_ROWS,
   REPORT_LABEL,
+  REPORT_NOTE,
   REPORT_PURPOSE,
+  REPORT_SEARCH_HINT,
   REPORT_STATUS_FILTER,
   ROLE_LABEL,
   canAccess,
@@ -111,7 +113,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
     return (
       <>
         <PageHeader title={title} description={purpose} />
-        <EmptyState icon={BarChart3} title="No reports for your role yet" hint="Recruitment reports are for Owners, Managers and Team Leads. Finance reports are planned." />
+        <EmptyState icon={BarChart3} title="No reports for your role yet" hint="Recruitment reports are for Owners, Managers and Team Leads. Finance reports are for Owners, Managers and Accounts." />
       </>
     );
   }
@@ -147,15 +149,15 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input key={`${kind}-${q}`} name="q" defaultValue={q} placeholder={kind === "JOB" ? "Search job or client" : "Search by name"} aria-label="Search report" className="pl-8" />
+            <Input key={`${kind}-${q}`} name="q" defaultValue={q} placeholder={REPORT_SEARCH_HINT[kind]} aria-label="Search report" className="pl-8" />
           </form>
           {statusFilter && (
             <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
+              <SelectTrigger className="w-full sm:w-40" aria-label={`Filter by ${statusFilter.noun}`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All statuses</SelectItem>
+                <SelectItem value={ALL}>{statusFilter.noun === "category" ? "All categories" : "All statuses"}</SelectItem>
                 {statusFilter.values.map((s) => (
                   <SelectItem key={s} value={s}>
                     {statusFilter.label[s]}
@@ -199,7 +201,11 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
           <EmptyState
             icon={BarChart3}
             title={filtered ? "Nothing matches these filters" : "Nothing to report yet"}
-            hint={filtered ? "Try another search or status." : "Rows appear here once there are people, clients, jobs or vendors in your data."}
+            hint={
+              filtered
+                ? `Try another search${statusFilter ? ` or ${statusFilter.noun}` : ""}.`
+                : "Rows appear here once there are people, clients, jobs, vendors, invoices or expenses in your data for these dates."
+            }
           />
         ) : (
           <div className="rounded-xl border bg-card">
@@ -247,13 +253,10 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
           </div>
         )}
         <div className="grid gap-1 text-xs text-muted-foreground">
-          <p>
-            Submissions, interviews, selections and joinings are counted in the dates above (India time). Interviews leave out cancelled rounds. Success % is joinings divided by
-            submissions. The total row covers every row that matches, not only this page.
-          </p>
+          <p>{REPORT_NOTE[kind]}</p>
           <p className={cn(tooMany && "text-danger")}>
             {tooMany
-              ? `This report has ${data.total} rows. An export holds at most ${REPORT_EXPORT_MAX_ROWS}: search or pick a status to narrow it.`
+              ? `This report has ${data.total} rows. An export holds at most ${REPORT_EXPORT_MAX_ROWS}: search or pick a ${statusFilter?.noun ?? "status"} to narrow it.`
               : `The CSV holds every matching row, up to ${REPORT_EXPORT_MAX_ROWS}, with the same numbers as the screen.`}
           </p>
         </div>

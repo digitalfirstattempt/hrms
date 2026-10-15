@@ -21,6 +21,7 @@ import type {
   ReportColumn,
   ReportRow,
 } from './dto/report.response.js';
+import { FINANCE_REPORTS } from './finance-reports.js';
 import {
   instants,
   metricCells,
@@ -490,4 +491,5 @@ export const REPORTS: Record<ReportKind, RunnableReport> = {
   CLIENT: clients,
   JOB: jobs,
   VENDOR: vendors,
+  ...FINANCE_REPORTS,
 };

@@ -20,6 +20,24 @@ export function csvField(cell: ReportCell): string {
 }
 
 /**
+ * Integer paise as rupees with two decimals, by integer maths (`3500050` is `35000.50`), never
+ * through a float. The report's money cells are paise; a spreadsheet wants rupees (T-604, D-063).
+ */
+export function rupeesText(paise: number): string {
+  const abs = Math.abs(paise);
+  const sign = paise < 0 ? '-' : '';
+  return `${sign}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+/** One cell as written under its column: money columns become rupees, the rest go through `csvField`. */
+export function csvCell(column: ReportColumn, cell: ReportCell): string {
+  if (column.format === 'MONEY' && typeof cell === 'number') {
+    return rupeesText(cell);
+  }
+  return csvField(cell);
+}
+
+/**
  * The CSV of a report: the column labels, every row, then the totals row, CRLF line ends, UTF-8
  * with a byte-order mark. It is built from the same cells the screen shows, so the two cannot
  * differ (T-602 acceptance).
@@ -29,10 +47,12 @@ export function reportCsv(
   rows: ReportCell[][],
   totals: ReportCell[],
 ): string {
+  const line = (cells: ReportCell[]) =>
+    cells.map((cell, i) => csvCell(columns[i], cell));
   const lines = [
     columns.map((c) => csvField(c.label)),
-    ...rows.map((cells) => cells.map(csvField)),
-    totals.map(csvField),
+    ...rows.map(line),
+    line(totals),
   ];
   return BOM + lines.map((line) => line.join(',')).join('\r\n') + '\r\n';
 }
