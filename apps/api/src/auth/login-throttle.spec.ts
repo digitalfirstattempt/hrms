@@ -163,4 +163,117 @@ describe('LoginThrottle', () => {
     now += FAILURE_WINDOW_MS;
     expect(lockOf(fixed, EMAIL, IP)).toBeUndefined();
   });
+
+  describe('reserve (T-709)', () => {
+    /** The 429 `reserve` throws, or undefined when it lets the sign-in through. */
+    function reserveLock(email = EMAIL, ip = IP) {
+      try {
+        throttle.reserve(email, ip);
+        return undefined;
+      } catch (err) {
+        if (err instanceof TooManyLoginAttemptsException) return err;
+        throw err;
+      }
+    }
+
+    it('counts attempts still in flight against the email limit, then blocks for 1 second', () => {
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i++) {
+        expect(reserveLock()).toBeUndefined();
+      }
+      const lock = reserveLock();
+      expect(lock?.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+      expect(lock?.retryAfterSeconds).toBe(1);
+      // Other emails are not held by it.
+      expect(reserveLock('other@example.com', IP)).toBeUndefined();
+    });
+
+    it('counts attempts still in flight against the IP limit', () => {
+      for (let i = 0; i < MAX_FAILURES_PER_IP; i++) {
+        expect(reserveLock(`deepa+${i}@example.com`)).toBeUndefined();
+      }
+      expect(reserveLock('deepa+new@example.com')?.retryAfterSeconds).toBe(1);
+      expect(
+        reserveLock('deepa+new@example.com', '198.51.100.1'),
+      ).toBeUndefined();
+    });
+
+    it('adds recorded failures to the attempts in flight', () => {
+      fail(MAX_FAILURES_PER_EMAIL - 2);
+      expect(reserveLock()).toBeUndefined();
+      expect(reserveLock()).toBeUndefined();
+      expect(reserveLock()?.retryAfterSeconds).toBe(1);
+    });
+
+    it('keeps the live window as the wait once the failures alone reach the limit', () => {
+      fail(MAX_FAILURES_PER_EMAIL);
+      expect(reserveLock()?.retryAfterSeconds).toBe(FAILURE_WINDOW_MS / 1000);
+    });
+
+    it('fail() frees the slot and records the failure', () => {
+      const attempts = Array.from({ length: MAX_FAILURES_PER_EMAIL }, () =>
+        throttle.reserve(EMAIL, IP),
+      );
+      for (const attempt of attempts) attempt.fail();
+      const lock = lockOf(throttle, EMAIL, IP);
+      expect(lock?.retryAfterSeconds).toBe(FAILURE_WINDOW_MS / 1000);
+      // No slot is left held: after the window the email works again.
+      now += FAILURE_WINDOW_MS;
+      vi.setSystemTime(now);
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i++) {
+        expect(reserveLock()).toBeUndefined();
+      }
+    });
+
+    it('succeed() frees the slot, clears the email counter and keeps the IP counter', () => {
+      fail(MAX_FAILURES_PER_EMAIL - 1);
+      throttle.reserve(EMAIL, IP).succeed();
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i++) {
+        expect(reserveLock()).toBeUndefined();
+      }
+      const ipOnly = new LoginThrottle(new Clock());
+      for (let i = 0; i < MAX_FAILURES_PER_IP - 1; i++) {
+        ipOnly.recordFailure(`deepa+${i}@example.com`, IP);
+      }
+      ipOnly.reserve('deepa+ok@example.com', IP).succeed();
+      expect(() => ipOnly.reserve('deepa+next@example.com', IP)).not.toThrow();
+      expect(() => ipOnly.reserve('deepa+last@example.com', IP)).toThrow(
+        TooManyLoginAttemptsException,
+      );
+    });
+
+    it('release() frees the slot, counts nothing and is safe to call twice', () => {
+      const attempts = Array.from({ length: MAX_FAILURES_PER_EMAIL }, () =>
+        throttle.reserve(EMAIL, IP),
+      );
+      expect(reserveLock()).toBeDefined();
+      attempts[0]?.release();
+      attempts[0]?.release();
+      expect(reserveLock()).toBeUndefined();
+      // The double release did not free a second slot.
+      expect(reserveLock()).toBeDefined();
+      expect(lockOf(throttle, EMAIL, IP)).toBeUndefined();
+    });
+
+    it('ignores fail() or succeed() after the attempt is settled', () => {
+      const attempt = throttle.reserve(EMAIL, IP);
+      attempt.release();
+      attempt.fail();
+      attempt.succeed();
+      fail(MAX_FAILURES_PER_EMAIL - 1);
+      expect(lockOf(throttle, EMAIL, IP)).toBeUndefined();
+    });
+
+    it('a blocked attempt reserves nothing and counts nothing', () => {
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i++)
+        throttle.reserve(EMAIL, IP);
+      const before = throttle.trackedKeys();
+      expect(reserveLock()).toBeDefined();
+      expect(throttle.trackedKeys()).toEqual(before);
+      // Only the 5 real reservations were held on the IP: 15 more other-email attempts fit.
+      for (let i = 0; i < MAX_FAILURES_PER_IP - MAX_FAILURES_PER_EMAIL; i++) {
+        expect(reserveLock(`deepa+${i}@example.com`)).toBeUndefined();
+      }
+      expect(reserveLock('deepa+x@example.com')).toBeDefined();
+    });
+  });
 });

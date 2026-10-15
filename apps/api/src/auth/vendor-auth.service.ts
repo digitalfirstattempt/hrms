@@ -64,28 +64,35 @@ export class VendorAuthService {
     ip: string,
   ): Promise<{ vendor: VendorSession; token: string }> {
     const key = `vendor:${normalizeEmail(email)}`;
-    this.throttle.assertAllowed(key, ip);
-    const found = await this.prisma.vendorUser.findFirst({
-      where: { email: normalizeEmail(email), vendor: ACTIVE_VENDOR },
-      select: { ...VENDOR_LOGIN_SELECT, passwordHash: true },
-    });
-    if (!found) {
-      await verifyPassword(await this.dummyHash, password);
-      this.throttle.recordFailure(key, ip);
-      throw new UnauthorizedException(BAD_LOGIN);
+    const attempt = this.throttle.reserve(key, ip);
+    try {
+      const found = await this.prisma.vendorUser.findFirst({
+        where: { email: normalizeEmail(email), vendor: ACTIVE_VENDOR },
+        select: { ...VENDOR_LOGIN_SELECT, passwordHash: true },
+      });
+      if (!found) {
+        await verifyPassword(await this.dummyHash, password);
+        attempt.fail();
+        throw new UnauthorizedException(BAD_LOGIN);
+      }
+      const { passwordHash, ...row } = found;
+      if (!(await verifyPassword(passwordHash, password))) {
+        attempt.fail();
+        throw new UnauthorizedException(BAD_LOGIN);
+      }
+      attempt.succeed();
+      const payload: VendorJwtPayload = {
+        sub: row.id,
+        typ: VENDOR_TOKEN_TYPE,
+        ver: row.updatedAt.getTime(),
+      };
+      return {
+        vendor: toSession(row),
+        token: await this.jwt.signAsync(payload),
+      };
+    } finally {
+      attempt.release();
     }
-    const { passwordHash, ...row } = found;
-    if (!(await verifyPassword(passwordHash, password))) {
-      this.throttle.recordFailure(key, ip);
-      throw new UnauthorizedException(BAD_LOGIN);
-    }
-    this.throttle.recordSuccess(key);
-    const payload: VendorJwtPayload = {
-      sub: row.id,
-      typ: VENDOR_TOKEN_TYPE,
-      ver: row.updatedAt.getTime(),
-    };
-    return { vendor: toSession(row), token: await this.jwt.signAsync(payload) };
   }
 
   /**
