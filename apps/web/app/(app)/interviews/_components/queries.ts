@@ -1,26 +1,15 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
-import type { components, operations } from "@/lib/api/schema";
+import type { components } from "@/lib/api/schema";
+import { INTERVIEWS } from "@/lib/interviews";
 
 export type Interview = components["schemas"]["InterviewResponse"];
 export type InterviewChange = components["schemas"]["InterviewChangeResponse"];
 export type CreateInterviewBody = components["schemas"]["CreateInterviewDto"];
 export type UpdateInterviewBody = components["schemas"]["UpdateInterviewDto"];
-export type When = NonNullable<NonNullable<operations["InterviewsController_list"]["parameters"]["query"]>["when"]>;
 
-/** Every key of this module starts with the slug. A write also refreshes the pipeline, since the stage may move. */
-const INTERVIEWS = "interviews";
-
-/** One page of interviews (`GET /interviews?when=`). */
-export function useInterviews(when: When, page: number, pageSize: number, enabled = true) {
-  return useQuery({
-    queryKey: [INTERVIEWS, "list", { when, page, pageSize }],
-    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { when, page, pageSize } } })),
-    placeholderData: keepPreviousData,
-    enabled,
-  });
-}
+/** The list read, `useInterviews`, is in `lib/interviews.ts` (the dashboard card uses it too); its key starts with the same slug, so the writes below refresh it. A write also refreshes the pipeline, since the stage may move. */
 
 /** The change log of one interview, newest first (`GET /interviews/:id/changes`). */
 export function useInterviewChanges(id: string) {

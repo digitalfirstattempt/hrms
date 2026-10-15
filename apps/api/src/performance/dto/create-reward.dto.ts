@@ -1,8 +1,4 @@
-import {
-  MAX_REWARD_NOTE,
-  MAX_REWARD_TITLE,
-  PERFORMANCE_MONTH_PATTERN,
-} from '@fa/shared';
+import { MAX_REWARD_NOTE, MAX_REWARD_TITLE, MONTH_PATTERN } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -26,7 +22,7 @@ export class CreateRewardDto {
     example: '2026-10',
     description: 'The month it is for: this month or an earlier one.',
   })
-  @Matches(PERFORMANCE_MONTH_PATTERN, {
+  @Matches(MONTH_PATTERN, {
     message: 'Enter the month as YYYY-MM.',
   })
   month: string;

@@ -10,7 +10,6 @@ const DATE_TIME_YEAR = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", t
 const BUSINESS_DATE = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const BUSINESS_DAY = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const DAY = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: ZONE });
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MONTH_LABEL = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 const TIME = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: ZONE });
 /** `en-CA` formats a date as `YYYY-MM-DD`. */
@@ -61,11 +60,6 @@ export function todayInIndia() {
 /** The current month in India, `YYYY-MM`. */
 export function currentMonthInIndia() {
   return todayInIndia().slice(0, 7);
-}
-
-/** True for a `YYYY-MM` month, the shape of `?month=` and of the API's `month` query. */
-export function isMonth(value: string) {
-  return MONTH.test(value);
 }
 
 /** A `YYYY-MM` month as "October 2026". */

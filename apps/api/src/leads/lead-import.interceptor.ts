@@ -1,3 +1,4 @@
+import { LEAD_IMPORT_MAX_BYTES } from '@fa/shared';
 import {
   BadRequestException,
   type CallHandler,
@@ -7,9 +8,8 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Observable } from 'rxjs';
-import { LEAD_IMPORT_MAX_BYTES } from './lead-csv.js';
+import { LEAD_IMPORT_TOO_LARGE } from './lead-csv.js';
 
-export const LEAD_IMPORT_TOO_LARGE = 'The CSV file must be 1 MB or smaller.';
 export const LEAD_IMPORT_ONE_FILE = 'Send one CSV file in the "file" field.';
 
 /**

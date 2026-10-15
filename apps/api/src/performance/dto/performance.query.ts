@@ -1,4 +1,4 @@
-import { PERFORMANCE_MONTH_PATTERN } from '@fa/shared';
+import { MONTH_PATTERN } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
@@ -9,7 +9,7 @@ const MONTH_MESSAGE = 'Enter the month as YYYY-MM.';
 export class MyPerformanceQuery {
   @ApiPropertyOptional({ type: String, example: '2026-10' })
   @IsOptional()
-  @Matches(PERFORMANCE_MONTH_PATTERN, { message: MONTH_MESSAGE })
+  @Matches(MONTH_PATTERN, { message: MONTH_MESSAGE })
   month?: string;
 }
 
@@ -17,7 +17,7 @@ export class MyPerformanceQuery {
 export class LeaderboardQuery extends PaginationQuery {
   @ApiPropertyOptional({ type: String, example: '2026-10' })
   @IsOptional()
-  @Matches(PERFORMANCE_MONTH_PATTERN, { message: MONTH_MESSAGE })
+  @Matches(MONTH_PATTERN, { message: MONTH_MESSAGE })
   month?: string;
 }
 
@@ -29,7 +29,7 @@ export class ListRewardsQuery extends PaginationQuery {
     description: 'Only rewards for this month.',
   })
   @IsOptional()
-  @Matches(PERFORMANCE_MONTH_PATTERN, { message: MONTH_MESSAGE })
+  @Matches(MONTH_PATTERN, { message: MONTH_MESSAGE })
   month?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })

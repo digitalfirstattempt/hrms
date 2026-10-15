@@ -1,4 +1,4 @@
-import { MAX_MONTHLY_TARGET, PERFORMANCE_MONTH_PATTERN } from '@fa/shared';
+import { MAX_MONTHLY_TARGET, MONTH_PATTERN } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsUUID, Matches, Max, Min } from 'class-validator';
@@ -13,7 +13,7 @@ export class SetTargetDto {
   userId: string;
 
   @ApiProperty({ type: String, example: '2026-10' })
-  @Matches(PERFORMANCE_MONTH_PATTERN, {
+  @Matches(MONTH_PATTERN, {
     message: 'Enter the month as YYYY-MM.',
   })
   month: string;

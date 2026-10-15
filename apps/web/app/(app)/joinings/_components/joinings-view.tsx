@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canScheduleJoining, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canScheduleJoining, findNavItem, isMonth } from "@fa/shared";
 import { Lock, Pencil, Plus, UserCheck } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
-import { currentMonthInIndia, formatBusinessDate, isMonth } from "@/lib/datetime";
+import { currentMonthInIndia, formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { JoiningSheet } from "./joining-sheet";
 import { useJoinings, type Joining } from "./queries";

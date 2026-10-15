@@ -1,12 +1,11 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ROLES, type Role } from '@fa/shared';
+import { LEAD_IMPORT_MAX_BYTES, ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
-import { LEAD_IMPORT_MAX_BYTES } from './../src/leads/lead-csv.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
 const PASSWORD = 'correct-horse-battery';

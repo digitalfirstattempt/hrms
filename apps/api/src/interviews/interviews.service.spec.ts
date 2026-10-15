@@ -9,11 +9,20 @@ describe('nextRound', () => {
 });
 
 describe('stageForStatus', () => {
-  it('moves the stage for scheduled and completed, never for cancelled or no show', () => {
-    expect(stageForStatus('SCHEDULED')).toBe('INTERVIEW_SCHEDULED');
-    expect(stageForStatus('COMPLETED')).toBe('INTERVIEW_COMPLETED');
-    expect(stageForStatus('CANCELLED')).toBeNull();
-    expect(stageForStatus('NO_SHOW')).toBeNull();
+  it('moves the stage for scheduled and completed and names the round in the note', () => {
+    expect(stageForStatus('SCHEDULED', 1)).toEqual({
+      stage: 'INTERVIEW_SCHEDULED',
+      note: 'Round 1 scheduled',
+    });
+    expect(stageForStatus('COMPLETED', 3)).toEqual({
+      stage: 'INTERVIEW_COMPLETED',
+      note: 'Round 3 completed',
+    });
+  });
+
+  it('never moves the stage for cancelled or no show', () => {
+    expect(stageForStatus('CANCELLED', 2)).toBeNull();
+    expect(stageForStatus('NO_SHOW', 2)).toBeNull();
   });
 });
 

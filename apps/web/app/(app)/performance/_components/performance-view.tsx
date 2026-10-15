@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL, canAccess, canGrantRewards, findNavItem, isRecruiter } from "@fa/shared";
+import { ROLE_LABEL, canAccess, canGrantRewards, findNavItem, isMonth, isRecruiter } from "@fa/shared";
 import { Award, Lock } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { currentMonthInIndia, isMonth } from "@/lib/datetime";
+import { currentMonthInIndia } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { Leaderboard } from "./leaderboard";
 import { MonthSwitch } from "./month-switch";

@@ -5,6 +5,7 @@ import { CalendarDays, Lock, Pencil, Plus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { StageBadge } from "@/components/patterns/status-badge";
@@ -15,10 +16,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
+import { useInterviews, type When } from "@/lib/interviews";
 import { useCurrentUser } from "@/lib/session";
 import { InterviewSheet } from "./interview-sheet";
-import { InterviewStatusBadge } from "./interview-status-badge";
-import { useInterviews, type Interview, type When } from "./queries";
+import { type Interview } from "./queries";
 
 const WHENS: readonly When[] = ["TODAY", "UPCOMING", "PAST"];
 const WHEN_LABEL: Record<When, string> = { TODAY: "Today", UPCOMING: "Upcoming", PAST: "Past" };

@@ -46,3 +46,9 @@ export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   OPEN: "Open",
   CONVERTED: "Candidate",
 };
+
+/** Limits of the CSV lead import (T-308, D-034): the API enforces them and the import sheet states them. */
+export const LEAD_IMPORT_MAX_BYTES = 1024 * 1024;
+/** `LEAD_IMPORT_MAX_BYTES` in whole megabytes, for sentences such as "must be 1 MB or smaller". */
+export const LEAD_IMPORT_MAX_MB = LEAD_IMPORT_MAX_BYTES / (1024 * 1024);
+export const LEAD_IMPORT_MAX_ROWS = 500;

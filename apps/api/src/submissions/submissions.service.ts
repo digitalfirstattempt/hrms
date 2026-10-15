@@ -21,6 +21,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MOVED_MEANWHILE, moveStage } from './stage-move.js';
+import { NO_SUBMISSION } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
@@ -32,7 +33,6 @@ import type {
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
-const NOT_FOUND = 'This candidate was not found in the pipeline.';
 export const NO_CANDIDATE = 'Choose one of your candidates.';
 export const NO_REQUIREMENT = 'Choose a requirement you work on.';
 export const NOT_OPEN = 'This requirement is not open.';
@@ -253,7 +253,7 @@ export class SubmissionsService {
       where: { AND: [{ id }, submissionScope(caller), LIVE_SUBMISSION] },
       select: SUBMISSION_SELECT,
     });
-    if (!row) throw new NotFoundException(NOT_FOUND);
+    if (!row) throw new NotFoundException(NO_SUBMISSION);
     return row;
   }
 }
