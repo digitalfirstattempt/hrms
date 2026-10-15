@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   canManage,
   canSchedule,
+  canSeeInvoiceTiles,
   canSeeSalary,
   isAccounts,
   isOwner,
@@ -14,6 +15,7 @@ import {
   attendanceScope,
   expenseScope,
   interviewScope,
+  invoiceScope,
   joiningScope,
   leaveScope,
   payslipScope,
@@ -29,6 +31,7 @@ import {
 } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { invoiceTotals, standingWhere } from '../invoices/invoice-totals.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   DashboardResponse,
@@ -136,6 +139,9 @@ export class DashboardService {
     }
     if (canSeeSalary(user.role)) {
       tiles.push(...(await this.payslipTiles(db, user, periods)));
+    }
+    if (canSeeInvoiceTiles(user.role)) {
+      tiles.push(...(await this.invoiceTiles(db, user, periods)));
     }
     return { tiles, pipeline: await this.pipeline(db, user) };
   }
@@ -245,6 +251,9 @@ export class DashboardService {
           { unit: 'PAISE', href: '/expenses?status=APPROVED' },
         ),
         ...(await this.payslipTiles(db, user, periods)),
+        ...(canSeeInvoiceTiles(user.role)
+          ? await this.invoiceTiles(db, user, periods)
+          : []),
       ],
     };
   }
@@ -253,6 +262,35 @@ export class DashboardService {
     return {
       AND: [expenseScope(user), { archivedAt: null, status: 'PENDING' }],
     };
+  }
+
+  /**
+   * What clients still owe, and the part of it past its due date (T-515, D-053). Both come from
+   * `invoiceTotals`, the helper behind the Outstanding total on `/invoices`, over `invoiceScope`
+   * (void invoices left out), so a tile equals that page's total.
+   */
+  private async invoiceTiles(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<DashboardTile[]> {
+    const scope = invoiceScope(user);
+    const outstanding = await invoiceTotals(db, scope);
+    const overdue = await invoiceTotals(db, {
+      AND: [scope, standingWhere('OVERDUE', periods.today, db.invoice.fields)],
+    });
+    return [
+      tile(
+        'invoicesOutstanding',
+        'Outstanding invoices',
+        outstanding.outstandingPaise,
+        { unit: 'PAISE', href: '/invoices' },
+      ),
+      tile('invoicesOverdue', 'Overdue invoices', overdue.outstandingPaise, {
+        unit: 'PAISE',
+        href: '/invoices?standing=OVERDUE',
+      }),
+    ];
   }
 
   private async payslipTiles(

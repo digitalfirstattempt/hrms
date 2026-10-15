@@ -4,6 +4,7 @@ import {
   attendancePeopleScope,
   attendanceScope,
   billableJoiningScope,
+  billableSubmissionScope,
   candidateScope,
   dailyFeedbackScope,
   clientContactScope,
@@ -186,7 +187,7 @@ describe('data scope', () => {
     });
   });
 
-  describe('invoiceScope, paymentScope and billableJoiningScope follow the client', () => {
+  describe('invoiceScope, paymentScope and the billable scopes follow the client', () => {
     it.each<[Role, object]>([
       ['BOSS', {}],
       ['ACCOUNTS', {}],
@@ -198,6 +199,9 @@ describe('data scope', () => {
       expect(paymentScope(as(role))).toEqual({ invoice: { client } });
       expect(billableJoiningScope(as(role))).toEqual({
         submission: { requirement: { client } },
+      });
+      expect(billableSubmissionScope(as(role))).toEqual({
+        requirement: { client },
       });
     });
   });
@@ -404,6 +408,7 @@ describe('data scope', () => {
     ['invoiceScope', invoiceScope],
     ['paymentScope', paymentScope],
     ['billableJoiningScope', billableJoiningScope],
+    ['billableSubmissionScope', billableSubmissionScope],
     ['announcementScope', announcementScope],
     ['dailyFeedbackScope', dailyFeedbackScope],
     ['peopleScope', peopleScope],

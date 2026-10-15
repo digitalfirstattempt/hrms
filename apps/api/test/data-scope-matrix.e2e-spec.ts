@@ -11,6 +11,7 @@ import {
   attendancePeopleScope,
   attendanceScope,
   billableJoiningScope,
+  billableSubmissionScope,
   candidateScope,
   clientContactScope,
   clientScope,
@@ -1670,6 +1671,22 @@ describe('Data scope role matrix (e2e)', () => {
           select: { id: true },
         }),
     );
+    // Same view for submissions (T-513): Accounts sees them here, though `submissionScope` gives it none.
+    add(
+      'billableSubmissionScope',
+      'sub',
+      {
+        boss: ['subA', 'subB'],
+        mgrA: ['subA'],
+        mgrB: ['subB'],
+        acc: ['subA', 'subB'],
+      },
+      (u, ids) =>
+        prisma.submission.findMany({
+          where: { AND: [billableSubmissionScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
     add(
       'paymentScope',
       'payment',
@@ -1895,6 +1912,7 @@ describe('Data scope role matrix (e2e)', () => {
         'invoiceScope',
         'paymentScope',
         'billableJoiningScope',
+        'billableSubmissionScope',
         'announcementScope',
         'dailyFeedbackScope',
         'rewardScope',

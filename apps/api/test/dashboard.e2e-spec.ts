@@ -100,6 +100,7 @@ describe('Dashboard (e2e, T-601)', () => {
       prisma.interview,
       prisma.joining,
       prisma.payslip,
+      prisma.invoice,
       prisma.requirement,
       prisma.attendanceDay,
       prisma.user,
@@ -333,6 +334,42 @@ describe('Dashboard (e2e, T-601)', () => {
     });
     payslipIds.push(payslip.id);
 
+    // Invoices for T-515: one overdue and unpaid, one open and part paid, one paid and one void.
+    // Only the first two count towards outstanding, and only the first towards overdue.
+    const invoice = async (
+      dueInDays: number,
+      totalPaise: number,
+      settledPaise: number,
+      status: 'ISSUED' | 'VOID' = 'ISSUED',
+    ) => {
+      const half = Math.round((totalPaise * 18) / 118 / 2);
+      const subtotalPaise = totalPaise - 2 * half;
+      await prisma.invoice.create({
+        data: {
+          clientId: client.id,
+          clientName: 'Deepa Textiles',
+          clientGstin: '27BBBBB1111B1Z5',
+          companyGstin: '27AAPFU0939F1ZV',
+          interState: false,
+          invoiceDate: toDbDate(addDays(periods.today, -40)),
+          dueDate: toDbDate(addDays(periods.today, dueInDays)),
+          subtotalPaise,
+          gstRatePercent: 18,
+          cgstPaise: half,
+          sgstPaise: half,
+          igstPaise: 0,
+          totalPaise,
+          settledPaise,
+          status,
+          createdById: boss.id,
+        },
+      });
+    };
+    await invoice(-5, 4_248_000, 0);
+    await invoice(10, 1_180_000, 180_000);
+    await invoice(-5, 1_180_000, 1_180_000);
+    await invoice(-5, 2_360_000, 0, 'VOID');
+
     return { boss, manager, tl, recruiter, otherTl, otherRecruiter, accounts };
   }
 
@@ -347,6 +384,8 @@ describe('Dashboard (e2e, T-601)', () => {
     await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
     fx = await fixture();
+    ownerCookie = await sessionFor(fx.boss);
+    accountsCookie = await sessionFor(fx.accounts);
   });
 
   afterAll(async () => {
@@ -379,6 +418,9 @@ describe('Dashboard (e2e, T-601)', () => {
     await prisma.requirement.deleteMany({
       where: { id: { in: requirementIds } },
     });
+    await prisma.invoice.deleteMany({
+      where: { clientId: { in: clientIds } },
+    });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -388,6 +430,61 @@ describe('Dashboard (e2e, T-601)', () => {
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
+
+  /** The caller's own Cookie header, so a spec can call another route as the same user. */
+  let ownerCookie: string;
+  let accountsCookie: string;
+
+  /**
+   * T-515: the outstanding and overdue tiles equal the Outstanding total `GET /invoices` shows the
+   * same user (unfiltered, and filtered to overdue), and the direct sums over issued invoices; the
+   * paid and void invoices of this spec are in neither. Money is integer paise.
+   */
+  async function expectInvoiceTiles(body: DashboardResponse, cookie: string) {
+    const list = async (query: string) =>
+      (
+        await request(app.getHttpServer())
+          .get(`/api/v1/invoices?pageSize=1${query}`)
+          .set('Cookie', cookie)
+          .expect(200)
+      ).body as { outstandingPaise: number };
+    const issued = await prisma.invoice.aggregate({
+      where: { status: 'ISSUED' },
+      _sum: { totalPaise: true, settledPaise: true },
+    });
+    const overdue = await prisma.invoice.aggregate({
+      where: {
+        status: 'ISSUED',
+        dueDate: { lt: toDbDate(periods.today) },
+        settledPaise: { lt: prisma.invoice.fields.totalPaise },
+      },
+      _sum: { totalPaise: true, settledPaise: true },
+    });
+    const owed = (sum: typeof issued._sum) =>
+      (sum.totalPaise ?? 0) - (sum.settledPaise ?? 0);
+    expect(value(body, 'invoicesOutstanding')).toBe(owed(issued._sum));
+    expect(value(body, 'invoicesOverdue')).toBe(owed(overdue._sum));
+    expect(value(body, 'invoicesOutstanding')).toBe(
+      (await list('')).outstandingPaise,
+    );
+    expect(value(body, 'invoicesOverdue')).toBe(
+      (await list('&standing=OVERDUE')).outstandingPaise,
+    );
+    // This spec's own invoices: 4,248,000 overdue plus 1,000,000 still due on the part-paid one.
+    expect(value(body, 'invoicesOverdue')).toBeGreaterThanOrEqual(4_248_000);
+    expect(value(body, 'invoicesOutstanding')).toBeGreaterThanOrEqual(
+      5_248_000,
+    );
+    const tile = (key: string) => body.tiles.find((t) => t.key === key);
+    expect(tile('invoicesOutstanding')).toMatchObject({
+      unit: 'PAISE',
+      href: '/invoices',
+    });
+    expect(tile('invoicesOverdue')).toMatchObject({
+      unit: 'PAISE',
+      href: '/invoices?standing=OVERDUE',
+    });
+  }
 
   it('needs a session', async () => {
     await request(app.getHttpServer()).get('/api/v1/dashboard').expect(401);
@@ -439,6 +536,7 @@ describe('Dashboard (e2e, T-601)', () => {
     expect(value(body, 'pendingLeave')).toBe(1);
     expect(keys(body)).not.toContain('pendingExpenses');
     expect(keys(body).some((k) => k.startsWith('payslips'))).toBe(false);
+    expect(keys(body).some((k) => k.startsWith('invoices'))).toBe(false);
     expect(stageCounts(body)).toMatchObject({ INTERESTED: 1, SCREENING: 0 });
   });
 
@@ -459,6 +557,8 @@ describe('Dashboard (e2e, T-601)', () => {
     expect(value(body, 'pendingLeave')).toBe(1);
     expect(value(body, 'pendingExpenses')).toBe(1);
     expect(keys(body).some((k) => k.startsWith('payslips'))).toBe(false);
+    // A Manager reads invoices but gets no company-wide money tile (T-515).
+    expect(keys(body).some((k) => k.startsWith('invoices'))).toBe(false);
     expect(stageCounts(body)).toMatchObject({
       INTERESTED: 1,
       SCREENING: 1,
@@ -537,6 +637,7 @@ describe('Dashboard (e2e, T-601)', () => {
         expect(value(body, 'payslipsGrossThisMonth')).toBe(
           payslips._sum.grossPaise ?? 0,
         );
+        await expectInvoiceTiles(body, ownerCookie);
         const byStage = await prisma.submission.groupBy({
           by: ['stage'],
           where: live,
@@ -565,6 +666,8 @@ describe('Dashboard (e2e, T-601)', () => {
           'approvedExpensesAmountThisMonth',
           'payslipsThisMonth',
           'payslipsGrossThisMonth',
+          'invoicesOutstanding',
+          'invoicesOverdue',
         ]);
         const pending = await prisma.expense.aggregate({
           where: { status: 'PENDING', archivedAt: null },
@@ -610,6 +713,7 @@ describe('Dashboard (e2e, T-601)', () => {
         expect(value(body, 'payslipsGrossThisMonth')).toBe(
           payslips._sum.grossPaise ?? 0,
         );
+        await expectInvoiceTiles(body, accountsCookie);
       });
     },
     WAIT_FOR_QUIET,

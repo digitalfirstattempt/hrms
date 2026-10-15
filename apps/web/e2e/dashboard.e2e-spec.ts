@@ -24,6 +24,10 @@ for (const role of ROLES) {
     }
     // Payroll tiles are for the Owner and Accounts only.
     await expect(page.getByText("Payslips this month", { exact: true })).toHaveCount(role === "BOSS" || role === "ACCOUNTS" ? 1 : 0);
+    // Outstanding and overdue invoice amounts: the Owner and Accounts only (T-515).
+    for (const label of ["Outstanding invoices", "Overdue invoices"]) {
+      await expect(page.getByText(label, { exact: true })).toHaveCount(role === "BOSS" || role === "ACCOUNTS" ? 1 : 0);
+    }
     expect(errors).toEqual([]);
   });
 }

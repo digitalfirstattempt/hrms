@@ -19,21 +19,22 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * `POST /invoices`: bills the given joinings of one client. The fee, GST and totals are worked out
- * by the API, never sent. Leave `invoiceDate` out for today (India) and `dueDate` out for 30 days after it.
+ * by the API, never sent. The body names joinings or selected submissions, by the client's fee model (D-052). Leave `invoiceDate` out for today (India) and `dueDate` out for 30 days after it.
  */
 export class CreateInvoiceDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID('all', { message: 'Choose a client.' })
   clientId: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     type: [String],
     format: 'uuid',
     minItems: 1,
     maxItems: MAX_INVOICE_LINES,
     description:
-      'The joinings to bill, from `GET /invoices/billable-joinings`.',
+      'The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both.',
   })
+  @IsOptional()
   @IsArray({ message: 'Choose the joinings to bill.' })
   @ArrayMinSize(1, { message: 'Choose at least one joining to bill.' })
   @ArrayMaxSize(MAX_INVOICE_LINES, {
@@ -41,7 +42,25 @@ export class CreateInvoiceDto {
   })
   @ArrayUnique({ message: 'A joining can only be billed once.' })
   @IsUUID('all', { each: true, message: 'Choose valid joinings.' })
-  joiningIds: string[];
+  joiningIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    minItems: 1,
+    maxItems: MAX_INVOICE_LINES,
+    description:
+      'The selected candidates to bill (a client billed per selection, D-052): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both.',
+  })
+  @IsOptional()
+  @IsArray({ message: 'Choose the candidates to bill.' })
+  @ArrayMinSize(1, { message: 'Choose at least one candidate to bill.' })
+  @ArrayMaxSize(MAX_INVOICE_LINES, {
+    message: `One invoice can bill at most ${MAX_INVOICE_LINES} candidates.`,
+  })
+  @ArrayUnique({ message: 'A candidate can only be billed once.' })
+  @IsUUID('all', { each: true, message: 'Choose valid candidates.' })
+  submissionIds?: string[];
 
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
   @Transform(trimOrNull)

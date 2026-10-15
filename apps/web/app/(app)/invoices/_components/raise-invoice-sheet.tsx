@@ -22,9 +22,10 @@ import { useBillableJoinings, useRaiseInvoice, type BillableJoining, type Invoic
 const PAGE_SIZE = 8;
 
 /**
- * "Raise invoice" (T-501, D-038): tick the joined candidates to bill (they all belong to one client, so
- * the first one ticked narrows the list to that client). The API picks the fee for each, adds 18% GST
- * and splits it; the sheet only adds up the fees. Opens the new invoice when it is raised.
+ * "Raise invoice" (T-501, D-038, T-513, D-052): tick the joined candidates (client billed per joining) or
+ * selected candidates (client billed per selection) to bill; they all belong to one client, so the first
+ * one ticked narrows the list to that client. The API picks the fee for each, adds 18% GST and splits it;
+ * the sheet only adds up the fees. Opens the new invoice when it is raised.
  */
 export function RaiseInvoiceSheet({
   open,
@@ -44,7 +45,7 @@ export function RaiseInvoiceSheet({
         <SheetHeader>
           <SheetTitle>Raise invoice</SheetTitle>
           <SheetDescription>
-            Choose the joined candidates to bill. One invoice bills one client; the fee comes from the requirement, else the client.
+            Choose the candidates to bill: joined ones, or selected ones for a client billed per selection. One invoice bills one client; the fee comes from the requirement, else the client.
           </SheetDescription>
         </SheetHeader>
         {open && <RaiseForm settingsMissing={settingsMissing} onDone={() => onOpenChange(false)} onRaised={onRaised} />}
@@ -61,7 +62,8 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
   /** The ticked joinings, kept across pages and searches. */
   const [picked, setPicked] = useState<Record<string, BillableJoining>>({});
   const pickedList = Object.values(picked);
-  const client = pickedList[0]?.client;
+  const first = pickedList[0];
+  const client = first ? { ...first.client, feeModel: first.feeModel } : undefined;
   const { data, isPending, error } = useBillableJoinings({ q: q || undefined, clientId: client?.id, page, pageSize: PAGE_SIZE }, true);
 
   const subtotal = pickedList.reduce((sum, joining) => sum + (joining.feePaise ?? 0), 0);
@@ -71,8 +73,8 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
     setPage(1);
     setPicked((current) => {
       const next = { ...current };
-      if (next[joining.joiningId]) delete next[joining.joiningId];
-      else next[joining.joiningId] = joining;
+      if (next[joining.submissionId]) delete next[joining.submissionId];
+      else next[joining.submissionId] = joining;
       return next;
     });
   };
@@ -85,7 +87,10 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
     raise.mutate(
       {
         clientId: client.id,
-        joiningIds: pickedList.map((joining) => joining.joiningId),
+        // A client is billed one way, so the ticked ones are all joinings or all selections.
+        ...(client.feeModel === "PER_SELECTION"
+          ? { submissionIds: pickedList.map((joining) => joining.submissionId) }
+          : { joiningIds: pickedList.flatMap((joining) => (joining.joiningId ? [joining.joiningId] : [])) }),
         invoiceDate: value("invoiceDate") || null,
         dueDate: value("dueDate") || null,
         notes: value("notes") || null,
@@ -127,7 +132,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
               setPage(1);
             }}
             placeholder={client ? `Search ${client.name}` : "Search candidate, job or client"}
-            aria-label="Search joinings to bill"
+            aria-label="Search candidates to bill"
             autoComplete="off"
           />
           {client && (
@@ -143,17 +148,17 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
             <p className="text-xs text-muted-foreground">Loading…</p>
           ) : data.items.length === 0 ? (
             <p className="rounded-md border border-dashed px-3 py-4 text-sm text-muted-foreground">
-              Nothing to invoice{q ? " for this search" : ""}. A candidate appears here once they are marked Joined and the client&apos;s billing days have passed.
+              Nothing to invoice{q ? " for this search" : ""}. A candidate appears here once they are marked Joined (Selected, for a client billed per selection) and the client&apos;s billing days have passed.
             </p>
           ) : (
             <>
-              <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5" aria-label="Joinings ready to invoice">
+              <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5" aria-label="Candidates ready to invoice">
                 {data.items.map((joining) => {
-                  const checked = Boolean(picked[joining.joiningId]);
+                  const checked = Boolean(picked[joining.submissionId]);
                   const blocked = joining.blockedReason !== null;
                   const disabled = blocked || (!checked && full);
                   return (
-                    <li key={joining.joiningId}>
+                    <li key={joining.submissionId}>
                       <label
                         className={cn(
                           "flex min-w-0 items-start gap-3 rounded-md border px-3 py-2 text-sm",
@@ -173,7 +178,8 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
                             {joining.requirement.title} · {joining.client.name}
                           </span>
                           <span className="block text-xs text-muted-foreground">
-                            Joined {formatBusinessDate(joining.joiningDate)}
+                            {joining.feeModel === "PER_SELECTION" ? "Selected" : "Joined"}{" "}
+                            {formatBusinessDate(joining.selectedOn ?? joining.joiningDate)}
                             {joining.client.billingDays ? `, billable from ${formatBusinessDate(joining.billableFrom)}` : ""}
                           </span>
                           {blocked && <span className="block text-xs text-danger">{joining.blockedReason}</span>}
@@ -205,7 +211,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
         <div className="rounded-md bg-muted px-3 py-2 text-sm">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-muted-foreground">
-              {pickedList.length} {pickedList.length === 1 ? "joining" : "joinings"} chosen · subtotal
+              {pickedList.length} {pickedList.length === 1 ? "candidate" : "candidates"} chosen · subtotal
             </span>
             <span className="tabular font-semibold">{formatPaise(subtotal)}</span>
           </div>

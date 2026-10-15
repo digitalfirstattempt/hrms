@@ -10,10 +10,13 @@ const PERSON = {
 function line(i: number) {
   return {
     id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
-    joiningId: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`,
+    joiningId: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}` as
+      string | null,
+    submissionId: null as string | null,
     candidateName: `Deepa ${i}`,
     requirementTitle: 'Telecaller (night shift)',
-    joiningDate: '2026-10-05',
+    joiningDate: '2026-10-05' as string | null,
+    selectedOn: null as string | null,
     feePaise: 3_600_000,
   };
 }
@@ -111,6 +114,21 @@ describe('invoicePdf', () => {
     expect(pdf).toContain('(INR 42,480.00)');
     expect(pdf).not.toContain('(CGST 9%)');
     expect(pdf).not.toContain('(SGST 9%)');
+  });
+
+  it('titles the date column "Selected on" and prints the selection day for lines billed per selection (D-052)', () => {
+    const selection = {
+      ...line(1),
+      joiningId: null,
+      joiningDate: null,
+      submissionId: '00000000-0000-4000-a000-000000000001',
+      selectedOn: '2026-10-02',
+    };
+    const pdf = text(invoice({ lines: [selection] }));
+    expect(pdf).toContain('(Selected on)');
+    expect(pdf).toContain('(2 Oct 2026)');
+    expect(pdf).not.toContain('(Joined on)');
+    expect(text(invoice())).toContain('(Joined on)');
   });
 
   it('says so at the top of a void invoice', () => {

@@ -6,7 +6,12 @@ import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
-import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
+import {
+  addDays,
+  indiaDay,
+  indiaDayStart,
+  toDbDate,
+} from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   COMPANY_GSTIN,
@@ -22,8 +27,11 @@ const GSTIN_OTHER_STATE = '29BBBBB1111B1Z6';
 type TestUser = { id: string; email: string; role: Role };
 
 type BillableJoining = {
-  joiningId: string;
-  joiningDate: string;
+  feeModel: 'PER_JOINING' | 'PER_SELECTION';
+  submissionId: string;
+  joiningId: string | null;
+  joiningDate: string | null;
+  selectedOn: string | null;
   billableFrom: string;
   candidate: { name: string };
   client: { id: string; billingDays: number | null };
@@ -52,7 +60,10 @@ type Invoice = {
   lineCount: number;
   notes: string | null;
   lines: {
-    joiningId: string;
+    joiningId: string | null;
+    submissionId: string | null;
+    joiningDate: string | null;
+    selectedOn: string | null;
     candidateName: string;
     requirementTitle: string;
     feePaise: number;
@@ -192,6 +203,103 @@ describe('Invoices (e2e)', () => {
     return { name, title: requirement.title, joiningId: joining.id };
   }
 
+  /**
+   * A candidate placed with `client` and moved to Selected `selectedDaysAgo` days ago (an India
+   * day, noon, in the stage log); `stage` is where the submission is now. With `joiningDate` they
+   * also have a joining, as a selected candidate may or may not.
+   */
+  async function selection(
+    client: { id: string },
+    options: {
+      selectedDaysAgo?: number;
+      stage?: Stage;
+      requirementFee?: number | null;
+      title?: string;
+      joiningDate?: string;
+      archived?: boolean;
+      logSelected?: boolean;
+    } = {},
+  ) {
+    const name = `Deepa ${randomUUID().slice(0, 8)}`;
+    const candidate = await prisma.candidate.create({
+      data: { name, phone: randomPhone(), ownerId: recruiter.id },
+      select: { id: true },
+    });
+    const requirement = await prisma.requirement.create({
+      data: {
+        clientId: client.id,
+        title: options.title ?? `Telecaller ${randomUUID().slice(0, 8)}`,
+        feePaise: options.requirementFee ?? null,
+        createdById: manager.id,
+      },
+      select: { id: true, title: true },
+    });
+    const submission = await prisma.submission.create({
+      data: {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+        ownerId: recruiter.id,
+        stage: options.stage ?? 'SELECTED',
+        archivedAt: options.archived ? new Date() : null,
+      },
+      select: { id: true },
+    });
+    const selectedOn = addDays(TODAY, -(options.selectedDaysAgo ?? 5));
+    if (options.logSelected !== false) {
+      await selectedMove(submission.id, selectedOn);
+    }
+    let joiningId: string | null = null;
+    if (options.joiningDate) {
+      joiningId = (
+        await prisma.joining.create({
+          data: {
+            submissionId: submission.id,
+            joiningDate: toDbDate(options.joiningDate),
+            createdById: manager.id,
+          },
+          select: { id: true },
+        })
+      ).id;
+    }
+    return {
+      name,
+      title: requirement.title,
+      submissionId: submission.id,
+      joiningId,
+      selectedOn,
+    };
+  }
+
+  /** A stage-log row: the submission moved to Selected at noon (India) on `day`. */
+  function selectedMove(submissionId: string, day: string) {
+    return prisma.submissionStageChange.create({
+      data: {
+        submissionId,
+        fromStage: 'INTERVIEW_COMPLETED',
+        toStage: 'SELECTED',
+        changedById: recruiter.id,
+        createdAt: new Date(indiaDayStart(day).getTime() + 12 * 3_600_000),
+      },
+    });
+  }
+
+  function raiseSelections(
+    cookie: string,
+    clientId: string,
+    submissionIds: string[],
+    extra: object = {},
+  ) {
+    return post(cookie, '/invoices', { clientId, submissionIds, ...extra });
+  }
+
+  async function billableOf(clientId: string): Promise<BillableJoining[]> {
+    const res = await get(
+      cookies.accounts,
+      `/invoices/billable-joinings?clientId=${clientId}`,
+    ).expect(200);
+    return res.body.items as BillableJoining[];
+  }
+
   function raise(
     cookie: string,
     clientId: string,
@@ -247,6 +355,9 @@ describe('Invoices (e2e)', () => {
       requirement: { clientId: { in: clientIds } },
     };
     await prisma.joining.deleteMany({ where: { submission: submissions } });
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: submissions },
+    });
     await prisma.submission.deleteMany({ where: submissions });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirement.deleteMany({
@@ -326,7 +437,7 @@ describe('Invoices (e2e)', () => {
       ).toEqual([joined.joiningId]);
     });
 
-    it('leaves out candidates who have not joined and clients billed per selection', async () => {
+    it('leaves out candidates who have not joined, and a per-selection candidate with no move to Selected in the stage log', async () => {
       const perJoining = await makeClient();
       await placement(perJoining, { stage: 'SELECTED' });
       await placement(perJoining, { stage: 'DROPPED' });
@@ -549,7 +660,7 @@ describe('Invoices (e2e)', () => {
       );
     });
 
-    it('refuses a client billed per selection (400)', async () => {
+    it('refuses joinings for a client billed per selection (400)', async () => {
       const client = await makeClient({ feeModel: 'PER_SELECTION' });
       const p = await placement(client);
       const res = await raise(cookies.accounts, client.id, [p.joiningId]);
@@ -692,6 +803,491 @@ describe('Invoices (e2e)', () => {
       expect(
         await prisma.invoice.count({ where: { clientId: client.id } }),
       ).toBe(0);
+    });
+  });
+
+  // T-513 (D-052): a client billed per selection is invoiced once the candidate is selected.
+  describe('billing a client per selection', () => {
+    const void_ = (id: string) =>
+      post(cookies.accounts, `/invoices/${id}/void`, { reason: 'Wrong fee' });
+
+    it('lists a selected candidate with the fee, the selection day and the day it became billable', async () => {
+      const client = await makeClient({
+        feeModel: 'PER_SELECTION',
+        billingDays: 30,
+        feePaise: 3_600_000,
+      });
+      const own = await selection(client, {
+        selectedDaysAgo: 45,
+        requirementFee: 4_200_000,
+      });
+      const clients = await selection(client, { selectedDaysAgo: 45 });
+      const items = await billableOf(client.id);
+      expect(items).toHaveLength(2);
+      const bySubmission = new Map(items.map((i) => [i.submissionId, i]));
+      expect(bySubmission.get(own.submissionId)).toMatchObject({
+        feeModel: 'PER_SELECTION',
+        joiningId: null,
+        joiningDate: null,
+        candidate: { name: own.name },
+        selectedOn: addDays(TODAY, -45),
+        billableFrom: addDays(TODAY, -15),
+        // The requirement's own fee wins over the client's.
+        feePaise: 4_200_000,
+        blockedReason: null,
+        client: { id: client.id, billingDays: 30 },
+      });
+      expect(bySubmission.get(clients.submissionId)).toMatchObject({
+        feePaise: 3_600_000,
+        blockedReason: null,
+      });
+    });
+
+    it('leaves out a selection until selection day + billing days has come (India day)', async () => {
+      const client = await makeClient({
+        feeModel: 'PER_SELECTION',
+        billingDays: 30,
+      });
+      const onTheDay = await selection(client, { selectedDaysAgo: 30 });
+      await selection(client, { selectedDaysAgo: 29 });
+      const items = await billableOf(client.id);
+      expect(items.map((i) => i.submissionId)).toEqual([onTheDay.submissionId]);
+    });
+
+    it('bills at once when the client has no billing days, never before the selection day', async () => {
+      const client = await makeClient({
+        feeModel: 'PER_SELECTION',
+        billingDays: null,
+      });
+      const today = await selection(client, { selectedDaysAgo: 0 });
+      // Selected tomorrow cannot happen yet, but a row dated ahead must not be billable.
+      await selection(client, { selectedDaysAgo: -1 });
+      const items = await billableOf(client.id);
+      expect(items.map((i) => i.submissionId)).toEqual([today.submissionId]);
+    });
+
+    it('counts the billing days from the latest move to Selected', async () => {
+      const client = await makeClient({
+        feeModel: 'PER_SELECTION',
+        billingDays: 30,
+      });
+      const p = await selection(client, { selectedDaysAgo: 60 });
+      expect(await billableOf(client.id)).toHaveLength(1);
+      // Moved back and selected again 5 days ago: the new selection stands.
+      await selectedMove(p.submissionId, addDays(TODAY, -5));
+      expect(await billableOf(client.id)).toEqual([]);
+    });
+
+    it('lists a candidate who has since joined, once, as a selection', async () => {
+      const client = await makeClient({ feeModel: 'PER_SELECTION' });
+      const p = await selection(client, {
+        stage: 'JOINED',
+        selectedDaysAgo: 20,
+        joiningDate: addDays(TODAY, -10),
+      });
+      const items = await billableOf(client.id);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({
+        feeModel: 'PER_SELECTION',
+        submissionId: p.submissionId,
+        joiningId: null,
+        selectedOn: addDays(TODAY, -20),
+      });
+    });
+
+    it('leaves out candidates who are not selected, were dropped or archived, or have no Selected row in the log, and other fee models', async () => {
+      const client = await makeClient({ feeModel: 'PER_SELECTION' });
+      await selection(client, { stage: 'INTERVIEW_COMPLETED' });
+      await selection(client, { stage: 'DROPPED' });
+      await selection(client, { archived: true });
+      await selection(client, { logSelected: false });
+      expect(await billableOf(client.id)).toEqual([]);
+      // A selected candidate of a client billed per joining is not billable until they join.
+      const perJoining = await makeClient();
+      await selection(perJoining);
+      expect(await billableOf(perJoining.id)).toEqual([]);
+    });
+
+    it('says why a selection cannot be invoiced yet when no fee is agreed or the client has no GSTIN', async () => {
+      const noFee = await makeClient({
+        feeModel: 'PER_SELECTION',
+        feePaise: null,
+      });
+      await selection(noFee);
+      const noGstin = await makeClient({
+        feeModel: 'PER_SELECTION',
+        gstin: null,
+      });
+      await selection(noGstin);
+      expect((await billableOf(noFee.id))[0]).toMatchObject({
+        feePaise: null,
+        blockedReason:
+          'No fee is agreed. Set one on the requirement or the client.',
+      });
+      expect((await billableOf(noGstin.id))[0]?.blockedReason).toBe(
+        `Add ${noGstin.name}'s GSTIN on the client.`,
+      );
+    });
+
+    it('pages across joinings and selections: joinings first, every candidate once', async () => {
+      const token = `Mixed ${randomUUID().slice(0, 8)}`;
+      const perJoining = await makeClient();
+      const perSelection = await makeClient({ feeModel: 'PER_SELECTION' });
+      const joiningA = await placement(perJoining, { title: token });
+      const joiningB = await placement(perJoining, {
+        title: token,
+        joiningDate: addDays(TODAY, -9),
+      });
+      const picks = [
+        await selection(perSelection, { title: token }),
+        await selection(perSelection, { title: token }),
+        await selection(perSelection, { title: token }),
+      ];
+      const seen: BillableJoining[] = [];
+      for (const page of [1, 2, 3]) {
+        const res = await get(
+          cookies.accounts,
+          `/invoices/billable-joinings?q=${encodeURIComponent(token)}&page=${page}&pageSize=2`,
+        ).expect(200);
+        expect(res.body.total).toBe(5);
+        seen.push(...(res.body.items as BillableJoining[]));
+      }
+      expect(seen.map((i) => i.feeModel)).toEqual([
+        'PER_JOINING',
+        'PER_JOINING',
+        'PER_SELECTION',
+        'PER_SELECTION',
+        'PER_SELECTION',
+      ]);
+      expect(seen.slice(0, 2).map((i) => i.joiningId)).toEqual([
+        // Oldest joining first.
+        joiningB.joiningId,
+        joiningA.joiningId,
+      ]);
+      expect(new Set(seen.slice(2).map((i) => i.submissionId))).toEqual(
+        new Set(picks.map((p) => p.submissionId)),
+      );
+    });
+
+    it('invoices a selected candidate once, at the agreed fee plus 18% GST (201), then refuses it (409)', async () => {
+      const client = await makeClient({
+        feeModel: 'PER_SELECTION',
+        feePaise: 3_600_000,
+      });
+      const p = await selection(client, { selectedDaysAgo: 3 });
+      const res = await raiseSelections(cookies.accounts, client.id, [
+        p.submissionId,
+      ]);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const invoice = res.body as Invoice;
+      expect(invoice).toMatchObject({
+        subtotalPaise: 3_600_000,
+        cgstPaise: 324_000,
+        sgstPaise: 324_000,
+        igstPaise: 0,
+        totalPaise: 4_248_000,
+        outstandingPaise: 4_248_000,
+        status: 'ISSUED',
+        lineCount: 1,
+      });
+      expect(invoice.lines).toEqual([
+        expect.objectContaining({
+          joiningId: null,
+          joiningDate: null,
+          submissionId: p.submissionId,
+          selectedOn: p.selectedOn,
+          candidateName: p.name,
+          requirementTitle: p.title,
+          feePaise: 3_600_000,
+        }),
+      ]);
+      // Gone from the billable list, and a second raise names the invoice.
+      expect(await billableOf(client.id)).toEqual([]);
+      const again = await raiseSelections(cookies.accounts, client.id, [
+        p.submissionId,
+      ]);
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe(
+        `${p.name} is already billed on INV-${String(invoice.code).padStart(4, '0')}.`,
+      );
+      // The invoice reads back with its selection line, and the PDF says "Selected on".
+      const read = await get(
+        cookies.accounts,
+        `/invoices/${invoice.id}`,
+      ).expect(200);
+      expect((read.body as Invoice).lines[0]?.submissionId).toBe(
+        p.submissionId,
+      );
+      const pdf = await get(
+        cookies.accounts,
+        `/invoices/${invoice.id}/pdf`,
+      ).expect(200);
+      expect((pdf.body as Buffer).toString('latin1')).toContain(
+        '(Selected on)',
+      );
+    });
+
+    it('lets only one of two raises at once win the selection (201 and 409)', async () => {
+      const client = await makeClient({ feeModel: 'PER_SELECTION' });
+      const p = await selection(client);
+      const results = await Promise.all([
+        raiseSelections(cookies.accounts, client.id, [p.submissionId]),
+        raiseSelections(cookies.boss, client.id, [p.submissionId]),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      const live = await prisma.invoiceLine.count({
+        where: { submissionId: p.submissionId, archivedAt: null },
+      });
+      expect(live).toBe(1);
+    });
+
+    it('keeps the invoice when the candidate is dropped later; voiding it frees the candidate to be billed again', async () => {
+      const client = await makeClient({ feeModel: 'PER_SELECTION' });
+      const p = await selection(client);
+      const invoice = await (async () => {
+        const res = await raiseSelections(cookies.accounts, client.id, [
+          p.submissionId,
+        ]);
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        return res.body as Invoice;
+      })();
+      await prisma.submission.update({
+        where: { id: p.submissionId },
+        data: { stage: 'DROPPED' },
+      });
+      // The invoice stays; Accounts voids it by hand.
+      const read = await get(
+        cookies.accounts,
+        `/invoices/${invoice.id}`,
+      ).expect(200);
+      expect(read.body).toMatchObject({ status: 'ISSUED', standing: 'OPEN' });
+      expect((await void_(invoice.id)).status).toBe(200);
+      const lines = await prisma.invoiceLine.findMany({
+        where: { submissionId: p.submissionId },
+        select: { archivedAt: true },
+      });
+      expect(lines.map((l) => l.archivedAt !== null)).toEqual([true]);
+      // A dropped candidate is not billable again, a selected one is.
+      expect(await billableOf(client.id)).toEqual([]);
+      await prisma.submission.update({
+        where: { id: p.submissionId },
+        data: { stage: 'SELECTED' },
+      });
+      expect(await billableOf(client.id)).toHaveLength(1);
+      const second = await raiseSelections(cookies.accounts, client.id, [
+        p.submissionId,
+      ]);
+      expect(second.status, JSON.stringify(second.body)).toBe(201);
+    });
+
+    it('does not bill a candidate again on joining, whichever way the client is billed later', async () => {
+      const client = await makeClient({ feeModel: 'PER_SELECTION' });
+      const p = await selection(client, { selectedDaysAgo: 20 });
+      const first = await raiseSelections(cookies.accounts, client.id, [
+        p.submissionId,
+      ]);
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      // The client moves to per-joining billing and the candidate joins.
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { feeModel: 'PER_JOINING' },
+      });
+      await prisma.submission.update({
+        where: { id: p.submissionId },
+        data: { stage: 'JOINED' },
+      });
+      const joining = await prisma.joining.create({
+        data: {
+          submissionId: p.submissionId,
+          joiningDate: toDbDate(addDays(TODAY, -5)),
+          createdById: manager.id,
+        },
+        select: { id: true },
+      });
+      expect(await billableOf(client.id)).toEqual([]);
+      const res = await raise(cookies.accounts, client.id, [joining.id]);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toContain(`${p.name} is already billed on INV-`);
+
+      // And the other way round: billed on joining, then billed per selection.
+      const other = await makeClient();
+      const q = await placement(other);
+      await raised(other.id, [q.joiningId]);
+      const submission = await prisma.joining.findUniqueOrThrow({
+        where: { id: q.joiningId },
+        select: { submissionId: true },
+      });
+      await selectedMove(submission.submissionId, addDays(TODAY, -20));
+      await prisma.client.update({
+        where: { id: other.id },
+        data: { feeModel: 'PER_SELECTION' },
+      });
+      expect(await billableOf(other.id)).toEqual([]);
+      const back = await raiseSelections(cookies.accounts, other.id, [
+        submission.submissionId,
+      ]);
+      expect(back.status).toBe(409);
+    });
+
+    it('refuses joinings for a client billed per selection and selections for one billed per joining (400)', async () => {
+      const perSelection = await makeClient({ feeModel: 'PER_SELECTION' });
+      const p = await placement(perSelection);
+      const wrong = await raise(cookies.accounts, perSelection.id, [
+        p.joiningId,
+      ]);
+      expect(wrong.status).toBe(400);
+      expect(wrong.body.message).toBe(
+        `${perSelection.name} is billed per selection. Choose their selected candidates.`,
+      );
+      const perJoining = await makeClient();
+      const s = await selection(perJoining);
+      const other = await raiseSelections(cookies.accounts, perJoining.id, [
+        s.submissionId,
+      ]);
+      expect(other.status).toBe(400);
+      expect(other.body.message).toBe(
+        `${perJoining.name} is billed per joining. Choose their joined candidates.`,
+      );
+    });
+
+    it('refuses a candidate who is not selected, is still in the billing period or has no fee (400)', async () => {
+      const client = await makeClient({
+        feeModel: 'PER_SELECTION',
+        billingDays: 30,
+      });
+      const early = await selection(client, { selectedDaysAgo: 10 });
+      const res = await raiseSelections(cookies.accounts, client.id, [
+        early.submissionId,
+      ]);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(
+        new RegExp(
+          `^${early.name} can be billed from \\d{1,2} \\w{3} \\d{4}, when the billing period ends\\.$`,
+        ),
+      );
+      const open = await makeClient({ feeModel: 'PER_SELECTION' });
+      const notSelected = await selection(open, {
+        stage: 'INTERVIEW_COMPLETED',
+        logSelected: false,
+      });
+      const dropped = await selection(open, { stage: 'DROPPED' });
+      for (const p of [notSelected, dropped]) {
+        const refused = await raiseSelections(cookies.accounts, open.id, [
+          p.submissionId,
+        ]);
+        expect(refused.status).toBe(400);
+        expect(refused.body.message).toBe(
+          `${p.name} is not selected. Move them to Selected in the pipeline first.`,
+        );
+      }
+      const noFee = await makeClient({
+        feeModel: 'PER_SELECTION',
+        feePaise: null,
+      });
+      const p = await selection(noFee);
+      const refused = await raiseSelections(cookies.accounts, noFee.id, [
+        p.submissionId,
+      ]);
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toBe(
+        `No fee is agreed for ${p.name}. Set one on the requirement or the client first.`,
+      );
+    });
+
+    it("refuses a candidate of another client (400), one that doesn't exist (404) and an empty body (400)", async () => {
+      const client = await makeClient({ feeModel: 'PER_SELECTION' });
+      const other = await makeClient({ feeModel: 'PER_SELECTION' });
+      const p = await selection(other);
+      const wrong = await raiseSelections(cookies.accounts, client.id, [
+        p.submissionId,
+      ]);
+      expect(wrong.status).toBe(400);
+      expect(wrong.body.message).toContain('One invoice bills one client.');
+      const missing = await raiseSelections(cookies.accounts, client.id, [
+        randomUUID(),
+      ]);
+      expect(missing.status).toBe(404);
+      const empty = await post(cookies.accounts, '/invoices', {
+        clientId: client.id,
+      });
+      expect(empty.status).toBe(400);
+      expect(empty.body.message).toBe('Choose at least one candidate to bill.');
+      const none = await raiseSelections(cookies.accounts, client.id, []);
+      expect(none.status).toBe(400);
+      const bad = await raiseSelections(cookies.accounts, client.id, ['nope']);
+      expect(bad.status).toBe(400);
+    });
+
+    it("shows a Manager only their own clients' selections and lets only the Owner and Accounts raise", async () => {
+      const own = await makeClient({ feeModel: 'PER_SELECTION' });
+      const theirs = await makeClient({
+        feeModel: 'PER_SELECTION',
+        managerId: otherManager.id,
+      });
+      const mine = await selection(own);
+      await selection(theirs);
+      const asManager = async (clientId: string) =>
+        (
+          await get(
+            cookies.manager,
+            `/invoices/billable-joinings?clientId=${clientId}`,
+          ).expect(200)
+        ).body.items as BillableJoining[];
+      expect((await asManager(own.id)).map((i) => i.submissionId)).toEqual([
+        mine.submissionId,
+      ]);
+      expect(await asManager(theirs.id)).toEqual([]);
+      for (const role of ['manager', 'tl', 'recruiter'] as const) {
+        const res = await raiseSelections(cookies[role], own.id, [
+          mine.submissionId,
+        ]);
+        expect(res.status).toBe(403);
+      }
+    });
+
+    it('rejects both lists with the wrong fee model, and the database refuses a line with both or neither reference', async () => {
+      const client = await makeClient({ feeModel: 'PER_SELECTION' });
+      const p = await selection(client);
+      const res = await post(cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [randomUUID()],
+        submissionIds: [p.submissionId],
+      });
+      expect(res.status).toBe(400);
+      const invoice = await (async () => {
+        const raisedRes = await raiseSelections(cookies.accounts, client.id, [
+          p.submissionId,
+        ]);
+        expect(raisedRes.status, JSON.stringify(raisedRes.body)).toBe(201);
+        return raisedRes.body as Invoice;
+      })();
+      const joined = await placement(client);
+      await expect(
+        prisma.invoiceLine.create({
+          data: {
+            invoiceId: invoice.id,
+            joiningId: joined.joiningId,
+            submissionId: p.submissionId,
+            candidateName: 'Deepa',
+            requirementTitle: 'Telecaller',
+            joiningDate: toDbDate(TODAY),
+            selectedOn: toDbDate(TODAY),
+            feePaise: 100,
+            archivedAt: new Date(),
+          },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.invoiceLine.create({
+          data: {
+            invoiceId: invoice.id,
+            candidateName: 'Deepa',
+            requirementTitle: 'Telecaller',
+            feePaise: 100,
+            archivedAt: new Date(),
+          },
+        }),
+      ).rejects.toThrow();
     });
   });
 

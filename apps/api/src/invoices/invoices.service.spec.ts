@@ -1,6 +1,12 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { billableFrom, feeFor, InvoicesService } from './invoices.service.js';
+import {
+  billableFrom,
+  feeFor,
+  InvoicesService,
+  selectedOn,
+  selectionBillableFrom,
+} from './invoices.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const CLIENT = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
@@ -74,6 +80,49 @@ describe('billableFrom', () => {
   it('is the joining date when there are no billing days', () => {
     expect(
       billableFrom(joining({ joiningDate: '2026-09-01', billingDays: null })),
+    ).toBe('2026-09-01');
+  });
+});
+
+/** The part of a selected submission row the selection helpers read (D-052). */
+function selection(
+  over: { selectedAt?: string[]; billingDays?: number | null } = {},
+) {
+  return {
+    stageChanges: (over.selectedAt ?? []).map((createdAt) => ({
+      createdAt: new Date(createdAt),
+    })),
+    requirement: {
+      client: {
+        billingDays: over.billingDays === undefined ? 0 : over.billingDays,
+      },
+    },
+  } as unknown as Parameters<typeof selectedOn>[0];
+}
+
+describe('selectedOn', () => {
+  it('is the India day of the latest move to Selected', () => {
+    // 20:00 UTC on the 1st is 01:30 on the 2nd in India.
+    expect(
+      selectedOn(selection({ selectedAt: ['2026-10-01T20:00:00Z'] })),
+    ).toBe('2026-10-02');
+  });
+
+  it('is null when the submission was never selected', () => {
+    expect(selectedOn(selection())).toBeNull();
+  });
+});
+
+describe('selectionBillableFrom', () => {
+  it('is the selection day plus the billing days', () => {
+    expect(
+      selectionBillableFrom(selection({ billingDays: 30 }), '2026-09-01'),
+    ).toBe('2026-10-01');
+  });
+
+  it('is the selection day itself when there are no billing days', () => {
+    expect(
+      selectionBillableFrom(selection({ billingDays: null }), '2026-09-01'),
     ).toBe('2026-09-01');
   });
 });

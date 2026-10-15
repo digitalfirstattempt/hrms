@@ -182,7 +182,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
               filtered
                 ? "Try another month, status or search."
                 : canWrite
-                  ? "Raise the first invoice for a candidate who has joined and passed the client's billing days."
+                  ? "Raise the first invoice for a candidate who has joined (or been selected, for a client billed per selection) and passed the client's billing days."
                   : "Invoices for your clients appear here once Accounts raises them."
             }
           />

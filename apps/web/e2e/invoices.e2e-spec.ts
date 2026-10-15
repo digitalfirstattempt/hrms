@@ -63,9 +63,9 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   // Raise an invoice from the joined candidate: the sheet adds up the fee, the API adds the tax.
   await page.getByRole("button", { name: "Raise invoice" }).click();
   const raise = page.getByRole("dialog", { name: "Raise invoice" });
-  await raise.getByRole("searchbox", { name: "Search joinings to bill" }).fill(candidateName);
+  await raise.getByRole("searchbox", { name: "Search candidates to bill" }).fill(candidateName);
   await raise.getByRole("checkbox", { name: new RegExp(candidateName) }).check();
-  await expect(raise).toContainText(`1 joining chosen · subtotal${rupees(FEE)}`);
+  await expect(raise).toContainText(`1 candidate chosen · subtotal${rupees(FEE)}`);
   await raise.getByRole("button", { name: "Raise invoice" }).click();
   await expect(page.getByText(new RegExp(`INV-\\d{4,} raised for ${clientName}\\.`))).toBeVisible();
 
@@ -157,4 +157,49 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   const reopened = page.getByRole("dialog", { name: clientName });
   await expect(reopened.getByRole("region", { name: "Amounts" })).toContainText(`Outstanding${rupees(TOTAL)}`);
   await expect(reopened).toContainText(`Reversed: Bounced cheque in run ${run}`);
+});
+
+// T-513 (D-052): a client billed per selection is invoiced once the candidate is selected, with no joining.
+test("a selected candidate of a client billed per selection is invoiced once, before they join", async ({ page }) => {
+  const run = Date.now().toString(36);
+  const clientName = `Deepa Retail ${run}`;
+  const candidateName = `Deepa Selected ${run}`;
+
+  await signInAs(page, "MANAGER");
+  const send = async (method: "post" | "get", path: string, data?: object) => {
+    const response = method === "post" ? await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS }) : await page.request.get(`${API_URL}${path}`);
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const me = await send("get", "/auth/me");
+  const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, feePaise: FEE, billingDays: 0, feeModel: "PER_SELECTION" });
+  const requirement = await send("post", "/requirements", { clientId: client.id, title: `Store manager ${run}`, openings: 1 });
+  const candidate = await send("post", "/candidates", { name: candidateName, phone: randomPhone() });
+  const submission = await send("post", "/submissions", { candidateId: candidate.id, requirementId: requirement.id });
+  await send("post", `/submissions/${submission.id}/move`, { stage: "SELECTED" });
+
+  await signInAs(page, "BOSS");
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "Raise invoice" }).click();
+  const raise = page.getByRole("dialog", { name: "Raise invoice" });
+  await raise.getByRole("searchbox", { name: "Search candidates to bill" }).fill(candidateName);
+  const pick = raise.getByRole("checkbox", { name: new RegExp(candidateName) });
+  await expect(raise).toContainText("Selected");
+  await pick.check();
+  await expect(raise).toContainText(`1 candidate chosen · subtotal${rupees(FEE)}`);
+  await raise.getByRole("button", { name: "Raise invoice" }).click();
+  await expect(page.getByText(new RegExp(`INV-\\d{4,} raised for ${clientName}\\.`))).toBeVisible();
+
+  // The invoice bills the selection: the same fee and GST, and the line says "selected".
+  const invoice = page.getByRole("dialog", { name: clientName });
+  await expect(invoice.getByRole("region", { name: "Amounts" })).toContainText(`Total${rupees(TOTAL)}`);
+  await expect(invoice).toContainText(candidateName);
+  await expect(invoice).toContainText(`Store manager ${run} · selected`);
+  await page.keyboard.press("Escape");
+
+  // Once on a live invoice the candidate is no longer ready to invoice.
+  await page.getByRole("button", { name: "Raise invoice" }).click();
+  const again = page.getByRole("dialog", { name: "Raise invoice" });
+  await again.getByRole("searchbox", { name: "Search candidates to bill" }).fill(candidateName);
+  await expect(again.getByRole("checkbox", { name: new RegExp(candidateName) })).toHaveCount(0);
 });

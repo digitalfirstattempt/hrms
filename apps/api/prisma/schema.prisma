@@ -407,6 +407,8 @@ model Submission {
   stageChanges SubmissionStageChange[]
   interviews   Interview[]
   joining      Joining?
+  /// Selection-based invoice lines for this submission; at most one is in force (partial unique index, T-513).
+  invoiceLines InvoiceLine[]
 
   @@unique([candidateId, requirementId])
   @@index([requirementId])
@@ -1044,21 +1046,29 @@ model Invoice {
 model InvoiceLine {
   id               String    @id @default(uuid())
   invoiceId        String
-  joiningId        String
-  /// The candidate, the job and the joining date as they were when the invoice was raised.
+  /// A joining-based line (client billed `PER_JOINING`): the joining and its date. Exactly one of
+  /// (`joiningId`, `joiningDate`) and (`submissionId`, `selectedOn`) is set (CHECK, T-513, D-052).
+  joiningId        String?
+  /// A selection-based line (client billed `PER_SELECTION`): the submission and the India day it
+  /// was moved to Selected, as they were when the invoice was raised.
+  submissionId     String?
+  /// The candidate, the job and the joining date (or selection day) as they were when the invoice was raised.
   candidateName    String
   requirementTitle String
-  joiningDate      DateTime  @db.Date
-  /// The fee for this joining: the requirement's own fee, else the client's, integer paise, > 0 (CHECK).
+  joiningDate      DateTime? @db.Date
+  selectedOn       DateTime? @db.Date
+  /// The fee for this line: the requirement's own fee, else the client's, integer paise, > 0 (CHECK).
   feePaise         Int
   archivedAt       DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  invoice Invoice @relation(fields: [invoiceId], references: [id])
-  joining Joining @relation(fields: [joiningId], references: [id])
+  invoice    Invoice     @relation(fields: [invoiceId], references: [id])
+  joining    Joining?    @relation(fields: [joiningId], references: [id], onDelete: Restrict)
+  submission Submission? @relation(fields: [submissionId], references: [id], onDelete: Restrict)
 
   @@unique([joiningId], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([submissionId], where: raw("\"archivedAt\" IS NULL"))
   @@index([invoiceId])
   @@map("invoice_lines")
 }

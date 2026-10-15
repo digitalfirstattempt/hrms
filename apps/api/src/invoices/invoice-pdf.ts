@@ -87,10 +87,16 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
     pages.push(page);
     y = TOP;
   };
+  // Lines billed per selection carry the selection day, not a joining date (D-052).
+  const dateTitle = invoice.lines.every((line) => line.submissionId)
+    ? 'Selected on'
+    : invoice.lines.some((line) => line.submissionId)
+      ? 'Date'
+      : 'Joined on';
   const tableHeader = () => {
     text(LEFT, 9, '#', { bold: true });
     text(DESCRIPTION_X, 9, 'Description', { bold: true });
-    text(JOINED_X, 9, 'Joined on', { bold: true });
+    text(JOINED_X, 9, dateTitle, { bold: true });
     text(RIGHT, 9, 'Amount', { bold: true, right: true });
     y -= 8;
     rule(y);
@@ -175,7 +181,7 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
       text: fitText(line.requirementTitle, 8.5, DESCRIPTION_WIDTH),
       gray: GRAY,
     });
-    text(JOINED_X, 9, day(line.joiningDate));
+    text(JOINED_X, 9, day((line.joiningDate ?? line.selectedOn) as string));
     text(RIGHT, 10, formatInr(line.feePaise), { right: true });
     y -= ROW_HEIGHT - 10;
     rule(y);

@@ -89,13 +89,18 @@ export class InvoiceSummary {
   createdAt: string;
 }
 
-/** One billed joining, with the fee copied when the invoice was raised. */
+/** One billed joining or selection, with the fee copied when the invoice was raised. */
 export class InvoiceLineResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  @ApiProperty({ format: 'uuid' })
-  joiningId: string;
+  /** The billed joining; null on a line billed per selection (D-052). Exactly one of `joiningId` and `submissionId` is set. */
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  joiningId: string | null;
+
+  /** The billed selection; null on a line billed per joining. */
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  submissionId: string | null;
 
   @ApiProperty()
   candidateName: string;
@@ -103,9 +108,13 @@ export class InvoiceLineResponse {
   @ApiProperty()
   requirementTitle: string;
 
-  /** Business date, `YYYY-MM-DD`. */
-  @ApiProperty({ type: String, format: 'date' })
-  joiningDate: string;
+  /** Business date, `YYYY-MM-DD`. Null on a line billed per selection. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  joiningDate: string | null;
+
+  /** The India day the candidate was selected, `YYYY-MM-DD`. Null on a line billed per joining. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  selectedOn: string | null;
 
   /** Integer paise. */
   @ApiProperty()
