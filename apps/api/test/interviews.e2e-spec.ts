@@ -373,6 +373,43 @@ describe('Interviews (e2e)', () => {
       );
     });
 
+    it('a dropped candidate’s interview cannot be rescheduled or set scheduled or completed (400), but can be cancelled or marked no show', async () => {
+      const { recCookie, submissionId, interview } = await scheduled();
+      await post(recCookie, `/submissions/${submissionId}/move`, {
+        stage: 'DROPPED',
+      }).expect(200);
+      const path = `/interviews/${interview.id}`;
+      const refused = await patch(recCookie, path, {
+        scheduledAt: iso(2 * DAY_MS),
+      }).expect(400);
+      expect(refused.body.message).toBe(
+        'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show.',
+      );
+      await patch(recCookie, path, { status: 'COMPLETED' }).expect(400);
+      // Untouched by the refusals: still scheduled at the first time, stage still Dropped.
+      const unchanged = await get(recCookie, path).expect(200);
+      expect(unchanged.body).toMatchObject({
+        status: 'SCHEDULED',
+        scheduledAt: interview.scheduledAt,
+        submission: { stage: 'DROPPED' },
+      });
+      // Details alone are still editable, and staff can tidy up.
+      await patch(recCookie, path, {
+        notes: 'Dropped, left for the record',
+      }).expect(200);
+      await patch(recCookie, path, { status: 'CANCELLED' }).expect(200);
+      // Re-opening a cancelled round by giving it a new time is refused too.
+      await patch(recCookie, path, { scheduledAt: iso(3 * DAY_MS) }).expect(
+        400,
+      );
+      await patch(recCookie, path, { status: 'NO_SHOW' }).expect(200);
+      expect(await stageLog(recCookie, submissionId)).toEqual([
+        'INTERESTED',
+        'INTERVIEW_SCHEDULED',
+        'DROPPED',
+      ]);
+    });
+
     it('rejects a bad body (400), an unknown id (404) and an outsider (404)', async () => {
       const { recCookie, otherCookie, interview } = await scheduled();
       await patch(recCookie, `/interviews/${interview.id}`, {
