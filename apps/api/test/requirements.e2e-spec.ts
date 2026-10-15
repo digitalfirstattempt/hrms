@@ -113,6 +113,9 @@ describe('Requirements (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.requirementAssignmentChange.deleteMany({
+      where: { requirement: { clientId: { in: clientIds } } },
+    });
     await prisma.requirementAssignment.deleteMany({
       where: { requirement: { clientId: { in: clientIds } } },
     });
@@ -374,6 +377,165 @@ describe('Requirements (e2e)', () => {
         .get(`/api/v1/requirements/${requirement.id}`)
         .set('Cookie', recCookie)
         .expect(404);
+    });
+  });
+
+  describe('assignment trail (T-208, D-062)', () => {
+    const unassign = (cookie: string, requirementId: string, userId: string) =>
+      http()
+        .delete(`/api/v1/requirements/${requirementId}/assignments/${userId}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch');
+
+    const trail = (cookie: string, requirementId: string, query = '') =>
+      http()
+        .get(`/api/v1/requirements/${requirementId}/assignment-changes${query}`)
+        .set('Cookie', cookie);
+
+    /** The trail rows straight from the database, oldest first. */
+    const rows = (requirementId: string) =>
+      prisma.requirementAssignmentChange.findMany({
+        where: { requirementId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+
+    it('keeps who assigned and who removed whom after the assignment row is deleted', async () => {
+      const { boss, manager, tl, rec, client } = await branch();
+      const requirement = await createRequirement(manager, client.id);
+      const managerCookie = await sessionFor(manager);
+      const tlCookie = await sessionFor(tl);
+      await assign(managerCookie, requirement.id, tl.id);
+      await assign(tlCookie, requirement.id, rec.id);
+      await unassign(tlCookie, requirement.id, rec.id).expect(200);
+      // Put back, then taken off again by the Manager: the trail has both rounds.
+      await assign(tlCookie, requirement.id, rec.id);
+      await unassign(managerCookie, requirement.id, rec.id).expect(200);
+
+      // The assignment row is gone (D-015); the trail is what is left.
+      expect(
+        await prisma.requirementAssignment.count({
+          where: { requirementId: requirement.id, userId: rec.id },
+        }),
+      ).toBe(0);
+      expect(
+        (await rows(requirement.id)).map((r) => [
+          r.userId,
+          r.action,
+          r.changedById,
+        ]),
+      ).toEqual([
+        [tl.id, 'ASSIGNED', manager.id],
+        [rec.id, 'ASSIGNED', tl.id],
+        [rec.id, 'REMOVED', tl.id],
+        [rec.id, 'ASSIGNED', tl.id],
+        [rec.id, 'REMOVED', manager.id],
+      ]);
+
+      const res = await trail(await sessionFor(boss), requirement.id).expect(
+        200,
+      );
+      expect(res.body).toMatchObject({ total: 5, page: 1 });
+      // Newest first: the Manager's removal of the recruiter.
+      expect(res.body.items[0]).toEqual({
+        id: expect.any(String),
+        action: 'REMOVED',
+        user: { id: rec.id, name: 'Deepa', role: 'RECRUITER' },
+        changedBy: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        createdAt: expect.any(String),
+      });
+      const paged = await trail(
+        managerCookie,
+        requirement.id,
+        '?page=2&pageSize=2',
+      ).expect(200);
+      expect(paged.body).toMatchObject({ total: 5, page: 2, pageSize: 2 });
+      expect(paged.body.items).toHaveLength(2);
+    });
+
+    it('a refused assign or remove writes no row', async () => {
+      const mine = await branch();
+      const other = await branch();
+      const requirement = await createRequirement(mine.manager, mine.client.id);
+      const cookie = await sessionFor(mine.manager);
+      await assign(cookie, requirement.id, mine.tl.id);
+      // Twice (409), someone out of the line (400), a bad id (400), someone not on it (404).
+      await assign(cookie, requirement.id, mine.tl.id, 409);
+      await assign(cookie, requirement.id, other.rec.id, 400);
+      await assign(cookie, requirement.id, 'not-a-uuid', 400);
+      await unassign(cookie, requirement.id, mine.rec.id).expect(404);
+      await unassign(
+        await sessionFor(mine.tl),
+        requirement.id,
+        mine.tl.id,
+      ).expect(200);
+      await unassign(
+        await sessionFor(mine.tl),
+        requirement.id,
+        mine.tl.id,
+      ).expect(404);
+      expect(
+        (await rows(requirement.id)).map((r) => [r.userId, r.action]),
+      ).toEqual([
+        [mine.tl.id, 'ASSIGNED'],
+        [mine.tl.id, 'REMOVED'],
+      ]);
+    });
+
+    it('two removals of the same person at once write one REMOVED row', async () => {
+      const { boss, tl, client } = await branch();
+      const requirement = await createRequirement(boss, client.id);
+      const cookie = await sessionFor(boss);
+      await assign(cookie, requirement.id, tl.id);
+      const results = await Promise.all([
+        unassign(cookie, requirement.id, tl.id).then((r) => r.status),
+        unassign(cookie, requirement.id, tl.id).then((r) => r.status),
+      ]);
+      expect(results.sort()).toEqual([200, 404]);
+      expect(
+        (await rows(requirement.id)).filter((r) => r.action === 'REMOVED'),
+      ).toHaveLength(1);
+    });
+
+    it('follows the requirement scope; Owner, Manager and TL read, Recruiter and Accounts 403', async () => {
+      const mine = await branch();
+      const other = await branch();
+      const accounts = await createDeepa('ACCOUNTS', mine.manager.id);
+      const requirement = await createRequirement(mine.manager, mine.client.id);
+      await assign(await sessionFor(mine.manager), requirement.id, mine.tl.id);
+      for (const reader of [mine.boss, mine.manager, mine.tl]) {
+        const res = await trail(
+          await sessionFor(reader),
+          requirement.id,
+        ).expect(200);
+        expect(res.body.total).toBe(1);
+      }
+      // A TL not on it and another Manager's chain: 404, like the requirement itself.
+      const otherTl = await createDeepa('TL', mine.manager.id);
+      await trail(await sessionFor(otherTl), requirement.id).expect(404);
+      await trail(await sessionFor(other.manager), requirement.id).expect(404);
+      await trail(await sessionFor(mine.rec), requirement.id).expect(403);
+      await trail(await sessionFor(accounts), requirement.id).expect(403);
+      await trail(await sessionFor(mine.manager), randomUUID()).expect(404);
+      await trail(await sessionFor(mine.manager), 'not-a-uuid').expect(400);
+      await trail(
+        await sessionFor(mine.manager),
+        requirement.id,
+        '?page=0',
+      ).expect(400);
+    });
+
+    it('stays readable after the requirement is archived', async () => {
+      const { manager, tl, client } = await branch();
+      const requirement = await createRequirement(manager, client.id);
+      const cookie = await sessionFor(manager);
+      await assign(cookie, requirement.id, tl.id);
+      await http()
+        .post(`/api/v1/requirements/${requirement.id}/archive`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .expect(200);
+      const res = await trail(cookie, requirement.id).expect(200);
+      expect(res.body.total).toBe(1);
     });
   });
 

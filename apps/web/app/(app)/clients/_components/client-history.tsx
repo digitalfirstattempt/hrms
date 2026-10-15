@@ -1,0 +1,84 @@
+"use client";
+
+import { CLIENT_STATUS_LABEL } from "@fa/shared";
+import { useState } from "react";
+import { ErrorNote } from "@/components/patterns/error-note";
+import { Pager } from "@/components/patterns/pager";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { formatDateTimeWithYear } from "@/lib/datetime";
+import { ClientStatusBadge } from "./client-status-badge";
+import { useClientChanges, type ClientChange } from "./queries";
+
+/** What a row says: the first row says who runs the new client, a later one only what moved (D-062). */
+function ChangeLines({ change }: { change: ClientChange }) {
+  if (change.fromManager === null || change.fromStatus === null) {
+    return (
+      <>
+        <span className="font-medium">Client added</span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          Run by {change.toManager.name}
+          <ClientStatusBadge status={change.toStatus} />
+        </span>
+      </>
+    );
+  }
+  const managerMoved = change.fromManager.id !== change.toManager.id;
+  const statusMoved = change.fromStatus !== change.toStatus;
+  return (
+    <>
+      {managerMoved && (
+        <span>
+          <span className="font-medium">Manager</span> {change.fromManager.name} → {change.toManager.name}
+        </span>
+      )}
+      {statusMoved && (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="font-medium">Status</span>
+          <span className="sr-only">{CLIENT_STATUS_LABEL[change.fromStatus]} to</span>
+          <ClientStatusBadge status={change.fromStatus} />
+          <span aria-hidden>→</span>
+          <ClientStatusBadge status={change.toStatus} />
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Who changed this client's manager or status, newest first, server-paginated. */
+export function ClientHistory({ clientId }: { clientId: string }) {
+  const [page, setPage] = useState(1);
+  const { data, isPending, error } = useClientChanges(clientId, page);
+  return (
+    <section aria-labelledby="client-history" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <h3 id="client-history" className="text-overline text-muted-foreground uppercase">
+        History
+      </h3>
+      {error ? (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(error)}
+        </ErrorNote>
+      ) : isPending ? (
+        <Skeleton className="h-16" />
+      ) : data.items.length === 0 ? (
+        <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+          No changes recorded. A change of manager or status will show here.
+        </p>
+      ) : (
+        <>
+          <ul className="grid gap-2">
+            {data.items.map((change) => (
+              <li key={change.id} className="grid gap-0.5 rounded-md border px-3 py-2 text-xs">
+                <ChangeLines change={change} />
+                <span className="text-muted-foreground">
+                  {change.changedBy.name} · {formatDateTimeWithYear(change.createdAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+        </>
+      )}
+    </section>
+  );
+}

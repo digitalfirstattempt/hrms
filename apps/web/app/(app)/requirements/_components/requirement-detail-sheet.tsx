@@ -17,6 +17,7 @@ import { useCurrentUser } from "@/lib/session";
 import { canAssignRequirements, canWriteRequirements } from "./format";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
+import { RequirementHistory } from "./requirement-history";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 
@@ -157,6 +158,8 @@ function RequirementDetail({
           )}
         </section>
         <RequirementAssignments requirement={req} canAssign={canAssign} />
+        {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
+        {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}
       </div>
       <ArchiveDialog
         open={confirming}

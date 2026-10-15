@@ -21,6 +21,18 @@ export const REQUIREMENT_PRIORITY_LABEL: Record<RequirementPriority, string> = {
 };
 
 /**
+ * What an assignment-trail row records (T-208, D-062). The API's Prisma enum
+ * `RequirementAssignmentAction` uses this list.
+ */
+export const REQUIREMENT_ASSIGNMENT_ACTIONS = ["ASSIGNED", "REMOVED"] as const;
+export type RequirementAssignmentAction = (typeof REQUIREMENT_ASSIGNMENT_ACTIONS)[number];
+
+export const REQUIREMENT_ASSIGNMENT_ACTION_LABEL: Record<RequirementAssignmentAction, string> = {
+  ASSIGNED: "Assigned",
+  REMOVED: "Removed",
+};
+
+/**
  * Roles that see a requirement's own fee, `feePaise` (T-206, D-022). The API leaves the key out
  * of every requirement response for any other role (a Recruiter). Who may set it follows the
  * requirement write routes (Owner, Manager).

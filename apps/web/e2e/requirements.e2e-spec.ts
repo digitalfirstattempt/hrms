@@ -64,3 +64,33 @@ test("a Manager filters the requirements list by client and status", async ({ pa
   await expect(page.getByText("No requirements match these filters")).toBeVisible();
   await expect(page.getByRole("row")).toHaveCount(0);
 });
+
+test("a requirement's sheet keeps who was put on and taken off it (T-208)", async ({ page }) => {
+  const run = Date.now().toString(36);
+  // The team lead's id first, then back to the Manager who runs the client and assigns.
+  await signInAs(page, "TL");
+  const tl = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
+  await signInAs(page, "MANAGER");
+  const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
+  const send = async (method: "post" | "delete", path: string, data?: object) => {
+    const response = await page.request[method](`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const client = await send("post", "/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
+  const title = `Telecaller ${run}`;
+  const requirement = await send("post", "/requirements", { clientId: client.id, title, openings: 1 });
+  await send("post", `/requirements/${requirement.id}/assignments`, { userId: tl.id });
+  await send("delete", `/requirements/${requirement.id}/assignments/${tl.id}`);
+
+  await page.goto("/requirements");
+  await page.getByRole("textbox", { name: /Search/ }).fill(title);
+  await page.getByRole("textbox", { name: /Search/ }).press("Enter");
+  await page.getByRole("button", { name: new RegExp(title) }).click();
+
+  // The person is no longer assigned, but both rows of the trail are there, newest first.
+  const history = page.getByRole("region", { name: "Assignment history" });
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(history.getByRole("listitem").first()).toContainText("Removed");
+  await expect(history.getByRole("listitem").last()).toContainText("Assigned");
+});

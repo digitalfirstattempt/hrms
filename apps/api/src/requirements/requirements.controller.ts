@@ -20,6 +20,8 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { AssignmentChangePage } from './dto/assignment-change.response.js';
 import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import { ListRequirementsQuery } from './dto/list-requirements.query.js';
@@ -58,6 +60,19 @@ export class RequirementsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<RequirementResponse> {
     return this.requirements.findOne(user, id);
+  }
+
+  /** Who was put on and taken off the requirement, and by whom (T-208, D-062). */
+  @Get(':id/assignment-changes')
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiOkResponse({ type: AssignmentChangePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  assignmentChanges(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<AssignmentChangePage> {
+    return this.requirements.assignmentChanges(user, id, query);
   }
 
   @Post()

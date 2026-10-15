@@ -93,9 +93,10 @@ describe('RequirementsService rules', () => {
       ReturnType<typeof vi.fn>
     >;
     requirementAssignment: Record<
-      'findFirst' | 'count' | 'create' | 'delete',
+      'findFirst' | 'count' | 'create' | 'deleteMany',
       ReturnType<typeof vi.fn>
     >;
+    requirementAssignmentChange: Record<'create', ReturnType<typeof vi.fn>>;
     $queryRaw: ReturnType<typeof vi.fn>;
     $transaction: (
       arg: ((tx: unknown) => Promise<unknown>) | Promise<unknown>[],
@@ -125,8 +126,9 @@ describe('RequirementsService rules', () => {
         findFirst: vi.fn(),
         count: vi.fn(),
         create: vi.fn(),
-        delete: vi.fn(),
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+      requirementAssignmentChange: { create: vi.fn() },
       $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
       // The interactive transaction runs on the same mocks; the batch form awaits each query.
       $transaction: (arg) =>
@@ -355,6 +357,49 @@ describe('RequirementsService rules', () => {
         },
       }),
     );
-    expect(prisma.requirementAssignment.delete).not.toHaveBeenCalled();
+    expect(prisma.requirementAssignment.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.requirementAssignmentChange.create).not.toHaveBeenCalled();
+  });
+
+  it('writes an ASSIGNED trail row with the assignment, by the caller', async () => {
+    editable();
+    prisma.user.findFirst.mockResolvedValueOnce({ id: id(5) });
+    prisma.requirementAssignment.findFirst.mockResolvedValueOnce(null);
+    await service.assign(caller('TL'), id(20), { userId: id(5) });
+    expect(prisma.requirementAssignmentChange.create).toHaveBeenCalledWith({
+      data: {
+        requirementId: id(20),
+        userId: id(5),
+        action: 'ASSIGNED',
+        changedById: id(1),
+      },
+    });
+  });
+
+  it('deletes the assignment and writes a REMOVED trail row together', async () => {
+    editable();
+    prisma.requirementAssignment.findFirst.mockResolvedValueOnce({ id: id(9) });
+    await service.unassign(caller('MANAGER'), id(20), id(5));
+    expect(prisma.requirementAssignment.deleteMany).toHaveBeenCalledWith({
+      where: { id: id(9) },
+    });
+    expect(prisma.requirementAssignmentChange.create).toHaveBeenCalledWith({
+      data: {
+        requirementId: id(20),
+        userId: id(5),
+        action: 'REMOVED',
+        changedById: id(1),
+      },
+    });
+  });
+
+  it('a removal that lost a race is a 404 and writes no trail row', async () => {
+    editable();
+    prisma.requirementAssignment.findFirst.mockResolvedValueOnce({ id: id(9) });
+    prisma.requirementAssignment.deleteMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      service.unassign(caller('MANAGER'), id(20), id(5)),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.requirementAssignmentChange.create).not.toHaveBeenCalled();
   });
 });

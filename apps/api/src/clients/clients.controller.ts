@@ -19,7 +19,9 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientsService } from './clients.service.js';
+import { ClientChangePage } from './dto/client-change.response.js';
 import { ClientPage, ClientResponse } from './dto/client.response.js';
 import { CreateClientDto } from './dto/create-client.dto.js';
 import { ListClientsQuery } from './dto/list-clients.query.js';
@@ -53,6 +55,19 @@ export class ClientsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<ClientResponse> {
     return this.clients.findOne(user, id);
+  }
+
+  /** Who changed the client's manager or status, and when (T-208, D-062). Same roles as the client. */
+  @Get(':id/changes')
+  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @ApiOkResponse({ type: ClientChangePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<ClientChangePage> {
+    return this.clients.changes(user, id, query);
   }
 
   @Post()

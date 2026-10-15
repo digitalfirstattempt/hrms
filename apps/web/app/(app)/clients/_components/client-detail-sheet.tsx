@@ -14,6 +14,7 @@ import { useCurrentUser } from "@/lib/session";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { ClientContacts } from "./client-contacts";
+import { ClientHistory } from "./client-history";
 import { ClientStatusBadge } from "./client-status-badge";
 import { canWriteClients, clientCode } from "./format";
 import { useArchiveClient, useClient, type Client } from "./queries";
@@ -137,6 +138,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           ))}
         </dl>
         <ClientContacts clientId={client.id} canWrite={canWrite} />
+        <ClientHistory clientId={client.id} />
       </div>
       <ArchiveDialog
         open={confirming}
