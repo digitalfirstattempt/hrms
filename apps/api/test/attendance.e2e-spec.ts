@@ -404,19 +404,85 @@ describe('Attendance and leave (e2e, T-402)', () => {
       ]);
     });
 
-    it('a refused decision and a cancel write nothing', async () => {
+    it('a refused decision writes nothing', async () => {
       const { tl, recruiter, manager } = await org();
       const leave = await askLeave(recruiter);
       await post(
         await sessionFor(manager),
         `/leaves/${leave.id}/approve`,
       ).expect(403);
+      expect(await notifications(recruiter)).toEqual([]);
+      expect(await notifications(tl)).toHaveLength(1);
+    });
+
+    it('a recruiter cancelling pending leave notifies their TL, and only their TL (T-423, acceptance)', async () => {
+      const { tl, recruiter, manager, otherTl } = await org();
+      const leave = await askLeave(recruiter);
       await post(
         await sessionFor(recruiter),
         `/leaves/${leave.id}/cancel`,
       ).expect(200);
+      expect(await notifications(tl)).toEqual([
+        expect.objectContaining({
+          kind: 'LEAVE_CANCELLED',
+          message: 'Deepa cancelled their leave: 14 Jan 2030 to 15 Jan 2030',
+          readAt: null,
+        }),
+        expect.objectContaining({ kind: 'LEAVE_ASKED' }),
+      ]);
+      // Not echoed to the person, not sent to the Manager above or another TL.
       expect(await notifications(recruiter)).toEqual([]);
+      expect(await notifications(manager)).toEqual([]);
+      expect(await notifications(otherTl)).toEqual([]);
+    });
+
+    it('cancelling approved leave that has not started also notifies the approver', async () => {
+      const { tl, recruiter } = await org();
+      const leave = await askLeave(recruiter);
+      await post(await sessionFor(tl), `/leaves/${leave.id}/approve`).expect(
+        200,
+      );
+      await post(
+        await sessionFor(recruiter),
+        `/leaves/${leave.id}/cancel`,
+      ).expect(200);
+      expect((await notifications(tl)).map((n) => n.kind).sort()).toEqual([
+        'LEAVE_ASKED',
+        'LEAVE_CANCELLED',
+      ]);
+    });
+
+    it('a refused cancel writes nothing; the Owner cancelling or an archived manager notifies nobody', async () => {
+      const { boss, tl, recruiter } = await org();
+      const leave = await askLeave(recruiter);
+      // Someone else's leave: refused, so nothing is written.
+      await post(await sessionFor(tl), `/leaves/${leave.id}/cancel`).expect(
+        403,
+      );
       expect(await notifications(tl)).toHaveLength(1);
+
+      // The Owner has no manager.
+      const ownerLeave = await askLeave(boss);
+      await post(
+        await sessionFor(boss),
+        `/leaves/${ownerLeave.id}/cancel`,
+      ).expect(200);
+      expect(await notifications(boss)).toEqual([]);
+
+      // An archived manager is skipped, as when asking.
+      await prisma.user.update({
+        where: { id: tl.id },
+        data: { archivedAt: new Date() },
+      });
+      await post(
+        await sessionFor(recruiter),
+        `/leaves/${leave.id}/cancel`,
+      ).expect(200);
+      expect(
+        await prisma.notification.count({
+          where: { userId: tl.id, kind: 'LEAVE_CANCELLED' },
+        }),
+      ).toBe(0);
     });
   });
 

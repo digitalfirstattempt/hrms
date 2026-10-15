@@ -24,6 +24,7 @@ export const NOTIFICATION_HREF: Record<NotificationKind, string> = {
   MEETING_CANCELLED: "/tasks?view=meetings",
   LEAVE_ASKED: "/attendance?tab=leave&view=decide",
   LEAVE_DECIDED: "/attendance?tab=leave",
+  LEAVE_CANCELLED: "/attendance?tab=leave",
 };
 
 /** Unread count for the bell badge (`GET /notifications/unread-count`), polled while the tab is visible. */
