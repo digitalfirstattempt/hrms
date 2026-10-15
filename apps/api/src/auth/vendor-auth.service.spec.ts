@@ -116,6 +116,41 @@ describe('VendorAuthService', () => {
     });
   });
 
+  describe('parallel logins (T-709)', () => {
+    it('lets at most 5 wrong-password logins for one email reach the database', async () => {
+      let release!: (value: unknown) => void;
+      const pending = new Promise((resolve) => {
+        release = resolve;
+      });
+      findFirst.mockReturnValue(pending);
+
+      const attempts = Array.from({ length: 20 }, () =>
+        service.login(row.email, 'wrong', IP).catch((e: unknown) => e),
+      );
+      expect(findFirst).toHaveBeenCalledTimes(MAX_FAILURES_PER_EMAIL);
+
+      release({ ...row, passwordHash: await hashPassword('right') });
+      const results = await Promise.all(attempts);
+
+      expect(findFirst).toHaveBeenCalledTimes(MAX_FAILURES_PER_EMAIL);
+      expect(
+        results.filter((r) => r instanceof UnauthorizedException),
+      ).toHaveLength(MAX_FAILURES_PER_EMAIL);
+      expect(
+        results.filter((r) => r instanceof TooManyLoginAttemptsException),
+      ).toHaveLength(15);
+    });
+
+    it('frees the reservation when the lookup throws', async () => {
+      findFirst.mockRejectedValue(new Error('db down'));
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL + 2; i += 1) {
+        await expect(service.login(row.email, 'x', IP)).rejects.toThrow(
+          'db down',
+        );
+      }
+    });
+  });
+
   describe('vendorFromToken', () => {
     it('loads the vendor of a valid vendor token', async () => {
       findFirst.mockResolvedValue(row);

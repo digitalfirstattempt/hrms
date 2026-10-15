@@ -231,6 +231,51 @@ describe('AuthService', () => {
     });
   });
 
+  describe('parallel logins (T-709)', () => {
+    it('lets at most 5 wrong-password logins for one email reach the database', async () => {
+      let release!: (row: unknown) => void;
+      const pending = new Promise((resolve) => {
+        release = resolve;
+      });
+      findFirst.mockReturnValue(pending);
+
+      const attempts = Array.from({ length: 20 }, () =>
+        service.login(deepa.email, 'wrong', IP).catch((e: unknown) => e),
+      );
+      expect(findFirst).toHaveBeenCalledTimes(MAX_FAILURES_PER_EMAIL);
+
+      release({
+        ...deepaRow,
+        passwordHash: await hashPassword('right'),
+      });
+      const results = await Promise.all(attempts);
+
+      expect(findFirst).toHaveBeenCalledTimes(MAX_FAILURES_PER_EMAIL);
+      expect(
+        results.filter((r) => r instanceof UnauthorizedException),
+      ).toHaveLength(MAX_FAILURES_PER_EMAIL);
+      const blocked = results.filter(
+        (r) => r instanceof TooManyLoginAttemptsException,
+      );
+      expect(blocked).toHaveLength(15);
+      expect(blocked[0]?.retryAfterSeconds).toBe(1);
+      // The 5 real failures locked the email for the whole window.
+      expect(() => throttle.assertAllowed(deepa.email, IP)).toThrow(
+        TooManyLoginAttemptsException,
+      );
+    });
+
+    it('frees the reservation when the lookup throws', async () => {
+      findFirst.mockRejectedValue(new Error('db down'));
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL + 2; i++) {
+        await expect(service.login(deepa.email, 'x', IP)).rejects.toThrow(
+          'db down',
+        );
+      }
+      expect(findFirst).toHaveBeenCalledTimes(MAX_FAILURES_PER_EMAIL + 2);
+    });
+  });
+
   describe('userFromToken', () => {
     it('loads the user named by a valid token from the database', async () => {
       findFirst.mockResolvedValue(deepaRow);

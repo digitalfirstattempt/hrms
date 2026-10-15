@@ -48,28 +48,32 @@ export class AuthService {
     ip: string,
   ): Promise<{ user: SessionUser; token: string }> {
     const key = normalizeEmail(email);
-    this.throttle.assertAllowed(key, ip);
-    const found = await this.prisma.user.findFirst({
-      where: { email: key, archivedAt: null },
-      select: { ...SESSION_USER_SELECT, ...SHIFT_SELECT, passwordHash: true },
-    });
-    if (!found) {
-      await verifyPassword(await this.dummyHash, password);
-      this.throttle.recordFailure(key, ip);
-      throw new UnauthorizedException(BAD_LOGIN);
+    const attempt = this.throttle.reserve(key, ip);
+    try {
+      const found = await this.prisma.user.findFirst({
+        where: { email: key, archivedAt: null },
+        select: { ...SESSION_USER_SELECT, ...SHIFT_SELECT, passwordHash: true },
+      });
+      if (!found) {
+        await verifyPassword(await this.dummyHash, password);
+        attempt.fail();
+        throw new UnauthorizedException(BAD_LOGIN);
+      }
+      const { passwordHash, shiftStartMinute, shiftEndMinute, ...user } = found;
+      if (!(await verifyPassword(passwordHash, password))) {
+        attempt.fail();
+        throw new UnauthorizedException(BAD_LOGIN);
+      }
+      attempt.succeed();
+      assertWithinShift(
+        { role: user.role, shiftStartMinute, shiftEndMinute },
+        new Date(),
+      );
+      const payload: JwtPayload = { sub: user.id };
+      return { user, token: await this.jwt.signAsync(payload) };
+    } finally {
+      attempt.release();
     }
-    const { passwordHash, shiftStartMinute, shiftEndMinute, ...user } = found;
-    if (!(await verifyPassword(passwordHash, password))) {
-      this.throttle.recordFailure(key, ip);
-      throw new UnauthorizedException(BAD_LOGIN);
-    }
-    this.throttle.recordSuccess(key);
-    assertWithinShift(
-      { role: user.role, shiftStartMinute, shiftEndMinute },
-      new Date(),
-    );
-    const payload: JwtPayload = { sub: user.id };
-    return { user, token: await this.jwt.signAsync(payload) };
   }
 
   /**
