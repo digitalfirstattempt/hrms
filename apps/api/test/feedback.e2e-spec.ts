@@ -1,50 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
 import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import type { FeedbackResponse } from './../src/feedback/dto/feedback.response.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
-
-type TestUser = { id: string; email: string; role: Role };
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 describe('Daily feedback (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const userIds: string[] = [];
-
-  async function createDeepa(
-    role: Role,
-    reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  async function sessionFor(user: TestUser) {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
-  }
 
   const http = () => request(app.getHttpServer());
 
@@ -79,15 +49,7 @@ describe('Daily feedback (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listening once lets a request build its cookie with a nested login call (supertest otherwise
-    // opens and closes the server per request). On 127.0.0.1 so no other process answers (T-025).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {
@@ -303,7 +265,7 @@ describe('Daily feedback (e2e)', () => {
         .expect(404);
     });
 
-    it('the Owner reviews any recruiter\'s feedback (200)', async () => {
+    it("the Owner reviews any recruiter's feedback (200)", async () => {
       const { recB } = await branch();
       const owner = await createDeepa('BOSS');
       const sent = await send(recB, 'Update');
@@ -330,19 +292,16 @@ describe('Daily feedback (e2e)', () => {
         .expect(400);
     });
 
-    it.each<Role>(['RECRUITER', 'ACCOUNTS'])(
-      'a %s gets 403',
-      async (role) => {
-        const { recA } = await branch();
-        const sent = await send(recA, 'Update');
-        const user = role === 'RECRUITER' ? recA : await createDeepa(role);
-        await http()
-          .post(`/api/v1/feedback/${sent.id}/review`)
-          .set('Cookie', await sessionFor(user))
-          .set('X-Requested-With', 'fetch')
-          .send({})
-          .expect(403);
-      },
-    );
+    it.each<Role>(['RECRUITER', 'ACCOUNTS'])('a %s gets 403', async (role) => {
+      const { recA } = await branch();
+      const sent = await send(recA, 'Update');
+      const user = role === 'RECRUITER' ? recA : await createDeepa(role);
+      await http()
+        .post(`/api/v1/feedback/${sent.id}/review`)
+        .set('Cookie', await sessionFor(user))
+        .set('X-Requested-With', 'fetch')
+        .send({})
+        .expect(403);
+    });
   });
 });

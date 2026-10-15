@@ -1,17 +1,17 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import { ROLES, type Role } from '@fa/shared';
+import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
-const PASSWORD = 'correct-horse-battery';
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-type TestUser = { id: string; email: string; role: Role };
 
 /** `YYYY-MM-DD`, `days` from now. Far enough from today that the Kolkata/UTC offset never matters. */
 const dateIn = (days: number) =>
@@ -20,44 +20,8 @@ const dateIn = (days: number) =>
 describe('Tasks, meetings and notifications (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const userIds: string[] = [];
   const candidateIds: string[] = [];
   const cookies = new Map<string, string>();
-
-  async function createDeepa(
-    role: Role,
-    reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  /** Signs in as this user and keeps the `fa_session=...` cookie for the request helpers. */
-  async function sessionFor(user: TestUser) {
-    const cached = cookies.get(user.id);
-    if (cached) return cached;
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    const cookie = header
-      .find((c) => c.startsWith('fa_session='))!
-      .split(';')[0];
-    cookies.set(user.id, cookie);
-    return cookie;
-  }
 
   const http = () => request(app.getHttpServer());
 
@@ -95,7 +59,9 @@ describe('Tasks, meetings and notifications (e2e)', () => {
     const recB = await createDeepa('RECRUITER', tlB.id);
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const people = { boss, manager, tlA, tlB, recA, recB, accounts };
-    for (const user of Object.values(people)) await sessionFor(user);
+    for (const user of Object.values(people)) {
+      cookies.set(user.id, await sessionFor(user));
+    }
     return people;
   }
 
@@ -126,16 +92,7 @@ describe('Tasks, meetings and notifications (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listen on 127.0.0.1 ourselves (T-025). Otherwise supertest listens on `::` port 0 per
-    // request and calls 127.0.0.1; macOS can hand out a port another process holds on
-    // 127.0.0.1, and that process answers instead (a stray 400).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {

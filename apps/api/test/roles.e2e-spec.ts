@@ -1,11 +1,7 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { Controller, Get, INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
 import type { Role } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import { Roles } from './../src/auth/roles.decorator.js';
 import {
   candidateScope,
@@ -13,8 +9,7 @@ import {
   submissionScope,
 } from './../src/common/data-scope.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
+import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
 /** A random Indian mobile number in its stored form (10 digits, D-025, CHECK candidates_phone_mobile). */
 function randomPhone(): string {
@@ -34,50 +29,18 @@ class RolesProbeController {
 describe('Roles and data scope (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const userIds: string[] = [];
   const clientIds: string[] = [];
   const candidateIds: string[] = [];
 
-  async function createDeepa(role: Role, reportsToId: string | null = null) {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true, reportsToId: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
   /** Signs in as a new user with this role and returns the `fa_session=...` cookie. */
   async function sessionAs(role: Role) {
-    const user = await createDeepa(role);
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
+    return sessionFor(await createDeepa(role));
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
+    ({ app, prisma } = await bootApp({
       controllers: [RolesProbeController],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listen on 127.0.0.1 ourselves (T-025). Otherwise supertest listens on `::` port 0 per
-    // request and calls 127.0.0.1; macOS can hand out a port another process holds on
-    // 127.0.0.1, and that process answers instead (a stray 400).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    }));
   });
 
   afterAll(async () => {

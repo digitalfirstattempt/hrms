@@ -1,10 +1,8 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { SEED_OWNER, seedOwner } from './../src/prisma/seed.js';
+import { bootApp } from './helpers.js';
 
 // The seed Owner is the dev login, so this test leaves it in place.
 describe('Dev seed (e2e)', () => {
@@ -12,17 +10,7 @@ describe('Dev seed (e2e)', () => {
   let prisma: PrismaService;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listen on 127.0.0.1 ourselves (T-025). Otherwise supertest listens on `::` port 0 per
-    // request and calls 127.0.0.1; macOS can hand out a port another process holds on
-    // 127.0.0.1, and that process answers instead (a stray 400).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {

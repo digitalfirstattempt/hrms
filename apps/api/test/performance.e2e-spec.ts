@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
 import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import {
   addDays,
   indiaDay,
@@ -21,10 +17,13 @@ import type {
   TargetResponse,
 } from './../src/performance/dto/performance.response.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
-
-type TestUser = { id: string; email: string; role: Role };
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 /**
  * Performance (T-405, D-055): targets, leaderboard and rewards. Every person carries this run's
@@ -36,9 +35,7 @@ describe('Performance (e2e, T-405)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
-  const userIds: string[] = [];
   const candidateIds: string[] = [];
-  const cookies = new Map<string, string>();
   let clientId: string;
   let requirementId: string;
 
@@ -52,46 +49,18 @@ describe('Performance (e2e, T-405)', () => {
     indiaDayStart(monthStart).getTime() - 3 * 86_400_000,
   );
 
-  async function createDeepa(
+  /** A Deepa whose name carries this run's tag, so a search finds only this file's people. */
+  const person = (
     role: Role,
     label: string,
     reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: `Deepa ${run} ${label}`,
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  async function cookieFor(user: TestUser) {
-    const known = cookies.get(user.id);
-    if (known) return known;
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    const cookie = header
-      .find((c) => c.startsWith('fa_session='))!
-      .split(';')[0];
-    cookies.set(user.id, cookie);
-    return cookie;
-  }
+  ) => createDeepa(role, reportsToId, { name: `Deepa ${run} ${label}` });
 
   async function get(user: TestUser, path: string, query = {}) {
     return request(app.getHttpServer())
       .get(`/api/v1${path}`)
       .query(query)
-      .set('Cookie', await cookieFor(user));
+      .set('Cookie', await sessionFor(user));
   }
 
   async function send(
@@ -102,7 +71,7 @@ describe('Performance (e2e, T-405)', () => {
   ) {
     return request(app.getHttpServer())
       [method](`/api/v1${path}`)
-      .set('Cookie', await cookieFor(user))
+      .set('Cookie', await sessionFor(user))
       .set('X-Requested-With', 'fetch')
       .send(body);
   }
@@ -198,17 +167,17 @@ describe('Performance (e2e, T-405)', () => {
    * thirdTl → Dina (outside the Manager's chain); Accounts under the Manager.
    */
   async function fixture() {
-    const boss = await createDeepa('BOSS', 'boss');
-    const manager = await createDeepa('MANAGER', 'manager', boss.id);
-    const otherManager = await createDeepa('MANAGER', 'other manager', boss.id);
-    const tl = await createDeepa('TL', 'tl', manager.id);
-    const otherTl = await createDeepa('TL', 'other tl', manager.id);
-    const thirdTl = await createDeepa('TL', 'third tl', otherManager.id);
-    const ann = await createDeepa('RECRUITER', 'ann', tl.id);
-    const bea = await createDeepa('RECRUITER', 'bea', tl.id);
-    const cara = await createDeepa('RECRUITER', 'cara', otherTl.id);
-    const dina = await createDeepa('RECRUITER', 'dina', thirdTl.id);
-    const accounts = await createDeepa('ACCOUNTS', 'accounts', manager.id);
+    const boss = await person('BOSS', 'boss');
+    const manager = await person('MANAGER', 'manager', boss.id);
+    const otherManager = await person('MANAGER', 'other manager', boss.id);
+    const tl = await person('TL', 'tl', manager.id);
+    const otherTl = await person('TL', 'other tl', manager.id);
+    const thirdTl = await person('TL', 'third tl', otherManager.id);
+    const ann = await person('RECRUITER', 'ann', tl.id);
+    const bea = await person('RECRUITER', 'bea', tl.id);
+    const cara = await person('RECRUITER', 'cara', otherTl.id);
+    const dina = await person('RECRUITER', 'dina', thirdTl.id);
+    const accounts = await person('ACCOUNTS', 'accounts', manager.id);
     return {
       boss,
       manager,
@@ -225,13 +194,7 @@ describe('Performance (e2e, T-405)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
     fx = await fixture();
 
     const client = await prisma.client.create({
@@ -423,7 +386,7 @@ describe('Performance (e2e, T-405)', () => {
     });
 
     it('gives a recruiter with no activity a row of zeros', async () => {
-      const quiet = await createDeepa('RECRUITER', 'quiet', fx.tl.id);
+      const quiet = await person('RECRUITER', 'quiet', fx.tl.id);
       const row = rowOf(await leaderboard(fx.tl), quiet);
       expect(row).toMatchObject({
         submissions: 0,
@@ -434,7 +397,7 @@ describe('Performance (e2e, T-405)', () => {
     });
 
     it('leaves out archived recruiters and Team Leads', async () => {
-      const gone = await createDeepa('RECRUITER', 'gone', fx.tl.id);
+      const gone = await person('RECRUITER', 'gone', fx.tl.id);
       await prisma.user.update({
         where: { id: gone.id },
         data: { archivedAt: new Date() },
@@ -498,7 +461,7 @@ describe('Performance (e2e, T-405)', () => {
     });
 
     it('ranks a recruiter alone when they report to no one', async () => {
-      const lone = await createDeepa('RECRUITER', 'lone');
+      const lone = await person('RECRUITER', 'lone');
       const body = (await get(lone, '/performance/me'))
         .body as MyPerformanceResponse;
       expect(body).toMatchObject({ submissions: 0, rank: 1, outOf: 1 });
@@ -609,7 +572,7 @@ describe('Performance (e2e, T-405)', () => {
     });
 
     it('is 404 for an archived recruiter', async () => {
-      const gone = await createDeepa('RECRUITER', 'gone target', fx.tl.id);
+      const gone = await person('RECRUITER', 'gone target', fx.tl.id);
       await prisma.user.update({
         where: { id: gone.id },
         data: { archivedAt: new Date() },
@@ -649,7 +612,7 @@ describe('Performance (e2e, T-405)', () => {
     it('needs X-Requested-With', async () => {
       await request(app.getHttpServer())
         .put('/api/v1/performance/targets')
-        .set('Cookie', await cookieFor(fx.boss))
+        .set('Cookie', await sessionFor(fx.boss))
         .send({
           userId: fx.ann.id,
           month: thisMonth,
@@ -732,7 +695,7 @@ describe('Performance (e2e, T-405)', () => {
       expect((await grant(fx.boss, fx.boss)).status).toBe(404);
       expect((await grant(fx.boss, fx.manager)).status).toBe(404);
       expect((await grant(fx.boss, fx.accounts)).status).toBe(404);
-      const gone = await createDeepa('RECRUITER', 'gone reward', fx.tl.id);
+      const gone = await person('RECRUITER', 'gone reward', fx.tl.id);
       await prisma.user.update({
         where: { id: gone.id },
         data: { archivedAt: new Date() },

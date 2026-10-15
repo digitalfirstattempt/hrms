@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import { ROLES, STAGES, type Role } from '@fa/shared';
+import { ROLES, STAGES } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import {
   addDays,
   indiaDay,
@@ -16,10 +12,13 @@ import {
 import type { DashboardResponse } from './../src/dashboard/dto/dashboard.response.js';
 import { periodsAt } from './../src/dashboard/periods.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
-
-type TestUser = { id: string; email: string; role: Role };
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 /**
  * Role dashboards (T-601). The Manager, TL and Recruiter cases build their own people, client
@@ -31,7 +30,6 @@ type TestUser = { id: string; email: string; role: Role };
 describe('Dashboard (e2e, T-601)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const userIds: string[] = [];
   const candidateIds: string[] = [];
   const requirementIds: string[] = [];
   const clientIds: string[] = [];
@@ -42,34 +40,6 @@ describe('Dashboard (e2e, T-601)', () => {
   const periods = periodsAt(now);
   const today = toDbDate(periods.today);
   const lastWeek = new Date(now.getTime() - 10 * 86_400_000);
-
-  async function createDeepa(
-    role: Role,
-    reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  async function sessionFor(user: TestUser) {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
-  }
 
   async function dashboard(user: TestUser): Promise<DashboardResponse> {
     const res = await request(app.getHttpServer())
@@ -376,13 +346,7 @@ describe('Dashboard (e2e, T-601)', () => {
   let fx: Fixture;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
     fx = await fixture();
     ownerCookie = await sessionFor(fx.boss);
     accountsCookie = await sessionFor(fx.accounts);

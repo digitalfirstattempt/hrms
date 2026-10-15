@@ -3,7 +3,6 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
 import {
   canManageEmployeeDocuments,
   EMPLOYEE_DOCUMENT_MAX_BYTES,
@@ -11,14 +10,14 @@ import {
   type Role,
 } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
-
-type TestUser = { id: string; email: string; role: Role };
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 const PDF = Buffer.from('%PDF-1.7\nDeepa document\n%%EOF\n');
 const PNG = Buffer.concat([
@@ -48,7 +47,6 @@ describe('Employee documents (e2e)', () => {
   let prisma: PrismaService;
   let uploadDir: string;
   const previousUploadDir = process.env.UPLOAD_DIR;
-  const userIds: string[] = [];
 
   let boss: TestUser;
   let manager: TestUser;
@@ -65,35 +63,6 @@ describe('Employee documents (e2e)', () => {
       RECRUITER: recruiter,
       ACCOUNTS: accounts,
     })[role];
-
-  async function createDeepa(
-    role: Role,
-    reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  /** Signs in as this user and returns the `fa_session=...` cookie. */
-  async function sessionFor(user: TestUser) {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
-  }
 
   const http = () => request(app.getHttpServer());
   const url = (employeeId: string, tail = '') =>
@@ -141,15 +110,7 @@ describe('Employee documents (e2e)', () => {
   beforeAll(async () => {
     uploadDir = await mkdtemp(join(tmpdir(), 'fa-t408-uploads-'));
     process.env.UPLOAD_DIR = uploadDir;
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listening once keeps the server up when the API answers before it has read the whole
-    // upload (a refused upload). Bound to 127.0.0.1 (T-025).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
 
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);

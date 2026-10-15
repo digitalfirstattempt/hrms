@@ -1,11 +1,8 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
 import { normalizeEmail } from './../src/auth/email.js';
-import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { bootApp, testPasswordHash } from './helpers.js';
 
 /** A random Indian mobile number in its stored form (10 digits, D-025, CHECK candidates_phone_mobile). */
 function randomPhone(): string {
@@ -30,23 +27,13 @@ describe('Candidate email (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listen on 127.0.0.1 ourselves (T-025). Otherwise supertest listens on `::` port 0 per
-    // request and calls 127.0.0.1; macOS can hand out a port another process holds on
-    // 127.0.0.1, and that process answers instead (a stray 400).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
 
     const owner = await prisma.user.create({
       data: {
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword('correct-horse-battery'),
+        passwordHash: await testPasswordHash(),
         role: 'RECRUITER',
       },
       select: { id: true },

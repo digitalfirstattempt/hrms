@@ -1,25 +1,18 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import { ROLES, type Role } from '@fa/shared';
+import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import { RESUME_MAX_BYTES } from './../src/candidates/resume-file.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
+import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
 /** A random Indian mobile number in its stored form (10 digits, D-025, CHECK candidates_phone_mobile). */
 function randomPhone(): string {
   return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
-
-type TestUser = { id: string; email: string; role: Role };
 
 const PDF = Buffer.from('%PDF-1.7\nDeepa resume\n%%EOF\n');
 const DOCX = Buffer.concat([
@@ -46,26 +39,7 @@ describe('Candidate resume (e2e)', () => {
   let prisma: PrismaService;
   let uploadDir: string;
   const previousUploadDir = process.env.UPLOAD_DIR;
-  const userIds: string[] = [];
   const candidateIds: string[] = [];
-
-  async function createDeepa(
-    role: Role,
-    reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
 
   async function createCandidate(ownerId: string, archived = false) {
     const candidate = await prisma.candidate.create({
@@ -79,17 +53,6 @@ describe('Candidate resume (e2e)', () => {
     });
     candidateIds.push(candidate.id);
     return candidate;
-  }
-
-  /** Signs in as this user and returns the `fa_session=...` cookie. */
-  async function sessionFor(user: TestUser) {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
   }
 
   const http = () => request(app.getHttpServer());
@@ -131,16 +94,7 @@ describe('Candidate resume (e2e)', () => {
   beforeAll(async () => {
     uploadDir = await mkdtemp(join(tmpdir(), 'fa-t301-uploads-'));
     process.env.UPLOAD_DIR = uploadDir;
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listening once keeps the server up when the API answers before it has read the whole
-    // upload (a refused upload); supertest otherwise closes it per request. Bound to
-    // 127.0.0.1 so no other process on a shared port answers instead (T-025).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {

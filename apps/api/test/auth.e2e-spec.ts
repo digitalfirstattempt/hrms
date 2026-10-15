@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
+import {
+  PASSWORD,
+  bootApp,
+  createDeepa,
+  testPasswordHash,
+  userIds,
+} from './helpers.js';
 
 /** The `fa_session=...` part of the response's Set-Cookie header, or undefined. */
 function sessionCookie(res: request.Response): string | undefined {
@@ -18,27 +19,6 @@ function sessionCookie(res: request.Response): string | undefined {
 describe('Auth (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const createdIds: string[] = [];
-
-  async function createDeepa() {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role: 'RECRUITER',
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        reportsToId: true,
-      },
-    });
-    createdIds.push(user.id);
-    return user;
-  }
 
   function login(email: string, password: string) {
     return request(app.getHttpServer())
@@ -48,26 +28,16 @@ describe('Auth (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listen on 127.0.0.1 ourselves (T-025). Otherwise supertest listens on `::` port 0 per
-    // request and calls 127.0.0.1; macOS can hand out a port another process holds on
-    // 127.0.0.1, and that process answers instead (a stray 400).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { id: { in: createdIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
 
   it('login sets an httpOnly session cookie and /auth/me returns the user', async () => {
-    const deepa = await createDeepa();
+    const deepa = await createDeepa('RECRUITER');
 
     const res = await login(deepa.email, PASSWORD).expect(200);
     expect(res.body).toEqual(deepa);
@@ -98,7 +68,7 @@ describe('Auth (e2e)', () => {
   });
 
   it('login matches the email case-insensitively', async () => {
-    const deepa = await createDeepa();
+    const deepa = await createDeepa('RECRUITER');
     const res = await login(deepa.email.toUpperCase(), PASSWORD).expect(200);
     expect(res.body).toEqual(deepa);
     expect(sessionCookie(res)).toBeDefined();
@@ -110,7 +80,7 @@ describe('Auth (e2e)', () => {
         data: {
           name: 'Deepa',
           email: `Deepa+${randomUUID()}@example.test`,
-          passwordHash: await hashPassword(PASSWORD),
+          passwordHash: await testPasswordHash(),
           role: 'RECRUITER',
         },
       }),
@@ -126,7 +96,7 @@ describe('Auth (e2e)', () => {
   });
 
   it('a wrong password gets 401 and no cookie', async () => {
-    const deepa = await createDeepa();
+    const deepa = await createDeepa('RECRUITER');
     const res = await login(deepa.email, 'wrong-password').expect(401);
     expect(res.body.message).toBe('Email or password is incorrect.');
     expect(sessionCookie(res)).toBeUndefined();
@@ -145,7 +115,7 @@ describe('Auth (e2e)', () => {
   });
 
   it('login without X-Requested-With gets 403', async () => {
-    const deepa = await createDeepa();
+    const deepa = await createDeepa('RECRUITER');
     await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({ email: deepa.email, password: PASSWORD })
@@ -153,7 +123,7 @@ describe('Auth (e2e)', () => {
   });
 
   it('a session stops working once the user is archived', async () => {
-    const deepa = await createDeepa();
+    const deepa = await createDeepa('RECRUITER');
     const token = sessionCookie(
       await login(deepa.email, PASSWORD).expect(200),
     )!.split(';')[0];
@@ -173,7 +143,7 @@ describe('Auth (e2e)', () => {
   // T-108. Every failed login in this file counts against the one test IP (limit 20 per app,
   // and each spec file boots its own app); this file stays well under it.
   it('5 wrong passwords lock the email: the 6th and even the right password get 429', async () => {
-    const deepa = await createDeepa();
+    const deepa = await createDeepa('RECRUITER');
     for (let i = 0; i < 5; i++) {
       await login(deepa.email, 'wrong-password').expect(401);
     }
@@ -192,7 +162,7 @@ describe('Auth (e2e)', () => {
     expect(right.headers['retry-after']).toBeDefined();
     expect(sessionCookie(right)).toBeUndefined();
 
-    const other = await createDeepa();
+    const other = await createDeepa('RECRUITER');
     await login(other.email, PASSWORD).expect(200);
   });
 

@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto';
+import type { INestApplication, Type } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { Role } from '@fa/shared';
+import request from 'supertest';
+import { AppModule } from './../src/app.module.js';
+import { configureApp } from './../src/app.setup.js';
+import { hashPassword } from './../src/auth/password.js';
+import type { Prisma } from './../src/generated/prisma/client.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+
+/** The one password every e2e test user signs in with. */
+export const PASSWORD = 'correct-horse-battery';
+
+/** A signed-in-able person made by `createDeepa`. */
+export type TestUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  reportsToId: string | null;
+};
+
+/**
+ * Ids of every user `createDeepa` made in this spec file, for the file's `afterAll` cleanup. A
+ * spec that makes a user another way pushes the id here too. Each e2e file runs in its own
+ * worker with its own module instances, so files never share this list.
+ */
+export const userIds: string[] = [];
+
+let app: INestApplication | undefined;
+let prisma: PrismaService | undefined;
+const cookies = new Map<string, string>();
+let hash: Promise<string> | undefined;
+
+/**
+ * Builds the app the way production does (`configureApp`) and listens on 127.0.0.1 (T-025).
+ * Without an explicit listen, supertest does `listen(0)` on `::` for every request and then calls
+ * 127.0.0.1; macOS can hand out a port another process holds on 127.0.0.1, and that process
+ * answers instead (a stray 400). `controllers` adds test-only routes next to `AppModule`, so
+ * `openapi.json` does not change. The app is also what `createDeepa` and `sessionFor` use.
+ */
+export async function bootApp(
+  options: { controllers?: Type<unknown>[] } = {},
+): Promise<{ app: INestApplication; prisma: PrismaService }> {
+  const moduleFixture = await Test.createTestingModule({
+    imports: [AppModule],
+    controllers: options.controllers ?? [],
+  }).compile();
+  const created = moduleFixture.createNestApplication();
+  configureApp(created);
+  await created.listen(0, '127.0.0.1');
+  const service = created.get(PrismaService);
+  app = created;
+  prisma = service;
+  cookies.clear();
+  return { app: created, prisma: service };
+}
+
+/**
+ * The argon2id hash of `PASSWORD`, computed once per test file (T-031). Every test user shares
+ * the password, so hashing it per user only burned CPU: argon2id is memory-hard, and with every
+ * spec file running in parallel, an `org()` of five people made some tests pass the 5 s limit.
+ */
+export function testPasswordHash(): Promise<string> {
+  hash ??= hashPassword(PASSWORD);
+  return hash;
+}
+
+/**
+ * A person named Deepa with a unique email, who signs in with `PASSWORD`. `extra` sets any other
+ * column (`name`, `designation`, `shiftStartMinute`, `salaryPaise`, ...). The id goes into
+ * `userIds` for cleanup.
+ */
+export async function createDeepa(
+  role: Role,
+  reportsToId: string | null = null,
+  extra: Partial<Prisma.UserUncheckedCreateInput> = {},
+): Promise<TestUser> {
+  if (!prisma) throw new Error('Call bootApp() before createDeepa().');
+  const user = await prisma.user.create({
+    data: {
+      name: 'Deepa',
+      email: `deepa+${randomUUID()}@example.test`,
+      passwordHash: await testPasswordHash(),
+      role,
+      reportsToId,
+      ...extra,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      reportsToId: true,
+    },
+  });
+  userIds.push(user.id);
+  return user;
+}
+
+/** Signs in as this user (once) and returns the `fa_session=...` cookie. */
+export async function sessionFor(user: { id: string; email: string }) {
+  const cached = cookies.get(user.id);
+  if (cached) return cached;
+  if (!app) throw new Error('Call bootApp() before sessionFor().');
+  const res = await request(app.getHttpServer())
+    .post('/api/v1/auth/login')
+    .set('X-Requested-With', 'fetch')
+    .send({ email: user.email, password: PASSWORD })
+    .expect(200);
+  const header = res.headers['set-cookie'] as unknown as string[];
+  const cookie = header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
+  cookies.set(user.id, cookie);
+  return cookie;
+}

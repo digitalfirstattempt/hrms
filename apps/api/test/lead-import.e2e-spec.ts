@@ -1,16 +1,9 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import { LEAD_IMPORT_MAX_BYTES, ROLES, type Role } from '@fa/shared';
+import { LEAD_IMPORT_MAX_BYTES, ROLES } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
-
-type TestUser = { id: string; email: string; role: Role };
+import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
 const LEAD_PHONE_TAKEN = 'A lead with this phone number already exists.';
 const PHONE_MESSAGE = 'Enter a 10-digit mobile number, with or without +91.';
@@ -36,36 +29,6 @@ type Imported = {
 describe('Lead import (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const userIds: string[] = [];
-
-  async function createDeepa(
-    role: Role,
-    reportsToId: string | null = null,
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId,
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  /** Signs in as this user and returns the `fa_session=...` cookie. */
-  async function sessionFor(user: TestUser) {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    return header.find((c) => c.startsWith('fa_session='))!.split(';')[0];
-  }
 
   function importCsv(
     cookie: string,
@@ -98,15 +61,7 @@ describe('Lead import (e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    // Listening once keeps the server up when the API answers before it has read the whole
-    // upload (a refused one); bound to 127.0.0.1 (T-025).
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
   });
 
   afterAll(async () => {

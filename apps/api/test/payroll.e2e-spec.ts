@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
-import { ROLES, type PaymentFrequency, type Role } from '@fa/shared';
+import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { AppModule } from './../src/app.module.js';
-import { configureApp } from './../src/app.setup.js';
-import { hashPassword } from './../src/auth/password.js';
+import { toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-
-const PASSWORD = 'correct-horse-battery';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 /**
  * A month long past, so the run can't touch real dev payslips. People created by other spec files
@@ -20,58 +22,9 @@ const MONTH_DATE = new Date('2001-01-01T00:00:00.000Z');
 const VOID_MONTH = '2001-03';
 const VOID_MONTH_DATE = new Date('2001-03-01T00:00:00.000Z');
 
-type TestUser = { id: string; email: string; role: Role };
-
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  const userIds: string[] = [];
-
-  async function createDeepa(
-    role: Role,
-    extra: {
-      reportsToId?: string | null;
-      salaryPaise?: number | null;
-      joiningDate?: string | null;
-      paymentFrequency?: PaymentFrequency;
-    } = {},
-  ): Promise<TestUser> {
-    const user = await prisma.user.create({
-      data: {
-        name: 'Deepa',
-        email: `deepa+${randomUUID()}@example.test`,
-        passwordHash: await hashPassword(PASSWORD),
-        role,
-        reportsToId: extra.reportsToId ?? null,
-        salaryPaise: extra.salaryPaise ?? null,
-        joiningDate: extra.joiningDate
-          ? new Date(`${extra.joiningDate}T00:00:00.000Z`)
-          : null,
-        paymentFrequency: extra.paymentFrequency ?? 'MONTHLY',
-      },
-      select: { id: true, email: true, role: true },
-    });
-    userIds.push(user.id);
-    return user;
-  }
-
-  const sessions = new Map<string, string>();
-  /** Signs in as this user once and returns the `fa_session=...` cookie. */
-  async function sessionFor(user: TestUser) {
-    const known = sessions.get(user.id);
-    if (known) return known;
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .set('X-Requested-With', 'fetch')
-      .send({ email: user.email, password: PASSWORD })
-      .expect(200);
-    const header = res.headers['set-cookie'] as unknown as string[];
-    const cookie = header
-      .find((c) => c.startsWith('fa_session='))!
-      .split(';')[0];
-    sessions.set(user.id, cookie);
-    return cookie;
-  }
 
   const http = () => request(app.getHttpServer());
 
@@ -101,36 +54,26 @@ describe('Payroll (e2e)', () => {
   let payslipId: string;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    configureApp(app);
-    await app.listen(0, '127.0.0.1');
-    prisma = app.get(PrismaService);
+    ({ app, prisma } = await bootApp());
 
     boss = await createDeepa('BOSS');
-    manager = await createDeepa('MANAGER', { reportsToId: boss.id });
-    accounts = await createDeepa('ACCOUNTS', { reportsToId: manager.id });
-    recruiter = await createDeepa('RECRUITER', {
-      reportsToId: manager.id,
+    manager = await createDeepa('MANAGER', boss.id);
+    accounts = await createDeepa('ACCOUNTS', manager.id);
+    recruiter = await createDeepa('RECRUITER', manager.id, {
       salaryPaise: 3_512_345,
-      joiningDate: '2000-06-01',
+      joiningDate: toDbDate('2000-06-01'),
     });
-    unsalaried = await createDeepa('RECRUITER', {
-      reportsToId: manager.id,
-      joiningDate: '2000-06-01',
+    unsalaried = await createDeepa('RECRUITER', manager.id, {
+      joiningDate: toDbDate('2000-06-01'),
     });
-    weekly = await createDeepa('RECRUITER', {
-      reportsToId: manager.id,
+    weekly = await createDeepa('RECRUITER', manager.id, {
       salaryPaise: 500_000,
-      joiningDate: '2000-06-01',
+      joiningDate: toDbDate('2000-06-01'),
       paymentFrequency: 'WEEKLY',
     });
-    notJoined = await createDeepa('RECRUITER', {
-      reportsToId: manager.id,
+    notJoined = await createDeepa('RECRUITER', manager.id, {
       salaryPaise: 500_000,
-      joiningDate: '2001-02-01',
+      joiningDate: toDbDate('2001-02-01'),
     });
 
     const res = await run(accounts);
@@ -327,10 +270,9 @@ describe('Payroll (e2e)', () => {
         .send(body);
 
     it('a voided payslip is hidden and the next run writes a new one with the current salary', async () => {
-      const deepa = await createDeepa('RECRUITER', {
-        reportsToId: manager.id,
+      const deepa = await createDeepa('RECRUITER', manager.id, {
         salaryPaise: 2_000_000,
-        joiningDate: '2000-06-01',
+        joiningDate: toDbDate('2000-06-01'),
       });
       expect((await run(accounts, { month: VOID_MONTH })).status).toBe(200);
       const wrong = await prisma.payslip.findFirstOrThrow({
