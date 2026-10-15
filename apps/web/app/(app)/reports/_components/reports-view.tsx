@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
+import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { exportFileName, formatCell, isNumeric } from "./format";
@@ -64,7 +65,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const status = statusFilter?.values.find((s) => s === searchParams.get("status"));
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
-  const { data, isPending, error, isFetching } = useReport(kind, {
+  const { data, isPending, isPlaceholderData, error, isFetching } = useReport(kind, {
     q: q || undefined,
     from: from || undefined,
     to: to || undefined,
@@ -92,17 +93,12 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
 
   /** Exports the report as it is on screen: same window, search and status, every row. */
   const onExport = () => {
-    if (!kind || !data) return;
+    if (!kind || !data || isPlaceholderData || exportReport.isPending) return;
     exportReport.mutate(
       { kind, params: { q: q || undefined, from: data.from, to: data.to, status } },
       {
         onSuccess: (blob) => {
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = exportFileName(data.title, data.from, data.to);
-          link.click();
-          URL.revokeObjectURL(url);
+          saveBlob(blob, exportFileName(data.title, data.from, data.to));
         },
         onError: (e) => toast.error(errorMessage(e)),
       },
@@ -127,7 +123,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
         title={title}
         description={purpose}
         actions={
-          <Button variant="outline" onClick={onExport} disabled={!data || data.total === 0 || tooMany || exportReport.isPending}>
+          <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.total === 0 || tooMany || exportReport.isPending}>
             <Download /> {exportReport.isPending ? "Exporting…" : "Export CSV"}
           </Button>
         }
