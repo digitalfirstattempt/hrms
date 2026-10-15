@@ -234,6 +234,28 @@ describe('Submissions (e2e)', () => {
       expect(res.body.message).toBe('This requirement is not open.');
     });
 
+    it('refuses a requirement whose client is archived (400), and no submission is written', async () => {
+      const { recCookie, bossCookie, client, requirement } = await branch();
+      const candidate = await addCandidate(recCookie);
+      await post(bossCookie, `/clients/${client.id}/archive`).expect(200);
+      // The requirement itself is still open and not archived: only its client is.
+      const row = await prisma.requirement.findUniqueOrThrow({
+        where: { id: requirement.id },
+        select: { status: true, archivedAt: true },
+      });
+      expect(row).toEqual({ status: 'OPEN', archivedAt: null });
+      for (const cookie of [recCookie, bossCookie]) {
+        const res = await post(cookie, '/submissions', {
+          candidateId: candidate.id,
+          requirementId: requirement.id,
+        }).expect(400);
+        expect(res.body.message).toBe('This job’s client is archived.');
+      }
+      expect(
+        await prisma.submission.count({ where: { candidateId: candidate.id } }),
+      ).toBe(0);
+    });
+
     it('refuses the same candidate twice for one requirement (409)', async () => {
       const { candidate, requirement, bossCookie } = await submitted();
       const res = await post(bossCookie, '/submissions', {

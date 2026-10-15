@@ -21,13 +21,14 @@ const REQUIREMENT_SELECT = {
   description: true,
 } satisfies Prisma.RequirementSelect;
 
-/** A requirement the vendor may see: shared with it, open and not archived (D-051). */
+/** A requirement the vendor may see: shared with it, open, not archived, client not archived (D-051, D-016). */
 function visibleTo(vendorId: string): Prisma.RequirementWhereInput {
   return {
     AND: [
       vendorRequirementScope(vendorId),
       { archivedAt: null },
       { status: 'OPEN' },
+      { client: { archivedAt: null } },
     ],
   };
 }

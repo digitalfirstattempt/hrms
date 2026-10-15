@@ -414,6 +414,41 @@ describe('Vendor requirements (e2e)', () => {
       ]);
     });
 
+    it('a job of an archived client is gone from the list, the detail and the JD (404)', async () => {
+      const v = await vendor('ArchivedClient', manager.id);
+      const row = await prisma.client.create({
+        data: {
+          name: `Deepa ${run} Archived`,
+          managerId: manager.id,
+          createdById: boss.id,
+        },
+        select: { id: true },
+      });
+      clientIds.push(row.id);
+      const keep = await job(clientMine, 'Active client job');
+      const gone = await job(row.id, 'Archived client job');
+      for (const r of [keep, gone]) {
+        await post(c.boss, `/vendors/${v}/requirements`, {
+          requirementId: r,
+        }).expect(201);
+      }
+      const cookie = await vendorCookie(v);
+      const before = await get(cookie, '/vendor-portal/requirements').expect(
+        200,
+      );
+      expect(before.body.items.map((i: { id: string }) => i.id).sort()).toEqual(
+        [keep, gone].sort(),
+      );
+      await post(c.boss, `/clients/${row.id}/archive`).expect(200);
+      // The job itself is still open and not archived; only its client is.
+      const list = await get(cookie, '/vendor-portal/requirements').expect(200);
+      expect(list.body.items.map((i: { id: string }) => i.id)).toEqual([keep]);
+      expect(list.body.total).toBe(1);
+      await get(cookie, `/vendor-portal/requirements/${gone}`).expect(404);
+      await get(cookie, `/vendor-portal/requirements/${gone}/jd`).expect(404);
+      await get(cookie, `/vendor-portal/requirements/${keep}`).expect(200);
+    });
+
     it('a job not shared with the vendor, another vendor, closed, on hold, archived or unknown is 404 on the detail and the JD', async () => {
       const a = await vendor('Four04A', manager.id);
       const b = await vendor('Four04B', manager.id);
