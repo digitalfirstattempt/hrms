@@ -32,6 +32,8 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 const NOT_FOUND = 'This interview was not found.';
 export const DROPPED =
   'This candidate is dropped, so no interview can be scheduled.';
+export const DROPPED_UPDATE =
+  'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show.';
 export const COMPLETED_FIRST =
   'A completed interview cannot be moved to another time. Set it back to scheduled first.';
 export const CHANGED_MEANWHILE =
@@ -67,6 +69,21 @@ function toResponse(row: InterviewRow): InterviewResponse {
     scheduledAt: row.scheduledAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+/**
+ * True when a change would bring a dropped candidate's interview back to life: a new time, or
+ * status set to Scheduled or Completed. Cancelled and No show stay allowed so staff can tidy up.
+ */
+export function revivesInterview(
+  moved: boolean,
+  statusChanged: boolean,
+  status: InterviewStatus,
+): boolean {
+  return (
+    moved ||
+    (statusChanged && (status === 'SCHEDULED' || status === 'COMPLETED'))
+  );
 }
 
 /** The round a new interview gets: one after the candidate's last round (1 for the first). */
@@ -193,6 +210,12 @@ export class InterviewsService {
       // Row lock: two schedules at once would otherwise both read the same last round.
       await tx.$queryRaw`
         SELECT "id" FROM "submissions" WHERE "id" = ${submission.id} FOR UPDATE`;
+      // A drop that committed after the read above is seen here.
+      const locked = await tx.submission.findUniqueOrThrow({
+        where: { id: submission.id },
+        select: { stage: true },
+      });
+      if (locked.stage === 'DROPPED') throw new BadRequestException(DROPPED);
       const last = await tx.interview.aggregate({
         where: { submissionId: submission.id },
         _max: { round: true },
@@ -262,6 +285,16 @@ export class InterviewsService {
     const statusChanged = status !== current.status;
 
     await this.prisma.$transaction(async (tx) => {
+      if (revivesInterview(moved, statusChanged, status)) {
+        // Row lock, as in create: a drop landing between the read and the write is seen here.
+        await tx.$queryRaw`
+          SELECT "id" FROM "submissions" WHERE "id" = ${current.submission.id} FOR UPDATE`;
+        const { stage } = await tx.submission.findUniqueOrThrow({
+          where: { id: current.submission.id },
+          select: { stage: true },
+        });
+        if (stage === 'DROPPED') throw new BadRequestException(DROPPED_UPDATE);
+      }
       const { count } = await tx.interview.updateMany({
         where: {
           id,

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { verifyPassword } from '../auth/password.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { SEED_OWNER, seedOwner } from './seed.js';
+import { SEED_OWNER, assertSeedAllowed, seedOwner } from './seed.js';
 
 const SEED_PATH = fileURLToPath(new URL('./seed.ts', import.meta.url));
 
@@ -87,6 +87,74 @@ describe('seedOwner', () => {
   });
 });
 
+describe('assertSeedAllowed', () => {
+  const LOCAL = 'postgresql://hrms:hrms@localhost:5433/hrms';
+  const REFUSED =
+    'The dev seed only runs against a local database (localhost, 127.0.0.1 or ::1). Set SEED_ALLOW_REMOTE=1 to seed another database on purpose.';
+
+  it('allows a loopback host with NODE_ENV unset or development, and returns the URL', () => {
+    expect(assertSeedAllowed({ DATABASE_URL: LOCAL })).toBe(LOCAL);
+    expect(
+      assertSeedAllowed({ NODE_ENV: 'development', DATABASE_URL: LOCAL }),
+    ).toBe(LOCAL);
+    for (const host of ['127.0.0.1', '[::1]', 'db.localhost', 'LOCALHOST']) {
+      const url = `postgresql://u:p@${host}:5432/x`;
+      expect(assertSeedAllowed({ DATABASE_URL: url })).toBe(url);
+    }
+  });
+
+  it('refuses NODE_ENV=production, even for a local database or with the override', () => {
+    const message = 'The dev seed does not run when NODE_ENV=production.';
+    expect(() =>
+      assertSeedAllowed({ NODE_ENV: 'production', DATABASE_URL: LOCAL }),
+    ).toThrow(message);
+    expect(() =>
+      assertSeedAllowed({
+        NODE_ENV: 'production',
+        DATABASE_URL: LOCAL,
+        SEED_ALLOW_REMOTE: '1',
+      }),
+    ).toThrow(message);
+  });
+
+  it('refuses a missing DATABASE_URL', () => {
+    expect(() => assertSeedAllowed({})).toThrow('DATABASE_URL is not set.');
+    expect(() => assertSeedAllowed({ DATABASE_URL: '' })).toThrow(
+      'DATABASE_URL is not set.',
+    );
+  });
+
+  it('refuses a remote host unless SEED_ALLOW_REMOTE=1', () => {
+    const remote = 'postgresql://u:p@db.example.com:5432/hrms';
+    expect(() => assertSeedAllowed({ DATABASE_URL: remote })).toThrow(REFUSED);
+    expect(() =>
+      assertSeedAllowed({ DATABASE_URL: remote, SEED_ALLOW_REMOTE: 'true' }),
+    ).toThrow(REFUSED);
+    expect(
+      assertSeedAllowed({ DATABASE_URL: remote, SEED_ALLOW_REMOTE: '1' }),
+    ).toBe(remote);
+  });
+
+  it('refuses a host that only looks local', () => {
+    for (const host of ['localhost.example.com', 'notlocalhost', '10.0.0.5']) {
+      expect(() =>
+        assertSeedAllowed({ DATABASE_URL: `postgresql://u:p@${host}/x` }),
+      ).toThrow(REFUSED);
+    }
+  });
+
+  it('refuses a socket URL (no host), a host= override and an unparsable URL', () => {
+    for (const url of [
+      'postgresql:///hrms?host=/var/run/postgresql',
+      'postgresql://u@%2Fvar%2Frun%2Fpostgresql/hrms',
+      'postgresql://localhost/hrms?host=db.example.com',
+      'host=localhost dbname=hrms',
+    ]) {
+      expect(() => assertSeedAllowed({ DATABASE_URL: url })).toThrow(REFUSED);
+    }
+  });
+});
+
 // The script entry runs only when seed.ts is the process entry point. These
 // tests make it the entry point, mock the client, and import a fresh copy.
 describe('seed script entry', () => {
@@ -131,6 +199,7 @@ describe('seed script entry', () => {
 
     process.argv[1] = SEED_PATH;
     vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('SEED_ALLOW_REMOTE', '');
     vi.stubEnv('DATABASE_URL', 'postgresql://deepa@localhost:5433/seed_test');
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
   });
@@ -175,6 +244,22 @@ describe('seed script entry', () => {
     );
     expect(clientOptions).not.toHaveBeenCalled();
     expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('refuses a remote database before it creates a client, unless SEED_ALLOW_REMOTE=1', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://u:p@db.example.com:5432/hrms');
+
+    await expect(import('./seed.js')).rejects.toThrow(
+      'The dev seed only runs against a local database',
+    );
+    expect(clientOptions).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+
+    vi.resetModules();
+    vi.stubEnv('SEED_ALLOW_REMOTE', '1');
+    await import('./seed.js');
+    expect(clientOptions).toHaveBeenCalledTimes(1);
+    expect(upsert).toHaveBeenCalledTimes(1);
   });
 
   it('fails clearly when DATABASE_URL is not set', async () => {

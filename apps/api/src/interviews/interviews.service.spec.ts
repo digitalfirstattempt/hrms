@@ -1,4 +1,9 @@
-import { nextRound, stageForStatus, timeFilter } from './interviews.service.js';
+import {
+  nextRound,
+  revivesInterview,
+  stageForStatus,
+  timeFilter,
+} from './interviews.service.js';
 
 describe('nextRound', () => {
   it('starts at 1 and goes one past the last round', () => {
@@ -23,6 +28,21 @@ describe('stageForStatus', () => {
   it('never moves the stage for cancelled or no show', () => {
     expect(stageForStatus('CANCELLED', 2)).toBeNull();
     expect(stageForStatus('NO_SHOW', 2)).toBeNull();
+  });
+});
+
+describe('revivesInterview', () => {
+  it('is true for a new time, or a change to scheduled or completed', () => {
+    expect(revivesInterview(true, false, 'SCHEDULED')).toBe(true);
+    expect(revivesInterview(true, true, 'CANCELLED')).toBe(true);
+    expect(revivesInterview(false, true, 'SCHEDULED')).toBe(true);
+    expect(revivesInterview(false, true, 'COMPLETED')).toBe(true);
+  });
+
+  it('is false for cancelling, a no show, or an edit that changes neither time nor status', () => {
+    expect(revivesInterview(false, true, 'CANCELLED')).toBe(false);
+    expect(revivesInterview(false, true, 'NO_SHOW')).toBe(false);
+    expect(revivesInterview(false, false, 'SCHEDULED')).toBe(false);
   });
 });
 

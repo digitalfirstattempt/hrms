@@ -32,12 +32,52 @@ export async function seedOwner(prisma: PrismaClient) {
   });
 }
 
-async function main() {
-  if (process.env.NODE_ENV === 'production') {
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return LOOPBACK_HOSTS.has(host) || host.endsWith('.localhost');
+}
+
+/**
+ * Refuses to seed anything but a local development database (T-715): the seed resets the Owner's
+ * password to the published dev value and un-archives the account, so against a real database it
+ * would hand out the Owner login. Refused: `NODE_ENV=production`; a `DATABASE_URL` whose host is
+ * not loopback (`localhost`, `127.0.0.1`, `::1`, `*.localhost`), including a socket URL with no
+ * host and a `host=` override in the query; set `SEED_ALLOW_REMOTE=1` to seed a remote database
+ * on purpose. It checks the host name only: a tunnel to a real database on localhost still passes,
+ * so never forward one to the port the dev database uses. Returns the URL to connect to.
+ */
+export function assertSeedAllowed(
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  if (env.NODE_ENV === 'production') {
     throw new Error('The dev seed does not run when NODE_ENV=production.');
   }
-  const url = process.env.DATABASE_URL;
+  const url = env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set.');
+  if (env.SEED_ALLOW_REMOTE === '1') return url;
+
+  let local = false;
+  try {
+    const parsed = new URL(url);
+    local =
+      isLoopbackHost(parsed.hostname) &&
+      !parsed.searchParams.has('host') &&
+      !parsed.searchParams.has('hostaddr');
+  } catch {
+    local = false;
+  }
+  if (!local) {
+    throw new Error(
+      'The dev seed only runs against a local database (localhost, 127.0.0.1 or ::1). Set SEED_ALLOW_REMOTE=1 to seed another database on purpose.',
+    );
+  }
+  return url;
+}
+
+async function main() {
+  const url = assertSeedAllowed(process.env);
 
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: url }),
