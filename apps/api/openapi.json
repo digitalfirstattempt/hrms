@@ -342,7 +342,7 @@
             }
           },
           "404": {
-            "description": "This person was not found."
+            "description": "Not found, or archived and not yours to read (the Owner and the Manager of their chain may)."
           }
         },
         "tags": [

@@ -173,6 +173,10 @@ describe('EmployeesService rules', () => {
   let findFirst: ReturnType<typeof vi.fn>;
   let create: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
+  let count: ReturnType<typeof vi.fn>;
+  let queryRaw: ReturnType<typeof vi.fn>;
+  let logMany: ReturnType<typeof vi.fn>;
+  let logOne: ReturnType<typeof vi.fn>;
   let service: EmployeesService;
 
   const newRecruiter = {
@@ -197,8 +201,18 @@ describe('EmployeesService rules', () => {
       joiningDate: null,
       archivedAt: null,
     });
+    count = vi.fn().mockResolvedValue(0);
+    queryRaw = vi.fn();
+    logMany = vi.fn();
+    logOne = vi.fn();
+    const tx = {
+      user: { update, count },
+      userChange: { createMany: logMany, create: logOne },
+      $queryRaw: queryRaw,
+    };
     const prisma = {
       user: { findFirst, create, update },
+      $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
     } as unknown as PrismaService;
     service = new EmployeesService(prisma);
   });
@@ -327,6 +341,94 @@ describe('EmployeesService rules', () => {
     await expect(
       service.update(BOSS, id(3), { role: 'RECRUITER' }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  describe('change log (T-414, D-060)', () => {
+    const person = (role: Role, reportsToId: string | null) => ({
+      id: id(5),
+      role,
+      reportsToId,
+      _count: { reports: 0 },
+    });
+
+    it('a move writes one REPORTING_LINE row from the locked line to the new one', async () => {
+      findFirst
+        .mockResolvedValueOnce(person('RECRUITER', id(3)))
+        .mockResolvedValueOnce({
+          id: id(4),
+          role: 'TL',
+          archivedAt: null,
+          reportsToId: id(2),
+        })
+        .mockResolvedValueOnce({ reportsToId: id(1) })
+        .mockResolvedValueOnce({ reportsToId: null });
+      queryRaw.mockResolvedValueOnce([
+        { role: 'RECRUITER', reportsToId: id(3) },
+      ]);
+      await service.update(BOSS, id(5), { reportsToId: id(4) });
+      expect(logMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: id(5),
+            kind: 'REPORTING_LINE',
+            fromReportsToId: id(3),
+            toReportsToId: id(4),
+            changedById: BOSS.id,
+          },
+        ],
+      });
+    });
+
+    it('writes nothing for an edit that changes neither role nor line', async () => {
+      findFirst.mockResolvedValueOnce(person('RECRUITER', id(3)));
+      await service.update(BOSS, id(5), { designation: 'Deepa' });
+      expect(update).toHaveBeenCalled();
+      expect(queryRaw).not.toHaveBeenCalled();
+      expect(logMany).not.toHaveBeenCalled();
+    });
+
+    it('409s and writes nothing when the line moved since it was read', async () => {
+      findFirst
+        .mockResolvedValueOnce(person('RECRUITER', id(3)))
+        .mockResolvedValueOnce({
+          id: id(4),
+          role: 'TL',
+          archivedAt: null,
+          reportsToId: id(2),
+        })
+        .mockResolvedValueOnce({ reportsToId: id(1) })
+        .mockResolvedValueOnce({ reportsToId: null });
+      queryRaw.mockResolvedValueOnce([
+        { role: 'RECRUITER', reportsToId: id(9) },
+      ]);
+      await expect(
+        service.update(BOSS, id(5), { reportsToId: id(4) }),
+      ).rejects.toThrow(ConflictException);
+      expect(update).not.toHaveBeenCalled();
+      expect(logMany).not.toHaveBeenCalled();
+    });
+
+    it('an archive writes one ARCHIVE row', async () => {
+      findFirst.mockResolvedValueOnce(person('RECRUITER', id(3)));
+      queryRaw.mockResolvedValueOnce([
+        { role: 'RECRUITER', reportsToId: id(3) },
+      ]);
+      await service.archive(BOSS, id(5));
+      expect(logOne).toHaveBeenCalledWith({
+        data: { userId: id(5), kind: 'ARCHIVE', changedById: BOSS.id },
+      });
+    });
+
+    it('an archive refuses, and logs nothing, when a report arrived since the check', async () => {
+      findFirst.mockResolvedValueOnce(person('TL', id(2)));
+      queryRaw.mockResolvedValueOnce([{ role: 'TL', reportsToId: id(2) }]);
+      count.mockResolvedValueOnce(1);
+      await expect(service.archive(BOSS, id(5))).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(update).not.toHaveBeenCalled();
+      expect(logOne).not.toHaveBeenCalled();
+    });
   });
 
   it('cannot archive yourself or someone with reports', async () => {
