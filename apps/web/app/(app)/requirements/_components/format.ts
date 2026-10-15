@@ -33,3 +33,15 @@ export function assignableFor(me: { id: string; role: Role }, staff: Employee[])
       return [];
   }
 }
+
+/**
+ * `assignableFor` for people a search found: `matches` are the team leads and recruiters it
+ * returned, `line` more team leads that settle a Manager's reporting line when the search didn't
+ * return them (a matching recruiter can report to a team lead that doesn't match). Returns only the
+ * people in `matches` that `me` may assign, in the order given.
+ */
+export function assignableMatches(me: { id: string; role: Role }, matches: Employee[], line: Employee[]): Employee[] {
+  const matched = new Set(matches.map((p) => p.id));
+  const pool = [...matches, ...line.filter((p) => !matched.has(p.id))];
+  return assignableFor(me, pool).filter((p) => matched.has(p.id));
+}

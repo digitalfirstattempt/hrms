@@ -12,13 +12,15 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import type { PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
-import { useClientOptions, useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
+import { ClientPicker } from "./client-picker";
+import { useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
 
 /** Largest openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
 const MAX_OPENINGS = 1000;
@@ -65,9 +67,7 @@ function RequirementForm({
   const update = useUpdateRequirement();
   const save = requirement ? update : create;
   // A requirement never moves to another client, so only the add form picks one (D-015).
-  const clients = useClientOptions(requirement === null, "ACTIVE");
-
-  const [clientId, setClientId] = useState("");
+  const [client, setClient] = useState<PickerOption | null>(null);
   const [status, setStatus] = useState<RequirementStatus>(requirement?.status ?? "OPEN");
   const [priority, setPriority] = useState<RequirementPriority>(requirement?.priority ?? "MEDIUM");
   const [clientError, setClientError] = useState<string | null>(null);
@@ -77,7 +77,7 @@ function RequirementForm({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const missingClient = requirement === null && clientId === "";
+    const missingClient = requirement === null && client === null;
     setClientError(missingClient ? "Choose a client." : null);
     const feePaise = rupeeInputToPaise(text("fee"));
     setFeeError(feePaise === undefined ? "Enter the fee in rupees, like 25000 or 25000.50." : null);
@@ -97,10 +97,8 @@ function RequirementForm({
       onSaved(saved);
     };
     if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess });
-    else create.mutate({ clientId, ...fields }, { onSuccess });
+    else if (client) create.mutate({ clientId: client.id, ...fields }, { onSuccess });
   };
-
-  const noClients = clients.data?.items.length === 0;
 
   return (
     <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
@@ -110,20 +108,14 @@ function RequirementForm({
             <Input id="client" value={requirement.client.name} readOnly disabled />
           </Field>
         ) : (
-          <Field id="clientId" label="Client" required error={clientError ?? (noClients ? "There are no active clients yet. Add a client first." : null)}>
-            <Select value={clientId} onValueChange={setClientId} disabled={!clients.data || noClients}>
-              <SelectTrigger id="clientId" className="w-full" {...invalidProps("clientId", clientError)}>
-                <SelectValue placeholder={clients.isPending ? "Loading clients…" : "Choose a client"} />
-              </SelectTrigger>
-              <SelectContent>
-                {clients.data?.items.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          <ClientPicker
+            selected={client}
+            onSelect={(chosen) => {
+              setClient(chosen);
+              setClientError(null);
+            }}
+            error={clientError ?? undefined}
+          />
         )}
         <Field id="title" label="Job title" required>
           <Input id="title" name="title" required maxLength={160} defaultValue={requirement?.title} placeholder="Customer support executive" autoComplete="off" />
@@ -204,7 +196,7 @@ function RequirementForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={save.isPending || noClients}>
+        <Button type="submit" disabled={save.isPending}>
           {save.isPending ? "Saving…" : requirement ? "Save changes" : "Add requirement"}
         </Button>
       </SheetFooter>

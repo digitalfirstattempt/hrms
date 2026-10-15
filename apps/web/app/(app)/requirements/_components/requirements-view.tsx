@@ -27,8 +27,10 @@ import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { assignableFor, canAssignRequirements, canWriteRequirements } from "./format";
-import { useClientOptions, useRecruitingStaff, useRequirements, type Requirement } from "./queries";
+import { AssigneeFilter } from "./assignee-filter";
+import { ClientFilter } from "./client-filter";
+import { canAssignRequirements, canWriteRequirements } from "./format";
+import { useRequirements, type Requirement } from "./queries";
 import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { RequirementFormSheet } from "./requirement-form-sheet";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
@@ -77,9 +79,6 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
   const [editing, setEditing] = useState<Requirement | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const clients = useClientOptions(canFilterClient);
-  const { staff } = useRecruitingStaff(canAssign);
-  const assignees = staff ? assignableFor(me, staff) : [];
   const { data, isPending, error, isFetching } = useRequirements({
     q: q || undefined,
     clientId,
@@ -117,26 +116,12 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
     <>
       <PageHeader title={title} description={purpose} actions={addButton} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
           <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input key={q} name="q" defaultValue={q} placeholder="Search title, client or location" aria-label="Search requirements" className="pl-8" />
           </form>
-          {canFilterClient && (
-            <Select value={clientId ?? ALL} onValueChange={(v) => setParams({ client: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-48" aria-label="Filter by client">
-                <SelectValue placeholder="All clients" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All clients</SelectItem>
-                {clients.data?.items.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+          {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
           <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-36" aria-label="Filter by status">
               <SelectValue />
@@ -163,21 +148,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
               ))}
             </SelectContent>
           </Select>
-          {canAssign && (
-            <Select value={assigneeId ?? ALL} onValueChange={(v) => setParams({ assignee: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-44" aria-label="Filter by assignee">
-                <SelectValue placeholder="Anyone assigned" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Anyone assigned</SelectItem>
-                {assignees.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.id === me.id ? `${p.name} (you)` : p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+          {canAssign && <AssigneeFilter value={assigneeId} onChange={(v) => setParams({ assignee: v ?? null, page: null })} />}
         </div>
 
         {error ? (

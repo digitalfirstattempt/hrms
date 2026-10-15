@@ -61,6 +61,8 @@ export function OptionPicker({
           type="search"
           value={typed}
           onChange={(e) => onType(e.target.value)}
+          // The picker usually sits in a longer form: Enter in the search box must not submit it.
+          onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
           placeholder={placeholder}
           className="pl-8"
           {...invalidProps(id, error ?? null)}

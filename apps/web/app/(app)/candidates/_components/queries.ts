@@ -47,14 +47,25 @@ export function useCandidateSubmissions(id: string) {
 }
 
 /**
- * Staff for the owner filter (`GET /employees`). One page of `MAX_PAGE_SIZE` covers the agency.
- * Recruiters only see their own candidates, so they never call it.
+ * Staff matching `q` for the owner filter (`GET /employees`, sorted by name). One page of
+ * `MAX_PAGE_SIZE`; the filter offers a search box when there are more (T-719). Recruiters only see
+ * their own candidates, so they never call it.
  */
-export function useOwnerOptions(enabled: boolean) {
+export function useOwnerOptions(enabled: boolean, q: string) {
   return useQuery({
-    queryKey: [CANDIDATES, "owners"],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { pageSize: MAX_PAGE_SIZE } } })),
+    queryKey: [CANDIDATES, "owners", q],
+    queryFn: () => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, pageSize: MAX_PAGE_SIZE } } })),
     enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One person by id (`GET /employees/:id`), to name the owner filter's choice when it is not on the current page. */
+export function useOwnerName(id: string | undefined) {
+  return useQuery({
+    queryKey: [CANDIDATES, "owner", id],
+    queryFn: () => unwrap(api.GET("/employees/{id}", { params: { path: { id: id ?? "" } } })),
+    enabled: id !== undefined,
   });
 }
 

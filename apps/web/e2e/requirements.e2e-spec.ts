@@ -1,7 +1,7 @@
 import { REQUIREMENT_STATUS_LABEL } from "@fa/shared";
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
-import { signInAs } from "./users";
+import { signInAs, userFor } from "./users";
 
 /** Search params of the page's current URL, to check what a filter wrote to it. */
 const urlParams = (page: Page) => new URL(page.url()).searchParams;
@@ -93,4 +93,33 @@ test("a requirement's sheet keeps who was put on and taken off it (T-208)", asyn
   await expect(history.getByRole("listitem")).toHaveCount(2);
   await expect(history.getByRole("listitem").first()).toContainText("Removed");
   await expect(history.getByRole("listitem").last()).toContainText("Assigned");
+});
+
+test("a Manager picks the client and the team lead by searching (T-719)", async ({ page }) => {
+  const run = Date.now().toString(36);
+  await signInAs(page, "MANAGER");
+  const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
+  const clientName = `Deepa Textiles ${run}`;
+  const created = await page.request.post(`${API_URL}/clients`, { data: { name: clientName, managerId: me.id }, headers: WRITE_HEADERS });
+  expect(created.ok(), await created.text()).toBe(true);
+
+  await page.goto("/requirements");
+  await page.getByRole("button", { name: "Add requirement" }).first().click();
+  const sheet = page.getByRole("dialog");
+
+  // The client is found by typing part of its name, not by scrolling a list that stops at 100.
+  await sheet.getByRole("searchbox", { name: "Client", exact: true }).fill(clientName);
+  await sheet.getByRole("button", { name: new RegExp(clientName) }).click();
+  await expect(sheet.getByRole("button", { name: new RegExp(clientName) })).toHaveAttribute("aria-pressed", "true");
+  const title = `Telecaller ${run}`;
+  await sheet.getByLabel("Job title").fill(title);
+  await sheet.getByRole("button", { name: "Add requirement" }).click();
+
+  // The new requirement opens; its assignee is found by searching too.
+  await expect(sheet.getByText(title).first()).toBeVisible();
+  const tl = userFor("TL").name;
+  await sheet.getByRole("searchbox", { name: "Assign a team lead or recruiter" }).fill(tl);
+  await sheet.getByRole("button", { name: tl }).first().click();
+  await sheet.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(sheet.getByText("Assigned (1)")).toBeVisible();
 });
