@@ -1,4 +1,4 @@
-import { csvField, reportCsv } from './report-csv.js';
+import { csvField, reportCsv, rupeesText } from './report-csv.js';
 
 describe('csvField', () => {
   it('writes numbers as they are and null as empty', () => {
@@ -22,6 +22,33 @@ describe('csvField', () => {
 
   it('leaves a negative number alone', () => {
     expect(csvField(-3)).toBe('-3');
+  });
+});
+
+describe('rupeesText', () => {
+  it('writes integer paise as rupees with two decimals', () => {
+    expect(rupeesText(0)).toBe('0.00');
+    expect(rupeesText(5)).toBe('0.05');
+    expect(rupeesText(3500050)).toBe('35000.50');
+    expect(rupeesText(214748364700)).toBe('2147483647.00');
+    expect(rupeesText(-150)).toBe('-1.50');
+  });
+});
+
+describe('reportCsv money', () => {
+  it('writes a money column as rupees and leaves counts and empty cells alone', () => {
+    const csv = reportCsv(
+      [
+        { key: 'client', label: 'Client', format: 'TEXT' },
+        { key: 'invoices', label: 'Invoices', format: 'COUNT' },
+        { key: 'invoiced', label: 'Invoiced', format: 'MONEY' },
+      ],
+      [['Deepa', 2, 5900000]],
+      ['Total', 2, null],
+    );
+    expect(csv).toBe(
+      '﻿Client,Invoices,Invoiced\r\nDeepa,2,59000.00\r\nTotal,2,\r\n',
+    );
   });
 });
 

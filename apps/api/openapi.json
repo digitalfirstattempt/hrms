@@ -6573,7 +6573,9 @@
                 "TEAM",
                 "CLIENT",
                 "JOB",
-                "VENDOR"
+                "VENDOR",
+                "CLIENT_BILLING",
+                "EXPENSES"
               ],
               "type": "string"
             }
@@ -6656,7 +6658,9 @@
                 "TEAM",
                 "CLIENT",
                 "JOB",
-                "VENDOR"
+                "VENDOR",
+                "CLIENT_BILLING",
+                "EXPENSES"
               ],
               "type": "string"
             }
@@ -13433,7 +13437,8 @@
               "CODE",
               "COUNT",
               "PERCENT",
-              "DAYS"
+              "DAYS",
+              "MONEY"
             ]
           }
         },
@@ -13479,7 +13484,9 @@
               "TEAM",
               "CLIENT",
               "JOB",
-              "VENDOR"
+              "VENDOR",
+              "CLIENT_BILLING",
+              "EXPENSES"
             ]
           },
           "title": {

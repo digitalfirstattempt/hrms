@@ -1,17 +1,22 @@
 import type { ReportColumnFormat } from "@fa/shared";
+import { formatPaiseFixed } from "@/lib/money";
 
 /** One report cell: text, a number, or `null` when there is nothing to show (a rate over zero rows). */
 export type Cell = string | number | null;
 
 /** Numbers sit on the right; names and codes on the left. */
 export function isNumeric(format: ReportColumnFormat) {
-  return format === "COUNT" || format === "PERCENT" || format === "DAYS";
+  return format === "COUNT" || format === "PERCENT" || format === "DAYS" || format === "MONEY";
 }
 
-/** A cell as the table shows it. The API's numbers are shown as they are, so the screen and the CSV carry the same values. */
+/**
+ * A cell as the table shows it. The API's numbers are shown as they are (money, which is integer paise, is the one
+ * format turned into rupees here), so the screen and the CSV carry the same values.
+ */
 export function formatCell(format: ReportColumnFormat, cell: Cell) {
   if (cell === null) return "—";
   if (format === "PERCENT" && typeof cell === "number") return `${cell.toFixed(1)}%`;
+  if (format === "MONEY" && typeof cell === "number") return formatPaiseFixed(cell);
   return String(cell);
 }
 
