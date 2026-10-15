@@ -67,6 +67,8 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
       contactEmail: text("contactEmail") || null,
       gstin: text("gstin") || null,
       payoutTerms: text("payoutTerms") || null,
+      // Empty clears it; a number the API refuses (negative, fractional) shows next to the field.
+      replacementDays: text("replacementDays") === "" ? null : Number(text("replacementDays")),
       status,
       // Only the Owner picks the manager; a Manager's vendors are always their own.
       ...(meIsOwner ? { ownerId } : {}),
@@ -142,6 +144,20 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
         </div>
         <Field id="payoutTerms" label="Payout terms">
           <Input id="payoutTerms" name="payoutTerms" maxLength={200} defaultValue={vendor?.payoutTerms ?? ""} placeholder="8.33% of CTC, 30 days after joining" />
+        </Field>
+        <Field id="replacementDays" label="Replacement period (days)" hint="Days after joining within which the vendor replaces a candidate who leaves. Leave empty if not agreed.">
+          <Input
+            id="replacementDays"
+            name="replacementDays"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={3650}
+            step={1}
+            defaultValue={vendor?.replacementDays ?? ""}
+            placeholder="90"
+            className="tabular sm:max-w-40"
+          />
         </Field>
         {meIsOwner && (
           <Field id="ownerId" label="Manager" required>

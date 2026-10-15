@@ -1444,6 +1444,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_performanceList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{id}": {
         parameters: {
             query?: never;
@@ -1471,6 +1487,54 @@ export interface paths {
         put?: never;
         post: operations["VendorsController_archive"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/agreement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_downloadAgreement"];
+        put: operations["VendorsController_uploadAgreement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_listRequirements"];
+        put?: never;
+        post: operations["VendorsController_assignRequirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/requirements/{requirementId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["VendorsController_unassignRequirement"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1533,6 +1597,54 @@ export interface paths {
         };
         get?: never;
         put: operations["VendorPortalController_uploadResume"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalRequirementsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/requirements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalRequirementsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/requirements/{id}/jd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalRequirementsController_jd"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3247,6 +3359,14 @@ export interface components {
             /** @example Cheque bounced. */
             reason: string;
         };
+        VendorAgreementResponse: {
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf";
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
         VendorLoginSummary: {
             email: string;
             /** Format: date-time */
@@ -3264,6 +3384,8 @@ export interface components {
             contactEmail: string | null;
             gstin: string | null;
             payoutTerms: string | null;
+            replacementDays: number | null;
+            agreement: components["schemas"]["VendorAgreementResponse"] | null;
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             owner: components["schemas"]["PersonSummary"];
@@ -3276,6 +3398,27 @@ export interface components {
         };
         VendorPage: {
             items: components["schemas"]["VendorResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        VendorPerformanceRow: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            owner: components["schemas"]["PersonSummary"];
+            supplied: number;
+            submitted: number;
+            shortlisted: number;
+            placed: number;
+            successPercent: number | null;
+            averageDaysToSubmit: number | null;
+        };
+        VendorPerformancePage: {
+            items: components["schemas"]["VendorPerformanceRow"][];
             total: number;
             page: number;
             pageSize: number;
@@ -3294,6 +3437,8 @@ export interface components {
             /** @example 27AAPFU0939F1ZV */
             gstin?: string | null;
             payoutTerms?: string | null;
+            /** @example 90 */
+            replacementDays?: number | null;
             /**
              * @default ACTIVE
              * @enum {string}
@@ -3316,6 +3461,8 @@ export interface components {
             /** @example 27AAPFU0939F1ZV */
             gstin?: string | null;
             payoutTerms?: string | null;
+            /** @example 90 */
+            replacementDays?: number | null;
             /**
              * @default ACTIVE
              * @enum {string}
@@ -3323,6 +3470,33 @@ export interface components {
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
             ownerId?: string;
+        };
+        VendorRequirementClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        VendorRequirementResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+            location: string | null;
+            /** @enum {string} */
+            status: "OPEN" | "ON_HOLD" | "CLOSED";
+            client: components["schemas"]["VendorRequirementClient"];
+            /** Format: date-time */
+            assignedAt: string;
+        };
+        VendorRequirementPage: {
+            items: components["schemas"]["VendorRequirementResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AssignVendorRequirementDto: {
+            /** Format: uuid */
+            requirementId: string;
         };
         CreateVendorLoginDto: {
             /** @example contact@agency.example */
@@ -3374,6 +3548,19 @@ export interface components {
             noticePeriodDays: number;
             /** @example true */
             consent: boolean;
+        };
+        PortalRequirementResponse: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            location: string | null;
+            description: string | null;
+        };
+        PortalRequirementPage: {
+            items: components["schemas"]["PortalRequirementResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         ReportColumn: {
             key: string;
@@ -7386,6 +7573,33 @@ export interface operations {
             };
         };
     };
+    VendorsController_performanceList: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+                ownerId?: string;
+                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPerformancePage"];
+                };
+            };
+        };
+    };
     VendorsController_findOne: {
         parameters: {
             query?: never;
@@ -7480,6 +7694,186 @@ export interface operations {
                 };
             };
             /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_downloadAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agreement file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Not found, outside your vendors, or no agreement. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_uploadAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description A signed PDF, at most 2 MB. Replaces the current agreement. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementResponse"];
+                };
+            };
+            /** @description No file, not a PDF, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived, or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_listRequirements: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorRequirementPage"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_assignRequirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignVendorRequirementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorRequirementResponse"];
+                };
+            };
+            /** @description Invalid requirement id. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The vendor or the requirement was not found in your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already shared with this vendor. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_unassignRequirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                requirementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorRequirementResponse"];
+                };
+            };
+            /** @description Not found, or not shared with this vendor. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7690,6 +8084,108 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or not your submission. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalRequirementsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalRequirementPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalRequirementsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalRequirementResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not shared with you. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalRequirementsController_jd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job description, as a UTF-8 text attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not shared with you. */
             404: {
                 headers: {
                     [name: string]: unknown;

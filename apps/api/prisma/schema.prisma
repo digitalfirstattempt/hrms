@@ -168,6 +168,7 @@ model User {
   ownedLeads             Lead[]                  @relation("LeadOwner")
   ownedVendors           Vendor[]                @relation("VendorOwner")
   createdVendors         Vendor[]                @relation("VendorCreatedBy")
+  vendorAssignmentsMade  VendorRequirement[]     @relation("VendorRequirementAssignedBy")
   vendorLoginsMade       VendorUser[]            @relation("VendorUserCreatedBy")
   convertedLeads         Lead[]                  @relation("LeadConvertedBy")
   attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
@@ -290,10 +291,12 @@ model Requirement {
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 
-  client      Client                  @relation(fields: [clientId], references: [id])
-  createdBy   User                    @relation("RequirementCreatedBy", fields: [createdById], references: [id])
-  assignments RequirementAssignment[]
-  submissions Submission[]
+  client            Client                  @relation(fields: [clientId], references: [id])
+  createdBy         User                    @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  assignments       RequirementAssignment[]
+  submissions       Submission[]
+  /// Vendors this requirement is shared with (T-705, D-051).
+  vendorAssignments VendorRequirement[]
 
   @@index([clientId])
   @@index([createdById])
@@ -1152,33 +1155,45 @@ model PaymentReversal {
 /// A partner agency that sends us candidates (T-307, D-040). Staff manage it; the agency itself
 /// signs in to the vendor portal through its own `VendorUser`, never as a `User` (T-701).
 model Vendor {
-  id           String       @id @default(uuid())
+  id                  String       @id @default(uuid())
   /// Human code, shown as VEN-0001.
-  code         Int          @unique @default(autoincrement())
+  code                Int          @unique @default(autoincrement())
   /// Agency name.
-  name         String
-  city         String
-  contactName  String
+  name                String
+  city                String
+  contactName         String
   /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). Not unique.
-  contactPhone String
-  contactEmail String?
+  contactPhone        String
+  contactEmail        String?
   /// GST number as given (15 characters); the API DTO checks the format.
-  gstin        String?
+  gstin               String?
   /// Free text, e.g. "8.33% of CTC, 30 days after joining". Payouts are not tracked (a later task).
-  payoutTerms  String?
-  status       VendorStatus @default(ACTIVE)
+  payoutTerms         String?
+  /// Replacement period in days (T-704): how long after joining the vendor replaces a candidate who
+  /// leaves. Null = not agreed. CHECK 0..3650 in the migration; shown, never computed.
+  replacementDays     Int?
+  // Signed agreement (T-704, D-050): one PDF, an upload replaces it. All five set together or all null
+  // (CHECK vendors_agreement_complete); the key is server-made under UPLOAD_DIR (D-023).
+  agreementKey        String?
+  agreementFileName   String?
+  agreementMimeType   String?
+  agreementSizeBytes  Int?
+  agreementUploadedAt DateTime?
+  status              VendorStatus @default(ACTIVE)
   /// The staff member who manages this vendor: an active Manager or the Owner. Manager data scope
   /// filters on it, and the candidates this vendor submits are owned by them.
-  ownerId      String
-  createdById  String
-  archivedAt   DateTime?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  ownerId             String
+  createdById         String
+  archivedAt          DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
-  owner      User        @relation("VendorOwner", fields: [ownerId], references: [id])
-  createdBy  User        @relation("VendorCreatedBy", fields: [createdById], references: [id])
-  login      VendorUser?
-  candidates Candidate[]
+  owner        User                @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy    User                @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login        VendorUser?
+  candidates   Candidate[]
+  /// Requirements shared with this vendor (T-705, D-051).
+  requirements VendorRequirement[]
 
   @@index([ownerId])
   @@index([createdById])
@@ -1254,4 +1269,25 @@ model PerformanceReward {
   @@index([month])
   @@index([grantedById])
   @@map("performance_rewards")
+}
+
+/// A requirement shared with a vendor (T-705, D-051): the vendor portal lists and downloads the job
+/// text of the requirements assigned to it, and nothing else. A link, so it is deleted to unassign
+/// (like `RequirementAssignment`).
+model VendorRequirement {
+  id            String   @id @default(uuid())
+  vendorId      String
+  requirementId String
+  assignedById  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  vendor      Vendor      @relation(fields: [vendorId], references: [id])
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  assignedBy  User        @relation("VendorRequirementAssignedBy", fields: [assignedById], references: [id])
+
+  @@unique([vendorId, requirementId])
+  @@index([requirementId])
+  @@index([assignedById])
+  @@map("vendor_requirements")
 }

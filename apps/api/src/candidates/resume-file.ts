@@ -55,11 +55,13 @@ export function resumeType(file: UploadedResume): ResumeType | null {
 
 /**
  * The file name to keep for a download: the base name the browser sent, without any
- * directory part or control characters, at most 200 characters (extension kept).
+ * directory part or control characters, at most 200 characters (extension kept). A name
+ * with nothing left becomes `<fallbackBase><extension>`.
  */
 export function storedFileName(
   originalName: string,
   extension: string,
+  fallbackBase = 'resume',
 ): string {
   const base = originalName.split(/[\\/]/).pop() ?? '';
   const clean = [...base]
@@ -69,7 +71,8 @@ export function storedFileName(
     })
     .join('')
     .trim();
-  if (clean.length === 0 || clean === extension) return `resume${extension}`;
+  if (clean.length === 0 || clean === extension)
+    return `${fallbackBase}${extension}`;
   if (clean.length <= 200) return clean;
   return `${clean.slice(0, 200 - extension.length)}${extension}`;
 }

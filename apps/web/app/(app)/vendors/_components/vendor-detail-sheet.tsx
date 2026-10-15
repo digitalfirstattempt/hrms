@@ -13,8 +13,11 @@ import { vendorCode } from "@/lib/codes";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { formatReplacementDays } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
+import { VendorAgreement } from "./vendor-agreement";
 import { VendorLogin } from "./vendor-login";
+import { VendorRequirements } from "./vendor-requirements";
 import { VendorStatusBadge } from "./vendor-status-badge";
 
 /** One vendor in a right-hand sheet: every field. Edit and archive for the Owner and Managers. */
@@ -93,6 +96,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
     ["City", vendor.city],
     ["GSTIN", vendor.gstin && <span className="font-mono">{vendor.gstin}</span>],
     ["Payout terms", vendor.payoutTerms],
+    ["Replacement period", formatReplacementDays(vendor.replacementDays)],
     ["Manager", vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name],
     ["Candidates", <span key="count" className="tabular">{vendor.candidatesCount}</span>],
     ["Added", formatDateTime(vendor.createdAt)],
@@ -132,6 +136,9 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
             </div>
           ))}
         </dl>
+        <VendorAgreement vendor={vendor} canWrite={canWrite} />
+        {/* Shared jobs name their clients, and Accounts has no requirements to see: Owner and Managers only. */}
+        {canWriteVendors(me.role) && <VendorRequirements vendor={vendor} canWrite={canWrite} />}
         <VendorLogin vendor={vendor} canWrite={canWrite} />
       </div>
       <ArchiveDialog

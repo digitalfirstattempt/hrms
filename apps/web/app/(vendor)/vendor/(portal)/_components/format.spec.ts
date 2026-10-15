@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { experienceToMonths, formatExperienceMonths, noticeLabel } from "./format";
+import { experienceToMonths, formatExperienceMonths, jdFileName, noticeLabel } from "./format";
+
+describe("jdFileName", () => {
+  it("keeps the title, drops characters a file name cannot hold, and adds -JD.txt", () => {
+    expect(jdFileName("Sales executive")).toBe("Sales executive-JD.txt");
+    expect(jdFileName('QA: "lead"\t?')).toBe("QA lead-JD.txt");
+    expect(jdFileName("///")).toBe("Job description-JD.txt");
+    expect(jdFileName("x".repeat(300))).toBe(`${"x".repeat(120)}-JD.txt`);
+  });
+});
 
 describe("experienceToMonths", () => {
   it("adds years and months", () => {

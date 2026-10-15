@@ -4,12 +4,15 @@ import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
 import { toEmailOrNull } from '../../candidates/dto/create-candidate.dto.js';
@@ -20,6 +23,9 @@ import {
 } from '../../candidates/phone.js';
 import { GSTIN_PATTERN } from '../../clients/dto/create-client.dto.js';
 import { trim, trimOrNull } from '../../common/text.js';
+
+/** Longest replacement period, in days (ten years); the database CHECK holds the same bound. */
+export const MAX_REPLACEMENT_DAYS = 3650;
 
 /** Optional, but `null` fails: for required columns that have a default or come from the session. */
 const unlessUndefined = ValidateIf(
@@ -91,6 +97,22 @@ export class CreateVendorDto {
   @IsString()
   @MaxLength(200)
   payoutTerms?: string | null;
+
+  /** Replacement period (T-704): whole days after joining, 0 to 3650; `null` clears it. */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 0,
+    maximum: MAX_REPLACEMENT_DAYS,
+    example: 90,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the replacement period in whole days.' })
+  @Min(0, { message: 'The replacement period cannot be negative.' })
+  @Max(MAX_REPLACEMENT_DAYS, {
+    message: `The replacement period can be at most ${MAX_REPLACEMENT_DAYS} days.`,
+  })
+  replacementDays?: number | null;
 
   @ApiPropertyOptional({ enum: VENDOR_STATUSES, default: 'ACTIVE' })
   @unlessUndefined

@@ -18,6 +18,7 @@ import { useCurrentUser } from "@/lib/session";
 import { VendorDetailSheet } from "./vendor-detail-sheet";
 import { VendorFormSheet } from "./vendor-form-sheet";
 import { VendorStatusBadge } from "./vendor-status-badge";
+import { VendorsViewSwitch } from "./view-switch";
 import { useManagerOptions, useVendors, type Vendor } from "./queries";
 
 const ALL = "all";
@@ -83,7 +84,16 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
 
   return (
     <>
-      <PageHeader title={title} description={purpose} actions={addButton} />
+      <PageHeader
+        title={title}
+        description={purpose}
+        actions={
+          <>
+            <VendorsViewSwitch current="list" />
+            {addButton}
+          </>
+        }
+      />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">

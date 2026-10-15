@@ -1,25 +1,39 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import type { UploadedResume } from '../candidates/resume-file.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
+import { AGREEMENT_MIME_TYPES } from './agreement-file.js';
+import { AgreementUploadInterceptor } from './agreement-upload.interceptor.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { AssignVendorRequirementDto } from './dto/assign-vendor-requirement.dto.js';
 import { CreateVendorDto } from './dto/create-vendor.dto.js';
 import { ListVendorsQuery } from './dto/list-vendors.query.js';
 import { UpdateVendorDto } from './dto/update-vendor.dto.js';
@@ -27,7 +41,19 @@ import {
   CreateVendorLoginDto,
   ResetVendorLoginDto,
 } from './dto/vendor-login.dto.js';
-import { VendorPage, VendorResponse } from './dto/vendor.response.js';
+import {
+  VendorRequirementPage,
+  VendorRequirementResponse,
+} from './dto/vendor-requirement.response.js';
+import { VendorPerformancePage } from './dto/vendor-performance.response.js';
+import {
+  VendorAgreementResponse,
+  VendorPage,
+  VendorResponse,
+} from './dto/vendor.response.js';
+import { VendorAgreementService } from './vendor-agreement.service.js';
+import { VendorRequirementsService } from './vendor-requirements.service.js';
+import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorsService } from './vendors.service.js';
 
 /**
@@ -38,7 +64,12 @@ import { VendorsService } from './vendors.service.js';
  */
 @Controller('vendors')
 export class VendorsController {
-  constructor(private readonly vendors: VendorsService) {}
+  constructor(
+    private readonly vendors: VendorsService,
+    private readonly performance: VendorPerformanceService,
+    private readonly agreements: VendorAgreementService,
+    private readonly sharedRequirements: VendorRequirementsService,
+  ) {}
 
   @Get()
   @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
@@ -48,6 +79,21 @@ export class VendorsController {
     @Query() query: ListVendorsQuery,
   ): Promise<VendorPage> {
     return this.vendors.list(user, query);
+  }
+
+  /**
+   * Each vendor's track record (T-703, D-049): candidates supplied, shortlisted and placed, the
+   * success rate and the average time to submit. Same filters and scope as the list; declared
+   * before `:id` so `performance` is not read as an id.
+   */
+  @Get('performance')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: VendorPerformancePage })
+  performanceList(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListVendorsQuery,
+  ): Promise<VendorPerformancePage> {
+    return this.performance.list(user, query);
   }
 
   @Get(':id')
@@ -97,6 +143,102 @@ export class VendorsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<VendorResponse> {
     return this.vendors.archive(user, id);
+  }
+
+  /** Uploads the signed agreement (T-704, D-050), replacing the current one. */
+  @Put(':id/agreement')
+  @Roles('BOSS', 'MANAGER')
+  @UseInterceptors(AgreementUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'A signed PDF, at most 2 MB. Replaces the current agreement.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: VendorAgreementResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF, or larger than 2 MB.',
+  })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived, or outside your vendors.',
+  })
+  uploadAgreement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedResume | undefined,
+  ): Promise<VendorAgreementResponse> {
+    return this.agreements.upload(user, id, file);
+  }
+
+  /** The signed agreement as an attachment: Owner, Manager and Accounts who may see the vendor. */
+  @Get(':id/agreement')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The agreement file, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'Not found, outside your vendors, or no agreement.',
+  })
+  async downloadAgreement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    const file = await this.agreements.download(user, id);
+    return new StreamableFile(file.stream, {
+      type: file.mimeType,
+      length: file.sizeBytes,
+      disposition: attachmentDisposition(file.fileName),
+    });
+  }
+
+  /** The requirements shared with the vendor (T-705, D-051): Owner and Manager, within their scope. */
+  @Get(':id/requirements')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: VendorRequirementPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  listRequirements(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorRequirementPage> {
+    return this.sharedRequirements.list(user, id, query);
+  }
+
+  /** Shares a requirement with the vendor, so the portal lists it and lets the vendor download its JD. */
+  @Post(':id/requirements')
+  @Roles('BOSS', 'MANAGER')
+  @ApiCreatedResponse({ type: VendorRequirementResponse })
+  @ApiBadRequestResponse({ description: 'Invalid requirement id.' })
+  @ApiNotFoundResponse({
+    description: 'The vendor or the requirement was not found in your scope.',
+  })
+  @ApiConflictResponse({ description: 'Already shared with this vendor.' })
+  assignRequirement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: AssignVendorRequirementDto,
+  ): Promise<VendorRequirementResponse> {
+    return this.sharedRequirements.assign(user, id, body.requirementId);
+  }
+
+  /** Stops sharing a requirement with the vendor. */
+  @Delete(':id/requirements/:requirementId')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: VendorRequirementResponse })
+  @ApiNotFoundResponse({
+    description: 'Not found, or not shared with this vendor.',
+  })
+  unassignRequirement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('requirementId', ParseUUIDPipe) requirementId: string,
+  ): Promise<VendorRequirementResponse> {
+    return this.sharedRequirements.unassign(user, id, requirementId);
   }
 
   /** Gives the vendor its portal login (T-701). One per vendor. */

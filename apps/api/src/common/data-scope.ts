@@ -460,6 +460,18 @@ export function vendorCandidateScope(
 }
 
 /**
+ * The requirements shared with one vendor (T-705, D-051). Like `vendorCandidateScope`, the caller
+ * is the signed-in vendor, not a staff user: the vendor id comes from the vendor session
+ * (`@CurrentVendor()`), never from the request. A vendor sees a requirement only through this
+ * builder; compose it with `{ archivedAt: null, status: 'OPEN' }` as the portal service does.
+ */
+export function vendorRequirementScope(
+  vendorId: string,
+): Prisma.RequirementWhereInput {
+  return { vendorAssignments: { some: { vendorId } } };
+}
+
+/**
  * Whose attendance and leave a caller sees (T-402, D-033). Everyone sees their own. A TL also their
  * direct reports; a Manager the chain below them (their reports, Accounts included, and their
  * reports' reports); the Owner everyone. Who may approve leave is a separate rule:

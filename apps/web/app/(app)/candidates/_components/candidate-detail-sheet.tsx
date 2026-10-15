@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, vendorCode } from "@/lib/codes";
+import { formatFileSize, saveBlob } from "@/lib/file-size";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { formatPaise } from "@/lib/money";
@@ -35,10 +36,6 @@ export function CandidateDetailSheet({
       </SheetContent>
     </Sheet>
   );
-}
-
-function formatSize(bytes: number) {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** Where the candidate is in the pipeline: their latest submissions and a link to the board filtered to them (T-038). */
@@ -138,14 +135,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
 
   const onDownload = (fileName: string) => {
     download.mutate(candidate.id, {
-      onSuccess: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = fileName;
-        link.click();
-        URL.revokeObjectURL(url);
-      },
+      onSuccess: (blob) => saveBlob(blob, fileName),
       onError: (e) => toast.error(errorMessage(e)),
     });
   };
@@ -212,7 +202,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
               <div className="min-w-0">
                 <p className="truncate font-medium">{candidate.resume.fileName}</p>
                 <p className="text-xs text-muted-foreground">
-                  {formatSize(candidate.resume.sizeBytes)} · uploaded {formatDateTime(candidate.resume.uploadedAt)}
+                  {formatFileSize(candidate.resume.sizeBytes)} · uploaded {formatDateTime(candidate.resume.uploadedAt)}
                 </p>
               </div>
               <Button type="button" variant="outline" size="sm" disabled={download.isPending} onClick={() => onDownload(candidate.resume?.fileName ?? "resume")}>
