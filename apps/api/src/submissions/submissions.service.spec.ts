@@ -9,6 +9,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   ALREADY_SUBMITTED,
+  CLIENT_ARCHIVED,
   MOVED_MEANWHILE,
   NO_CANDIDATE,
   NO_REQUIREMENT,
@@ -89,9 +90,11 @@ describe('SubmissionsService', () => {
       },
       candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
       requirement: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValue({ id: REQUIREMENT, status: 'OPEN' }),
+        findFirst: vi.fn().mockResolvedValue({
+          id: REQUIREMENT,
+          status: 'OPEN',
+          client: { archivedAt: null },
+        }),
       },
       $transaction: vi.fn((arg: unknown) =>
         Array.isArray(arg)
@@ -194,9 +197,11 @@ describe('SubmissionsService', () => {
       const own = {
         candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
         requirement: {
-          findFirst: vi
-            .fn()
-            .mockResolvedValue({ id: REQUIREMENT, status: 'OPEN' }),
+          findFirst: vi.fn().mockResolvedValue({
+            id: REQUIREMENT,
+            status: 'OPEN',
+            client: { archivedAt: null },
+          }),
         },
         submission: {
           findFirst: vi.fn().mockResolvedValue(null),
@@ -245,6 +250,7 @@ describe('SubmissionsService', () => {
       prisma.requirement.findFirst.mockResolvedValueOnce({
         id: REQUIREMENT,
         status: 'ON_HOLD',
+        client: { archivedAt: null },
       });
       await expect(
         service.create(as('BOSS'), {
@@ -252,6 +258,21 @@ describe('SubmissionsService', () => {
           requirementId: REQUIREMENT,
         }),
       ).rejects.toThrow(new BadRequestException(NOT_OPEN));
+    });
+
+    it('refuses a requirement whose client is archived (400)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({
+        id: REQUIREMENT,
+        status: 'OPEN',
+        client: { archivedAt: new Date('2026-10-01T00:00:00Z') },
+      });
+      await expect(
+        service.create(as('BOSS'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new BadRequestException(CLIENT_ARCHIVED));
+      expect(prisma.submission.create).not.toHaveBeenCalled();
     });
 
     it('refuses a second submission of the same pair, also when it races (409)', async () => {

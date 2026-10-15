@@ -36,6 +36,7 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 export const NO_CANDIDATE = 'Choose one of your candidates.';
 export const NO_REQUIREMENT = 'Choose a requirement you work on.';
 export const NOT_OPEN = 'This requirement is not open.';
+export const CLIENT_ARCHIVED = 'This job’s client is archived.';
 export const ALREADY_SUBMITTED =
   'This candidate is already in the pipeline for this requirement.';
 export { MOVED_MEANWHILE };
@@ -114,8 +115,9 @@ export class SubmissionsService {
   /**
    * Puts a candidate forward for a requirement at `INTERESTED`, owned by the caller, and writes
    * the first stage-log row (null → Interested) with it. The candidate and the requirement must
-   * be active and in the caller's scope, and the requirement open (else 400). One submission per
-   * candidate per requirement, whoever owns the first (409). Pass a transaction client as `db`
+   * be active and in the caller's scope, the requirement open and its client not archived (else
+   * 400). One submission per candidate per requirement, whoever owns the first (409). Pass a
+   * transaction client as `db`
    * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-054),
    * and a `note` to put on the first log row.
    */
@@ -144,9 +146,16 @@ export class SubmissionsService {
           { archivedAt: null },
         ],
       },
-      select: { id: true, status: true },
+      select: {
+        id: true,
+        status: true,
+        client: { select: { archivedAt: true } },
+      },
     });
     if (!requirement) throw new BadRequestException(NO_REQUIREMENT);
+    if (requirement.client.archivedAt) {
+      throw new BadRequestException(CLIENT_ARCHIVED);
+    }
     if (requirement.status !== 'OPEN') {
       throw new BadRequestException(NOT_OPEN);
     }

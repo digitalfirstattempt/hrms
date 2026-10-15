@@ -8,6 +8,7 @@ import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 const ALREADY_SUBMITTED =
   'This candidate is already in the pipeline for this requirement.';
 const NOT_OPEN = 'This requirement is not open.';
+const CLIENT_ARCHIVED = 'This job’s client is archived.';
 const NO_REQUIREMENT = 'Choose a requirement you work on.';
 const CANDIDATE_PHONE_TAKEN =
   'A candidate with this phone number already exists.';
@@ -309,6 +310,36 @@ describe('Lead assign (e2e)', () => {
         }),
       ).toBe(0);
       // And the open one still works.
+      await assign(managerCookie, lead.id, requirement.id).expect(200);
+    });
+
+    it('refuses a requirement whose client is archived (400), leaving the lead unconverted', async () => {
+      const { manager, managerCookie, bossCookie, requirement } = await org();
+      const archivedClient = await prisma.client.create({
+        data: {
+          name: `${uniqueName()} Mills`,
+          managerId: manager.id,
+          createdById: manager.id,
+        },
+        select: { id: true },
+      });
+      const job = await addRequirement(archivedClient.id, manager.id);
+      await post(bossCookie, `/clients/${archivedClient.id}/archive`).expect(
+        200,
+      );
+      const lead = await addLead(managerCookie);
+      const res = await assign(managerCookie, lead.id, job.id);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(CLIENT_ARCHIVED);
+      // The conversion rolled back with the refusal: no candidate, no submission.
+      expect((await leadOf(managerCookie, lead.id)).candidate).toBeNull();
+      expect(
+        await prisma.candidate.count({ where: { phone: lead.phone } }),
+      ).toBe(0);
+      expect(
+        await prisma.submission.count({ where: { requirementId: job.id } }),
+      ).toBe(0);
+      // The same lead still goes to a job of an active client.
       await assign(managerCookie, lead.id, requirement.id).expect(200);
     });
 
