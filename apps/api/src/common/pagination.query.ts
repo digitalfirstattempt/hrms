@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@fa/shared';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -15,11 +15,12 @@ import {
  * add their own filters. Services read `skip`/`take` from `pageArgs`.
  */
 export class PaginationQuery {
-  @ApiPropertyOptional({ minimum: 1, default: 1 })
+  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE, default: 1 })
   @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'Page must be a whole number.' })
   @Min(1, { message: 'Page must be 1 or more.' })
+  @Max(MAX_PAGE, { message: `Page can be at most ${MAX_PAGE}.` })
   page: number = 1;
 
   @ApiPropertyOptional({
