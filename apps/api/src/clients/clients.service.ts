@@ -4,13 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isOwner, MANAGEMENT_ROLES } from '@fa/shared';
+import { isOwner, MANAGEMENT_ROLES, type ClientStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { ClientChangePage } from './dto/client-change.response.js';
 import type { ClientPage, ClientResponse } from './dto/client.response.js';
 import type { CreateClientDto } from './dto/create-client.dto.js';
 import type { ClientSort, ListClientsQuery } from './dto/list-clients.query.js';
@@ -57,6 +58,9 @@ const ORDER_BY: Record<ClientSort, Prisma.ClientOrderByWithRelationInput> = {
 };
 
 const NOT_FOUND = 'This client was not found.';
+
+/** A person on a change row, the shape of `ClientManager`. */
+const PERSON = { select: { id: true, name: true } } as const;
 
 /** `CLI-0001`, `cli 12`, `0001` or `12` → the code number; anything else → `null`. */
 export function parseClientCode(q: string): number | null {
@@ -151,14 +155,26 @@ export class ClientsService {
     const managerId = managerIdFor(caller, dto.managerId);
     await this.assertActiveManager(managerId);
     const { closingDate, ...fields } = dto;
-    const row = await this.prisma.client.create({
-      data: {
-        ...fields,
-        managerId,
-        createdById: caller.id,
-        closingDate: toDbDate(closingDate),
-      },
-      select: CLIENT_SELECT,
+    // The first change row (null -> manager and status) is written with the client (D-062).
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.client.create({
+        data: {
+          ...fields,
+          managerId,
+          createdById: caller.id,
+          closingDate: toDbDate(closingDate),
+        },
+        select: CLIENT_SELECT,
+      });
+      await tx.clientChange.create({
+        data: {
+          clientId: created.id,
+          toManagerId: managerId,
+          toStatus: created.status,
+          changedById: caller.id,
+        },
+      });
+      return created;
     });
     return toResponse(row);
   }
@@ -174,12 +190,86 @@ export class ClientsService {
       await this.assertActiveManager(managerId);
     }
     const { closingDate, ...fields } = dto;
-    const row = await this.prisma.client.update({
-      where: { id },
-      data: { ...fields, managerId, closingDate: toDbDate(closingDate) },
-      select: CLIENT_SELECT,
+    const row = await this.prisma.$transaction(async (tx) => {
+      // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
+      // the same `from` (the same reason as `EmployeesService.setSalary`).
+      const [before] = await tx.$queryRaw<
+        { managerId: string; status: ClientStatus }[]
+      >`
+        SELECT "managerId", "status" FROM "clients"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!before) throw new NotFoundException(NOT_FOUND);
+      const updated = await tx.client.update({
+        where: { id },
+        data: {
+          ...fields,
+          // Left out when the body names no manager, so an edit that runs behind another
+          // edit's lock can't write back the manager it read before waiting.
+          managerId: dto.managerId === undefined ? undefined : managerId,
+          closingDate: toDbDate(closingDate),
+        },
+        select: CLIENT_SELECT,
+      });
+      // Only a different manager or status is a change worth a row (D-062).
+      if (
+        updated.manager.id !== before.managerId ||
+        updated.status !== before.status
+      ) {
+        await tx.clientChange.create({
+          data: {
+            clientId: id,
+            fromManagerId: before.managerId,
+            toManagerId: updated.manager.id,
+            fromStatus: before.status,
+            toStatus: updated.status,
+            changedById: caller.id,
+          },
+        });
+      }
+      return updated;
     });
     return toResponse(row);
+  }
+
+  /** The manager and status log of one client in scope, newest first, paginated (D-062). */
+  async changes(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<ClientChangePage> {
+    const client = await this.prisma.client.findFirst({
+      where: { AND: [{ id }, clientScope(caller)] },
+      select: { id: true },
+    });
+    if (!client) throw new NotFoundException(NOT_FOUND);
+    const where: Prisma.ClientChangeWhereInput = { clientId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.clientChange.findMany({
+        where,
+        select: {
+          id: true,
+          fromManager: PERSON,
+          toManager: PERSON,
+          fromStatus: true,
+          toStatus: true,
+          changedBy: PERSON,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.clientChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, ...row }) => ({
+        ...row,
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /** Archives a client (never deletes). Its contacts stay as they are. */

@@ -276,6 +276,22 @@ export interface paths {
         patch: operations["RequirementsController_update"];
         trace?: never;
     };
+    "/requirements/{id}/assignment-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_assignmentChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/archive": {
         parameters: {
             query?: never;
@@ -594,6 +610,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["ClientsController_update"];
+        trace?: never;
+    };
+    "/clients/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/clients/{id}/archive": {
@@ -2065,6 +2097,22 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        AssignmentChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "ASSIGNED" | "REMOVED";
+            user: components["schemas"]["AssigneeSummary"];
+            changedBy: components["schemas"]["AssigneeSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AssignmentChangePage: {
+            items: components["schemas"]["AssignmentChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         CreateRequirementDto: {
             /** Format: uuid */
             clientId: string;
@@ -2418,6 +2466,25 @@ export interface components {
         };
         ClientPage: {
             items: components["schemas"]["ClientResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            fromManager: components["schemas"]["ClientManager"] | null;
+            toManager: components["schemas"]["ClientManager"];
+            /** @enum {string|null} */
+            fromStatus: "ACTIVE" | "ON_HOLD" | "CLOSED" | null;
+            /** @enum {string} */
+            toStatus: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientChangePage: {
+            items: components["schemas"]["ClientChangeResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -4500,6 +4567,39 @@ export interface operations {
             };
         };
     };
+    RequirementsController_assignmentChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     RequirementsController_archive: {
         parameters: {
             query?: never;
@@ -5451,6 +5551,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientChangePage"];
+                };
             };
             /** @description Not found or outside your clients. */
             404: {

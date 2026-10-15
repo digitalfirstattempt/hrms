@@ -64,6 +64,12 @@ enum RequirementPriority {
   HIGH
 }
 
+/// What happened to a person on a requirement. Matches REQUIREMENT_ASSIGNMENT_ACTIONS in @fa/shared.
+enum RequirementAssignmentAction {
+  ASSIGNED
+  REMOVED
+}
+
 enum InterviewStatus {
   SCHEDULED
   COMPLETED
@@ -137,54 +143,59 @@ model User {
   meetingInvites    MeetingAttendee[] @relation("MeetingAttendeeUser")
   notifications     Notification[]    @relation("NotificationRecipient")
 
-  managedClients         Client[]                @relation("ClientManager")
-  createdClients         Client[]                @relation("ClientCreatedBy")
-  createdRequirements    Requirement[]           @relation("RequirementCreatedBy")
-  requirementAssignments RequirementAssignment[] @relation("AssignmentUser")
-  assignmentsMade        RequirementAssignment[] @relation("AssignmentAssignedBy")
-  ownedCandidates        Candidate[]             @relation("CandidateOwner")
-  ownedSubmissions       Submission[]            @relation("SubmissionOwner")
-  stageChanges           SubmissionStageChange[] @relation("StageChangeBy")
-  createdInterviews      Interview[]             @relation("InterviewCreatedBy")
-  createdJoinings        Joining[]               @relation("JoiningCreatedBy")
-  interviewChanges       InterviewChange[]       @relation("InterviewChangeBy")
-  joiningChanges         JoiningChange[]         @relation("JoiningChangeBy")
-  salaryChanges          SalaryChange[]          @relation("SalaryChangeUser")
-  salaryChangesMade      SalaryChange[]          @relation("SalaryChangeBy")
-  userChanges            UserChange[]            @relation("UserChangeUser")
-  userChangesMade        UserChange[]            @relation("UserChangeBy")
-  userChangesFromLine    UserChange[]            @relation("UserChangeFromLine")
-  userChangesToLine      UserChange[]            @relation("UserChangeToLine")
-  employeeDocuments      EmployeeDocument[]      @relation("EmployeeDocumentOwner")
-  documentsUploaded      EmployeeDocument[]      @relation("EmployeeDocumentUploadedBy")
-  documentsArchived      EmployeeDocument[]      @relation("EmployeeDocumentArchivedBy")
-  submittedExpenses      Expense[]               @relation("ExpenseSubmittedBy")
-  expenseStatusChanges   ExpenseStatusChange[]   @relation("ExpenseStatusChangeBy")
-  announcements          Announcement[]          @relation("AnnouncementCreatedBy")
-  pollVotes              AnnouncementPollVote[]  @relation("AnnouncementPollVoter")
-  dailyFeedback          DailyFeedback[]         @relation("FeedbackAuthor")
-  feedbackReviewed       DailyFeedback[]         @relation("FeedbackReviewedBy")
-  payslips               Payslip[]               @relation("PayslipEmployee")
-  payslipsGenerated      Payslip[]               @relation("PayslipGeneratedBy")
-  payslipsVoided         PayslipVoid[]           @relation("PayslipVoidedBy")
-  createdInvoices        Invoice[]               @relation("InvoiceCreatedBy")
-  invoicesVoided         InvoiceVoid[]           @relation("InvoiceVoidedBy")
-  companySettingsEdits   CompanySettings[]       @relation("CompanySettingsUpdatedBy")
-  paymentsRecorded       Payment[]               @relation("PaymentRecordedBy")
-  paymentsReversed       PaymentReversal[]       @relation("PaymentReversedBy")
-  ownedLeads             Lead[]                  @relation("LeadOwner")
-  ownedVendors           Vendor[]                @relation("VendorOwner")
-  createdVendors         Vendor[]                @relation("VendorCreatedBy")
-  vendorAssignmentsMade  VendorRequirement[]     @relation("VendorRequirementAssignedBy")
-  vendorLoginsMade       VendorUser[]            @relation("VendorUserCreatedBy")
-  convertedLeads         Lead[]                  @relation("LeadConvertedBy")
-  attendanceDays         AttendanceDay[]         @relation("AttendanceUser")
-  leaveRequests          LeaveRequest[]          @relation("LeaveRequester")
-  leaveStatusChanges     LeaveStatusChange[]     @relation("LeaveStatusChangeBy")
-  performanceTargets     PerformanceTarget[]     @relation("PerformanceTargetUser")
-  performanceTargetsSet  PerformanceTarget[]     @relation("PerformanceTargetSetBy")
-  rewardsReceived        PerformanceReward[]     @relation("PerformanceRewardRecipient")
-  rewardsGranted         PerformanceReward[]     @relation("PerformanceRewardGrantedBy")
+  managedClients         Client[]                      @relation("ClientManager")
+  createdClients         Client[]                      @relation("ClientCreatedBy")
+  createdRequirements    Requirement[]                 @relation("RequirementCreatedBy")
+  requirementAssignments RequirementAssignment[]       @relation("AssignmentUser")
+  assignmentsMade        RequirementAssignment[]       @relation("AssignmentAssignedBy")
+  clientChangesMade      ClientChange[]                @relation("ClientChangeBy")
+  clientsHandedOver      ClientChange[]                @relation("ClientChangeFromManager")
+  clientsTakenOver       ClientChange[]                @relation("ClientChangeToManager")
+  assignmentChanges      RequirementAssignmentChange[] @relation("AssignmentChangeUser")
+  assignmentChangesMade  RequirementAssignmentChange[] @relation("AssignmentChangeBy")
+  ownedCandidates        Candidate[]                   @relation("CandidateOwner")
+  ownedSubmissions       Submission[]                  @relation("SubmissionOwner")
+  stageChanges           SubmissionStageChange[]       @relation("StageChangeBy")
+  createdInterviews      Interview[]                   @relation("InterviewCreatedBy")
+  createdJoinings        Joining[]                     @relation("JoiningCreatedBy")
+  interviewChanges       InterviewChange[]             @relation("InterviewChangeBy")
+  joiningChanges         JoiningChange[]               @relation("JoiningChangeBy")
+  salaryChanges          SalaryChange[]                @relation("SalaryChangeUser")
+  salaryChangesMade      SalaryChange[]                @relation("SalaryChangeBy")
+  userChanges            UserChange[]                  @relation("UserChangeUser")
+  userChangesMade        UserChange[]                  @relation("UserChangeBy")
+  userChangesFromLine    UserChange[]                  @relation("UserChangeFromLine")
+  userChangesToLine      UserChange[]                  @relation("UserChangeToLine")
+  employeeDocuments      EmployeeDocument[]            @relation("EmployeeDocumentOwner")
+  documentsUploaded      EmployeeDocument[]            @relation("EmployeeDocumentUploadedBy")
+  documentsArchived      EmployeeDocument[]            @relation("EmployeeDocumentArchivedBy")
+  submittedExpenses      Expense[]                     @relation("ExpenseSubmittedBy")
+  expenseStatusChanges   ExpenseStatusChange[]         @relation("ExpenseStatusChangeBy")
+  announcements          Announcement[]                @relation("AnnouncementCreatedBy")
+  pollVotes              AnnouncementPollVote[]        @relation("AnnouncementPollVoter")
+  dailyFeedback          DailyFeedback[]               @relation("FeedbackAuthor")
+  feedbackReviewed       DailyFeedback[]               @relation("FeedbackReviewedBy")
+  payslips               Payslip[]                     @relation("PayslipEmployee")
+  payslipsGenerated      Payslip[]                     @relation("PayslipGeneratedBy")
+  payslipsVoided         PayslipVoid[]                 @relation("PayslipVoidedBy")
+  createdInvoices        Invoice[]                     @relation("InvoiceCreatedBy")
+  invoicesVoided         InvoiceVoid[]                 @relation("InvoiceVoidedBy")
+  companySettingsEdits   CompanySettings[]             @relation("CompanySettingsUpdatedBy")
+  paymentsRecorded       Payment[]                     @relation("PaymentRecordedBy")
+  paymentsReversed       PaymentReversal[]             @relation("PaymentReversedBy")
+  ownedLeads             Lead[]                        @relation("LeadOwner")
+  ownedVendors           Vendor[]                      @relation("VendorOwner")
+  createdVendors         Vendor[]                      @relation("VendorCreatedBy")
+  vendorAssignmentsMade  VendorRequirement[]           @relation("VendorRequirementAssignedBy")
+  vendorLoginsMade       VendorUser[]                  @relation("VendorUserCreatedBy")
+  convertedLeads         Lead[]                        @relation("LeadConvertedBy")
+  attendanceDays         AttendanceDay[]               @relation("AttendanceUser")
+  leaveRequests          LeaveRequest[]                @relation("LeaveRequester")
+  leaveStatusChanges     LeaveStatusChange[]           @relation("LeaveStatusChangeBy")
+  performanceTargets     PerformanceTarget[]           @relation("PerformanceTargetUser")
+  performanceTargetsSet  PerformanceTarget[]           @relation("PerformanceTargetSetBy")
+  rewardsReceived        PerformanceReward[]           @relation("PerformanceRewardRecipient")
+  rewardsGranted         PerformanceReward[]           @relation("PerformanceRewardGrantedBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -312,11 +323,38 @@ model Client {
   requirements Requirement[]
   contacts     ClientContact[]
   invoices     Invoice[]
+  changes      ClientChange[]
 
   @@index([managerId])
   @@index([createdById])
   @@index([status])
   @@map("clients")
+}
+
+/// Audit log: one row per change of a client's manager or status, and the first row when it is created (T-208, D-062).
+model ClientChange {
+  id            String        @id @default(uuid())
+  clientId      String
+  /// Null on the first row, when the client is created.
+  fromManagerId String?
+  toManagerId   String
+  /// Null on the first row, when the client is created.
+  fromStatus    ClientStatus?
+  toStatus      ClientStatus
+  changedById   String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  client      Client @relation(fields: [clientId], references: [id])
+  fromManager User?  @relation("ClientChangeFromManager", fields: [fromManagerId], references: [id])
+  toManager   User   @relation("ClientChangeToManager", fields: [toManagerId], references: [id])
+  changedBy   User   @relation("ClientChangeBy", fields: [changedById], references: [id])
+
+  @@index([clientId])
+  @@index([fromManagerId])
+  @@index([toManagerId])
+  @@index([changedById])
+  @@map("client_changes")
 }
 
 /// A person at a client that First Attempt deals with. Follows its client's data scope.
@@ -360,12 +398,14 @@ model Requirement {
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 
-  client            Client                  @relation(fields: [clientId], references: [id])
-  createdBy         User                    @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  client            Client                        @relation(fields: [clientId], references: [id])
+  createdBy         User                          @relation("RequirementCreatedBy", fields: [createdById], references: [id])
   assignments       RequirementAssignment[]
   submissions       Submission[]
   /// Vendors this requirement is shared with (T-705, D-051).
   vendorAssignments VendorRequirement[]
+  /// Who was put on and taken off this requirement (T-208, D-062).
+  assignmentChanges RequirementAssignmentChange[]
 
   @@index([clientId])
   @@index([createdById])
@@ -392,6 +432,27 @@ model RequirementAssignment {
   @@index([userId])
   @@index([assignedById])
   @@map("requirement_assignments")
+}
+
+/// Audit log: one row per person put on or taken off a requirement, so a removal leaves a trail although the assignment row is deleted (T-208, D-062).
+model RequirementAssignmentChange {
+  id            String                      @id @default(uuid())
+  requirementId String
+  /// The TL or recruiter who was put on or taken off.
+  userId        String
+  action        RequirementAssignmentAction
+  changedById   String
+  createdAt     DateTime                    @default(now())
+  updatedAt     DateTime                    @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  user        User        @relation("AssignmentChangeUser", fields: [userId], references: [id])
+  changedBy   User        @relation("AssignmentChangeBy", fields: [changedById], references: [id])
+
+  @@index([requirementId])
+  @@index([userId])
+  @@index([changedById])
+  @@map("requirement_assignment_changes")
 }
 
 /// One record per person. Phone and email are unique so duplicates are rejected.

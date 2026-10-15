@@ -19,6 +19,8 @@ const MANAGER = { id: id(2), role: 'MANAGER' as const, reportsToId: id(1) };
 
 const row = {
   id: id(10),
+  status: 'ACTIVE' as const,
+  manager: { id: id(5), name: 'Deepa' },
   closingDate: null,
   contacts: [],
   archivedAt: null,
@@ -70,6 +72,8 @@ describe('ClientsService rules', () => {
   let userFindFirst: ReturnType<typeof vi.fn>;
   let create: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
+  let changeCreate: ReturnType<typeof vi.fn>;
+  let queryRaw: ReturnType<typeof vi.fn>;
   let service: ClientsService;
 
   beforeEach(() => {
@@ -77,9 +81,20 @@ describe('ClientsService rules', () => {
     userFindFirst = vi.fn();
     create = vi.fn().mockResolvedValue(row);
     update = vi.fn().mockResolvedValue(row);
+    changeCreate = vi.fn();
+    // The locked read inside `update`: the manager and status before the edit.
+    queryRaw = vi
+      .fn()
+      .mockResolvedValue([{ managerId: id(5), status: 'ACTIVE' }]);
+    const tx = {
+      client: { create, update },
+      clientChange: { create: changeCreate },
+      $queryRaw: queryRaw,
+    };
     const prisma = {
-      client: { findFirst: clientFindFirst, create, update },
+      client: { findFirst: clientFindFirst },
       user: { findFirst: userFindFirst },
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     } as unknown as PrismaService;
     service = new ClientsService(prisma);
   });
@@ -131,6 +146,57 @@ describe('ClientsService rules', () => {
       }),
     );
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('writes the first change row with the client, in the same transaction', async () => {
+    userFindFirst.mockResolvedValueOnce({ id: MANAGER.id });
+    await service.create(MANAGER, { name: 'Deepa Textiles' });
+    expect(changeCreate).toHaveBeenCalledWith({
+      data: {
+        clientId: id(10),
+        toManagerId: MANAGER.id,
+        toStatus: 'ACTIVE',
+        changedById: MANAGER.id,
+      },
+    });
+  });
+
+  it('logs a changed manager and status with from and to, by the caller', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+    userFindFirst.mockResolvedValueOnce({ id: id(6) });
+    update.mockResolvedValueOnce({
+      ...row,
+      status: 'ON_HOLD',
+      manager: { id: id(6), name: 'Deepa' },
+    });
+    await service.update(BOSS, id(10), { managerId: id(6), status: 'ON_HOLD' });
+    expect(changeCreate).toHaveBeenCalledWith({
+      data: {
+        clientId: id(10),
+        fromManagerId: id(5),
+        toManagerId: id(6),
+        fromStatus: 'ACTIVE',
+        toStatus: 'ON_HOLD',
+        changedById: BOSS.id,
+      },
+    });
+  });
+
+  it('writes no change row when only other fields change', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+    await service.update(BOSS, id(10), { name: 'Deepa Traders' });
+    expect(update).toHaveBeenCalled();
+    expect(changeCreate).not.toHaveBeenCalled();
+  });
+
+  it('a client archived before the lock is a 404 and nothing is written', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+    queryRaw.mockResolvedValueOnce([]);
+    await expect(
+      service.update(BOSS, id(10), { name: 'Deepa' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
+    expect(changeCreate).not.toHaveBeenCalled();
   });
 
   it('checks a new manager only when it changes', async () => {

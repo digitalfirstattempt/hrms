@@ -128,6 +128,7 @@ describe('Clients (e2e)', () => {
     const owned = {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
+    await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.clientContact.deleteMany({ where: { client: owned } });
     await prisma.client.deleteMany({ where: owned });
     // Lowest rung first: reportsToId restricts deletes.
@@ -239,8 +240,8 @@ describe('Clients (e2e)', () => {
         items: [{ id: mine.id, manager: { id: manager.id } }],
       });
       await get(tl, `/clients/${mine.id}`).then((r) => r.expect(200));
-      const contacts = await get(tl, `/clients/${mine.id}/contacts`).then(
-        (r) => r.expect(200),
+      const contacts = await get(tl, `/clients/${mine.id}/contacts`).then((r) =>
+        r.expect(200),
       );
       expect(contacts.body.total).toBe(1);
 
@@ -547,6 +548,180 @@ describe('Clients (e2e)', () => {
       await send(accounts, 'post', `/clients/${theirs.id}/archive`).then((r) =>
         r.expect(403),
       );
+    });
+  });
+
+  describe('GET /clients/:id/changes (T-208, D-062)', () => {
+    /** The change rows straight from the database, oldest first. */
+    const rows = (clientId: string) =>
+      prisma.clientChange.findMany({
+        where: { clientId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+
+    it('writes the first row when the client is created, by the caller', async () => {
+      const { boss, manager } = await org();
+      const res = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        managerId: manager.id,
+      }).then((r) => r.expect(201));
+      expect(await rows(res.body.id)).toMatchObject([
+        {
+          fromManagerId: null,
+          toManagerId: manager.id,
+          fromStatus: null,
+          toStatus: 'ACTIVE',
+          changedById: boss.id,
+        },
+      ]);
+      const log = await get(boss, `/clients/${res.body.id}/changes`).then((r) =>
+        r.expect(200),
+      );
+      expect(log.body).toMatchObject({ total: 1, page: 1 });
+      expect(log.body.items[0]).toMatchObject({
+        fromManager: null,
+        toManager: { id: manager.id, name: 'Deepa' },
+        fromStatus: null,
+        toStatus: 'ACTIVE',
+        changedBy: { id: boss.id },
+      });
+    });
+
+    it('a change of manager or status is one row with who, when, from and to; other edits write none', async () => {
+      const { boss, manager, otherManager } = await org();
+      const created = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      const path = `/clients/${created.body.id}`;
+
+      await send(manager, 'patch', path, { status: 'ON_HOLD' }).then((r) =>
+        r.expect(200),
+      );
+      // A name edit and a status sent as it already is change neither.
+      await send(manager, 'patch', path, {
+        name: uniqueName(),
+        status: 'ON_HOLD',
+        city: 'Pune',
+      }).then((r) => r.expect(200));
+      await send(boss, 'patch', path, {
+        managerId: otherManager.id,
+        status: 'CLOSED',
+      }).then((r) => r.expect(200));
+
+      expect(await rows(created.body.id)).toMatchObject([
+        { fromManagerId: null, toManagerId: manager.id, toStatus: 'ACTIVE' },
+        {
+          fromManagerId: manager.id,
+          toManagerId: manager.id,
+          fromStatus: 'ACTIVE',
+          toStatus: 'ON_HOLD',
+          changedById: manager.id,
+        },
+        {
+          fromManagerId: manager.id,
+          toManagerId: otherManager.id,
+          fromStatus: 'ON_HOLD',
+          toStatus: 'CLOSED',
+          changedById: boss.id,
+        },
+      ]);
+
+      const log = await get(boss, `${path}/changes`).then((r) => r.expect(200));
+      expect(log.body.total).toBe(3);
+      // Newest first.
+      expect(log.body.items[0]).toMatchObject({
+        fromManager: { id: manager.id },
+        toManager: { id: otherManager.id },
+        fromStatus: 'ON_HOLD',
+        toStatus: 'CLOSED',
+        changedBy: { id: boss.id },
+      });
+      expect(log.body.items[2].fromManager).toBeNull();
+      const second = await get(boss, `${path}/changes?page=2&pageSize=2`).then(
+        (r) => r.expect(200),
+      );
+      expect(second.body).toMatchObject({ total: 3, page: 2, pageSize: 2 });
+      expect(second.body.items).toHaveLength(1);
+    });
+
+    it('a refused edit writes no row', async () => {
+      const { manager, otherManager } = await org();
+      const created = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      const path = `/clients/${created.body.id}`;
+      // 403 (a Manager naming another manager) and 400 (a bad status) both leave the log alone.
+      await send(manager, 'patch', path, { managerId: otherManager.id }).then(
+        (r) => r.expect(403),
+      );
+      await send(manager, 'patch', path, { status: 'GONE' }).then((r) =>
+        r.expect(400),
+      );
+      expect(await rows(created.body.id)).toHaveLength(1);
+    });
+
+    it('stays readable after the client is archived; archiving is no manager or status change', async () => {
+      const { manager } = await org();
+      const created = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      await send(manager, 'post', `/clients/${created.body.id}/archive`).then(
+        (r) => r.expect(200),
+      );
+      const log = await get(
+        manager,
+        `/clients/${created.body.id}/changes`,
+      ).then((r) => r.expect(200));
+      expect(log.body.total).toBe(1);
+    });
+
+    it('follows the client scope and roles: TL and Accounts read, another Manager 404, Recruiter 403', async () => {
+      const { boss, manager, otherManager, tl, accounts } = await org();
+      const recruiter = await createDeepa('RECRUITER', tl.id);
+      const created = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      const path = `/clients/${created.body.id}/changes`;
+      for (const reader of [boss, manager, tl, accounts]) {
+        const res = await get(reader, path).then((r) => r.expect(200));
+        expect(res.body.total).toBe(1);
+      }
+      await get(otherManager, path).then((r) => r.expect(404));
+      await get(recruiter, path).then((r) => r.expect(403));
+      await get(manager, `/clients/${randomUUID()}/changes`).then((r) =>
+        r.expect(404),
+      );
+      await get(manager, '/clients/not-a-uuid/changes').then((r) =>
+        r.expect(400),
+      );
+      await get(manager, `${path}?pageSize=0`).then((r) => r.expect(400));
+    });
+
+    it('two edits at once each log their own from and to', async () => {
+      const { boss, manager, otherManager } = await org();
+      const created = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        managerId: manager.id,
+      }).then((r) => r.expect(201));
+      const path = `/clients/${created.body.id}`;
+      const [a, b] = await Promise.all([
+        send(boss, 'patch', path, { status: 'ON_HOLD' }),
+        send(boss, 'patch', path, { managerId: otherManager.id }),
+      ]);
+      await Promise.all([a.expect(200), b.expect(200)]);
+      const [, ...edits] = await rows(created.body.id);
+      expect(edits).toHaveLength(2);
+      // Whichever edit won the lock ran first; the second starts where the first ended.
+      const first = edits.find(
+        (e) => e.fromStatus === 'ACTIVE' && e.fromManagerId === manager.id,
+      )!;
+      const second = edits.find((e) => e !== first)!;
+      expect(second.fromStatus).toBe(first.toStatus);
+      expect(second.fromManagerId).toBe(first.toManagerId);
+      expect(second).toMatchObject({
+        toStatus: 'ON_HOLD',
+        toManagerId: otherManager.id,
+      });
     });
   });
 

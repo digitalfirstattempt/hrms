@@ -11,6 +11,7 @@ export type ClientListParams = NonNullable<operations["ClientsController_list"][
 export type ClientContact = components["schemas"]["ClientContactResponse"];
 export type CreateContactBody = components["schemas"]["CreateClientContactDto"];
 export type UpdateContactBody = components["schemas"]["UpdateClientContactDto"];
+export type ClientChange = components["schemas"]["ClientChangeResponse"];
 
 /**
  * Every key of this module starts with the slug, so one invalidation refreshes the list, the open
@@ -32,6 +33,16 @@ export function useClient(id: string) {
   return useQuery({
     queryKey: [CLIENTS, "detail", id],
     queryFn: () => unwrap(api.GET("/clients/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** One page of a client's manager and status log, newest first (`GET /clients/:id/changes`, D-062). */
+export function useClientChanges(id: string, page: number) {
+  return useQuery({
+    // Starts with the slug, so saving the client (which can add a row) refreshes the log.
+    queryKey: [CLIENTS, "changes", id, page],
+    queryFn: () => unwrap(api.GET("/clients/{id}/changes", { params: { path: { id }, query: { page } } })),
+    placeholderData: keepPreviousData,
   });
 }
 

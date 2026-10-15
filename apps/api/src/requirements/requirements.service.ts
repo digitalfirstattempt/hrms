@@ -15,10 +15,11 @@ import {
   requirementScope,
   userEditScope,
 } from '../common/data-scope.js';
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import type { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import type { ListRequirementsQuery } from './dto/list-requirements.query.js';
@@ -297,6 +298,14 @@ export class RequirementsService {
         await tx.requirementAssignment.create({
           data: { requirementId: id, userId: user.id, assignedById: caller.id },
         });
+        await tx.requirementAssignmentChange.create({
+          data: {
+            requirementId: id,
+            userId: user.id,
+            action: 'ASSIGNED',
+            changedById: caller.id,
+          },
+        });
       } catch (error) {
         // The same person assigned twice at once: the unique (requirement, user) index stops it.
         if (isUniqueViolation(error)) {
@@ -308,7 +317,10 @@ export class RequirementsService {
     return this.read(caller, id);
   }
 
-  /** Takes someone off a requirement: deletes the assignment row (D-015). */
+  /**
+   * Takes someone off a requirement: deletes the assignment row (D-015) and writes the
+   * `REMOVED` trail row in the same transaction (D-062), so who removed whom is not lost.
+   */
   async unassign(
     caller: Caller,
     id: string,
@@ -322,10 +334,67 @@ export class RequirementsService {
     if (!assignment) {
       throw new NotFoundException('This assignment was not found.');
     }
-    await this.prisma.requirementAssignment.delete({
-      where: { id: assignment.id },
+    await this.prisma.$transaction(async (tx) => {
+      // A second removal at once finds no row: `deleteMany` says so, and only one trail row is written.
+      const { count } = await tx.requirementAssignment.deleteMany({
+        where: { id: assignment.id },
+      });
+      if (count === 0) {
+        throw new NotFoundException('This assignment was not found.');
+      }
+      await tx.requirementAssignmentChange.create({
+        data: {
+          requirementId: id,
+          userId,
+          action: 'REMOVED',
+          changedById: caller.id,
+        },
+      });
     });
     return this.read(caller, id);
+  }
+
+  /**
+   * Who was put on and taken off one requirement in scope, newest first, paginated (D-062).
+   * A removed person's assignment row is gone; this is where the removal is kept.
+   */
+  async assignmentChanges(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<AssignmentChangePage> {
+    const requirement = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id }, requirementScope(caller)] },
+      select: { id: true },
+    });
+    if (!requirement) throw new NotFoundException(NOT_FOUND);
+    const where: Prisma.RequirementAssignmentChangeWhereInput = {
+      requirementId: id,
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.requirementAssignmentChange.findMany({
+        where,
+        select: {
+          id: true,
+          action: true,
+          user: STAFF_SELECT,
+          changedBy: STAFF_SELECT,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.requirementAssignmentChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, ...row }) => ({
+        ...row,
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /**

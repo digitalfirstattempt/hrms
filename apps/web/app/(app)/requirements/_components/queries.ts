@@ -9,6 +9,7 @@ export type CreateRequirementBody = components["schemas"]["CreateRequirementDto"
 export type UpdateRequirementBody = components["schemas"]["UpdateRequirementDto"];
 export type RequirementListParams = NonNullable<operations["RequirementsController_list"]["parameters"]["query"]>;
 export type Employee = components["schemas"]["EmployeeResponse"];
+export type AssignmentChange = components["schemas"]["AssignmentChangeResponse"];
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open requirement. */
 const REQUIREMENTS = "requirements";
@@ -27,6 +28,16 @@ export function useRequirement(id: string) {
   return useQuery({
     queryKey: [REQUIREMENTS, "detail", id],
     queryFn: () => unwrap(api.GET("/requirements/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** One page of who was put on and taken off a requirement, newest first (`GET /requirements/:id/assignment-changes`, D-062). */
+export function useAssignmentChanges(id: string, page: number) {
+  return useQuery({
+    // Starts with the slug, so an assign or remove refreshes the trail.
+    queryKey: [REQUIREMENTS, "assignment-changes", id, page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/assignment-changes", { params: { path: { id }, query: { page } } })),
+    placeholderData: keepPreviousData,
   });
 }
 
