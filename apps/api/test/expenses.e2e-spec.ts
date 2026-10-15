@@ -307,6 +307,33 @@ describe('Expenses (e2e)', () => {
       );
     });
 
+    it('leaves rejected expenses out of the total unless filtered to rejected', async () => {
+      const { manager, accounts } = await org();
+      await logExpense(accounts, { ...EXPENSE, amountPaise: 10000 });
+      const rejected = await logExpense(accounts, {
+        ...EXPENSE,
+        amountPaise: 7000,
+      });
+      const cookie = await sessionFor(manager);
+      await decide(cookie, rejected.id, 'reject', {
+        note: 'No receipt attached.',
+      }).expect(200);
+
+      const list = (query: object = {}) =>
+        http()
+          .get('/api/v1/expenses')
+          .query({ pageSize: 100, ...query })
+          .set('Cookie', cookie)
+          .expect(200);
+      // Both rows are listed, but only the pending one counts as money spent.
+      const all = await list();
+      expect(all.body).toMatchObject({ total: 2, totalAmountPaise: 10000 });
+      const only = await list({ status: 'REJECTED' });
+      expect(only.body).toMatchObject({ total: 1, totalAmountPaise: 7000 });
+      const pending = await list({ status: 'PENDING' });
+      expect(pending.body).toMatchObject({ total: 1, totalAmountPaise: 10000 });
+    });
+
     it('rejects a bad filter with 400', async () => {
       const { boss } = await org();
       const cookie = await sessionFor(boss);

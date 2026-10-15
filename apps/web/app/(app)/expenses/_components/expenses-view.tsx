@@ -146,7 +146,7 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
         ) : (
           <div className="rounded-xl border bg-card">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-3">
-              <p className="text-sm text-muted-foreground">{range ? "Total for the month" : "Total"}</p>
+              <p className="text-sm text-muted-foreground">{range ? "Total for the month" : "Total"}{status ? "" : " (excluding rejected)"}</p>
               <p className="tabular text-lg font-semibold">{formatPaiseFixed(data.totalAmountPaise)}</p>
             </div>
             <Table aria-busy={isFetching}>

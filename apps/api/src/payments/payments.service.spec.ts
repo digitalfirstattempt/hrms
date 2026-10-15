@@ -29,7 +29,11 @@ function prismaWith(locked: object | undefined, extra: object = {}) {
   };
   const prisma = {
     invoice: {
-      findFirst: vi.fn().mockResolvedValue({ id: INVOICE, code: 12 }),
+      findFirst: vi.fn().mockResolvedValue({
+        id: INVOICE,
+        code: 12,
+        invoiceDate: new Date('2026-10-01T00:00:00.000Z'),
+      }),
     },
     $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
@@ -53,6 +57,57 @@ describe('PaymentsService.record', () => {
       new BadRequestException("The date received can't be in the future."),
     );
     expect(prisma.invoice.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('asks for the invoice date and refuses a date received before it', async () => {
+    const { prisma, tx } = prismaWith({
+      status: 'ISSUED',
+      totalPaise: 4_248_000,
+      settledPaise: 0,
+    });
+    await expect(
+      service(prisma).record(
+        ACCOUNTS,
+        { ...dto, receivedOn: '2026-09-30' },
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new BadRequestException(
+        "The date received can't be before the invoice date (1 Oct 2026).",
+      ),
+    );
+    expect(prisma.invoice.findFirst.mock.calls[0]?.[0].select).toMatchObject({
+      invoiceDate: true,
+    });
+    expect(tx.payment.create).not.toHaveBeenCalled();
+    expect(tx.invoice.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps a void invoice a 409 even when the date is before the invoice date', async () => {
+    const { prisma } = prismaWith({
+      status: 'VOID',
+      totalPaise: 4_248_000,
+      settledPaise: 0,
+    });
+    await expect(
+      service(prisma).record(
+        ACCOUNTS,
+        { ...dto, receivedOn: '2026-09-30' },
+        NOW,
+      ),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('allows a payment dated on the invoice date', async () => {
+    const { prisma, tx } = prismaWith({
+      status: 'ISSUED',
+      totalPaise: 4_248_000,
+      settledPaise: 0,
+    });
+    const svc = service(prisma);
+    vi.spyOn(svc, 'findOne').mockResolvedValue({} as never);
+    await svc.record(ACCOUNTS, { ...dto, receivedOn: '2026-10-01' }, NOW);
+    expect(tx.payment.create).toHaveBeenCalledTimes(1);
   });
 
   it('is 404 for an invoice outside the caller scope, with the scope in the query', async () => {

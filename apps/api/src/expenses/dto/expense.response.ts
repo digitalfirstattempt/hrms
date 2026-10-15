@@ -100,7 +100,10 @@ export class ExpensePage implements Page<ExpenseResponse> {
   @ApiProperty()
   pageSize: number;
 
-  /** Sum of `amountPaise` over every expense matching the filters, not just this page. */
+  /**
+   * Sum of `amountPaise` over every expense matching the filters, not just this page. Rejected
+   * expenses are left out unless the list is filtered to `REJECTED` (D-063).
+   */
   @ApiProperty()
   totalAmountPaise: number;
 }

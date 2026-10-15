@@ -6,7 +6,12 @@ import {
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceScope, paymentScope } from '../common/data-scope.js';
-import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import {
+  fromDbDate,
+  indiaDay,
+  sentenceDay,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -172,9 +177,9 @@ export class PaymentsService {
 
   /**
    * Records a payment (and TDS) against an issued invoice. 404 outside the caller's scope, 400
-   * for a date in the future or an amount over what is still due, 409 for a void invoice. The
-   * invoice row is locked, its due amount read, the payment written and `settledPaise` raised
-   * in one transaction.
+   * for a date in the future or before the invoice date or an amount over what is still due, 409
+   * for a void invoice. The invoice row is locked, its due amount read, the payment written and
+   * `settledPaise` raised in one transaction.
    */
   async record(
     caller: Caller,
@@ -189,7 +194,7 @@ export class PaymentsService {
     const tdsPaise = dto.tdsPaise ?? 0;
     const invoice = await this.prisma.invoice.findFirst({
       where: { AND: [{ id: dto.invoiceId }, invoiceScope(caller)] },
-      select: { id: true, code: true },
+      select: { id: true, code: true, invoiceDate: true },
     });
     if (!invoice) throw new NotFoundException('This invoice was not found.');
     const code = invoiceCode(invoice.code);
@@ -203,6 +208,14 @@ export class PaymentsService {
       if (locked.status === 'VOID') {
         throw new ConflictException(
           `${code} is void. A payment can't be recorded against it.`,
+        );
+      }
+      // After the void check, so a void invoice stays a 409 whatever the date. The invoice date
+      // never changes, so it is read before the lock.
+      const invoiceDay = fromDbDate(invoice.invoiceDate);
+      if (dto.receivedOn < invoiceDay) {
+        throw new BadRequestException(
+          `The date received can't be before the invoice date (${sentenceDay(invoiceDay)}).`,
         );
       }
       const due = locked.totalPaise - locked.settledPaise;
