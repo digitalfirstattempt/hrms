@@ -45,7 +45,7 @@ function useViewParams() {
 }
 
 /**
- * Performance (T-405, D-049): monthly targets, the leaderboard and manual rewards. A recruiter sees their own month, rank
+ * Performance (T-405, D-055): monthly targets, the leaderboard and manual rewards. A recruiter sees their own month, rank
  * and rewards; an Owner, Manager or Team Lead sees the leaderboard of their people and sets targets; the Owner and
  * Managers also give rewards. The role checks here only pick the view; the API decides who sees and does what.
  */

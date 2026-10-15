@@ -39,7 +39,7 @@ import { PerformanceService } from './performance.service.js';
 import { RewardsService } from './rewards.service.js';
 
 /**
- * Performance (T-405, D-049). Roles follow the Performance `NavItem` (Owner, Manager, TL,
+ * Performance (T-405, D-055). Roles follow the Performance `NavItem` (Owner, Manager, TL,
  * Recruiter; Accounts has none). The leaderboard and targets are for the people who run a team
  * (`TARGET_WRITE_ROLES`), a recruiter reads only their own month, and rewards are given by the
  * Owner and Managers (`REWARD_WRITE_ROLES`). Rows follow `peopleScope` and `rewardScope`.

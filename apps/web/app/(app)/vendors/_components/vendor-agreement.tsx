@@ -7,7 +7,8 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
-import { formatFileSize, saveBlob } from "@/lib/file-size";
+import { formatFileSize } from "@/lib/file-size";
+import { saveBlob } from "@/lib/save-blob";
 import { AGREEMENT_ACCEPT, agreementProblem } from "./format";
 import { useDownloadVendorAgreement, useUploadVendorAgreement, type Vendor } from "./queries";
 

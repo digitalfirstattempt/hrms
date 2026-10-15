@@ -30,7 +30,7 @@ function monthInstants(month: string): { gte: Date; lt: Date } {
 }
 
 /**
- * Each person's month, counted from the pipeline and nothing else (T-405, D-049):
+ * Each person's month, counted from the pipeline and nothing else (T-405, D-055):
  *
  * - Submissions: live submissions the person owns that were created in the month.
  * - Joinings: live submissions the person owns that are at Joined now and whose stage log has a

@@ -1252,10 +1252,10 @@ model VendorUser {
   @@map("vendor_users")
 }
 
-// Performance (T-405, D-049): monthly targets and manual rewards. The leaderboard has no table: it is
+// Performance (T-405, D-055): monthly targets and manual rewards. The leaderboard has no table: it is
 // counted from `submissions` and `submission_stage_changes` every time.
 
-/// A recruiter's target for one month (T-405, D-049): how many submissions and how many joinings
+/// A recruiter's target for one month (T-405, D-055): how many submissions and how many joinings
 /// they should reach. 0 means no target for that measure. One row per recruiter per month; setting it
 /// again updates it. Set by their TL, a Manager above them or the Owner (`setById` is the last one).
 model PerformanceTarget {
@@ -1278,7 +1278,7 @@ model PerformanceTarget {
   @@map("performance_targets")
 }
 
-/// A manual reward or badge for one person and one month (T-405, D-049). Given by the Owner or a
+/// A manual reward or badge for one person and one month (T-405, D-055). Given by the Owner or a
 /// Manager inside their scope; read by the recipient and by the people who may see them. Withdrawn by
 /// archiving, never deleted.
 model PerformanceReward {

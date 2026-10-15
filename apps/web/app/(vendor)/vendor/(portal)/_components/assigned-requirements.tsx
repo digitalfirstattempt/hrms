@@ -12,7 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { saveBlob } from "@/lib/file-size";
+import { saveBlob } from "@/lib/save-blob";
 import { jdFileName } from "./format";
 import { useAssignedRequirements, useDownloadJd, type AssignedRequirement } from "./queries";
 

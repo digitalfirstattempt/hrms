@@ -8,7 +8,7 @@ import { rankText } from "./format";
 import { TargetMeter } from "./target-meter";
 
 /**
- * A recruiter's own month (T-405, D-049): submissions and joinings against their targets, and where they stand among
+ * A recruiter's own month (T-405, D-055): submissions and joinings against their targets, and where they stand among
  * the recruiters of their team lead. Colleagues' names and numbers never reach the page.
  */
 export function MyPerformance({ month }: { month: string }) {

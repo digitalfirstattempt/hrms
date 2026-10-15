@@ -340,7 +340,7 @@ export function peopleScope(user: Caller): Prisma.UserWhereInput {
 }
 
 /**
- * Performance rewards (T-405, D-049), for reading: the Owner all; a Manager and a TL the rewards of
+ * Performance rewards (T-405, D-055), for reading: the Owner all; a Manager and a TL the rewards of
  * people in their `peopleScope`; a Recruiter their own. Accounts none. Who may give or withdraw one
  * is `canGrantRewards` and the recipient rules in `RewardsService`, not this.
  */

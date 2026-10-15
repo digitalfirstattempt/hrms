@@ -4,7 +4,7 @@ import { PerformanceService } from './performance.service.js';
 import { RewardsService } from './rewards.service.js';
 
 /**
- * Monthly targets, the leaderboard and manual rewards (T-405, D-049). The leaderboard owns no
+ * Monthly targets, the leaderboard and manual rewards (T-405, D-055). The leaderboard owns no
  * table: it is counted from submissions and their stage log.
  */
 @Module({

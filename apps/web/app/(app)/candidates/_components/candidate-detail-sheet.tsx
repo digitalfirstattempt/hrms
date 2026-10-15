@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, vendorCode } from "@/lib/codes";
-import { formatFileSize, saveBlob } from "@/lib/file-size";
+import { saveBlob } from "@/lib/save-blob";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { formatFileSize } from "@/lib/file-size";

@@ -17,7 +17,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useRewards, useWithdrawReward, type Reward } from "./queries";
 
 /**
- * Rewards for one month (T-405, D-049), newest first: a recruiter sees their own, a TL their team's, a Manager their
+ * Rewards for one month (T-405, D-055), newest first: a recruiter sees their own, a TL their team's, a Manager their
  * chain's, the Owner everyone's. The Owner may withdraw any, a Manager the ones they gave; the API enforces it.
  */
 export function RewardsList({ month, page, onPage, showRecipient, emptyHint }: { month: string; page: number; onPage: (page: number) => void; showRecipient: boolean; emptyHint: string }) {

@@ -46,7 +46,7 @@ function toResponse(row: RewardRow): RewardResponse {
   };
 }
 
-/** Manual rewards and badges (T-405, D-049). */
+/** Manual rewards and badges (T-405, D-055). */
 @Injectable()
 export class RewardsService {
   constructor(private readonly prisma: PrismaService) {}

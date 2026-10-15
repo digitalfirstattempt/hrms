@@ -1,7 +1,7 @@
 import { MANAGEMENT_ROLES, SCHEDULING_ROLES, type Role } from "./roles.js";
 
 /**
- * Performance (T-405, D-049): monthly targets, the leaderboard and manual rewards. The API counts every number
+ * Performance (T-405, D-055): monthly targets, the leaderboard and manual rewards. The API counts every number
  * from submissions and the stage log; the web app only shows what it returns.
  */
 

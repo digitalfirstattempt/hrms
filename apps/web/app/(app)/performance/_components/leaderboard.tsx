@@ -16,7 +16,7 @@ import { TargetMeter } from "./target-meter";
 import { TargetSheet } from "./target-sheet";
 
 /**
- * One month's leaderboard (T-405, D-049): the recruiters the caller may see, ranked by joinings then submissions, with
+ * One month's leaderboard (T-405, D-055): the recruiters the caller may see, ranked by joinings then submissions, with
  * their targets. The API counts and ranks; this only shows. Targets can be set for this month and later.
  */
 export function Leaderboard({

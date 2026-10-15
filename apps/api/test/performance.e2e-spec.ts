@@ -27,7 +27,7 @@ const PASSWORD = 'correct-horse-battery';
 type TestUser = { id: string; email: string; role: Role };
 
 /**
- * Performance (T-405, D-049): targets, leaderboard and rewards. Every person carries this run's
+ * Performance (T-405, D-055): targets, leaderboard and rewards. Every person carries this run's
  * id in their name. The acceptance check: each leaderboard number equals a direct count of the
  * recruiter's submissions (and of their moves to Joined in the stage log) in the month, and the
  * data scope of each role holds for targets, the leaderboard and rewards.
