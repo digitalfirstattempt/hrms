@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { vendorCode } from "@/lib/codes";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { VendorDetailSheet } from "./vendor-detail-sheet";
 import { VendorFormSheet } from "./vendor-form-sheet";
@@ -69,6 +70,8 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
 import { currentMonthInIndia, formatBusinessDate } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { JoiningSheet } from "./joining-sheet";
 import { useJoinings, type Joining } from "./queries";
@@ -37,11 +38,6 @@ export function JoiningsView() {
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
 
-  if (!item) return null;
-  if (!allowed) {
-    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
-  }
-
   const go = (nextMonth: string, nextPage = 1) => {
     const next = new URLSearchParams(searchParams);
     if (isMonth(nextMonth)) next.set("month", nextMonth);
@@ -49,6 +45,13 @@ export function JoiningsView() {
     else next.delete("page");
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
+
+  useClampPage(data, (p) => go(month, p));
+
+  if (!item) return null;
+  if (!allowed) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
 
   return (
     <>

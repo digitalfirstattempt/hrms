@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ClientDetailSheet } from "./client-detail-sheet";
 import { ClientFormSheet } from "./client-form-sheet";
@@ -67,6 +68,8 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

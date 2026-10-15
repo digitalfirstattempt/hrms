@@ -48,3 +48,20 @@ test("a follow-up without a candidate shows no candidate link", async ({ page })
   await expect(row).toHaveCount(1);
   await expect(row.getByRole("link")).toHaveCount(0);
 });
+
+test("a page past the end jumps to the last page instead of an empty list (T-716)", async ({ page }) => {
+  const title = `Chase the notice period ${Date.now().toString(36)}`;
+  await signInAs(page, "RECRUITER");
+  await page.goto("/follow-ups");
+  await page.getByRole("button", { name: "Add follow-up" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add follow-up" });
+  await sheet.getByLabel("Who and why").fill(title);
+  await sheet.getByRole("button", { name: "Add follow-up" }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.goto("/follow-ups?page=99");
+  await expect(page.getByRole("row").filter({ hasText: title })).toHaveCount(1);
+  await expect(page).not.toHaveURL(/page=99/);
+  await expect(page.getByText("No follow-ups due today.")).toBeHidden();
+  await expect(page.getByText(/Showing 1–\d+ of \d+/)).toBeVisible();
+});

@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { formatExperienceMonths, noticeLabel } from "./format";
 import { useSubmissions, useUploadResume, type VendorSubmission } from "./queries";
@@ -46,6 +47,8 @@ export function MySubmissions() {
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

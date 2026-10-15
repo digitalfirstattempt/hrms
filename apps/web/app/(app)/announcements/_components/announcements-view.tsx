@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { AnnouncementPoll } from "./announcement-poll";
 import { ArchiveAnnouncementDialog } from "./archive-announcement-dialog";
@@ -41,14 +42,6 @@ export function AnnouncementsView() {
   const [archiving, setArchiving] = useState<Announcement | null>(null);
   const { data, isPending, error, isFetching } = useAnnouncements({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
 
-  if (!item) return null;
-  if (!canAccess(me.role, item)) {
-    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
-  }
-
-  const audience = canPostAnnouncements(me.role) ? AUDIENCE[me.role] : undefined;
-  const canRemove = (a: Announcement) => audience !== undefined && (isOwner(me.role) || a.createdBy.id === me.id);
-
   /** Updates the URL query; an empty value removes the key. */
   const setParams = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams);
@@ -59,6 +52,16 @@ export function AnnouncementsView() {
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
+
+  const audience = canPostAnnouncements(me.role) ? AUDIENCE[me.role] : undefined;
+  const canRemove = (a: Announcement) => audience !== undefined && (isOwner(me.role) || a.createdBy.id === me.id);
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

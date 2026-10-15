@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
+import { useClampPage } from "@/lib/pagination";
 import { useRequirementOptions, useShareRequirement, useUnshareRequirement, useVendorRequirements, type Vendor } from "./queries";
 
 /**
@@ -23,6 +24,7 @@ export function VendorRequirements({ vendor, canWrite }: { vendor: Vendor; canWr
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
   const { data, error, isFetching } = useVendorRequirements(vendor.id, page);
+  useClampPage(data, setPage);
   const unshare = useUnshareRequirement(vendor.id);
 
   const onUnshare = (requirementId: string, title: string) => {

@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
@@ -59,6 +60,7 @@ export function TaskList({
   onEdit: (task: Task) => void;
 }) {
   const { data, isPending, error, isFetching } = useTasks({ kind: "TASK", view, status, q: q || undefined, page, pageSize });
+  useClampPage(data, (p) => onParams({ page: p > 1 ? String(p) : null }));
   const update = useUpdateTask();
   const [pending, setPending] = useState<PendingTasks>(NO_PENDING_TASKS);
   const archive = useArchiveTask();

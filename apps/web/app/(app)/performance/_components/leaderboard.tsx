@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentMonthInIndia } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useLeaderboard, type LeaderboardRow } from "./queries";
 import { TargetMeter } from "./target-meter";
 import { TargetSheet } from "./target-sheet";
@@ -33,6 +34,7 @@ export function Leaderboard({
   onPage: (page: number) => void;
 }) {
   const { data, isPending, error, isFetching } = useLeaderboard({ month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, onPage);
   const [editing, setEditing] = useState<LeaderboardRow | null>(null);
   const canSetForMonth = month >= currentMonthInIndia();
 

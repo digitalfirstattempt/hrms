@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear, formatMonth } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useRewards, useWithdrawReward, type Reward } from "./queries";
 
@@ -23,6 +24,7 @@ import { useRewards, useWithdrawReward, type Reward } from "./queries";
 export function RewardsList({ month, page, onPage, showRecipient, emptyHint }: { month: string; page: number; onPage: (page: number) => void; showRecipient: boolean; emptyHint: string }) {
   const me = useCurrentUser();
   const { data, isPending, error, isFetching } = useRewards({ month, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, onPage);
   const withdraw = useWithdrawReward();
   const [withdrawing, setWithdrawing] = useState<Reward | null>(null);
 

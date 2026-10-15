@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
 import { RoleBadge } from "./role-badge";
 import { useEmployees, type Employee } from "./queries";
 
@@ -53,6 +54,7 @@ export function EmployeeDirectory({
   onSetSalary: (employee: Employee) => void;
 }) {
   const { data, isPending, error, isFetching } = useEmployees({ q: q || undefined, page, pageSize });
+  useClampPage(data, onPage);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

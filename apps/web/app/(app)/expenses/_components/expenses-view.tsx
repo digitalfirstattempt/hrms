@@ -9,11 +9,12 @@ import {
   canAccess,
   findNavItem,
 } from "@fa/shared";
-import { ChevronLeft, ChevronRight, Lock, Plus, Receipt, Search } from "lucide-react";
+import { Lock, Plus, Receipt, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate, monthRange } from "@/lib/datetime";
 import { formatPaiseFixed } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ExpenseDetailSheet } from "./expense-detail-sheet";
 import { ExpenseFormSheet } from "./expense-form-sheet";
@@ -79,6 +81,8 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
 
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
@@ -86,8 +90,6 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
 
   // The sheet shows the row from the current list data, so it is never a stale copy.
   const open: Expense | null = data?.items.find((e) => e.id === openId) ?? null;
-  const first = data && data.total > 0 ? (data.page - 1) * data.pageSize + 1 : 0;
-  const last = data ? Math.min(data.page * data.pageSize, data.total) : 0;
   const filtered = Boolean(q || status || range);
 
   return (
@@ -191,18 +193,8 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
                 ))}
               </TableBody>
             </Table>
-            <div className="flex items-center justify-between gap-2 border-t px-4 py-3">
-              <p className="tabular text-xs text-muted-foreground">
-                Showing {first}–{last} of {data.total}
-              </p>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={data.page <= 1} onClick={() => setParams({ page: data.page > 2 ? String(data.page - 1) : null })}>
-                  <ChevronLeft /> Previous
-                </Button>
-                <Button variant="outline" size="sm" disabled={last >= data.total} onClick={() => setParams({ page: String(data.page + 1) })}>
-                  Next <ChevronRight />
-                </Button>
-              </div>
+            <div className="border-t px-4 py-3">
+              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
             </div>
           </div>
         )}

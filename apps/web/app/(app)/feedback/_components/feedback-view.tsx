@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { todayInIndia } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { FeedbackCard } from "./feedback-card";
 import { useFeedback, type Feedback, type FeedbackListParams } from "./queries";
@@ -147,6 +148,7 @@ function FeedbackList({
   empty: { title: string; hint: string };
 }) {
   const { data, isPending, error, isFetching } = useFeedback(params);
+  useClampPage(data, onPage);
 
   if (error) {
     return (
