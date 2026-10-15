@@ -11,11 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { currentMonthInIndia, formatMonth } from "@/lib/datetime";
-import { lastMonths } from "./format";
+import { monthChoices } from "./format";
 import { useGrantReward } from "./queries";
 import { RecipientPicker } from "./recipient-picker";
 
-/** Months a reward can be for: this one and the eleven before it. */
+/** Months the reward month list offers: this one and the eleven before it, plus the chosen month when it is older. */
 const MONTH_CHOICES = 12;
 
 /** Give a reward or badge to a team lead or recruiter: who, which month, a title and an optional note. Owner and Managers only. */
@@ -80,7 +80,7 @@ function RewardForm({ month: viewed, onDone }: { month: string; onDone: () => vo
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {lastMonths(thisMonth, MONTH_CHOICES).map((m) => (
+              {monthChoices(thisMonth, month, MONTH_CHOICES).map((m) => (
                 <SelectItem key={m} value={m}>
                   {formatMonth(m)}
                 </SelectItem>

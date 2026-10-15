@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -37,11 +38,6 @@ export function ClientFormSheet({
       </SheetContent>
     </Sheet>
   );
-}
-
-/** Whole number for a number input: empty is `null` (cleared). The input's min / max / step catch the rest. */
-function wholeOrNull(text: string) {
-  return text.trim() === "" ? null : Number(text);
 }
 
 function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCancel: () => void; onSaved: (client: Client) => void }) {

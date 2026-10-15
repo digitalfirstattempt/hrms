@@ -12,7 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
-import { experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem, wholeOrNull } from "./format";
+import { wholeOrNull } from "@/lib/number-input";
+import { experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem } from "./format";
 import { useCheckDuplicates, useCreateCandidate, useUpdateCandidate, useUploadResume, type Candidate, type DuplicateCheck } from "./queries";
 
 type TwoWheeler = "unknown" | "yes" | "no";

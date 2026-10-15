@@ -21,8 +21,3 @@ export function monthsToYearsAndMonths(months: number | null): { years: string; 
   if (months === null) return { years: "", months: "" };
   return { years: String(Math.floor(months / 12)), months: String(months % 12) };
 }
-
-/** Whole number for a number input: empty is `null`. The input's min / max / step catch the rest. */
-export function wholeOrNull(text: string): number | null {
-  return text.trim() === "" ? null : Number(text);
-}

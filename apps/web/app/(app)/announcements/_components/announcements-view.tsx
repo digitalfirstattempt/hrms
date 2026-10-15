@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner, type Role } from "@fa/shared";
+import { ANNOUNCING_ROLES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canPostAnnouncements, findNavItem, isOwner } from "@fa/shared";
 import { Lock, Megaphone, Plus, Search, Trash2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -19,7 +19,7 @@ import { PostAnnouncementSheet } from "./post-announcement-sheet";
 import { useAnnouncements, type Announcement } from "./queries";
 
 /** Who a new post reaches, by the author's role (D-018). Only roles that may post are listed. */
-const AUDIENCE: Partial<Record<Role, string>> = {
+const AUDIENCE: Record<(typeof ANNOUNCING_ROLES)[number], string> = {
   BOSS: "Everyone in the company sees it.",
   MANAGER: "Everyone who reports to you sees it: your team leads, their recruiters and accounts.",
   TL: "Your recruiters see it.",
@@ -46,7 +46,7 @@ export function AnnouncementsView() {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
 
-  const audience = AUDIENCE[me.role];
+  const audience = canPostAnnouncements(me.role) ? AUDIENCE[me.role] : undefined;
   const canRemove = (a: Announcement) => audience !== undefined && (isOwner(me.role) || a.createdBy.id === me.id);
 
   /** Updates the URL query; an empty value removes the key. */
