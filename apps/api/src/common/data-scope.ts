@@ -469,6 +469,26 @@ export function vendorScope(user: Caller): Prisma.VendorWhereInput {
 }
 
 /**
+ * `vendorScope` as a SQL condition on the `vendors` table's own columns, for the one query Prisma
+ * cannot write: the vendor performance page sorted by a computed number (T-707, D-971). Same cases
+ * as `vendorScope`; change both together (e2e compares their rows for every role).
+ */
+export function vendorScopeSql(user: Caller): Prisma.Sql {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return Prisma.sql`TRUE`;
+    case 'MANAGER':
+      return Prisma.sql`"ownerId" = ${user.id}`;
+    case 'TL':
+    case 'RECRUITER':
+      return Prisma.sql`FALSE`;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
  * The candidates one vendor submitted (T-701, D-040). The caller is the signed-in vendor, not a
  * staff user, so it is not a role case: the vendor id comes from the vendor session
  * (`@CurrentVendor()`), never from the request. Compose with `{ archivedAt: null }` like the others.

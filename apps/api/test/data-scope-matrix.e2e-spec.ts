@@ -33,6 +33,7 @@ import {
   vendorCandidateScope,
   vendorRequirementScope,
   vendorScope,
+  vendorScopeSql,
 } from './../src/common/data-scope.js';
 import { Prisma } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -1566,6 +1567,21 @@ describe('Data scope role matrix (e2e)', () => {
           select: { id: true },
         }),
     );
+    // The same rule in SQL, for the performance page's sort (T-707): the same rows per user.
+    add(
+      'vendorScopeSql',
+      'vendor',
+      {
+        boss: ['vendorA', 'vendorB'],
+        mgrA: ['vendorA'],
+        mgrB: ['vendorB'],
+        acc: ['vendorA', 'vendorB'],
+      },
+      (u, ids) =>
+        prisma.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "vendors"
+          WHERE ${vendorScopeSql(u)} AND "id" IN (${Prisma.join(ids)})`,
+    );
     add(
       'expenseScope',
       'expense',
@@ -1887,6 +1903,7 @@ describe('Data scope role matrix (e2e)', () => {
         'stageChangeScope',
         'leadScope',
         'vendorScope',
+        'vendorScopeSql',
         'expenseScope',
         'payslipScope',
         'invoiceClientScope',

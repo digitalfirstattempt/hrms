@@ -45,6 +45,7 @@ import {
   VendorRequirementPage,
   VendorRequirementResponse,
 } from './dto/vendor-requirement.response.js';
+import { VendorPerformanceQuery } from './dto/vendor-performance.query.js';
 import { VendorPerformancePage } from './dto/vendor-performance.response.js';
 import {
   VendorAgreementResponse,
@@ -83,15 +84,19 @@ export class VendorsController {
 
   /**
    * Each vendor's track record (T-703, D-049): candidates supplied, shortlisted and placed, the
-   * success rate and the average time to submit. Same filters and scope as the list; declared
-   * before `:id` so `performance` is not read as an id.
+   * success rate and the average time to submit. Same filters and scope as the list, plus a sort by
+   * a number, a supply window and a totals row (T-707); declared before `:id` so `performance` is
+   * not read as an id.
    */
   @Get('performance')
   @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
   @ApiOkResponse({ type: VendorPerformancePage })
+  @ApiBadRequestResponse({
+    description: 'A sort, date or filter is not valid.',
+  })
   performanceList(
     @CurrentUser() user: SessionUser,
-    @Query() query: ListVendorsQuery,
+    @Query() query: VendorPerformanceQuery,
   ): Promise<VendorPerformancePage> {
     return this.performance.list(user, query);
   }

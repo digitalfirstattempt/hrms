@@ -6040,8 +6040,32 @@
                 "code",
                 "-code",
                 "createdAt",
-                "-createdAt"
+                "-createdAt",
+                "supplied",
+                "-supplied",
+                "placed",
+                "-placed",
+                "successPercent",
+                "-successPercent"
               ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
             }
           }
         ],
@@ -6055,6 +6079,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "A sort, date or filter is not valid."
           }
         },
         "tags": [
@@ -13547,6 +13574,26 @@
       "VendorPerformanceRow": {
         "type": "object",
         "properties": {
+          "supplied": {
+            "type": "integer"
+          },
+          "submitted": {
+            "type": "integer"
+          },
+          "shortlisted": {
+            "type": "integer"
+          },
+          "placed": {
+            "type": "integer"
+          },
+          "successPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "averageDaysToSubmit": {
+            "type": "number",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -13567,7 +13614,25 @@
           },
           "owner": {
             "$ref": "#/components/schemas/PersonSummary"
-          },
+          }
+        },
+        "required": [
+          "supplied",
+          "submitted",
+          "shortlisted",
+          "placed",
+          "successPercent",
+          "averageDaysToSubmit",
+          "id",
+          "code",
+          "name",
+          "status",
+          "owner"
+        ]
+      },
+      "VendorPerformanceTotals": {
+        "type": "object",
+        "properties": {
           "supplied": {
             "type": "integer"
           },
@@ -13590,11 +13655,6 @@
           }
         },
         "required": [
-          "id",
-          "code",
-          "name",
-          "status",
-          "owner",
           "supplied",
           "submitted",
           "shortlisted",
@@ -13620,13 +13680,17 @@
           },
           "pageSize": {
             "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/VendorPerformanceTotals"
           }
         },
         "required": [
           "items",
           "total",
           "page",
-          "pageSize"
+          "pageSize",
+          "totals"
         ]
       },
       "CreateVendorDto": {
