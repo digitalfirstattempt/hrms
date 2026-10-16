@@ -97,6 +97,14 @@ export class RequirementResponse {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   archivedAt: string | null;
+
+  @ApiProperty({
+    type: AssigneeSummary,
+    nullable: true,
+    description:
+      'Who archived it (T-461). Null while active, and for requirements archived before it was recorded.',
+  })
+  archivedBy: AssigneeSummary | null;
 }
 
 export class RequirementPage implements Page<RequirementResponse> {

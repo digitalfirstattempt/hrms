@@ -23,6 +23,7 @@ const CONTACT_SELECT = {
   phone: true,
   isPrimary: true,
   archivedAt: true,
+  archivedBy: { select: { id: true, name: true } },
 } satisfies Prisma.ClientContactSelect;
 
 type ContactRow = Prisma.ClientContactGetPayload<{
@@ -163,7 +164,12 @@ export class ClientContactsService {
       await this.editable(caller, clientId, id, tx);
       return tx.clientContact.update({
         where: { id },
-        data: { archivedAt: new Date(), isPrimary: false },
+        // Who archived it is written with the time (T-461, D-922).
+        data: {
+          archivedAt: new Date(),
+          archivedById: caller.id,
+          isPrimary: false,
+        },
         select: CONTACT_SELECT,
       });
     });

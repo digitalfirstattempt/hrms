@@ -63,6 +63,7 @@ const REQUIREMENT_SELECT = {
   description: true,
   createdAt: true,
   archivedAt: true,
+  archivedBy: STAFF_SELECT,
   client: { select: { id: true, code: true, name: true } },
   assignments: {
     select: { createdAt: true, user: STAFF_SELECT, assignedBy: STAFF_SELECT },
@@ -290,15 +291,19 @@ export class RequirementsService {
     return this.read(caller, id);
   }
 
-  /** Archives a requirement (never deletes). Its assignments and submissions stay. */
+  /**
+   * Archives a requirement (never deletes), recording who did it in the same write (T-461,
+   * D-922). Its assignments and submissions stay. Archived in between is a 404, so the first
+   * archive's time and person are never overwritten.
+   */
   async archive(caller: Caller, id: string): Promise<RequirementResponse> {
     await this.editable(caller, id);
-    const row = await this.prisma.requirement.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-      select: requirementSelect(caller),
+    const { count } = await this.prisma.requirement.updateMany({
+      where: { id, archivedAt: null },
+      data: { archivedAt: new Date(), archivedById: caller.id },
     });
-    return toResponse(row);
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    return this.read(caller, id);
   }
 
   /** Puts a team lead or recruiter on a requirement. `assignedById` is the caller. */

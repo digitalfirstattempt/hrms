@@ -2106,6 +2106,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             archivedAt: string | null;
+            /** @description Who archived it (T-461). Null while active, and for requirements archived before it was recorded. */
+            archivedBy: components["schemas"]["AssigneeSummary"] | null;
         };
         RequirementPage: {
             items: components["schemas"]["RequirementResponse"][];
@@ -2504,6 +2506,8 @@ export interface components {
             primaryContact: components["schemas"]["ClientPrimaryContact"] | null;
             /** Format: date-time */
             archivedAt: string | null;
+            /** @description Who archived it (T-461). Null while active, and for clients archived before it was recorded. */
+            archivedBy: components["schemas"]["ClientManager"] | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -2610,6 +2614,8 @@ export interface components {
             isPrimary: boolean;
             /** Format: date-time */
             archivedAt: string | null;
+            /** @description Who archived it (T-461). Null while active. */
+            archivedBy: components["schemas"]["ClientManager"] | null;
         };
         ClientContactPage: {
             items: components["schemas"]["ClientContactResponse"][];

@@ -113,6 +113,7 @@ describe('Requirements (e2e)', () => {
         client: { id: client.id, name: 'Deepa Traders' },
         assignments: [],
         archivedAt: null,
+        archivedBy: null,
       });
       expect(typeof res.body.code).toBe('number');
       const row = await prisma.requirement.findUniqueOrThrow({
@@ -761,7 +762,29 @@ describe('Requirements (e2e)', () => {
         .set('X-Requested-With', 'fetch')
         .expect(200);
       expect(archived.body.archivedAt).toEqual(expect.any(String));
+      // Who archived it is the caller, shown to every reader (T-461, D-922).
+      expect(archived.body.archivedBy).toEqual({
+        id: manager.id,
+        name: 'Deepa',
+        role: 'MANAGER',
+      });
       const bossCookie = await sessionFor(boss);
+      const byBoss = await http()
+        .get(`/api/v1/requirements/${requirement.id}`)
+        .set('Cookie', bossCookie)
+        .expect(200);
+      expect(byBoss.body.archivedBy).toEqual(archived.body.archivedBy);
+      await http()
+        .post(`/api/v1/requirements/${requirement.id}/archive`)
+        .set('Cookie', bossCookie)
+        .set('X-Requested-With', 'fetch')
+        .expect(404);
+      expect(
+        await prisma.requirement.findUniqueOrThrow({
+          where: { id: requirement.id },
+          select: { archivedById: true },
+        }),
+      ).toEqual({ archivedById: manager.id });
       const list = await http()
         .get('/api/v1/requirements')
         .query({ clientId: client.id })
@@ -784,6 +807,28 @@ describe('Requirements (e2e)', () => {
         .set('Cookie', mineManagerCookie)
         .set('X-Requested-With', 'fetch')
         .expect(404);
+    });
+  });
+
+  describe('archive records who (T-461, D-922)', () => {
+    it('two archives at once: one wins and is recorded, the other is a 404', async () => {
+      const { boss, manager, client } = await branch();
+      const requirement = await createRequirement(manager, client.id);
+      const results = await Promise.all(
+        [boss, manager].map(async (user) =>
+          http()
+            .post(`/api/v1/requirements/${requirement.id}/archive`)
+            .set('Cookie', await sessionFor(user))
+            .set('X-Requested-With', 'fetch'),
+        ),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([200, 404]);
+      const winner = results.find((r) => r.status === 200);
+      const stored = await prisma.requirement.findUniqueOrThrow({
+        where: { id: requirement.id },
+        select: { archivedById: true },
+      });
+      expect(stored.archivedById).toBe(winner?.body.archivedBy.id);
     });
   });
 

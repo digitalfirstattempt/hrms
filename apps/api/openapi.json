@@ -8038,6 +8038,16 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "archivedBy": {
+            "nullable": true,
+            "description": "Who archived it (T-461). Null while active, and for requirements archived before it was recorded.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeSummary"
+              }
+            ]
           }
         },
         "required": [
@@ -8052,7 +8062,8 @@
           "client",
           "assignments",
           "createdAt",
-          "archivedAt"
+          "archivedAt",
+          "archivedBy"
         ]
       },
       "RequirementPage": {
@@ -9531,6 +9542,16 @@
             "format": "date-time",
             "nullable": true
           },
+          "archivedBy": {
+            "nullable": true,
+            "description": "Who archived it (T-461). Null while active, and for clients archived before it was recorded.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -9554,6 +9575,7 @@
           "manager",
           "primaryContact",
           "archivedAt",
+          "archivedBy",
           "createdAt"
         ]
       },
@@ -9855,6 +9877,16 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "archivedBy": {
+            "nullable": true,
+            "description": "Who archived it (T-461). Null while active.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
           }
         },
         "required": [
@@ -9865,7 +9897,8 @@
           "email",
           "phone",
           "isPrimary",
-          "archivedAt"
+          "archivedAt",
+          "archivedBy"
         ]
       },
       "ClientContactPage": {

@@ -137,7 +137,9 @@ function RequirementDetail({
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
         {req.archivedAt && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-            Archived on {formatDateTime(req.archivedAt)}. It is hidden from the list and can no longer be edited.
+            {/* Who archived it is recorded from T-461 on; older archives name no one (D-922). */}
+            Archived on {formatDateTime(req.archivedAt)}
+            {req.archivedBy && ` by ${req.archivedBy.name}`}. It is hidden from the list and can no longer be edited.
           </p>
         )}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
