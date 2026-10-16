@@ -970,11 +970,10 @@ describe('InvoicesService.void', () => {
     };
     expect(lines.where).toEqual({ invoiceId: INVOICE, archivedAt: null });
     expect(lines.data.archivedAt).toBeInstanceOf(Date);
-    const audit = (
-      tx.invoiceVoid.create.mock.calls[0]?.[0] as {
-        data: Record<string, unknown>;
-      }
-    ).data;
+    const auditCall = tx.invoiceVoid.create.mock.calls[0]?.[0] as {
+      data: Record<string, unknown>;
+    };
+    const audit = auditCall.data;
     expect(audit).toMatchObject({
       invoiceId: INVOICE,
       reason: 'Wrong client',
