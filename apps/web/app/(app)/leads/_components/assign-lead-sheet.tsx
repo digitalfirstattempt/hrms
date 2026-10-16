@@ -1,5 +1,6 @@
 "use client";
 
+import { STAGE_LABEL } from "@fa/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,35 +10,76 @@ import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { candidateCode } from "@/lib/codes";
-import { useAssignLead, type Lead } from "./queries";
+import type { Refusal } from "./assign-each";
+import { useAssignLeads, type Lead } from "./queries";
+
+/** `1 lead` / `3 leads`. */
+const leadCount = (count: number) => `${count} ${count === 1 ? "lead" : "leads"}`;
+
+function assignHint(leads: readonly Lead[]) {
+  if (leads.length > 1) {
+    return `Open leads become candidates you own and start at ${STAGE_LABEL.INTERESTED} for the requirement you choose. Any it can't take are listed here with the reason; the others still go.`;
+  }
+  const [lead] = leads;
+  return lead?.candidate
+    ? `${lead.name} is already a candidate. They start at ${STAGE_LABEL.INTERESTED} for the requirement you choose.`
+    : `${lead?.name ?? "The lead"} becomes a candidate you own and starts at ${STAGE_LABEL.INTERESTED} for the requirement you choose.`;
+}
 
 /**
- * "Assign to requirement" (T-309, D-054): put a lead forward for an open requirement you work on.
- * An open lead becomes a candidate first, in the same step; the candidate starts at Interested.
+ * "Assign to requirement" (T-309, D-054; many at once T-051, D-911): put leads forward for an open
+ * requirement you work on. An open lead becomes a candidate first, in the same step; the candidate
+ * starts at Interested. Leads the API refuses stay in the sheet, named with the reason.
+ * `onAssigned` gets the leads that went through, so the caller can drop them from its selection.
  */
-export function AssignLeadSheet({ lead, onOpenChange }: { lead: Lead | null; onOpenChange: (open: boolean) => void }) {
+export function AssignLeadSheet({
+  leads,
+  onOpenChange,
+  onAssigned,
+}: {
+  leads: readonly Lead[] | null;
+  onOpenChange: (open: boolean) => void;
+  onAssigned?: (assigned: readonly Lead[]) => void;
+}) {
   return (
-    <Sheet open={lead !== null} onOpenChange={onOpenChange}>
+    <Sheet open={leads !== null && leads.length > 0} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Assign to requirement</SheetTitle>
-          <SheetDescription>
-            {lead?.candidate
-              ? `${lead.name} is already a candidate. They start at Interested for the requirement you choose.`
-              : `${lead?.name ?? "The lead"} becomes a candidate you own and starts at Interested for the requirement you choose.`}
-          </SheetDescription>
+          <SheetDescription>{assignHint(leads ?? [])}</SheetDescription>
         </SheetHeader>
-        {lead && <AssignForm key={lead.id} lead={lead} onCancel={() => onOpenChange(false)} onDone={() => onOpenChange(false)} />}
+        {leads && leads.length > 0 && (
+          <AssignForm
+            key={leads.map((lead) => lead.id).join()}
+            leads={leads}
+            onCancel={() => onOpenChange(false)}
+            onDone={() => onOpenChange(false)}
+            onAssigned={onAssigned}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );
 }
 
-function AssignForm({ lead, onCancel, onDone }: { lead: Lead; onCancel: () => void; onDone: () => void }) {
+function AssignForm({
+  leads,
+  onCancel,
+  onDone,
+  onAssigned,
+}: {
+  leads: readonly Lead[];
+  onCancel: () => void;
+  onDone: () => void;
+  onAssigned?: (assigned: readonly Lead[]) => void;
+}) {
   const router = useRouter();
-  const assign = useAssignLead();
+  const assign = useAssignLeads();
   const [requirement, setRequirement] = useState<PickerOption | null>(null);
   const [error, setError] = useState<string | undefined>();
+  /** After a part-way result: the leads the API refused, which a second try (another requirement) sends again. */
+  const [refused, setRefused] = useState<Refusal<Lead>[]>([]);
+  const pending = refused.length > 0 ? refused.map((r) => r.item) : leads;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -47,13 +89,28 @@ function AssignForm({ lead, onCancel, onDone }: { lead: Lead; onCancel: () => vo
     }
     setError(undefined);
     assign.mutate(
-      { id: lead.id, requirementId: requirement.id },
+      { leads: pending, requirementId: requirement.id },
       {
-        onSuccess: ({ submission }) => {
-          toast.success(`${submission.candidate.name} (${candidateCode(submission.candidate.code)}) assigned to ${submission.requirement.title} at Interested.`, {
-            action: { label: "Open pipeline", onClick: () => router.push(`/candidates/pipeline?candidate=${submission.candidate.id}`) },
-          });
-          onDone();
+        onSuccess: (outcome) => {
+          const [first] = outcome.assigned;
+          if (first) {
+            const refusedIds = new Set(outcome.refused.map((r) => r.item.id));
+            onAssigned?.(pending.filter((lead) => !refusedIds.has(lead.id)));
+            const { candidate, requirement: job } = first.submission;
+            toast.success(
+              outcome.assigned.length === 1
+                ? `${candidate.name} (${candidateCode(candidate.code)}) assigned to ${job.title} at ${STAGE_LABEL.INTERESTED}.`
+                : `${leadCount(outcome.assigned.length)} assigned to ${job.title} at ${STAGE_LABEL.INTERESTED}.`,
+              {
+                action: {
+                  label: "Open pipeline",
+                  onClick: () => router.push(outcome.assigned.length === 1 ? `/candidates/pipeline?candidate=${candidate.id}` : "/candidates/pipeline"),
+                },
+              },
+            );
+          }
+          if (outcome.refused.length === 0) onDone();
+          else setRefused(outcome.refused);
         },
       },
     );
@@ -61,6 +118,21 @@ function AssignForm({ lead, onCancel, onDone }: { lead: Lead; onCancel: () => vo
 
   return (
     <Form onSubmit={onSubmit} error={assign.error} className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      {leads.length > 1 && refused.length === 0 && (
+        <section aria-labelledby="assign-leads-heading" className="grid gap-2">
+          <h3 id="assign-leads-heading" className="text-overline uppercase text-muted-foreground">
+            {leadCount(leads.length)}
+          </h3>
+          <ul className="flex flex-wrap gap-1.5">
+            {leads.map((lead) => (
+              <li key={lead.id} className="max-w-full truncate rounded-md border px-2 py-0.5 text-xs">
+                {lead.name}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {refused.length > 0 && <RefusedLeads refused={refused} />}
       <RequirementPicker
         selected={requirement}
         onSelect={(option) => {
@@ -72,12 +144,34 @@ function AssignForm({ lead, onCancel, onDone }: { lead: Lead; onCancel: () => vo
       <FormErrorNote />
       <SheetFooter className="flex-row justify-end p-0">
         <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
+          {refused.length > 0 ? "Done" : "Cancel"}
         </Button>
         <Button type="submit" disabled={assign.isPending}>
-          {assign.isPending ? "Assigning…" : "Assign to requirement"}
+          {assign.isPending ? "Assigning…" : pending.length === 1 ? "Assign to requirement" : `Assign ${leadCount(pending.length)}`}
         </Button>
       </SheetFooter>
     </Form>
+  );
+}
+
+/** The leads the API refused, each with its reason; the sheet stays open so another requirement can be tried. */
+function RefusedLeads({ refused }: { refused: readonly Refusal<Lead>[] }) {
+  return (
+    <section aria-labelledby="refused-leads-heading" aria-live="polite" className="grid gap-2">
+      <h3 id="refused-leads-heading" className="text-sm font-medium">
+        {leadCount(refused.length)} not assigned
+      </h3>
+      <ul className="grid gap-1.5">
+        {refused.map(({ item: lead, message }) => (
+          <li key={lead.id} className="rounded-md border px-3 py-2 text-sm">
+            <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <span className="font-medium">{lead.name}</span>
+              <span className="font-mono text-xs text-muted-foreground">{lead.phone}</span>
+            </span>
+            <span className="block text-danger">{message}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -51,3 +51,56 @@ test("a Manager assigns a lead to an open requirement: it becomes a candidate at
   const detail = page.getByRole("dialog", { name: leadName, exact: true });
   await expect(detail.getByText("Assigned from the lead bank.")).toBeVisible();
 });
+
+test("a Manager assigns several selected leads at once; a refused lead is named and the others still go (T-051)", async ({ page }) => {
+  // The search below matches the run id, so it must not collide with a spec started in the same millisecond.
+  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const requirementTitle = `Field sales ${run}`;
+  const names = ["A", "B", "C"].map((letter) => `Deepa Bulk ${letter} ${run}`);
+  const taken = `Deepa Bulk Taken ${run}`;
+  await signInAs(page, "MANAGER");
+
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
+  const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
+  await post("/requirements", { clientId: client.id, title: requirementTitle, openings: 3 });
+  for (const name of names) await post("/leads", { name, phone: randomPhone(), source: "NAUKRI" });
+  // A lead whose phone a candidate already has: converting it is refused (D-025).
+  const takenPhone = randomPhone();
+  await post("/candidates", { name: `Deepa Existing ${run}`, phone: takenPhone });
+  await post("/leads", { name: taken, phone: takenPhone, source: "REFERRAL" });
+
+  await page.goto(`/leads?q=${encodeURIComponent(run)}`);
+  await expect(page.getByRole("row")).toHaveCount(5);
+  await page.getByRole("checkbox", { name: "Select all leads on this page" }).check();
+  await expect(page.getByText("4 selected")).toBeVisible();
+  // Unticking one row leaves the header checkbox half ticked; tick it again.
+  await page.getByRole("checkbox", { name: `Select ${names[0]}` }).uncheck();
+  await expect(page.getByText("3 selected")).toBeVisible();
+  await page.getByRole("checkbox", { name: `Select ${names[0]}` }).check();
+  await page.getByRole("button", { name: "Assign to requirement" }).click();
+
+  const sheet = page.getByRole("dialog", { name: "Assign to requirement" });
+  await sheet.getByRole("searchbox", { name: /Requirement/ }).fill(requirementTitle);
+  await sheet.getByRole("button", { name: new RegExp(requirementTitle) }).click();
+  await sheet.getByRole("button", { name: "Assign 4 leads" }).click();
+
+  // Three go through; the taken one is named with the API's reason and stays selected.
+  await expect(page.getByText(`3 leads assigned to ${requirementTitle} at ${STAGE_LABEL.INTERESTED}.`)).toBeVisible();
+  const refused = sheet.getByRole("listitem").filter({ hasText: taken });
+  await expect(refused).toContainText("A candidate with this phone number already exists.");
+  await expect(sheet.getByText("1 lead not assigned")).toBeVisible();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("1 selected")).toBeVisible();
+  for (const name of names) await expect(page.getByRole("row", { name: new RegExp(name) }).getByText(/CAND-\d+/)).toBeVisible();
+
+  // The board shows the three at Interested.
+  await page.goto(`/candidates/pipeline?q=${encodeURIComponent(run)}`);
+  const interested = page.getByRole("region", { name: STAGE_LABEL.INTERESTED, exact: true });
+  for (const name of names) await expect(interested.getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
+  await expect(interested.getByRole("button", { name: new RegExp(`^${taken}`) })).toHaveCount(0);
+});

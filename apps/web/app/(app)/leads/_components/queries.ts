@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { assignEach } from "./assign-each";
 
 export type Lead = components["schemas"]["LeadResponse"];
 export type CreateLeadBody = components["schemas"]["CreateLeadDto"];
@@ -65,15 +66,17 @@ export function useConvertLead() {
 }
 
 /**
- * Assigns a lead to a requirement (`POST /leads/:id/assign`): converts an open lead and puts the
- * candidate forward at Interested in one step. Refreshes leads, candidates and the pipeline board.
+ * Assigns leads to one requirement (`POST /leads/:id/assign` for each, in turn, T-051, D-911): each
+ * open lead is converted and put forward at Interested in its own transaction (D-054). A lead the API
+ * refuses is named in `refused` and the others still go; see `assignEach`. Refreshes leads,
+ * candidates and the pipeline board once, also after a stop part-way.
  */
-export function useAssignLead() {
+export function useAssignLeads() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, requirementId }: { id: string; requirementId: string }) =>
-      unwrap(api.POST("/leads/{id}/assign", { params: { path: { id } }, body: { requirementId } })),
-    onSuccess: () =>
+    mutationFn: ({ leads, requirementId }: { leads: readonly Lead[]; requirementId: string }) =>
+      assignEach(leads, (lead) => unwrap(api.POST("/leads/{id}/assign", { params: { path: { id: lead.id } }, body: { requirementId } }))),
+    onSettled: () =>
       Promise.all([queryClient.invalidateQueries({ queryKey: [LEADS] }), queryClient.invalidateQueries({ queryKey: ["candidates"] })]),
   });
 }
