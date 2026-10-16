@@ -104,3 +104,22 @@ test("a Manager assigns several selected leads at once; a refused lead is named 
   for (const name of names) await expect(interested.getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
   await expect(interested.getByRole("button", { name: new RegExp(`^${taken}`) })).toHaveCount(0);
 });
+
+test("in an 800px window the Assign button stays in view while the table is wider than its card (T-052)", async ({ page }) => {
+  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const leadName = `Deepa Wide ${run}`;
+  await page.setViewportSize({ width: 800, height: 700 });
+  await signInAs(page, "MANAGER");
+  const response = await page.request.post(`${API_URL}/leads`, {
+    data: { name: leadName, phone: randomPhone(), source: "LINKEDIN", skills: "Field sales, BFSI, relationship management, CASA", location: "Gurugram, Haryana", experienceMonths: 30 },
+    headers: WRITE_HEADERS,
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+
+  await page.goto(`/leads?q=${encodeURIComponent(run)}`);
+  const assign = page.getByRole("button", { name: `Assign ${leadName} to a requirement` });
+  await expect(assign).toBeInViewport({ ratio: 1 });
+  // The table does scroll sideways (so the check above means the column is pinned, not that it fits).
+  const container = page.locator('[data-slot="table-container"]');
+  expect(await container.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+});
