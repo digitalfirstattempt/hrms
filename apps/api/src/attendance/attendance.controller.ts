@@ -6,6 +6,7 @@ import {
   ApiOkResponse,
 } from '@nestjs/swagger';
 import { ATTENDANCE_LEAD_ROLES } from '@fa/shared';
+import { AllowOutsideShift } from '../auth/allow-outside-shift.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -31,7 +32,9 @@ import {
 export class AttendanceController {
   constructor(private readonly attendance: AttendanceService) {}
 
+  /** Open after the shift ends too, so the check-out button can show the open day. */
   @Get('today')
+  @AllowOutsideShift()
   @ApiOkResponse({ type: TodayAttendanceResponse })
   today(@CurrentUser() user: SessionUser): Promise<TodayAttendanceResponse> {
     return this.attendance.today(user);
@@ -45,7 +48,12 @@ export class AttendanceController {
     return this.attendance.checkIn(user);
   }
 
+  /**
+   * Open after the shift ends (D-028): a person who forgot to check out inside the window must
+   * still be able to close the day. Check-in stays inside the shift.
+   */
   @Post('check-out')
+  @AllowOutsideShift()
   @HttpCode(200)
   @ApiOkResponse({ type: TodayAttendanceResponse })
   @ApiConflictResponse({ description: 'Not checked in, or already out.' })

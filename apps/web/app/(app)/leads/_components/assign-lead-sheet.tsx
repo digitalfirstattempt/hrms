@@ -10,7 +10,7 @@ import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { candidateCode } from "@/lib/codes";
-import type { Refusal } from "./assign-each";
+import { assignStopped, type Refusal } from "./assign-each";
 import { useAssignLeads, type Lead } from "./queries";
 
 /** `1 lead` / `3 leads`. */
@@ -77,9 +77,11 @@ function AssignForm({
   const assign = useAssignLeads();
   const [requirement, setRequirement] = useState<PickerOption | null>(null);
   const [error, setError] = useState<string | undefined>();
-  /** After a part-way result: the leads the API refused, which a second try (another requirement) sends again. */
+  /** After a part-way result: the leads the API refused, shown with their reasons. */
   const [refused, setRefused] = useState<Refusal<Lead>[]>([]);
-  const pending = refused.length > 0 ? refused.map((r) => r.item) : leads;
+  /** After a part-way result: the leads still to send (refused, or never tried after a stop); a second try (another requirement) sends these. */
+  const [left, setLeft] = useState<readonly Lead[] | null>(null);
+  const pending = left ?? leads;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -110,7 +112,20 @@ function AssignForm({
             );
           }
           if (outcome.refused.length === 0) onDone();
-          else setRefused(outcome.refused);
+          else {
+            setRefused(outcome.refused);
+            setLeft(outcome.refused.map((r) => r.item));
+          }
+        },
+        onError: (failure) => {
+          // The loop stopped part-way: the leads before it went through. Say so, and keep the rest to send again.
+          const stopped = assignStopped<Lead>(failure);
+          if (!stopped) return;
+          const unsent = new Set([...stopped.outcome.refused.map((r) => r.item.id), ...stopped.remaining.map((lead) => lead.id)]);
+          const went = pending.filter((lead) => !unsent.has(lead.id));
+          if (went.length > 0) onAssigned?.(went);
+          setRefused(stopped.outcome.refused);
+          setLeft([...stopped.outcome.refused.map((r) => r.item), ...stopped.remaining]);
         },
       },
     );

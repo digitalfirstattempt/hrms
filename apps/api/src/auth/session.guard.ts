@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { ALLOW_OUTSIDE_SHIFT } from './allow-outside-shift.decorator.js';
 import { AUDIENCE_KEY, type Audience } from './audience.decorator.js';
 import { AuthService } from './auth.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
@@ -25,6 +26,9 @@ export type SessionRequest = Request & { user: SessionUser };
  * only the vendor cookie and puts the vendor on `request.vendor`. Every other route reads only
  * the staff cookie, so a vendor session can never reach a staff route, and a staff session never
  * a portal route. The default is staff: a route nobody marks is staff-only.
+ *
+ * A route marked `@AllowOutsideShift()` skips only the shift window (D-028), so a person can
+ * still check out after their shift ended.
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -65,8 +69,15 @@ export class SessionGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<SessionRequest>();
     const token: unknown = request.cookies?.[this.staffCookie];
+    const allowOutsideShift =
+      this.reflector.getAllAndOverride<boolean | undefined>(
+        ALLOW_OUTSIDE_SHIFT,
+        targets,
+      ) === true;
     const user =
-      typeof token === 'string' ? await this.auth.userFromToken(token) : null;
+      typeof token === 'string'
+        ? await this.auth.userFromToken(token, { allowOutsideShift })
+        : null;
     if (!user) throw new UnauthorizedException('Please sign in.');
     request.user = user;
     return true;

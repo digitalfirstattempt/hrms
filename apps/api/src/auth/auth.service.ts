@@ -81,8 +81,14 @@ export class AuthService {
    * is invalid or expired, or the user no longer exists or is archived. Outside the user's shift
    * it throws `OutsideShiftException` (403, D-028), so an open session stops working when the
    * shift ends and works again when it starts. The shift is read fresh, like the role.
+   *
+   * With `allowOutsideShift` (a route marked `@AllowOutsideShift()`) only the shift check is
+   * skipped; the token, the archived check and the fresh role stay.
    */
-  async userFromToken(token: string): Promise<SessionUser | null> {
+  async userFromToken(
+    token: string,
+    { allowOutsideShift = false }: { allowOutsideShift?: boolean } = {},
+  ): Promise<SessionUser | null> {
     let payload: JwtPayload;
     try {
       payload = await this.jwt.verifyAsync<JwtPayload>(token);
@@ -98,10 +104,12 @@ export class AuthService {
     });
     if (!found) return null;
     const { shiftStartMinute, shiftEndMinute, ...user } = found;
-    assertWithinShift(
-      { role: user.role, shiftStartMinute, shiftEndMinute },
-      new Date(),
-    );
+    if (!allowOutsideShift) {
+      assertWithinShift(
+        { role: user.role, shiftStartMinute, shiftEndMinute },
+        new Date(),
+      );
+    }
     return user;
   }
 }

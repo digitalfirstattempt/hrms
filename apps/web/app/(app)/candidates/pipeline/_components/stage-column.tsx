@@ -32,7 +32,7 @@ export function StageColumn({
   onDragStart: (submission: Submission) => void;
   onDropHere: () => void;
 }) {
-  const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useStageColumn(stage, q, candidateId);
+  const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage, refetch } = useStageColumn(stage, q, candidateId);
   const [dropping, setDropping] = useState(false);
   const items = data?.pages.flatMap((p) => p.items) ?? [];
   const total = data?.pages[0]?.total;
@@ -68,23 +68,30 @@ export function StageColumn({
           <span className="tabular ml-auto text-xs text-muted-foreground">{total === 1 ? "1 candidate" : `${total} candidates`}</span>
         )}
       </div>
-      {error ? (
-        <ErrorNote size="xs">
-          {errorMessage(error)}
-        </ErrorNote>
-      ) : isPending ? (
-        <div className="grid gap-2">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-        </div>
-      ) : items.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">No candidates here</p>
-      ) : (
+      {items.length > 0 ? (
         <ul className="grid gap-2">
           {items.map((s) => (
             <SubmissionCard key={s.id} submission={s} onOpen={() => onOpen(s)} onMove={(to) => onMove(s, to)} onDragStart={() => onDragStart(s)} />
           ))}
         </ul>
+      ) : isPending ? (
+        <div className="grid gap-2">
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+        </div>
+      ) : (
+        !error && <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">No candidates here</p>
+      )}
+      {/* A failed "Show more" keeps the cards already loaded; the note sits below them and "Show more" retries. */}
+      {error && (
+        <div className="grid gap-1">
+          <ErrorNote size="xs">{errorMessage(error)}</ErrorNote>
+          {items.length === 0 && (
+            <Button variant="ghost" size="sm" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          )}
+        </div>
       )}
       {hasNextPage && (
         <Button variant="ghost" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>

@@ -171,6 +171,32 @@ describe('AuthService', () => {
         OutsideShiftException,
       );
     });
+
+    it('lets a route marked allowOutsideShift through after the shift ended, with a fresh role', async () => {
+      findFirst.mockResolvedValue({
+        ...deepa,
+        shiftStartMinute: 600,
+        shiftEndMinute: 1080,
+      });
+      const token = await jwt.signAsync({ sub: deepa.id });
+      await expect(service.userFromToken(token)).rejects.toThrow(
+        OutsideShiftException,
+      );
+      await expect(
+        service.userFromToken(token, { allowOutsideShift: true }),
+      ).resolves.toEqual(deepa);
+    });
+
+    it('still refuses an archived user and a bad token with allowOutsideShift', async () => {
+      findFirst.mockResolvedValue(null);
+      const token = await jwt.signAsync({ sub: deepa.id });
+      await expect(
+        service.userFromToken(token, { allowOutsideShift: true }),
+      ).resolves.toBeNull();
+      await expect(
+        service.userFromToken('forged', { allowOutsideShift: true }),
+      ).resolves.toBeNull();
+    });
   });
 
   describe('login throttle (T-108)', () => {

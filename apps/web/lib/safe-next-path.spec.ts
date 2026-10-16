@@ -27,6 +27,17 @@ describe("safeNextPath", () => {
     expect(safeNextPath("/\\/evil.com")).toBe(FALLBACK);
   });
 
+  it("falls back instead of throwing on values the URL parser rejects", () => {
+    expect(safeNextPath("//")).toBe(FALLBACK);
+    expect(safeNextPath("/\\")).toBe(FALLBACK);
+    expect(safeNextPath("//[")).toBe(FALLBACK);
+    expect(safeNextPath("//%zz")).toBe(FALLBACK);
+  });
+
+  it("keeps an encoded backslash as plain text in the path", () => {
+    expect(safeNextPath("/%5C")).toBe("/%5C");
+  });
+
   it("refuses tab and newline tricks (browsers drop them)", () => {
     expect(safeNextPath("/\t/evil.com")).toBe(FALLBACK);
     expect(safeNextPath("/\n/evil.com")).toBe(FALLBACK);
