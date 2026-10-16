@@ -2,8 +2,9 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  InternalServerErrorException,
+  Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
@@ -102,6 +103,8 @@ function toResponse(
 
 @Injectable()
 export class PayrollService {
+  private readonly logger = new Logger(PayrollService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** Payslips in force: voided ones are hidden (T-507). */
@@ -207,7 +210,11 @@ export class PayrollService {
       take: PAYROLL_RUN_MAX + 1,
     });
     if (people.length > PAYROLL_RUN_MAX) {
-      throw new InternalServerErrorException(
+      // A business limit, not a server fault: 422, and a warning so ops sees the growth coming.
+      this.logger.warn(
+        `Payroll run refused: more than ${PAYROLL_RUN_MAX} people (read ${people.length}).`,
+      );
+      throw new UnprocessableEntityException(
         'Too many people to run payroll at once.',
       );
     }

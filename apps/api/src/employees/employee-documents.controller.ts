@@ -28,7 +28,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { attachmentDisposition } from '../common/content-disposition.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import type { UploadedDocument } from './document-file.js';
 import { DocumentUploadInterceptor } from './document-upload.interceptor.js';
@@ -106,11 +106,7 @@ export class EmployeeDocumentsController {
     @Param('documentId', ParseUUIDPipe) documentId: string,
   ): Promise<StreamableFile> {
     const file = await this.documents.download(user, id, documentId);
-    return new StreamableFile(file.stream, {
-      type: file.mimeType,
-      length: file.sizeBytes,
-      disposition: attachmentDisposition(file.fileName),
-    });
+    return storedFileDownload(file);
   }
 
   @Post(':documentId/archive')

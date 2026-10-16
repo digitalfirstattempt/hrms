@@ -59,6 +59,8 @@ describe('DashboardService', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction.mock.calls[0][1]).toEqual({
       isolationLevel: 'RepeatableRead',
+      timeout: 60_000,
+      maxWait: 10_000,
     });
   });
 

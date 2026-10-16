@@ -81,6 +81,78 @@ describe('PrismaExceptionFilter', () => {
   });
 });
 
+describe('PrismaExceptionFilter, retryable and engine errors', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const busy = 'The service is busy, try again shortly.';
+
+  it.each([
+    ['P2024', 'a pool timeout'],
+    ['P2028', 'a transaction timeout'],
+  ])('maps %s (%s) to 503 and logs the code, not the message', (code) => {
+    const { status, json, logError } = run(known(code));
+    expect(status).toHaveBeenCalledWith(503);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 503, message: busy }),
+    );
+    expect(logError).toHaveBeenCalledOnce();
+    const [line, stack] = logError.mock.calls[0] as [string, string];
+    expect(line).toContain(code);
+    expect(`${line}${stack}`).not.toContain('secret');
+  });
+
+  it('maps an initialization error (database down) to 503 and logs only name and code', () => {
+    const { status, json, logError } = run(
+      new Prisma.PrismaClientInitializationError(
+        "Can't reach database server at `db.internal:5432` password=secret",
+        '7.10.0',
+        'P1001',
+      ),
+    );
+    expect(status).toHaveBeenCalledWith(503);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 503, message: busy }),
+    );
+    const [line, stack] = logError.mock.calls[0] as [string, string];
+    expect(line).toContain('P1001');
+    expect(line).toContain('PrismaClientInitializationError');
+    expect(`${line}${stack}`).not.toContain('secret');
+    expect(`${line}${stack}`).not.toContain('db.internal');
+  });
+
+  it('logs an initialization error with no code as initialization', () => {
+    const { logError } = run(
+      new Prisma.PrismaClientInitializationError('secret', '7.10.0'),
+    );
+    expect(logError.mock.calls[0]?.[0]).toContain('initialization');
+  });
+
+  it.each([
+    [
+      'an unknown request error',
+      new Prisma.PrismaClientUnknownRequestError('secret query args', {
+        clientVersion: '7.10.0',
+      }),
+    ],
+    [
+      'a rust panic',
+      new Prisma.PrismaClientRustPanicError('secret panic', '7.10.0'),
+    ],
+  ])('maps %s to 500 and does not log the message', (_name, error) => {
+    const { status, json, logError } = run(error);
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 500 }),
+    );
+    expect(logError).toHaveBeenCalledOnce();
+    const [line, stack] = logError.mock.calls[0] as [string, string];
+    expect(line).toContain(error.name);
+    expect(`${line}${stack}`).not.toContain('secret');
+  });
+});
+
 describe('isUniqueViolation', () => {
   it('is true only for P2002', () => {
     expect(isUniqueViolation(known('P2002'))).toBe(true);

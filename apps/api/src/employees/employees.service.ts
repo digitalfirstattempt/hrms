@@ -3,8 +3,9 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  InternalServerErrorException,
+  Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   canAssignRole,
@@ -228,6 +229,8 @@ function assertCanAssignRole(caller: Caller, role: Role) {
 
 @Injectable()
 export class EmployeesService {
+  private readonly logger = new Logger(EmployeesService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** The directory: active people, everyone can read it. */
@@ -414,7 +417,11 @@ export class EmployeesService {
       take: ORG_TREE_MAX + 1,
     });
     if (rows.length > ORG_TREE_MAX) {
-      throw new InternalServerErrorException(
+      // A business limit, not a server fault: 422, and a warning so ops sees the growth coming.
+      this.logger.warn(
+        `Org tree refused: more than ${ORG_TREE_MAX} active people (read ${rows.length}).`,
+      );
+      throw new UnprocessableEntityException(
         'The org tree is too large to show at once.',
       );
     }

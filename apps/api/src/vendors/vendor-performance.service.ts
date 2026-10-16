@@ -4,6 +4,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -41,10 +42,6 @@ export function averageDays(seconds: number | null): number | null {
   if (seconds === null) return null;
   return Math.round((seconds / 86_400) * 10) / 10;
 }
-
-const TRANSACTION = {
-  isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-} as const;
 
 /**
  * The page's order, by allow-listed `sort` value (T-707). A computed number sorts the vendors with
@@ -172,7 +169,7 @@ export class VendorPerformanceService {
         });
         return { rows, totals, vendors };
       },
-      TRANSACTION,
+      READ_TRANSACTION,
     );
     // Read in the same snapshot as `rows`, so every row has its vendor.
     const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));

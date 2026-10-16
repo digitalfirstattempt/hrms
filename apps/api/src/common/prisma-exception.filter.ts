@@ -7,32 +7,46 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { Prisma } from '../generated/prisma/client.js';
 
 type PrismaError =
-  Prisma.PrismaClientKnownRequestError | Prisma.PrismaClientValidationError;
+  | Prisma.PrismaClientKnownRequestError
+  | Prisma.PrismaClientValidationError
+  | Prisma.PrismaClientInitializationError
+  | Prisma.PrismaClientUnknownRequestError
+  | Prisma.PrismaClientRustPanicError;
+
+const BUSY = 'The service is busy, try again shortly.';
 
 /**
  * Maps known Prisma errors to HTTP errors in one place (`apps/api/CLAUDE.md` → Errors), so a raw
  * Prisma error never reaches the client. Services check the common cases first and throw a
  * clearer sentence; this catches what slips through, such as a race on a unique column.
- * Every error that becomes a 500 is logged with its code and stack frames. The message is not
+ * Every error that becomes a 5xx is logged with its code and stack frames. The message is not
  * logged: Prisma puts the query arguments in it, and those can hold request data.
+ * A database that can't be reached (initialization error), a pool timeout (P2024) and a
+ * transaction that timed out or closed (P2028) are the caller's to retry: 503, not 500.
  */
-@Catch(Prisma.PrismaClientKnownRequestError, Prisma.PrismaClientValidationError)
+@Catch(
+  Prisma.PrismaClientKnownRequestError,
+  Prisma.PrismaClientValidationError,
+  Prisma.PrismaClientInitializationError,
+  Prisma.PrismaClientUnknownRequestError,
+  Prisma.PrismaClientRustPanicError,
+)
 export class PrismaExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(PrismaExceptionFilter.name);
 
   catch(error: PrismaError, host: ArgumentsHost) {
     const http = toHttp(error);
     if (http.getStatus() >= 500) {
-      const code =
-        error instanceof Prisma.PrismaClientKnownRequestError
-          ? error.code
-          : 'validation';
-      this.logger.error(`Prisma error ${code} (${error.name})`, frames(error));
+      this.logger.error(
+        `Prisma error ${codeOf(error)} (${error.name})`,
+        frames(error),
+      );
     }
     host
       .switchToHttp()
@@ -42,8 +56,21 @@ export class PrismaExceptionFilter implements ExceptionFilter {
   }
 }
 
+function codeOf(error: PrismaError): string {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) return error.code;
+  if (error instanceof Prisma.PrismaClientInitializationError) {
+    return error.errorCode ?? 'initialization';
+  }
+  if (error instanceof Prisma.PrismaClientValidationError) return 'validation';
+  return 'unknown';
+}
+
 function toHttp(error: PrismaError): HttpException {
-  // A validation error is a query the code built wrong (a server bug), never bad user input.
+  if (error instanceof Prisma.PrismaClientInitializationError) {
+    return new ServiceUnavailableException(BUSY);
+  }
+  // A validation error is a query the code built wrong (a server bug), never bad user input;
+  // an unknown request error or a panic is the engine's, not the caller's.
   if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
     return new InternalServerErrorException();
   }
@@ -62,6 +89,9 @@ function toHttp(error: PrismaError): HttpException {
       return new ConflictException(
         'Someone else changed this at the same time. Please try again.',
       );
+    case 'P2024':
+    case 'P2028':
+      return new ServiceUnavailableException(BUSY);
     default:
       return new InternalServerErrorException();
   }
