@@ -5,15 +5,25 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { EmployeeDocuments } from "./employee-documents";
+import { EmployeeHistory } from "./employee-history";
 import { RoleBadge } from "./role-badge";
 import type { Employee } from "./queries";
 
 /**
- * One employee in a right-hand sheet: the profile fields the directory already shows, and their
- * documents for the roles that may read them (T-408, D-056). The check only hides the section;
- * the API answers 403 to anyone else.
+ * One employee in a right-hand sheet: the profile fields the directory already shows, their
+ * documents for the roles that may read them (T-408, D-056), and their role, line and archive
+ * history for the people who may edit them (`canSeeHistory`, T-450, D-060). The checks only hide
+ * the sections; the API answers 403 or 404 to anyone else.
  */
-export function EmployeeDetailSheet({ employee, onOpenChange }: { employee: Employee | null; onOpenChange: (open: boolean) => void }) {
+export function EmployeeDetailSheet({
+  employee,
+  canSeeHistory,
+  onOpenChange,
+}: {
+  employee: Employee | null;
+  canSeeHistory: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const me = useCurrentUser();
   const fields: [string, React.ReactNode][] = employee
     ? [
@@ -43,6 +53,7 @@ export function EmployeeDetailSheet({ employee, onOpenChange }: { employee: Empl
               ))}
             </dl>
             {canReadEmployeeDocuments(me, employee.id) && <EmployeeDocuments key={employee.id} employeeId={employee.id} employeeName={employee.name} />}
+            {canSeeHistory && <EmployeeHistory key={`history-${employee.id}`} employeeId={employee.id} />}
           </div>
         )}
       </SheetContent>

@@ -100,7 +100,12 @@ export function EmployeesView() {
           <MoveRecruiterDialog recruiter={moving} onOpenChange={(open) => !open && setMoving(null)} tree={tree} me={me} />
         </>
       )}
-      <EmployeeDetailSheet employee={viewing} onOpenChange={(open) => !open && setViewing(null)} />
+      <EmployeeDetailSheet
+        employee={viewing}
+        // The history is read by whoever may edit the person (`userEditScope`, D-941).
+        canSeeHistory={viewing !== null && editable.has(viewing.id)}
+        onOpenChange={(open) => !open && setViewing(null)}
+      />
       {salaryRole && <SalaryDialog employee={salaryFor} onOpenChange={(open) => !open && setSalaryFor(null)} />}
     </>
   );

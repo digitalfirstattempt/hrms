@@ -9,6 +9,7 @@ export type OrgNode = components["schemas"]["OrgNode"];
 export type CreateEmployeeBody = components["schemas"]["CreateEmployeeDto"];
 export type UpdateEmployeeBody = components["schemas"]["UpdateEmployeeDto"];
 export type EmployeeListParams = NonNullable<operations["EmployeesController_list"]["parameters"]["query"]>;
+export type EmployeeChange = components["schemas"]["EmployeeChangeResponse"];
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the tree. */
 const EMPLOYEES = "employees";
@@ -27,6 +28,16 @@ export function useOrgTree() {
   return useQuery({
     queryKey: [EMPLOYEES, "org-tree"],
     queryFn: () => unwrap(api.GET("/employees/org-tree")),
+  });
+}
+
+/** One page of a person's role, line and archive log, newest first (`GET /employees/:id/changes`, D-060). */
+export function useEmployeeChanges(id: string, page: number) {
+  return useQuery({
+    // Starts with the slug, so an edit or archive (which can add a row) refreshes the log.
+    queryKey: [EMPLOYEES, "changes", id, page],
+    queryFn: () => unwrap(api.GET("/employees/{id}/changes", { params: { path: { id }, query: { page } } })),
+    placeholderData: keepPreviousData,
   });
 }
 

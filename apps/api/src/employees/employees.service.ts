@@ -32,11 +32,12 @@ import {
   indiaDay,
   toDbDate,
 } from '../common/date-only.js';
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
+import type { EmployeeChangePage } from './dto/employee-change.response.js';
 import type {
   EmployeePage,
   EmployeeResponse,
@@ -104,6 +105,8 @@ const OWNS_CLIENTS_OR_VENDORS =
   "Give this person's clients and vendors to someone else first, then try again.";
 
 const EMAIL_TAKEN = 'Someone with this email already exists.';
+
+const PERSON = { select: { id: true, name: true, role: true } } as const;
 
 export type LineManager = { id: string; role: Role; archivedAt: Date | null };
 
@@ -347,6 +350,53 @@ export class EmployeesService {
       return { OR: [{ archivedAt: null }, userEditScope(caller)] };
     }
     return { archivedAt: null };
+  }
+
+  /**
+   * A person's role, reporting-line and archive log, newest first, paginated (T-450, D-941). Only
+   * people the caller may edit (`userEditScope`: the Owner everyone, a Manager their own chain),
+   * archived ones too; anyone else is the same 404 as a missing id. `@Roles` already 403s the rest.
+   */
+  async changes(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<EmployeeChangePage> {
+    const person = await this.prisma.user.findFirst({
+      where: { AND: [{ id }, userEditScope(caller)] },
+      select: { id: true },
+    });
+    if (!person) throw new NotFoundException('This person was not found.');
+    const where: Prisma.UserChangeWhereInput = { userId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.userChange.findMany({
+        where,
+        select: {
+          id: true,
+          kind: true,
+          fromRole: true,
+          toRole: true,
+          fromReportsTo: PERSON,
+          toReportsTo: PERSON,
+          changedBy: PERSON,
+          createdAt: true,
+        },
+        // One edit's ROLE and REPORTING_LINE rows share `createdAt` (the transaction's start):
+        // the enum order puts ROLE first, so the pair always reads the same way.
+        orderBy: [{ createdAt: 'desc' }, { kind: 'asc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.userChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, ...row }) => ({
+        ...row,
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /** Every active person, as a tree. The one full list in the API (D-013, `ORG_TREE_MAX`). */

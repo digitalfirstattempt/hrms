@@ -395,6 +395,73 @@
         ]
       }
     },
+    "/employees/{id}/changes": {
+      "get": {
+        "operationId": "EmployeesController_changes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "Not found or outside your team."
+          }
+        },
+        "tags": [
+          "Employees"
+        ]
+      }
+    },
     "/employees/{id}/salary": {
       "patch": {
         "operationId": "EmployeesController_setSalary",
@@ -7659,6 +7726,106 @@
           "shiftStart",
           "shiftEnd",
           "archivedAt"
+        ]
+      },
+      "EmployeeChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ROLE",
+              "REPORTING_LINE",
+              "ARCHIVE"
+            ]
+          },
+          "fromRole": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ],
+            "nullable": true
+          },
+          "toRole": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ],
+            "nullable": true
+          },
+          "fromReportsTo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportsToSummary"
+              }
+            ]
+          },
+          "toReportsTo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportsToSummary"
+              }
+            ]
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ReportsToSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "fromRole",
+          "toRole",
+          "fromReportsTo",
+          "toReportsTo",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "EmployeeChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "CreateEmployeeDto": {

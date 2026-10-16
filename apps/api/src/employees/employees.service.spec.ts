@@ -349,6 +349,30 @@ describe('EmployeesService rules', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it("reads a person's change log only inside `userEditScope`, archived people too (T-450)", async () => {
+    findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.changes(MANAGER, id(5), { page: 1, pageSize: 20 }),
+    ).rejects.toThrow(new NotFoundException('This person was not found.'));
+    // No `archivedAt` filter: an archived person in the chain keeps their history.
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { id: id(5) },
+            {
+              role: { in: ['TL', 'RECRUITER'] },
+              OR: [
+                { reportsToId: MANAGER.id },
+                { reportsTo: { reportsToId: MANAGER.id } },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+  });
+
   describe('change log (T-414, D-060)', () => {
     const person = (role: Role, reportsToId: string | null) => ({
       id: id(5),

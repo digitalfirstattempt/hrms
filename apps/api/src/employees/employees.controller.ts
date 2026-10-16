@@ -21,7 +21,9 @@ import { SALARY_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateEmployeeDto } from './dto/create-employee.dto.js';
+import { EmployeeChangePage } from './dto/employee-change.response.js';
 import {
   EmployeePage,
   EmployeeResponse,
@@ -68,6 +70,23 @@ export class EmployeesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<EmployeeResponse> {
     return this.employees.findOne(user, id);
+  }
+
+  /**
+   * Who changed this person's role, reporting line or archive, and when (T-450, D-941). The Owner,
+   * and a Manager for their own chain (`userEditScope`); archived people too.
+   */
+  @Get(':id/changes')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: EmployeeChangePage })
+  @ApiForbiddenResponse({ description: 'Only the Owner and Managers.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your team.' })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<EmployeeChangePage> {
+    return this.employees.changes(user, id, query);
   }
 
   @Post()
