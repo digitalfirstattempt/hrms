@@ -27,3 +27,16 @@ export const SALARY_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Rol
 export function canSeeSalary(role: Role): boolean {
   return SALARY_ROLES.some((r) => r === role);
 }
+
+/**
+ * What a staff change-log row records (T-414, T-450, D-060): a role, a reporting line or an archive.
+ * The API's Prisma enum `UserChangeKind` uses this list.
+ */
+export const USER_CHANGE_KINDS = ["ROLE", "REPORTING_LINE", "ARCHIVE"] as const;
+export type UserChangeKind = (typeof USER_CHANGE_KINDS)[number];
+
+export const USER_CHANGE_KIND_LABEL: Record<UserChangeKind, string> = {
+  ROLE: "Role",
+  REPORTING_LINE: "Reports to",
+  ARCHIVE: "Archived",
+};

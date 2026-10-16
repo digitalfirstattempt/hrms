@@ -164,6 +164,22 @@ export interface paths {
         patch: operations["EmployeesController_update"];
         trace?: never;
     };
+    "/employees/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeesController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/employees/{id}/salary": {
         parameters: {
             query?: never;
@@ -1967,6 +1983,27 @@ export interface components {
             shiftEnd: string | null;
             /** Format: date-time */
             archivedAt: string | null;
+        };
+        EmployeeChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "ROLE" | "REPORTING_LINE" | "ARCHIVE";
+            /** @enum {string|null} */
+            fromRole: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS" | null;
+            /** @enum {string|null} */
+            toRole: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS" | null;
+            fromReportsTo: components["schemas"]["ReportsToSummary"] | null;
+            toReportsTo: components["schemas"]["ReportsToSummary"] | null;
+            changedBy: components["schemas"]["ReportsToSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EmployeeChangePage: {
+            items: components["schemas"]["EmployeeChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         CreateEmployeeDto: {
             /** @example Deepa */
@@ -4182,6 +4219,46 @@ export interface operations {
             };
             /** @description Invalid input or reporting line. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your team. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeChangePage"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

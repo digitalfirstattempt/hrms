@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { ROLES, type Role } from '@fa/shared';
+import { DEFAULT_PAGE_SIZE, ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
 import type { OrgNode } from './../src/employees/dto/employee.response.js';
 import { indiaDay, toDbDate } from './../src/common/date-only.js';
@@ -612,6 +612,158 @@ describe('Employees (e2e)', () => {
         .expect(400);
       expect(await log(recA.id)).toEqual([]);
       expect(await log(tlA.id)).toEqual([]);
+    });
+  });
+
+  describe('GET /employees/:id/changes (T-450, D-060)', () => {
+    const get = (cookie: string, path: string) =>
+      http().get(`/api/v1${path}`).set('Cookie', cookie);
+    const write = (cookie: string, method: 'patch' | 'post', path: string) =>
+      http()
+        [method](`/api/v1${path}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch');
+
+    /** A person with a line move, then a role change (ROLE + REPORTING_LINE), then an archive. */
+    async function history() {
+      const boss = await createDeepa('BOSS', null, { name: 'Deepa Owner' });
+      const manager = await createDeepa('MANAGER', boss.id, {
+        name: 'Deepa Manager',
+      });
+      const tlA = await createDeepa('TL', manager.id, { name: 'Deepa Lead A' });
+      const tlB = await createDeepa('TL', manager.id, { name: 'Deepa Lead B' });
+      const rec = await createDeepa('RECRUITER', tlA.id);
+      const bossCookie = await sessionFor(boss);
+      const managerCookie = await sessionFor(manager);
+      await write(bossCookie, 'patch', `/employees/${rec.id}`)
+        .send({ reportsToId: tlB.id })
+        .expect(200);
+      await write(managerCookie, 'patch', `/employees/${rec.id}`)
+        .send({ role: 'TL', reportsToId: manager.id })
+        .expect(200);
+      await write(bossCookie, 'post', `/employees/${rec.id}/archive`).expect(
+        200,
+      );
+      return { boss, manager, tlA, tlB, rec, bossCookie, managerCookie };
+    }
+
+    it('the Owner reads the role, line and archive rows, newest first, with names', async () => {
+      const { boss, manager, tlA, tlB, rec, bossCookie } = await history();
+      const res = await get(bossCookie, `/employees/${rec.id}/changes`).expect(
+        200,
+      );
+      const person = (u: TestUser, name: string, role: Role) => ({
+        id: u.id,
+        name,
+        role,
+      });
+      const owner = person(boss, 'Deepa Owner', 'BOSS');
+      const lead = person(manager, 'Deepa Manager', 'MANAGER');
+      expect(res.body).toMatchObject({
+        total: 4,
+        page: 1,
+        pageSize: DEFAULT_PAGE_SIZE,
+      });
+      expect(res.body.items).toEqual([
+        {
+          id: expect.any(String),
+          kind: 'ARCHIVE',
+          fromRole: null,
+          toRole: null,
+          fromReportsTo: null,
+          toReportsTo: null,
+          changedBy: owner,
+          createdAt: expect.any(String),
+        },
+        // One edit writes both rows at the same instant: ROLE comes first.
+        {
+          id: expect.any(String),
+          kind: 'ROLE',
+          fromRole: 'RECRUITER',
+          toRole: 'TL',
+          fromReportsTo: null,
+          toReportsTo: null,
+          changedBy: lead,
+          createdAt: expect.any(String),
+        },
+        {
+          id: expect.any(String),
+          kind: 'REPORTING_LINE',
+          fromRole: null,
+          toRole: null,
+          fromReportsTo: person(tlB, 'Deepa Lead B', 'TL'),
+          toReportsTo: lead,
+          changedBy: lead,
+          createdAt: expect.any(String),
+        },
+        {
+          id: expect.any(String),
+          kind: 'REPORTING_LINE',
+          fromRole: null,
+          toRole: null,
+          fromReportsTo: person(tlA, 'Deepa Lead A', 'TL'),
+          toReportsTo: person(tlB, 'Deepa Lead B', 'TL'),
+          changedBy: owner,
+          createdAt: expect.any(String),
+        },
+      ]);
+      const times = res.body.items.map((i: { createdAt: string }) =>
+        Date.parse(i.createdAt),
+      );
+      expect(times).toEqual([...times].sort((a, b) => b - a));
+
+      const second = await get(
+        bossCookie,
+        `/employees/${rec.id}/changes?page=2&pageSize=3`,
+      ).expect(200);
+      expect(second.body).toMatchObject({ total: 4, page: 2, pageSize: 3 });
+      expect(second.body.items).toEqual([res.body.items[3]]);
+    });
+
+    it('a person with no changes has an empty page', async () => {
+      const { boss, recA } = await branch();
+      const res = await get(
+        await sessionFor(boss),
+        `/employees/${recA.id}/changes`,
+      ).expect(200);
+      expect(res.body).toMatchObject({ items: [], total: 0 });
+    });
+
+    it('a Manager reads their own chain, archived people too, and nobody else (404)', async () => {
+      const { manager, rec, managerCookie, boss } = await history();
+      await get(managerCookie, `/employees/${rec.id}/changes`).expect(200);
+      const other = await branch();
+      // Another Manager's people, their own log, a fellow Manager and the Owner are out of scope.
+      for (const id of [other.recA.id, other.manager.id, manager.id, boss.id]) {
+        await get(managerCookie, `/employees/${id}/changes`).expect(404);
+      }
+      await get(
+        await sessionFor(other.manager),
+        `/employees/${rec.id}/changes`,
+      ).expect(404);
+    });
+
+    it('a Recruiter, a TL and Accounts get 403', async () => {
+      const { boss, manager, tlA, recA } = await branch();
+      const accounts = await createDeepa('ACCOUNTS', manager.id);
+      for (const user of [recA, tlA, accounts]) {
+        await get(
+          await sessionFor(user),
+          `/employees/${recA.id}/changes`,
+        ).expect(403);
+      }
+      // The Owner can read the same person, so the 403 is the role, not the row.
+      await get(await sessionFor(boss), `/employees/${recA.id}/changes`).expect(
+        200,
+      );
+    });
+
+    it('400 for a bad id or page size, 404 for an unknown id', async () => {
+      const { boss } = await branch();
+      const cookie = await sessionFor(boss);
+      await get(cookie, '/employees/not-a-uuid/changes').expect(400);
+      await get(cookie, `/employees/${boss.id}/changes?pageSize=0`).expect(400);
+      await get(cookie, `/employees/${randomUUID()}/changes`).expect(404);
     });
   });
 
