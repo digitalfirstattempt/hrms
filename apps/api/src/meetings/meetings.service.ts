@@ -96,7 +96,8 @@ function toResponse(row: MeetingRow): MeetingResponse {
  * Team meetings (T-403, D-019). Visibility is `meetingScope`; attendees must be in the organiser's
  * `peopleScope`. Each newly invited person gets an in-app notification in the same transaction;
  * so do the people who stay on a meeting whose time moves, and every attendee of one that is
- * cancelled (T-411). The caller is never notified of their own action (T-030).
+ * cancelled (T-411), plus the organiser when someone else (the Owner) moves or cancels it (T-425).
+ * The caller is never notified of their own action (T-030).
  * Only the organiser (or the Owner) changes or cancels a meeting.
  */
 @Injectable()
@@ -214,7 +215,7 @@ export class MeetingsService {
           tx,
           caller,
           row.id,
-          staying,
+          [...staying, meeting.organizerId],
           'MEETING_RESCHEDULED',
           rescheduledMessage(caller.name, row.title, row.startsAt),
         );
@@ -223,7 +224,7 @@ export class MeetingsService {
     });
   }
 
-  /** Cancels a meeting: archives it, so it leaves every list, and tells its attendees. */
+  /** Cancels a meeting: archives it, so it leaves every list, and tells its attendees and organiser. */
   async archive(caller: Caller, id: string): Promise<MeetingResponse> {
     const meeting = await this.ownMeeting(caller, id);
     return this.prisma.$transaction(async (tx) => {
@@ -236,7 +237,7 @@ export class MeetingsService {
         tx,
         caller,
         id,
-        meeting.attendees.map((a) => a.userId),
+        [...meeting.attendees.map((a) => a.userId), meeting.organizerId],
         'MEETING_CANCELLED',
         cancelledMessage(caller.name, meeting.title, meeting.startsAt),
       );

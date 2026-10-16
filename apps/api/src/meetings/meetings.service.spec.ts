@@ -442,7 +442,45 @@ describe('MeetingsService', () => {
       const endsAt = '2026-10-11T05:30:00.000Z';
       await service.update(as('BOSS'), MEETING, { startsAt, endsAt });
       expect(tx.notification.createMany).toHaveBeenCalledWith({
-        data: [expect.objectContaining({ userId: B })],
+        data: [
+          expect.objectContaining({ userId: B }),
+          expect.objectContaining({ userId: A }),
+        ],
+      });
+    });
+
+    it('tells the organiser when the Owner moves their meeting (T-425)', async () => {
+      existing(A, [B]);
+      const startsAt = '2026-10-11T04:30:00.000Z';
+      const endsAt = '2026-10-11T05:30:00.000Z';
+      tx.meeting.update.mockResolvedValueOnce({
+        ...row([B]),
+        startsAt: new Date(startsAt),
+      });
+      await service.update(as('BOSS'), MEETING, { startsAt, endsAt });
+      const message = rescheduledMessage(
+        'Deepa',
+        'Weekly review',
+        new Date(startsAt),
+      );
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [B, A].map((userId) => ({
+          userId,
+          kind: 'MEETING_RESCHEDULED',
+          message,
+          meetingId: MEETING,
+        })),
+      });
+    });
+
+    it('the Owner changing only the attendees does not tell the organiser', async () => {
+      existing(A, [B]);
+      prisma.user.count.mockResolvedValueOnce(1);
+      tx.meeting.update.mockResolvedValueOnce(row([B, C]));
+      await service.update(as('BOSS'), MEETING, { attendeeIds: [B, C] });
+      expect(tx.notification.createMany).toHaveBeenCalledTimes(1);
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ userId: C, kind: 'MEETING_INVITED' })],
       });
     });
 
@@ -550,7 +588,7 @@ describe('MeetingsService', () => {
         new Date(START),
       );
       expect(tx.notification.createMany).toHaveBeenCalledWith({
-        data: [B, C].map((userId) => ({
+        data: [B, C, A].map((userId) => ({
           userId,
           kind: 'MEETING_CANCELLED',
           message,
@@ -559,10 +597,22 @@ describe('MeetingsService', () => {
       });
     });
 
-    it('writes no notification when the caller is the only attendee', async () => {
+    it('tells only the organiser when the Owner cancels a meeting they alone attend (T-425)', async () => {
       existing(A, [ME]);
       await service.archive(as('BOSS'), MEETING);
-      expect(tx.notification.createMany).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({ userId: A, kind: 'MEETING_CANCELLED' }),
+        ],
+      });
+    });
+
+    it('the organiser cancelling their own meeting is not told', async () => {
+      existing(ME, [A]);
+      await service.archive(as('TL'), MEETING);
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ userId: A })],
+      });
     });
 
     it('nobody else may cancel it', async () => {
