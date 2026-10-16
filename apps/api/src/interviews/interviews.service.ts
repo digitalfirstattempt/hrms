@@ -261,7 +261,8 @@ export class InterviewsService {
   /**
    * Reschedules, changes the status or edits the details. Moving a cancelled or no-show
    * interview to a new time re-opens it as scheduled (a re-done round). A completed interview
-   * must be set back to scheduled before it can move to another time. A change of time or
+   * must be set back to scheduled (in the same request or an earlier one) before it can move to
+   * another time; naming Completed again in the move does not count. A change of time or
    * status writes a log row; Scheduled and Completed advance the stage, forward only;
    * Cancelled and No show leave it.
    */
@@ -276,7 +277,7 @@ export class InterviewsService {
       : current.scheduledAt;
     const moved = scheduledAt.getTime() !== current.scheduledAt.getTime();
     let status = dto.status ?? current.status;
-    if (moved && current.status === 'COMPLETED' && !dto.status) {
+    if (moved && current.status === 'COMPLETED' && status === 'COMPLETED') {
       throw new BadRequestException(COMPLETED_FIRST);
     }
     if (moved && !dto.status && current.status !== 'SCHEDULED') {

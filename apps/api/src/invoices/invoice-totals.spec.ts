@@ -27,7 +27,7 @@ const isRef = (v: unknown): v is FieldRef =>
 
 /**
  * A tiny Prisma `where` interpreter for the shapes `standingWhere` produces (equality, `equals`,
- * `lt`, `gt`, `gte`, a field reference as the right-hand side). It throws on any other key, so a new
+ * `lt`, `gt`, `gte` (on dates and on settled), a field reference as the right-hand side). It throws on any other key, so a new
  * shape in `standingWhere` makes this spec fail loudly instead of passing by accident.
  */
 function matches(row: Row, where: Prisma.InvoiceWhereInput): boolean {
@@ -52,9 +52,10 @@ function matches(row: Row, where: Prisma.InvoiceWhereInput): boolean {
     for (const [op, rhs] of Object.entries(c)) {
       const r = value(rhs);
       if (op === 'equals' && settled !== r) return false;
+      else if (op === 'gte' && !(settled >= r)) return false;
       else if (op === 'lt' && !(settled < r)) return false;
       else if (op === 'gt' && !(settled > r)) return false;
-      else if (!['equals', 'lt', 'gt'].includes(op)) {
+      else if (!['equals', 'lt', 'gt', 'gte'].includes(op)) {
         throw new Error(`Unhandled operator ${op}`);
       }
     }
@@ -71,7 +72,7 @@ describe('standingWhere', () => {
   it('compares settled with the total column by field reference, not by a number', () => {
     expect(standingWhere('PAID', TODAY, fields)).toEqual({
       status: 'ISSUED',
-      settledPaise: { equals: TOTAL_REF },
+      settledPaise: { gte: TOTAL_REF },
     });
     expect(standingWhere('OVERDUE', TODAY, fields)).toMatchObject({
       settledPaise: { lt: TOTAL_REF },
@@ -103,7 +104,7 @@ describe('standingWhere', () => {
 describe('standingWhere agrees with standingOf', () => {
   const DAYS = ['2026-10-12', TODAY, '2026-10-14']; // yesterday, today, tomorrow
   const TOTAL = 118_000;
-  const SETTLED = [0, 1, TOTAL - 1, TOTAL];
+  const SETTLED = [0, 1, TOTAL - 1, TOTAL, TOTAL + 1]; // TOTAL + 1: over-settled
   const rows: Row[] = [];
   for (const status of ['ISSUED', 'VOID'] as const) {
     for (const dueDate of DAYS) {
@@ -155,6 +156,23 @@ describe('standingWhere agrees with standingOf', () => {
     expect(standingOf(row, TODAY)).toBe('PAID');
     expect(standingsMatching(row)).toEqual(['PAID']);
   });
+});
+
+describe('standingWhere on an over-settled invoice', () => {
+  // The database CHECK keeps settled <= total, but the two definitions must not depend on it.
+  it.each(['2026-01-01', TODAY, '2026-12-31'])(
+    'settled above the total (due %s) is paid in both, never overdue, part paid or open',
+    (dueDate) => {
+      const row: Row = {
+        status: 'ISSUED',
+        totalPaise: 118_000,
+        settledPaise: 118_001,
+        dueDate,
+      };
+      expect(standingOf(row, TODAY)).toBe('PAID');
+      expect(standingsMatching(row)).toEqual(['PAID']);
+    },
+  );
 });
 
 describe('totalsOf', () => {

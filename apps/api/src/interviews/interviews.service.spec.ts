@@ -533,6 +533,22 @@ describe('InterviewsService.update: a new time', () => {
     expect(tx.interview.updateMany).not.toHaveBeenCalled();
   });
 
+  it('refuses to move a completed interview when the same request names Completed again', async () => {
+    const { prisma, tx } = mock({
+      current: interviewRow({ status: 'COMPLETED' }),
+    });
+    await expect(
+      service(prisma).update(
+        caller(),
+        INTERVIEW,
+        updateDto({ scheduledAt: T1.toISOString(), status: 'COMPLETED' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(COMPLETED_FIRST));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.interview.updateMany).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create).not.toHaveBeenCalled();
+  });
+
   it('lets a completed interview move when the same request sets it back to scheduled', async () => {
     const { prisma, tx } = mock({
       current: interviewRow({ status: 'COMPLETED' }),

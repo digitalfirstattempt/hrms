@@ -4,11 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  GST_RATE_PERCENT,
-  MAX_INVOICE_PAISE,
-  type InvoiceStanding,
-} from '@fa/shared';
+import { GST_RATE_PERCENT, MAX_INVOICE_PAISE } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   billableJoiningScope,

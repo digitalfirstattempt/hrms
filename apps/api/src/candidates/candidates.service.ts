@@ -279,7 +279,10 @@ export class CandidatesService {
     }
   }
 
-  /** Edits an active candidate in scope. A phone or email taken by another candidate is 409. */
+  /**
+   * Edits an active candidate in scope. A phone or email taken by another candidate is 409; one
+   * archived since the scope check is 404.
+   */
   async update(
     caller: Caller,
     id: string,
@@ -297,16 +300,22 @@ export class CandidatesService {
     }
     await this.assertUnique(dto.phone, dto.email, id);
     try {
-      const row = await this.prisma.candidate.update({
-        where: { id },
+      // Written only while still active: archived in between (an archive landing after the scope
+      // check) is a 404, never a write to an archived record. Same guard as `archive`.
+      const { count } = await this.prisma.candidate.updateMany({
+        where: { id, archivedAt: null },
         data: dto,
-        select: CANDIDATE_SELECT,
       });
-      return toResponse(row);
+      if (count === 0) throw new NotFoundException(NOT_FOUND);
     } catch (error) {
       await this.explainUniqueViolation(error, dto.phone, dto.email, id);
       throw error;
     }
+    const row = await this.prisma.candidate.findUniqueOrThrow({
+      where: { id },
+      select: CANDIDATE_SELECT,
+    });
+    return toResponse(row);
   }
 
   /**

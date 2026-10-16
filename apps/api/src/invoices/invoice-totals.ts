@@ -3,8 +3,8 @@ import { toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /**
- * The `where` for each standing, the same order as `standingOf` (`gst.ts`): void; paid (settled =
- * total); overdue (not paid, due before today); part paid (some settled, not overdue); open (none
+ * The `where` for each standing, the same order as `standingOf` (`gst.ts`): void; paid (settled >=
+ * total, as `standingOf` has it); overdue (not paid, due before today); part paid (some settled, not overdue); open (none
  * settled, not overdue). Settled is compared with the total column through Prisma's field
  * references (`prisma.invoice.fields`).
  */
@@ -19,7 +19,7 @@ export function standingWhere(
     case 'VOID':
       return { status: 'VOID' };
     case 'PAID':
-      return { status: 'ISSUED', settledPaise: { equals: total } };
+      return { status: 'ISSUED', settledPaise: { gte: total } };
     case 'OVERDUE':
       return {
         status: 'ISSUED',
