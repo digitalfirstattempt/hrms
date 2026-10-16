@@ -1,6 +1,7 @@
 import {
   attendanceDay,
   attendanceStatus,
+  canCheckInNow,
   lateMinutes,
   workedMinutes,
 } from './attendance-day.js';
@@ -41,6 +42,52 @@ describe('attendanceDay', () => {
     // 06:00 India on the 10th: the night shift is over.
     expect(attendanceDay(NIGHT_SHIFT, at('2026-10-10T00:30:00Z'))).toBe(
       '2026-10-10',
+    );
+  });
+});
+
+describe('canCheckInNow', () => {
+  it('is open inside the shift, overnight shifts included', () => {
+    // 10:00 India on a 09:30 to 18:30 shift; 23:00 and 02:00 India on a 22:00 to 06:00 one.
+    expect(
+      canCheckInNow(
+        { ...DAY_SHIFT, role: 'RECRUITER' },
+        at('2026-10-10T04:30:00Z'),
+      ),
+    ).toBe(true);
+    expect(
+      canCheckInNow(
+        { ...NIGHT_SHIFT, role: 'RECRUITER' },
+        at('2026-10-09T17:30:00Z'),
+      ),
+    ).toBe(true);
+    expect(
+      canCheckInNow(
+        { ...NIGHT_SHIFT, role: 'RECRUITER' },
+        at('2026-10-09T20:30:00Z'),
+      ),
+    ).toBe(true);
+  });
+
+  it('is closed outside the shift, the morning after a night shift included', () => {
+    // 07:00 India on the 10th, an hour after a 22:00 to 06:00 shift ended.
+    expect(
+      canCheckInNow(
+        { ...NIGHT_SHIFT, role: 'RECRUITER' },
+        at('2026-10-10T01:30:00Z'),
+      ),
+    ).toBe(false);
+    // 08:00 India before a 09:30 start.
+    expect(
+      canCheckInNow({ ...DAY_SHIFT, role: 'TL' }, at('2026-10-10T02:30:00Z')),
+    ).toBe(false);
+  });
+
+  it('is always open for the Owner and for anyone with no shift', () => {
+    const outside = at('2026-10-10T02:30:00Z');
+    expect(canCheckInNow({ ...DAY_SHIFT, role: 'BOSS' }, outside)).toBe(true);
+    expect(canCheckInNow({ ...NO_SHIFT, role: 'RECRUITER' }, outside)).toBe(
+      true,
     );
   });
 });
