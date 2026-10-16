@@ -1,0 +1,530 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { Role } from '@fa/shared';
+import {
+  attendancePeopleScope,
+  attendanceScope,
+} from '../common/data-scope.js';
+import { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { AttendanceService } from './attendance.service.js';
+import type {
+  ListAttendanceQuery,
+  TeamAttendanceQuery,
+} from './dto/list-attendance.query.js';
+import type { MonthAttendanceQuery } from './dto/month-attendance.query.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const OTHER = '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
+const caller = (role: Role = 'RECRUITER') => ({ id: ME, role });
+
+/** India is UTC+05:30, so 04:15 UTC is 09:45 in India. */
+const NOW = new Date('2026-10-13T04:15:00Z');
+const DAY_SHIFT = {
+  shiftStartMinute: 9 * 60 + 30,
+  shiftEndMinute: 18 * 60 + 30,
+};
+const NIGHT_SHIFT = { shiftStartMinute: 22 * 60, shiftEndMinute: 6 * 60 };
+const NO_SHIFT = { shiftStartMinute: null, shiftEndMinute: null };
+
+type Shift = {
+  shiftStartMinute: number | null;
+  shiftEndMinute: number | null;
+};
+
+const row = (over: Partial<{ checkOutAt: Date | null }> = {}) => ({
+  id: 'a1',
+  day: new Date('2026-10-13T00:00:00.000Z'),
+  checkInAt: NOW,
+  checkOutAt: over.checkOutAt ?? null,
+  lateMinutes: 15,
+});
+
+const prismaError = (code: string) =>
+  new Prisma.PrismaClientKnownRequestError('Database refused', {
+    code,
+    clientVersion: '7.10.0',
+  });
+
+/** A Prisma mock for the attendance service; `over` swaps any call. */
+function mock(
+  over: {
+    shift?: Shift | null;
+    existing?: { id: string; checkOutAt?: Date | null } | null;
+    todayRecord?: ReturnType<typeof row> | null;
+    onLeave?: boolean;
+    create?: ReturnType<typeof vi.fn>;
+    updated?: number;
+  } = {},
+) {
+  const userFindFirst = vi
+    .fn()
+    .mockResolvedValue(over.shift === undefined ? DAY_SHIFT : over.shift);
+  const attendanceFindFirst = vi
+    .fn()
+    // The first read of a check-in / check-out is the existing-row check; `today()` reads after.
+    .mockResolvedValueOnce(over.existing === undefined ? null : over.existing)
+    .mockResolvedValue(over.todayRecord ?? null);
+  const prisma = {
+    user: {
+      findFirst: userFindFirst,
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
+    attendanceDay: {
+      findFirst: attendanceFindFirst,
+      create: over.create ?? vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: over.updated ?? 1 }),
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
+    leaveRequest: {
+      findFirst: vi
+        .fn()
+        .mockResolvedValue(over.onLeave ? { id: 'leave-1' } : null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+  };
+  return prisma;
+}
+
+const service = (prisma: object) =>
+  new AttendanceService(prisma as unknown as PrismaService);
+
+describe('AttendanceService.checkIn (D-033)', () => {
+  it("writes the caller's row for today with the check-in time and the minutes late", async () => {
+    const prisma = mock();
+    await service(prisma).checkIn(caller(), NOW);
+    // 09:45 against a 09:30 start is 15 minutes late.
+    expect(prisma.attendanceDay.create).toHaveBeenCalledWith({
+      data: {
+        userId: ME,
+        day: new Date('2026-10-13T00:00:00.000Z'),
+        checkInAt: NOW,
+        lateMinutes: 15,
+      },
+    });
+  });
+
+  it('is on time (0 minutes) exactly at the shift start, with no grace', async () => {
+    const prisma = mock();
+    await service(prisma).checkIn(caller(), new Date('2026-10-13T04:00:00Z'));
+    expect(
+      prisma.attendanceDay.create.mock.calls[0]?.[0].data.lateMinutes,
+    ).toBe(0);
+  });
+
+  it('returns the day as the check-in button shows it', async () => {
+    const prisma = mock({ todayRecord: row() });
+    const result = await service(prisma).checkIn(caller(), NOW);
+    expect(result).toMatchObject({
+      day: '2026-10-13',
+      shiftStart: '09:30',
+      shiftEnd: '18:30',
+      status: 'CHECKED_IN',
+      record: { id: 'a1', checkOutAt: null, lateMinutes: 15 },
+    });
+  });
+
+  it('is 409 when the caller already checked in today, and writes nothing', async () => {
+    const prisma = mock({ existing: { id: 'a1' } });
+    await expect(service(prisma).checkIn(caller(), NOW)).rejects.toThrow(
+      new ConflictException('You have already checked in today.'),
+    );
+    expect(prisma.attendanceDay.create).not.toHaveBeenCalled();
+  });
+
+  it('looks for an existing row of this person and this day only', async () => {
+    const prisma = mock();
+    await service(prisma).checkIn(caller(), NOW);
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where).toEqual({
+      userId: ME,
+      day: new Date('2026-10-13T00:00:00.000Z'),
+    });
+  });
+
+  it('gives a racing second click the same 409 (unique index on person and day)', async () => {
+    const prisma = mock({
+      create: vi.fn().mockRejectedValue(prismaError('P2002')),
+    });
+    await expect(service(prisma).checkIn(caller(), NOW)).rejects.toThrow(
+      new ConflictException('You have already checked in today.'),
+    );
+  });
+
+  it('rethrows any other database error untouched', async () => {
+    const boom = prismaError('P2003');
+    const prisma = mock({ create: vi.fn().mockRejectedValue(boom) });
+    await expect(service(prisma).checkIn(caller(), NOW)).rejects.toBe(boom);
+  });
+
+  it('records no lateness for the Owner, who is never held to a shift', async () => {
+    const prisma = mock();
+    await service(prisma).checkIn(caller('BOSS'), NOW);
+    expect(
+      prisma.attendanceDay.create.mock.calls[0]?.[0].data.lateMinutes,
+    ).toBeNull();
+  });
+
+  it('records no lateness when no shift is set', async () => {
+    const prisma = mock({ shift: NO_SHIFT });
+    await service(prisma).checkIn(caller(), NOW);
+    expect(
+      prisma.attendanceDay.create.mock.calls[0]?.[0].data.lateMinutes,
+    ).toBeNull();
+  });
+
+  it('counts the after-midnight part of a night shift on the day it started', async () => {
+    // 02:00 India on the 13th is inside the 22:00 to 06:00 shift that began on the 12th.
+    const prisma = mock({ shift: NIGHT_SHIFT });
+    await service(prisma).checkIn(caller(), new Date('2026-10-12T20:30:00Z'));
+    const data = prisma.attendanceDay.create.mock.calls[0]?.[0].data;
+    expect(data.day).toEqual(new Date('2026-10-12T00:00:00.000Z'));
+    // Four hours after the 22:00 start.
+    expect(data.lateMinutes).toBe(240);
+  });
+
+  it('judges the day by India time, not UTC (19:00 UTC on the 12th is 00:30 on the 13th)', async () => {
+    const prisma = mock({ shift: NO_SHIFT });
+    await service(prisma).checkIn(caller(), new Date('2026-10-12T19:00:00Z'));
+    expect(prisma.attendanceDay.create.mock.calls[0]?.[0].data.day).toEqual(
+      new Date('2026-10-13T00:00:00.000Z'),
+    );
+  });
+
+  it('is 404 for an archived or missing caller, and reads only an unarchived person', async () => {
+    const prisma = mock({ shift: null });
+    await expect(service(prisma).checkIn(caller(), NOW)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(prisma.user.findFirst.mock.calls[0]?.[0].where).toEqual({
+      id: ME,
+      archivedAt: null,
+    });
+    expect(prisma.attendanceDay.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('AttendanceService.checkOut', () => {
+  it("stamps the open row of the caller's day with now", async () => {
+    const prisma = mock({ existing: { id: 'a1', checkOutAt: null } });
+    await service(prisma).checkOut(caller(), NOW);
+    // Guarded on the row still being open, so a second click cannot overwrite it.
+    expect(prisma.attendanceDay.updateMany).toHaveBeenCalledWith({
+      where: { id: 'a1', checkOutAt: null },
+      data: { checkOutAt: NOW },
+    });
+  });
+
+  it('returns CHECKED_OUT with the minutes worked', async () => {
+    const out = new Date('2026-10-13T12:45:00Z');
+    const prisma = mock({
+      existing: { id: 'a1', checkOutAt: null },
+      todayRecord: row({ checkOutAt: out }),
+    });
+    const result = await service(prisma).checkOut(caller(), out);
+    expect(result.status).toBe('CHECKED_OUT');
+    // 04:15 to 12:45 UTC is 8 hours 30 minutes.
+    expect(result.record?.workedMinutes).toBe(510);
+  });
+
+  it('is 409 before a check-in today, and changes nothing', async () => {
+    const prisma = mock({ existing: null });
+    await expect(service(prisma).checkOut(caller(), NOW)).rejects.toThrow(
+      new ConflictException("You haven't checked in today. Check in first."),
+    );
+    expect(prisma.attendanceDay.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is 409 after the caller already checked out (the guarded update matched nothing)', async () => {
+    const prisma = mock({
+      existing: { id: 'a1', checkOutAt: new Date('2026-10-13T11:00:00Z') },
+      updated: 0,
+    });
+    await expect(service(prisma).checkOut(caller(), NOW)).rejects.toThrow(
+      new ConflictException('You have already checked out today.'),
+    );
+  });
+
+  it('closes the day the shift started on, not the calendar day, after midnight on a night shift', async () => {
+    const prisma = mock({
+      shift: NIGHT_SHIFT,
+      existing: { id: 'a9', checkOutAt: null },
+    });
+    await service(prisma).checkOut(
+      caller(),
+      new Date('2026-10-12T22:30:00Z'), // 04:00 India on the 13th
+    );
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where).toEqual({
+      userId: ME,
+      day: new Date('2026-10-12T00:00:00.000Z'),
+    });
+  });
+});
+
+describe('AttendanceService.today', () => {
+  it('is ON_LEAVE with no record when approved leave covers the day', async () => {
+    const prisma = mock({ onLeave: true });
+    // `today` reads the record first: no mocked "existing" call is consumed here.
+    prisma.attendanceDay.findFirst.mockReset().mockResolvedValue(null);
+    const result = await service(prisma).today(caller(), NOW);
+    expect(result).toMatchObject({
+      status: 'ON_LEAVE',
+      record: null,
+      day: '2026-10-13',
+    });
+  });
+
+  it('is NOT_CHECKED_IN otherwise, and null shift times when none is set', async () => {
+    const prisma = mock({ shift: NO_SHIFT });
+    prisma.attendanceDay.findFirst.mockReset().mockResolvedValue(null);
+    const result = await service(prisma).today(caller(), NOW);
+    expect(result).toMatchObject({
+      status: 'NOT_CHECKED_IN',
+      shiftStart: null,
+      shiftEnd: null,
+    });
+  });
+
+  it('a check-in wins over approved leave', async () => {
+    const prisma = mock({ onLeave: true });
+    prisma.attendanceDay.findFirst.mockReset().mockResolvedValue(row());
+    const result = await service(prisma).today(caller(), NOW);
+    expect(result.status).toBe('CHECKED_IN');
+  });
+});
+
+describe('AttendanceService.list: scope wiring', () => {
+  const query = (over: Partial<ListAttendanceQuery> = {}) =>
+    ({ page: 1, pageSize: 20, ...over }) as ListAttendanceQuery;
+
+  /** The where passed to `findMany`, and the same one `count` got. */
+  async function run(role: Role, over: Partial<ListAttendanceQuery> = {}) {
+    const prisma = mock();
+    await service(prisma).list(caller(role), query(over));
+    const findMany = prisma.attendanceDay.findMany.mock.calls[0]?.[0];
+    const count = prisma.attendanceDay.count.mock.calls[0]?.[0];
+    return { prisma, findMany, count };
+  }
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+    'a %s gets attendanceScope as the first AND clause, the same for the rows and the count',
+    async (role) => {
+      const { findMany, count } = await run(role);
+      expect(findMany.where.AND[0]).toEqual(attendanceScope(caller(role)));
+      expect(count.where).toEqual(findMany.where);
+    },
+  );
+
+  it('a Recruiter is limited to their own days', async () => {
+    const { findMany } = await run('RECRUITER');
+    expect(findMany.where.AND[0]).toEqual({ user: { id: ME } });
+  });
+
+  it('a userId filter narrows next to the scope and never replaces it', async () => {
+    const { findMany } = await run('RECRUITER', { userId: OTHER });
+    expect(findMany.where.AND).toEqual([
+      { user: { id: ME } },
+      { userId: OTHER },
+    ]);
+  });
+
+  it('bounds the day by from and to, both inclusive', async () => {
+    const { findMany } = await run('BOSS', {
+      from: '2026-10-01',
+      to: '2026-10-31',
+    });
+    expect(findMany.where.AND).toContainEqual({
+      day: { gte: new Date('2026-10-01T00:00:00.000Z') },
+    });
+    expect(findMany.where.AND).toContainEqual({
+      day: { lte: new Date('2026-10-31T00:00:00.000Z') },
+    });
+  });
+
+  it('searches the person by name, case-insensitively', async () => {
+    const { findMany } = await run('BOSS', { q: 'dee' });
+    expect(findMany.where.AND).toContainEqual({
+      user: { name: { contains: 'dee', mode: 'insensitive' } },
+    });
+  });
+
+  it('pages on the server, newest first with a stable tie-break', async () => {
+    const { findMany } = await run('BOSS', { page: 3, pageSize: 10 });
+    expect(findMany).toMatchObject({
+      skip: 20,
+      take: 10,
+      orderBy: [{ day: 'desc' }, { checkInAt: 'desc' }, { id: 'asc' }],
+    });
+  });
+
+  it('answers a Page with each day and its person', async () => {
+    const prisma = mock();
+    prisma.attendanceDay.findMany.mockResolvedValue([
+      { ...row(), user: { id: ME, name: 'Deepa', role: 'RECRUITER' } },
+    ]);
+    prisma.attendanceDay.count.mockResolvedValue(41);
+    const page = await service(prisma).list(
+      caller('BOSS'),
+      query({ page: 2, pageSize: 1 }),
+    );
+    expect(page).toMatchObject({ total: 41, page: 2, pageSize: 1 });
+    expect(page.items).toEqual([
+      {
+        id: 'a1',
+        day: '2026-10-13',
+        checkInAt: NOW.toISOString(),
+        checkOutAt: null,
+        lateMinutes: 15,
+        workedMinutes: null,
+        person: { id: ME, name: 'Deepa', role: 'RECRUITER' },
+      },
+    ]);
+  });
+});
+
+describe('AttendanceService.team: scope wiring', () => {
+  const query = (over: Partial<TeamAttendanceQuery> = {}) =>
+    ({ page: 1, pageSize: 20, ...over }) as TeamAttendanceQuery;
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+    'a %s lists attendancePeopleScope people who are not archived',
+    async (role) => {
+      const prisma = mock();
+      await service(prisma).team(caller(role), query(), NOW);
+      const findMany = prisma.user.findMany.mock.calls[0]?.[0];
+      expect(findMany.where.AND).toEqual([
+        attendancePeopleScope(caller(role)),
+        { archivedAt: null },
+      ]);
+      expect(prisma.user.count.mock.calls[0]?.[0].where).toEqual(
+        findMany.where,
+      );
+    },
+  );
+
+  it('defaults to today in India and reads that day for each person', async () => {
+    const prisma = mock();
+    // 19:00 UTC on the 12th is already the 13th in India.
+    await service(prisma).team(
+      caller('BOSS'),
+      query(),
+      new Date('2026-10-12T19:00:00Z'),
+    );
+    const select = prisma.user.findMany.mock.calls[0]?.[0].select;
+    expect(select.attendanceDays.where).toEqual({
+      day: new Date('2026-10-13T00:00:00.000Z'),
+    });
+    expect(select.leaveRequests.where).toMatchObject({
+      status: 'APPROVED',
+      startDate: { lte: new Date('2026-10-13T00:00:00.000Z') },
+      endDate: { gte: new Date('2026-10-13T00:00:00.000Z') },
+    });
+  });
+
+  it('reads the day asked for, and filters by name', async () => {
+    const prisma = mock();
+    await service(prisma).team(
+      caller('BOSS'),
+      query({ date: '2026-09-01', q: 'dee' }),
+      NOW,
+    );
+    const args = prisma.user.findMany.mock.calls[0]?.[0];
+    expect(args.select.attendanceDays.where).toEqual({
+      day: new Date('2026-09-01T00:00:00.000Z'),
+    });
+    expect(args.where.AND).toContainEqual({
+      name: { contains: 'dee', mode: 'insensitive' },
+    });
+  });
+
+  it('shows each person as checked in, checked out, on leave or not in', async () => {
+    const person = (id: string, over: object) => ({
+      id,
+      name: `Deepa ${id}`,
+      role: 'RECRUITER',
+      ...DAY_SHIFT,
+      attendanceDays: [],
+      leaveRequests: [],
+      ...over,
+    });
+    const prisma = mock();
+    prisma.user.findMany.mockResolvedValue([
+      person('in', { attendanceDays: [row()] }),
+      person('out', {
+        attendanceDays: [row({ checkOutAt: new Date('2026-10-13T12:00:00Z') })],
+      }),
+      person('leave', { leaveRequests: [{ id: 'l1' }] }),
+      person('none', { ...NO_SHIFT }),
+    ]);
+    prisma.user.count.mockResolvedValue(4);
+    const page = await service(prisma).team(caller('BOSS'), query(), NOW);
+    expect(
+      page.items.map((i) => [i.person.id, i.status, i.shiftStart]),
+    ).toEqual([
+      ['in', 'CHECKED_IN', '09:30'],
+      ['out', 'CHECKED_OUT', '09:30'],
+      ['leave', 'ON_LEAVE', '09:30'],
+      ['none', 'NOT_CHECKED_IN', null],
+    ]);
+    expect(page.total).toBe(4);
+    expect(page.items[0]?.person).toEqual({
+      id: 'in',
+      name: 'Deepa in',
+      role: 'RECRUITER',
+    });
+  });
+});
+
+describe('AttendanceService.month: scope wiring', () => {
+  const query = (over: Partial<MonthAttendanceQuery> = {}) =>
+    ({ month: '2026-10', ...over }) as MonthAttendanceQuery;
+
+  it("is 404 when the person is outside the caller's attendancePeopleScope", async () => {
+    const prisma = mock();
+    prisma.user.findFirst.mockResolvedValue(null);
+    await expect(
+      service(prisma).month(caller('RECRUITER'), query({ userId: OTHER }), NOW),
+    ).rejects.toThrow(new NotFoundException('This person was not found.'));
+    expect(prisma.attendanceDay.findMany).not.toHaveBeenCalled();
+  });
+
+  it('looks the person up under the scope, unarchived, defaulting to the caller', async () => {
+    const prisma = mock();
+    prisma.user.findFirst.mockResolvedValue({
+      id: ME,
+      name: 'Deepa',
+      role: 'TL',
+    });
+    await service(prisma).month(caller('TL'), query(), NOW);
+    expect(prisma.user.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
+      attendancePeopleScope(caller('TL')),
+      { archivedAt: null },
+      { id: ME },
+    ]);
+  });
+
+  it("asks for the named person's whole month and returns one entry per calendar day", async () => {
+    const prisma = mock();
+    prisma.user.findFirst.mockResolvedValue({
+      id: OTHER,
+      name: 'Deepa',
+      role: 'RECRUITER',
+    });
+    const result = await service(prisma).month(
+      caller('BOSS'),
+      query({ userId: OTHER, month: '2026-02' }),
+      NOW,
+    );
+    expect(prisma.attendanceDay.findMany.mock.calls[0]?.[0].where).toEqual({
+      userId: OTHER,
+      day: {
+        gte: new Date('2026-02-01T00:00:00.000Z'),
+        lte: new Date('2026-02-28T00:00:00.000Z'),
+      },
+    });
+    expect(result.days).toHaveLength(28);
+    expect(result.month).toBe('2026-02');
+    expect(result.person.id).toBe(OTHER);
+  });
+});
