@@ -981,6 +981,70 @@
         ]
       }
     },
+    "/requirements/{id}/changes": {
+      "get": {
+        "operationId": "RequirementsController_changes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/archive": {
       "post": {
         "operationId": "RequirementsController_archive",
@@ -8057,6 +8121,109 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AssignmentChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RequirementChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "ON_HOLD",
+              "CLOSED"
+            ]
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "ON_HOLD",
+              "CLOSED"
+            ]
+          },
+          "fromOpenings": {
+            "type": "number"
+          },
+          "toOpenings": {
+            "type": "number"
+          },
+          "fromPriority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ]
+          },
+          "toPriority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ]
+          },
+          "fromFeePaise": {
+            "type": "number",
+            "nullable": true,
+            "description": "Fee in paise before the edit; null means the client's fee applied."
+          },
+          "toFeePaise": {
+            "type": "number",
+            "nullable": true,
+            "description": "Fee in paise after the edit; null means the client's fee applies."
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "fromOpenings",
+          "toOpenings",
+          "fromPriority",
+          "toPriority",
+          "fromFeePaise",
+          "toFeePaise",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "RequirementChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementChangeResponse"
             }
           },
           "total": {

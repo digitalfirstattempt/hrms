@@ -1,0 +1,73 @@
+import {
+  REQUIREMENT_PRIORITIES,
+  REQUIREMENT_STATUSES,
+  type Page,
+  type RequirementPriority,
+  type RequirementStatus,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { AssigneeSummary } from './requirement.response.js';
+
+/**
+ * One row of a requirement's change log (T-460, D-921): an edit that changed its status,
+ * openings, priority or fee. Every pair is filled; a field that did not change is the same on
+ * both sides. Only the Owner, Managers and TLs read it, the roles that see the fee (D-022).
+ */
+export class RequirementChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: REQUIREMENT_STATUSES })
+  fromStatus: RequirementStatus;
+
+  @ApiProperty({ enum: REQUIREMENT_STATUSES })
+  toStatus: RequirementStatus;
+
+  @ApiProperty()
+  fromOpenings: number;
+
+  @ApiProperty()
+  toOpenings: number;
+
+  @ApiProperty({ enum: REQUIREMENT_PRIORITIES })
+  fromPriority: RequirementPriority;
+
+  @ApiProperty({ enum: REQUIREMENT_PRIORITIES })
+  toPriority: RequirementPriority;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      "Fee in paise before the edit; null means the client's fee applied.",
+  })
+  fromFeePaise: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      "Fee in paise after the edit; null means the client's fee applies.",
+  })
+  toFeePaise: number | null;
+
+  @ApiProperty({ type: AssigneeSummary })
+  changedBy: AssigneeSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class RequirementChangePage implements Page<RequirementChangeResponse> {
+  @ApiProperty({ type: [RequirementChangeResponse] })
+  items: RequirementChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

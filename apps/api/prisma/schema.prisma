@@ -153,6 +153,7 @@ model User {
   clientsTakenOver       ClientChange[]                @relation("ClientChangeToManager")
   assignmentChanges      RequirementAssignmentChange[] @relation("AssignmentChangeUser")
   assignmentChangesMade  RequirementAssignmentChange[] @relation("AssignmentChangeBy")
+  requirementChangesMade RequirementChange[]           @relation("RequirementChangeBy")
   ownedCandidates        Candidate[]                   @relation("CandidateOwner")
   ownedSubmissions       Submission[]                  @relation("SubmissionOwner")
   stageChanges           SubmissionStageChange[]       @relation("StageChangeBy")
@@ -407,6 +408,8 @@ model Requirement {
   vendorAssignments VendorRequirement[]
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges RequirementAssignmentChange[]
+  /// Status, openings, priority and fee edits (T-460, D-921).
+  changes           RequirementChange[]
 
   @@index([clientId])
   @@index([createdById])
@@ -414,6 +417,33 @@ model Requirement {
   @@index([priority])
   @@index([location])
   @@map("requirements")
+}
+
+/// Audit log: one row per edit that changes a requirement's status, openings, priority or fee (T-460, D-921). Every
+/// pair is filled; a field that did not change is the same on both sides. No row on create: the first row's `from`
+/// side holds the values the requirement was added with.
+model RequirementChange {
+  id            String              @id @default(uuid())
+  requirementId String
+  fromStatus    RequirementStatus
+  toStatus      RequirementStatus
+  fromOpenings  Int
+  toOpenings    Int
+  fromPriority  RequirementPriority
+  toPriority    RequirementPriority
+  /// Null = the client's fee applies, as on `requirements.feePaise`.
+  fromFeePaise  Int?
+  toFeePaise    Int?
+  changedById   String
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  changedBy   User        @relation("RequirementChangeBy", fields: [changedById], references: [id])
+
+  @@index([requirementId])
+  @@index([changedById])
+  @@map("requirement_changes")
 }
 
 /// A TL or recruiter assigned to work on a requirement.

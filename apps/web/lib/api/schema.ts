@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/archive": {
         parameters: {
             query?: never;
@@ -2109,6 +2125,33 @@ export interface components {
         };
         AssignmentChangePage: {
             items: components["schemas"]["AssignmentChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RequirementChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            fromStatus: "OPEN" | "ON_HOLD" | "CLOSED";
+            /** @enum {string} */
+            toStatus: "OPEN" | "ON_HOLD" | "CLOSED";
+            fromOpenings: number;
+            toOpenings: number;
+            /** @enum {string} */
+            fromPriority: "LOW" | "MEDIUM" | "HIGH";
+            /** @enum {string} */
+            toPriority: "LOW" | "MEDIUM" | "HIGH";
+            /** @description Fee in paise before the edit; null means the client's fee applied. */
+            fromFeePaise: number | null;
+            /** @description Fee in paise after the edit; null means the client's fee applies. */
+            toFeePaise: number | null;
+            changedBy: components["schemas"]["AssigneeSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RequirementChangePage: {
+            items: components["schemas"]["RequirementChangeResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -4589,6 +4632,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssignmentChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementChangePage"];
                 };
             };
             /** @description Not found or outside your scope. */

@@ -17,6 +17,7 @@ import { useCurrentUser } from "@/lib/session";
 import { canAssignRequirements, canWriteRequirements } from "./format";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
+import { RequirementChanges } from "./requirement-changes";
 import { RequirementHistory } from "./requirement-history";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
@@ -157,6 +158,8 @@ function RequirementDetail({
             <p className="text-sm text-muted-foreground">No description yet.</p>
           )}
         </section>
+        {/* The edit log carries the fee, so only the roles that see the fee get it (D-921, D-022). */}
+        {canSeeRequirementFee(me.role) && <RequirementChanges requirementId={req.id} />}
         <RequirementAssignments requirement={req} canAssign={canAssign} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
         {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}

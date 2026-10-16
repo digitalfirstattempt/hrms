@@ -25,6 +25,7 @@ import { AssignmentChangePage } from './dto/assignment-change.response.js';
 import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import { ListRequirementsQuery } from './dto/list-requirements.query.js';
+import { RequirementChangePage } from './dto/requirement-change.response.js';
 import {
   RequirementPage,
   RequirementResponse,
@@ -73,6 +74,22 @@ export class RequirementsController {
     @Query() query: PaginationQuery,
   ): Promise<AssignmentChangePage> {
     return this.requirements.assignmentChanges(user, id, query);
+  }
+
+  /**
+   * Edits that changed the status, openings, priority or fee, and by whom (T-460, D-921). The
+   * roles are the ones that see the fee (`REQUIREMENT_FEE_ROLES`, D-022).
+   */
+  @Get(':id/changes')
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiOkResponse({ type: RequirementChangePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<RequirementChangePage> {
+    return this.requirements.changes(user, id, query);
   }
 
   @Post()

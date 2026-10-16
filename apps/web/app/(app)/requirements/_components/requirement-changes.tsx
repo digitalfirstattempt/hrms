@@ -1,0 +1,98 @@
+"use client";
+
+import { REQUIREMENT_PRIORITY_LABEL, REQUIREMENT_STATUS_LABEL } from "@fa/shared";
+import { useState } from "react";
+import { ErrorNote } from "@/components/patterns/error-note";
+import { Pager } from "@/components/patterns/pager";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { formatDateTimeWithYear } from "@/lib/datetime";
+import { formatPaise } from "@/lib/money";
+import { useRequirementChanges, type RequirementChange } from "./queries";
+import { RequirementPriorityBadge } from "./requirement-priority-badge";
+import { RequirementStatusBadge } from "./requirement-status-badge";
+
+/** A fee as the sheet shows it: null is the client's fee (D-012). */
+function feeText(paise: number | null) {
+  return paise === null ? "Client's fee" : formatPaise(paise);
+}
+
+/** What a row says: only the fields that moved, each old → new (D-921). */
+function ChangeLines({ change }: { change: RequirementChange }) {
+  return (
+    <>
+      {change.fromStatus !== change.toStatus && (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="font-medium">Status</span>
+          <span className="sr-only">{REQUIREMENT_STATUS_LABEL[change.fromStatus]} to</span>
+          <RequirementStatusBadge status={change.fromStatus} />
+          <span aria-hidden>→</span>
+          <RequirementStatusBadge status={change.toStatus} />
+        </span>
+      )}
+      {change.fromOpenings !== change.toOpenings && (
+        <span>
+          <span className="font-medium">Openings</span>{" "}
+          <span className="tabular">
+            {change.fromOpenings} → {change.toOpenings}
+          </span>
+        </span>
+      )}
+      {change.fromPriority !== change.toPriority && (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="font-medium">Priority</span>
+          <span className="sr-only">{REQUIREMENT_PRIORITY_LABEL[change.fromPriority]} to</span>
+          <RequirementPriorityBadge priority={change.fromPriority} />
+          <span aria-hidden>→</span>
+          <RequirementPriorityBadge priority={change.toPriority} />
+        </span>
+      )}
+      {change.fromFeePaise !== change.toFeePaise && (
+        <span>
+          <span className="font-medium">Fee</span>{" "}
+          <span className="tabular">
+            {feeText(change.fromFeePaise)} → {feeText(change.toFeePaise)}
+          </span>
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Who changed this requirement's status, openings, priority or fee, newest first, server-paginated. */
+export function RequirementChanges({ requirementId }: { requirementId: string }) {
+  const [page, setPage] = useState(1);
+  const { data, isPending, error } = useRequirementChanges(requirementId, page);
+  return (
+    <section aria-labelledby="requirement-history" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <h3 id="requirement-history" className="text-overline text-muted-foreground uppercase">
+        History
+      </h3>
+      {error ? (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(error)}
+        </ErrorNote>
+      ) : isPending ? (
+        <Skeleton className="h-16" />
+      ) : data.items.length === 0 ? (
+        <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+          No changes recorded. A change of status, openings, priority or fee will show here.
+        </p>
+      ) : (
+        <>
+          <ul className="grid gap-2">
+            {data.items.map((change) => (
+              <li key={change.id} className="grid gap-0.5 rounded-md border px-3 py-2 text-xs">
+                <ChangeLines change={change} />
+                <span className="text-muted-foreground">
+                  {change.changedBy.name} · {formatDateTimeWithYear(change.createdAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+        </>
+      )}
+    </section>
+  );
+}

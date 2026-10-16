@@ -11,6 +11,7 @@ export type UpdateRequirementBody = components["schemas"]["UpdateRequirementDto"
 export type RequirementListParams = NonNullable<operations["RequirementsController_list"]["parameters"]["query"]>;
 export type Employee = components["schemas"]["EmployeeResponse"];
 export type AssignmentChange = components["schemas"]["AssignmentChangeResponse"];
+export type RequirementChange = components["schemas"]["RequirementChangeResponse"];
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open requirement. */
 const REQUIREMENTS = "requirements";
@@ -29,6 +30,16 @@ export function useRequirement(id: string) {
   return useQuery({
     queryKey: [REQUIREMENTS, "detail", id],
     queryFn: () => unwrap(api.GET("/requirements/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** One page of status, openings, priority and fee edits, newest first (`GET /requirements/:id/changes`, D-921). */
+export function useRequirementChanges(id: string, page: number) {
+  return useQuery({
+    // Starts with the slug, so a save refreshes the log.
+    queryKey: [REQUIREMENTS, "changes", id, page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/changes", { params: { path: { id }, query: { page } } })),
+    placeholderData: keepPreviousData,
   });
 }
 

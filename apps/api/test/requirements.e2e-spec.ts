@@ -73,6 +73,9 @@ describe('Requirements (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.requirementChange.deleteMany({
+      where: { requirement: { clientId: { in: clientIds } } },
+    });
     await prisma.requirementAssignmentChange.deleteMany({
       where: { requirement: { clientId: { in: clientIds } } },
     });
@@ -337,6 +340,172 @@ describe('Requirements (e2e)', () => {
         .get(`/api/v1/requirements/${requirement.id}`)
         .set('Cookie', recCookie)
         .expect(404);
+    });
+  });
+
+  describe('change log (T-460, D-921)', () => {
+    const edit = (
+      cookie: string,
+      requirementId: string,
+      body: Record<string, unknown>,
+      status = 200,
+    ) =>
+      http()
+        .patch(`/api/v1/requirements/${requirementId}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body)
+        .expect(status);
+
+    const log = (cookie: string, requirementId: string, query = '') =>
+      http()
+        .get(`/api/v1/requirements/${requirementId}/changes${query}`)
+        .set('Cookie', cookie);
+
+    /** The change rows straight from the database, oldest first. */
+    const rows = (requirementId: string) =>
+      prisma.requirementChange.findMany({
+        where: { requirementId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+
+    it('a status, openings, priority or fee edit writes one row with the old and new value', async () => {
+      const { boss, manager, client } = await branch();
+      const requirement = await createRequirement(manager, client.id);
+      const cookie = await sessionFor(manager);
+      await edit(cookie, requirement.id, { status: 'ON_HOLD' });
+      await edit(cookie, requirement.id, { openings: 5 });
+      await edit(cookie, requirement.id, { priority: 'HIGH' });
+      await edit(cookie, requirement.id, { feePaise: 1_500_000 });
+      // Two fields in one edit are one row; clearing the fee back to the client's is a change.
+      await edit(await sessionFor(boss), requirement.id, {
+        status: 'CLOSED',
+        feePaise: null,
+      });
+      expect(
+        (await rows(requirement.id)).map((r) => [
+          r.fromStatus,
+          r.toStatus,
+          r.fromOpenings,
+          r.toOpenings,
+          r.fromPriority,
+          r.toPriority,
+          r.fromFeePaise,
+          r.toFeePaise,
+          r.changedById,
+        ]),
+      ).toEqual([
+        ['OPEN', 'ON_HOLD', 3, 3, 'MEDIUM', 'MEDIUM', null, null, manager.id],
+        [
+          'ON_HOLD',
+          'ON_HOLD',
+          3,
+          5,
+          'MEDIUM',
+          'MEDIUM',
+          null,
+          null,
+          manager.id,
+        ],
+        ['ON_HOLD', 'ON_HOLD', 5, 5, 'MEDIUM', 'HIGH', null, null, manager.id],
+        [
+          'ON_HOLD',
+          'ON_HOLD',
+          5,
+          5,
+          'HIGH',
+          'HIGH',
+          null,
+          1_500_000,
+          manager.id,
+        ],
+        ['ON_HOLD', 'CLOSED', 5, 5, 'HIGH', 'HIGH', 1_500_000, null, boss.id],
+      ]);
+
+      const res = await log(cookie, requirement.id).expect(200);
+      expect(res.body).toMatchObject({ total: 5, page: 1 });
+      // Newest first: the Owner's close.
+      expect(res.body.items[0]).toEqual({
+        id: expect.any(String),
+        fromStatus: 'ON_HOLD',
+        toStatus: 'CLOSED',
+        fromOpenings: 5,
+        toOpenings: 5,
+        fromPriority: 'HIGH',
+        toPriority: 'HIGH',
+        fromFeePaise: 1_500_000,
+        toFeePaise: null,
+        changedBy: { id: boss.id, name: 'Deepa', role: 'BOSS' },
+        createdAt: expect.any(String),
+      });
+      const paged = await log(cookie, requirement.id, '?page=2&pageSize=2');
+      expect(paged.body).toMatchObject({ total: 5, page: 2, pageSize: 2 });
+      expect(paged.body.items).toHaveLength(2);
+    });
+
+    it('a name-only edit, a same-value edit, an archive and a refused edit write none', async () => {
+      const { manager, tl, client } = await branch();
+      const requirement = await createRequirement(manager, client.id);
+      const cookie = await sessionFor(manager);
+      await edit(cookie, requirement.id, { title: 'Telecaller' });
+      await edit(cookie, requirement.id, {
+        location: 'Pune',
+        description: 'Day shift.',
+        status: 'OPEN',
+        openings: 3,
+      });
+      await edit(cookie, requirement.id, { openings: 0 }, 400);
+      await edit(await sessionFor(tl), requirement.id, { openings: 1 }, 403);
+      await http()
+        .post(`/api/v1/requirements/${requirement.id}/archive`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .expect(200);
+      await edit(cookie, requirement.id, { status: 'CLOSED' }, 404);
+      expect(await rows(requirement.id)).toEqual([]);
+      const res = await log(cookie, requirement.id).expect(200);
+      expect(res.body).toMatchObject({ items: [], total: 0 });
+    });
+
+    it('two edits at once each log the value the other left', async () => {
+      const { boss, client } = await branch();
+      const requirement = await createRequirement(boss, client.id);
+      const cookie = await sessionFor(boss);
+      await Promise.all([
+        edit(cookie, requirement.id, { openings: 7 }),
+        edit(cookie, requirement.id, { openings: 9 }),
+      ]);
+      const changes = await rows(requirement.id);
+      expect(changes).toHaveLength(2);
+      // Under the lock the second edit starts from the first one's value, never from 3 as well.
+      // `createdAt` is each transaction's start, so the rows are matched by value, not by order.
+      const first = changes.find((c) => c.fromOpenings === 3);
+      const second = changes.find((c) => c !== first);
+      expect(second?.fromOpenings).toBe(first?.toOpenings);
+    });
+
+    it('follows the requirement scope; Owner, Manager and TL read, Recruiter and Accounts 403', async () => {
+      const mine = await branch();
+      const other = await branch();
+      const accounts = await createDeepa('ACCOUNTS', mine.manager.id);
+      const requirement = await createRequirement(mine.manager, mine.client.id);
+      const managerCookie = await sessionFor(mine.manager);
+      await edit(managerCookie, requirement.id, { status: 'ON_HOLD' });
+      await assign(managerCookie, requirement.id, mine.tl.id);
+      for (const reader of [mine.boss, mine.manager, mine.tl]) {
+        const res = await log(await sessionFor(reader), requirement.id).expect(
+          200,
+        );
+        expect(res.body.total).toBe(1);
+      }
+      const otherTl = await createDeepa('TL', mine.manager.id);
+      await log(await sessionFor(otherTl), requirement.id).expect(404);
+      await log(await sessionFor(other.manager), requirement.id).expect(404);
+      await log(await sessionFor(mine.rec), requirement.id).expect(403);
+      await log(await sessionFor(accounts), requirement.id).expect(403);
+      await log(managerCookie, randomUUID()).expect(404);
+      await log(managerCookie, 'not-a-uuid').expect(400);
+      await log(managerCookie, requirement.id, '?page=0').expect(400);
     });
   });
 
