@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
 import { Ban, Banknote, Download, Lock, Play, Search } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -15,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { formatMonth } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -41,30 +41,16 @@ export function PayrollView() {
 
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function PayslipList({ title, purpose }: { title: string; purpose: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const rawMonth = searchParams.get("month") ?? "";
   const month = isMonth(rawMonth) ? rawMonth : "";
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   const [running, setRunning] = useState(false);
   const [voiding, setVoiding] = useState<Payslip | null>(null);
   const download = useDownloadPayslip();
 
   const { data, isPending, error, isFetching } = usePayslips({ q: q || undefined, month: month || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
-
-  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

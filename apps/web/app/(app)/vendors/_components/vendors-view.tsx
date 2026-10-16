@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
 import { Handshake, Lock, Plus, Search } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -14,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { vendorCode } from "@/lib/codes";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { VendorDetailSheet } from "./vendor-detail-sheet";
@@ -45,13 +45,10 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   const canWrite = canWriteVendors(me.role);
   const meIsOwner = isOwner(me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   // `"new"` = the add form; a vendor = its edit form.
   const [editing, setEditing] = useState<Vendor | "new" | null>(null);
@@ -59,17 +56,6 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
 
   const managers = useManagerOptions(meIsOwner);
   const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
-
-  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

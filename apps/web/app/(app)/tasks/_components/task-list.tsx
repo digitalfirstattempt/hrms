@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
+import type { SetParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -56,7 +57,7 @@ export function TaskList({
   q: string;
   page: number;
   pageSize: number;
-  onParams: (changes: Record<string, string | null>) => void;
+  onParams: SetParams;
   onEdit: (task: Task) => void;
 }) {
   const { data, isPending, error, isFetching } = useTasks({ kind: "TASK", view, status, q: q || undefined, page, pageSize });

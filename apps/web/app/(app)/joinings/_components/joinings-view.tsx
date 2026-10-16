@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canScheduleJoining, findNavItem, isMonth } from "@fa/shared";
 import { Lock, Pencil, Plus, UserCheck } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -16,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
 import { currentMonthInIndia, formatBusinessDate } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { JoiningSheet } from "./joining-sheet";
@@ -26,25 +26,18 @@ import { useJoinings, type Joining } from "./queries";
 export function JoiningsView() {
   const me = useCurrentUser();
   const item = findNavItem("joinings", me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const queryMonth = searchParams.get("month") ?? "";
   const month = isMonth(queryMonth) ? queryMonth : currentMonthInIndia();
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
   const { data, isPending, error, isFetching } = useJoinings(month, page, DEFAULT_PAGE_SIZE, allowed);
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
 
-  const go = (nextMonth: string, nextPage = 1) => {
-    const next = new URLSearchParams(searchParams);
-    if (isMonth(nextMonth)) next.set("month", nextMonth);
-    if (nextPage > 1) next.set("page", String(nextPage));
-    else next.delete("page");
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
-  };
+  // A cleared month input keeps the month in the URL; only the page resets.
+  const go = (nextMonth: string, nextPage = 1) =>
+    setParams({ month: isMonth(nextMonth) ? nextMonth : queryMonth, page: nextPage > 1 ? String(nextPage) : null });
 
   useClampPage(data, (p) => go(month, p));
 

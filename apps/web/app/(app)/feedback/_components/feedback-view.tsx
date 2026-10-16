@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE, FEEDBACK_STATUSES, ROLE_LABEL, canAccess, findNavItem, isRecruiter, type FeedbackStatus } from "@fa/shared";
 import { Lock, MessageSquareText, Search, Send } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -13,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { todayInIndia } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { FeedbackCard } from "./feedback-card";
@@ -36,29 +36,18 @@ export function FeedbackView() {
 }
 
 /** URL list state: page, search and review tab. An empty value removes the key. */
-function useListParams() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
+function useFeedbackParams() {
+  const { searchParams, get, page, setParams } = useListParams();
   return {
-    page: Math.max(1, Number(searchParams.get("page")) || 1),
-    q: searchParams.get("q") ?? "",
+    page,
+    q: get("q"),
     status: FEEDBACK_STATUSES.find((s) => s === searchParams.get("status")),
     setParams,
   };
 }
 
 function MyFeedback({ title }: { title: string }) {
-  const { page, setParams } = useListParams();
+  const { page, setParams } = useFeedbackParams();
   const [sending, setSending] = useState(false);
   const latest = useFeedback({ page: 1, pageSize: 1 });
   const sentToday = latest.data?.items[0]?.date === todayInIndia();
@@ -86,7 +75,7 @@ function MyFeedback({ title }: { title: string }) {
 }
 
 function TeamFeedback({ title }: { title: string }) {
-  const { page, q, status = "PENDING", setParams } = useListParams();
+  const { page, q, status = "PENDING", setParams } = useFeedbackParams();
   const [reviewing, setReviewing] = useState<Feedback | null>(null);
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {

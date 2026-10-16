@@ -12,12 +12,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBusinessDay } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { LEAVE_TONE, leaveCode } from "./format";
 import { LeaveDetailSheet } from "./leave-detail-sheet";
 import { useLeaves, type Leave } from "./queries";
-import { useListParams } from "./use-list-params";
 
 /** The caller's leave, and for leads the pending leave they may approve. A row opens the detail sheet. */
 export function LeaveList({ lead }: { lead: boolean }) {

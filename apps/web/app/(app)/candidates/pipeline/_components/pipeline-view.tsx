@@ -2,12 +2,12 @@
 
 import { ROLE_LABEL, STAGES, canAccess, findNavItem, type Stage } from "@fa/shared";
 import { Lock, Plus, Search, X } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { useCandidate } from "../../_components/queries";
 import { ViewSwitch } from "../../_components/view-switch";
@@ -51,9 +51,7 @@ export function PipelineView() {
 
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function PipelineBoard() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const candidateParam = searchParams.get("candidate");
   const candidateId = candidateParam && UUID.test(candidateParam) ? candidateParam : undefined;
@@ -63,21 +61,11 @@ function PipelineBoard() {
   const [moving, setMoving] = useState<MoveRequest | null>(null);
   const dragged = useRef<Submission | null>(null);
 
-  const clearCandidate = () => {
-    const next = new URLSearchParams(searchParams);
-    next.delete("candidate");
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
+  const clearCandidate = () => setParams({ candidate: null });
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const next = new URLSearchParams(searchParams);
-    const value = String(new FormData(event.currentTarget).get("q") ?? "").trim();
-    if (value) next.set("q", value);
-    else next.delete("q");
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim() });
   };
 
   const dropOn = (to: Stage) => {

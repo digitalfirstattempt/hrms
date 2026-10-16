@@ -14,7 +14,6 @@ import {
   reportsForRole,
 } from "@fa/shared";
 import { BarChart3, Download, Lock, Search } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -26,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
@@ -53,9 +53,7 @@ export function ReportsView() {
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
 
   const kinds = reportsForRole(me.role);
   const kind = kinds.find((k) => k === searchParams.get("report")) ?? kinds[0] ?? null;
@@ -64,7 +62,6 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const to = searchParams.get("to") ?? "";
   const statusFilter = kind ? REPORT_STATUS_FILTER[kind] : null;
   const status = statusFilter?.values.find((s) => s === searchParams.get("status"));
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   const { data, isPending, isPlaceholderData, error, isFetching } = useReport(kind, {
     q: q || undefined,
@@ -75,17 +72,6 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
     pageSize: DEFAULT_PAGE_SIZE,
   });
   const exportReport = useExportReport();
-
-  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

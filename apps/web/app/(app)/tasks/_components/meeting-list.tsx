@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDay, formatTime, kolkataDay } from "@/lib/datetime";
+import type { SetParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
@@ -32,7 +33,7 @@ export function MeetingList({
   when: MeetingWhen;
   page: number;
   pageSize: number;
-  onParams: (changes: Record<string, string | null>) => void;
+  onParams: SetParams;
   onEdit: (meeting: Meeting) => void;
 }) {
   const { data, isPending, error, isFetching } = useMeetings({ when, page, pageSize });
