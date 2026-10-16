@@ -22,10 +22,15 @@ import {
   payslipScope,
   peopleScope,
   requirementScope,
+  rewardScope,
   stageChangeScope,
   submissionScope,
   taskScope,
   userEditScope,
+  vendorCandidateScope,
+  vendorRequirementScope,
+  vendorScope,
+  vendorScopeSql,
 } from './data-scope.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -403,6 +408,136 @@ describe('data scope', () => {
     );
   });
 
+  describe('rewardScope (T-405, D-055)', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['MANAGER', { recipient: peopleScope(as('MANAGER')) }],
+      ['TL', { recipient: TEAM }],
+      ['RECRUITER', { recipientId: ME }],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(rewardScope(as(role))).toEqual(where);
+    });
+
+    it('a Manager reads rewards of the TLs and recruiters in their chain, and of themselves', () => {
+      expect(rewardScope(as('MANAGER'))).toEqual({
+        recipient: {
+          OR: [
+            { id: ME },
+            {
+              role: { in: ['TL', 'RECRUITER'] },
+              OR: [{ reportsToId: ME }, { reportsTo: { reportsToId: ME } }],
+            },
+          ],
+        },
+      });
+    });
+  });
+
+  describe('vendorScope (T-307, D-040)', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', { ownerId: ME }],
+      ['TL', NOTHING],
+      ['RECRUITER', NOTHING],
+    ])('%s', (role, where) => {
+      expect(vendorScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('vendorScopeSql (T-707, D-071) is vendorScope in SQL', () => {
+    it.each<[Role, string, unknown[]]>([
+      ['BOSS', 'TRUE', []],
+      ['ACCOUNTS', 'TRUE', []],
+      ['MANAGER', '"ownerId" = $1', [ME]],
+      ['TL', 'FALSE', []],
+      ['RECRUITER', 'FALSE', []],
+    ])('%s', (role, sql, values) => {
+      const where = vendorScopeSql(as(role));
+      expect(where.text).toBe(sql);
+      expect(where.values).toEqual(values);
+    });
+
+    // Both forms are run over the same vendor rows: the same rows must be visible to every role.
+    // The evaluators understand only the shapes the builders use today and throw on any other, so
+    // a new case in one form forces this test to be revisited.
+    type VendorRow = { id: string; ownerId: string };
+    const OTHER = '3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d';
+    const rows: VendorRow[] = [
+      { id: 'v-mine', ownerId: ME },
+      { id: 'v-other', ownerId: OTHER },
+      { id: 'v-boss', ownerId: MY_MANAGER },
+    ];
+    const visibleByPrisma = (where: object): string[] =>
+      rows
+        .filter((row) => {
+          if (Object.keys(where).length === 0) return true;
+          if ('ownerId' in where) return row.ownerId === where.ownerId;
+          if ('id' in where) {
+            const ids = (where as typeof NOTHING).id.in;
+            return (ids as string[]).includes(row.id);
+          }
+          throw new Error(`Unhandled vendor where ${JSON.stringify(where)}`);
+        })
+        .map((row) => row.id);
+    const visibleBySql = (sql: { text: string; values: unknown[] }): string[] =>
+      rows
+        .filter((row) => {
+          if (sql.text === 'TRUE') return true;
+          if (sql.text === 'FALSE') return false;
+          if (sql.text === '"ownerId" = $1')
+            return row.ownerId === sql.values[0];
+          throw new Error(`Unhandled vendor SQL ${sql.text}`);
+        })
+        .map((row) => row.id);
+
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s sees the same vendors through both',
+      (role) => {
+        expect(visibleBySql(vendorScopeSql(as(role)))).toEqual(
+          visibleByPrisma(vendorScope(as(role))),
+        );
+      },
+    );
+
+    it('a Manager sees only their own vendor; Owner and Accounts all three', () => {
+      expect(visibleBySql(vendorScopeSql(as('MANAGER')))).toEqual(['v-mine']);
+      expect(visibleBySql(vendorScopeSql(as('BOSS')))).toHaveLength(3);
+      expect(visibleBySql(vendorScopeSql(as('ACCOUNTS')))).toHaveLength(3);
+      expect(visibleBySql(vendorScopeSql(as('TL')))).toEqual([]);
+    });
+  });
+
+  describe('vendor portal scopes take the vendor id from the session, not a role', () => {
+    const VENDOR = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
+
+    it('vendorCandidateScope is the vendor id and nothing else', () => {
+      expect(vendorCandidateScope(VENDOR)).toEqual({ vendorId: VENDOR });
+    });
+
+    it('vendorRequirementScope is the requirements shared with that vendor', () => {
+      expect(vendorRequirementScope(VENDOR)).toEqual({
+        vendorAssignments: { some: { vendorId: VENDOR } },
+      });
+    });
+
+    it('two vendors never get the same filter', () => {
+      const OTHER = '11111111-2222-4333-8444-555555555555';
+      expect(vendorCandidateScope(VENDOR)).not.toEqual(
+        vendorCandidateScope(OTHER),
+      );
+      expect(vendorRequirementScope(VENDOR)).not.toEqual(
+        vendorRequirementScope(OTHER),
+      );
+    });
+
+    it('is never the Owner-style empty filter that would match every row', () => {
+      expect(Object.keys(vendorCandidateScope(VENDOR))).not.toHaveLength(0);
+      expect(Object.keys(vendorRequirementScope(VENDOR))).not.toHaveLength(0);
+    });
+  });
+
   it('fails closed for a role it does not know', () => {
     const stranger = as('VENDOR' as unknown as Role);
     expect(() => submissionScope(stranger)).toThrow();
@@ -433,6 +568,13 @@ describe('data scope', () => {
     ['attendancePeopleScope', attendancePeopleScope],
     ['attendanceScope', attendanceScope],
     ['leaveScope', leaveScope],
+    ['rewardScope', rewardScope],
+    ['vendorScope', vendorScope],
+    ['vendorScopeSql', vendorScopeSql],
+    ['leadScope', leadScope],
+    ['payslipScope', payslipScope],
+    ['userEditScope', userEditScope],
+    ['clientContactScope', clientContactScope],
   ] as const)('%s names the unknown role when it throws', (_name, scope) => {
     const stranger = as('VENDOR' as unknown as Role);
     expect(() => scope(stranger)).toThrow(
