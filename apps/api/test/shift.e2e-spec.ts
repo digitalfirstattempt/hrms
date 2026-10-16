@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { OUTSIDE_SHIFT } from '@fa/shared';
 import request from 'supertest';
 import { attendanceDay } from './../src/attendance/attendance-day.js';
-import { toDbDate } from './../src/common/date-only.js';
+import { addDays, toDbDate } from './../src/common/date-only.js';
 import { formatShiftTime, kolkataMinuteOfDay } from './../src/auth/shift.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { PASSWORD, bootApp, createDeepa, userIds } from './helpers.js';
@@ -155,5 +155,73 @@ describe('Shift login window (e2e, T-106)', () => {
       .get('/api/v1/attendance/today')
       .set('Cookie', cookie)
       .expect(401);
+  });
+
+  it("after the shift ended a person closes the previous attendance day's open row, and nothing older", async () => {
+    const deepa = await createDeepa('RECRUITER', null, shiftCoveringNow());
+    const cookie = cookieFrom(await login(deepa.email).expect(200));
+
+    // Outside the shift, with the open row on the day before the day the API computes now (what an
+    // overnight shift read next morning, or a day shift left open overnight, looks like). Both
+    // days come from the same rule the API uses, so this holds at any time of day.
+    const outside = shiftNotNow();
+    await prisma.user.update({ where: { id: deepa.id }, data: outside });
+    const now = new Date();
+    const previous = addDays(attendanceDay(outside, now), -1);
+    const checkInAt = new Date(now.getTime() - 10 * 3_600_000);
+    const open = await prisma.attendanceDay.create({
+      data: { userId: deepa.id, day: toDbDate(previous), checkInAt },
+    });
+
+    const today = await http()
+      .get('/api/v1/attendance/today')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(today.body).toMatchObject({ day: previous, status: 'CHECKED_IN' });
+    expect(today.body.record.id).toBe(open.id);
+
+    const out = await http()
+      .post('/api/v1/attendance/check-out')
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .expect(200);
+    expect(out.body).toMatchObject({ day: previous, status: 'CHECKED_OUT' });
+    expect(out.body.record.checkOutAt).toEqual(expect.any(String));
+    expect(out.body.record.workedMinutes).toBeGreaterThanOrEqual(600);
+
+    // The closed row is the previous day's, and a second check-out is the usual 409.
+    const row = await prisma.attendanceDay.findUniqueOrThrow({
+      where: { id: open.id },
+    });
+    expect(row.checkOutAt).not.toBeNull();
+    await http()
+      .post('/api/v1/attendance/check-out')
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .expect(409);
+
+    // A row two days back is out of reach: still open, and check-out is 409.
+    const older = await createDeepa('RECRUITER', null, shiftCoveringNow());
+    const olderCookie = cookieFrom(await login(older.email).expect(200));
+    await prisma.user.update({ where: { id: older.id }, data: outside });
+    const stale = await prisma.attendanceDay.create({
+      data: {
+        userId: older.id,
+        day: toDbDate(addDays(attendanceDay(outside, now), -2)),
+        checkInAt: new Date(now.getTime() - 34 * 3_600_000),
+      },
+    });
+    const res = await http()
+      .post('/api/v1/attendance/check-out')
+      .set('Cookie', olderCookie)
+      .set('X-Requested-With', 'fetch')
+      .expect(409);
+    expect(res.body.message).toBe(
+      "You haven't checked in today. Check in first.",
+    );
+    const still = await prisma.attendanceDay.findUniqueOrThrow({
+      where: { id: stale.id },
+    });
+    expect(still.checkOutAt).toBeNull();
   });
 });

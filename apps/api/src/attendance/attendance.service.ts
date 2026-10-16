@@ -9,7 +9,12 @@ import {
   attendancePeopleScope,
   attendanceScope,
 } from '../common/data-scope.js';
-import { indiaDay, toDbDate } from '../common/date-only.js';
+import {
+  addDays,
+  fromDbDate,
+  indiaDay,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -18,6 +23,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   attendanceDay,
   attendanceStatus,
+  canCheckInNow,
   lateMinutes,
   workedMinutes,
 } from './attendance-day.js';
@@ -53,10 +59,34 @@ type RecordRow = Prisma.AttendanceDayGetPayload<{
   select: typeof RECORD_SELECT;
 }>;
 
+type Shift = {
+  shiftStartMinute: number | null;
+  shiftEndMinute: number | null;
+};
+
 const SHIFT_SELECT = {
   shiftStartMinute: true,
   shiftEndMinute: true,
 } as const;
+
+/**
+ * The caller's row for `day`, or, when `orPreviousOpen`, also the one of the day before while it
+ * has no check-out. The newest day wins, so today's row (open or closed) always beats yesterday's.
+ */
+function rowWhere(
+  userId: string,
+  day: string,
+  orPreviousOpen: boolean,
+): Prisma.AttendanceDayWhereInput {
+  if (!orPreviousOpen) return { userId, day: toDbDate(day) };
+  return {
+    userId,
+    OR: [
+      { day: toDbDate(day) },
+      { day: toDbDate(addDays(day, -1)), checkOutAt: null },
+    ],
+  };
+}
 
 function toRecord(row: RecordRow): AttendanceRecord {
   return {
@@ -102,24 +132,44 @@ function approvedLeaveOn(day: Date): Prisma.LeaveRequestWhereInput {
 export class AttendanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The caller's day: shift, status and today's row, for the check-in button. */
+  /**
+   * The caller's day: shift, status and the row, for the check-in / check-out buttons. With no row
+   * for today, when check-in is closed (the shift is over) and the previous attendance day is still
+   * open (an overnight shift read the next morning, or a day shift left open overnight), that open
+   * row is shown instead, with its own `day`, so the person can check out. When a check-in is
+   * possible the new day wins and the button is Check in.
+   */
   async today(
     caller: Caller,
     now = new Date(),
   ): Promise<TodayAttendanceResponse> {
     const shift = await this.shiftOf(caller);
+    const closeOnly = !canCheckInNow({ ...shift, role: caller.role }, now);
     const day = attendanceDay(shift, now);
-    const date = toDbDate(day);
-    const [record, leave] = await this.prisma.$transaction([
-      this.prisma.attendanceDay.findFirst({
-        where: { userId: caller.id, day: date },
-        select: RECORD_SELECT,
-      }),
-      this.prisma.leaveRequest.findFirst({
-        where: { AND: [{ userId: caller.id }, approvedLeaveOn(date)] },
-        select: { id: true },
-      }),
-    ]);
+    const record = await this.prisma.attendanceDay.findFirst({
+      where: rowWhere(caller.id, day, closeOnly),
+      orderBy: { day: 'desc' },
+      select: RECORD_SELECT,
+    });
+    return this.dayView(
+      caller,
+      shift,
+      record ? fromDbDate(record.day) : day,
+      record,
+    );
+  }
+
+  /** One day's response: the leave check for `day` and the status from `record`. */
+  private async dayView(
+    caller: Caller,
+    shift: Shift,
+    day: string,
+    record: RecordRow | null,
+  ): Promise<TodayAttendanceResponse> {
+    const leave = await this.prisma.leaveRequest.findFirst({
+      where: { AND: [{ userId: caller.id }, approvedLeaveOn(toDbDate(day))] },
+      select: { id: true },
+    });
     return {
       day,
       ...shiftTimes(shift),
@@ -159,15 +209,20 @@ export class AttendanceService {
     return this.today(caller, now);
   }
 
-  /** Checks the caller out. 409 before a check-in today, or after they already checked out. */
+  /**
+   * Checks the caller out: today's row, else the previous attendance day's row while it is still
+   * open (the shift ended after midnight, or they forgot yesterday). Nothing older is closed.
+   * 409 with no such row, or when it was already checked out.
+   */
   async checkOut(
     caller: Caller,
     now = new Date(),
   ): Promise<TodayAttendanceResponse> {
     const shift = await this.shiftOf(caller);
-    const date = toDbDate(attendanceDay(shift, now));
+    const day = attendanceDay(shift, now);
     const record = await this.prisma.attendanceDay.findFirst({
-      where: { userId: caller.id, day: date },
+      where: rowWhere(caller.id, day, true),
+      orderBy: { day: 'desc' },
       select: { id: true, checkOutAt: true },
     });
     if (!record) {
@@ -183,7 +238,17 @@ export class AttendanceService {
     if (count === 0) {
       throw new ConflictException('You have already checked out today.');
     }
-    return this.today(caller, now);
+    // Show the row that was closed, which may be the previous day's.
+    const closed = await this.prisma.attendanceDay.findFirst({
+      where: { id: record.id },
+      select: RECORD_SELECT,
+    });
+    return this.dayView(
+      caller,
+      shift,
+      closed ? fromDbDate(closed.day) : day,
+      closed,
+    );
   }
 
   /** Attendance days in the caller's scope (`attendanceScope`), newest first. */

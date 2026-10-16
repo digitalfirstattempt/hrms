@@ -31,10 +31,16 @@ type Shift = {
   shiftEndMinute: number | null;
 };
 
-const row = (over: Partial<{ checkOutAt: Date | null }> = {}) => ({
+const row = (
+  over: Partial<{
+    checkOutAt: Date | null;
+    day: Date;
+    checkInAt: Date;
+  }> = {},
+) => ({
   id: 'a1',
-  day: new Date('2026-10-13T00:00:00.000Z'),
-  checkInAt: NOW,
+  day: over.day ?? new Date('2026-10-13T00:00:00.000Z'),
+  checkInAt: over.checkInAt ?? NOW,
   checkOutAt: over.checkOutAt ?? null,
   lateMinutes: 15,
 });
@@ -255,10 +261,100 @@ describe('AttendanceService.checkOut', () => {
       caller(),
       new Date('2026-10-12T22:30:00Z'), // 04:00 India on the 13th
     );
+    // 04:00 is inside the shift that began on the 12th, so that is "today"; the 11th is the bound.
     expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where).toEqual({
       userId: ME,
-      day: new Date('2026-10-12T00:00:00.000Z'),
+      OR: [
+        { day: new Date('2026-10-12T00:00:00.000Z') },
+        { day: new Date('2026-10-11T00:00:00.000Z'), checkOutAt: null },
+      ],
     });
+  });
+
+  it("closes last evening's row of a night shift when checking out after the shift ended, next morning", async () => {
+    // 07:00 India on the 13th: the shift ended at 06:00, so the attendance day is the 13th.
+    const out = new Date('2026-10-13T01:30:00Z');
+    const checkInAt = new Date('2026-10-12T16:30:00Z'); // 22:00 India on the 12th
+    const open = row({ day: new Date('2026-10-12T00:00:00.000Z'), checkInAt });
+    const prisma = mock({
+      shift: NIGHT_SHIFT,
+      existing: { id: 'n1', checkOutAt: null },
+      todayRecord: { ...open, checkOutAt: out },
+    });
+    const result = await service(prisma).checkOut(caller(), out);
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0]).toMatchObject({
+      where: {
+        userId: ME,
+        OR: [
+          { day: new Date('2026-10-13T00:00:00.000Z') },
+          { day: new Date('2026-10-12T00:00:00.000Z'), checkOutAt: null },
+        ],
+      },
+      orderBy: { day: 'desc' },
+    });
+    expect(prisma.attendanceDay.updateMany).toHaveBeenCalledWith({
+      where: { id: 'n1', checkOutAt: null },
+      data: { checkOutAt: out },
+    });
+    // The answer is the row that was closed, on its own day, with the whole night counted.
+    expect(result).toMatchObject({ day: '2026-10-12', status: 'CHECKED_OUT' });
+    expect(result.record?.workedMinutes).toBe(540);
+  });
+
+  it("closes yesterday's open row of a day shift left open overnight", async () => {
+    const out = new Date('2026-10-14T01:30:00Z'); // 07:00 India on the 14th
+    const prisma = mock({
+      existing: { id: 'd1', checkOutAt: null },
+      todayRecord: row({ checkOutAt: out }), // the row of the 13th, checked in 09:45
+    });
+    const result = await service(prisma).checkOut(caller(), out);
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where).toEqual({
+      userId: ME,
+      OR: [
+        { day: new Date('2026-10-14T00:00:00.000Z') },
+        { day: new Date('2026-10-13T00:00:00.000Z'), checkOutAt: null },
+      ],
+    });
+    expect(result).toMatchObject({ day: '2026-10-13', status: 'CHECKED_OUT' });
+    // 04:15 UTC on the 13th to 01:30 UTC on the 14th.
+    expect(result.record?.workedMinutes).toBe(21 * 60 + 15);
+  });
+
+  it('never looks further back than the previous attendance day (an older open row is 409)', async () => {
+    // Two days back (the 11th, for the 13th) matches neither the day nor the open row of the 12th.
+    const prisma = mock({ existing: null });
+    await expect(service(prisma).checkOut(caller(), NOW)).rejects.toThrow(
+      new ConflictException("You haven't checked in today. Check in first."),
+    );
+    const where = prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where;
+    expect(JSON.stringify(where)).not.toContain('2026-10-11');
+    expect(prisma.attendanceDay.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("closes the newest matching row: today's, not an older open one", async () => {
+    // The query orders newest first, and the update touches only the row it returned.
+    const prisma = mock({ existing: { id: 'today-row', checkOutAt: null } });
+    await service(prisma).checkOut(caller(), NOW);
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].orderBy).toEqual({
+      day: 'desc',
+    });
+    expect(prisma.attendanceDay.updateMany).toHaveBeenCalledWith({
+      where: { id: 'today-row', checkOutAt: null },
+      data: { checkOutAt: NOW },
+    });
+  });
+
+  it('is 409 when the previous-day row was closed by a racing second click', async () => {
+    const prisma = mock({
+      shift: NIGHT_SHIFT,
+      existing: { id: 'n1', checkOutAt: null },
+      updated: 0,
+    });
+    await expect(
+      service(prisma).checkOut(caller(), new Date('2026-10-13T01:30:00Z')),
+    ).rejects.toThrow(
+      new ConflictException('You have already checked out today.'),
+    );
   });
 });
 
@@ -283,6 +379,63 @@ describe('AttendanceService.today', () => {
       status: 'NOT_CHECKED_IN',
       shiftStart: null,
       shiftEnd: null,
+    });
+  });
+
+  it("after a night shift ended, reports last evening's open row so it can be checked out", async () => {
+    const open = row({
+      day: new Date('2026-10-12T00:00:00.000Z'),
+      checkInAt: new Date('2026-10-12T16:30:00Z'),
+    });
+    const prisma = mock({ shift: NIGHT_SHIFT });
+    prisma.attendanceDay.findFirst.mockReset().mockResolvedValue(open);
+    const result = await service(prisma).today(
+      caller(),
+      new Date('2026-10-13T01:30:00Z'), // 07:00 India, outside 22:00 to 06:00
+    );
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where).toEqual({
+      userId: ME,
+      OR: [
+        { day: new Date('2026-10-13T00:00:00.000Z') },
+        { day: new Date('2026-10-12T00:00:00.000Z'), checkOutAt: null },
+      ],
+    });
+    expect(result).toMatchObject({ day: '2026-10-12', status: 'CHECKED_IN' });
+    expect(result.record?.checkOutAt).toBeNull();
+  });
+
+  it('shows today as not checked in when nothing is open, even outside the shift', async () => {
+    const prisma = mock({ shift: NIGHT_SHIFT });
+    prisma.attendanceDay.findFirst.mockReset().mockResolvedValue(null);
+    const result = await service(prisma).today(
+      caller(),
+      new Date('2026-10-13T01:30:00Z'),
+    );
+    expect(result).toMatchObject({
+      day: '2026-10-13',
+      status: 'NOT_CHECKED_IN',
+      record: null,
+    });
+  });
+
+  it('inside the shift looks at today only, so a new day offers Check in', async () => {
+    const prisma = mock();
+    prisma.attendanceDay.findFirst.mockReset().mockResolvedValue(null);
+    // 09:45 India on a 09:30 to 18:30 shift, with yesterday possibly still open.
+    await service(prisma).today(caller(), NOW);
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where).toEqual({
+      userId: ME,
+      day: new Date('2026-10-13T00:00:00.000Z'),
+    });
+  });
+
+  it('for the Owner and anyone with no shift looks at today only', async () => {
+    const prisma = mock({ shift: NO_SHIFT });
+    prisma.attendanceDay.findFirst.mockReset().mockResolvedValue(null);
+    await service(prisma).today(caller('BOSS'), NOW);
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where).toEqual({
+      userId: ME,
+      day: new Date('2026-10-13T00:00:00.000Z'),
     });
   });
 
