@@ -206,8 +206,13 @@ export class ClientsService {
       if (!before) throw new NotFoundException(NOT_FOUND);
       // The scope check in `editable` ran before this lock. If the Owner moved the client in
       // between, this edit (a Manager's, say) is no longer allowed and must not write back the
-      // manager it read (the pattern of `EmployeesService.lockUnchanged`).
-      if (before.managerId !== current.managerId) {
+      // manager it read (the pattern of `EmployeesService.lockUnchanged`). The Owner's right to
+      // edit never depends on the manager, so an Owner edit that names no manager (a status-only
+      // PATCH, say) is allowed behind a reassignment: it writes no manager and logs the locked
+      // one (T-462). A named manager, or any non-Owner caller, still depends on what was read.
+      const dependsOnManager =
+        !isOwner(caller.role) || dto.managerId !== undefined;
+      if (dependsOnManager && before.managerId !== current.managerId) {
         throw new ConflictException(CHANGED);
       }
       const updated = await tx.client.update({

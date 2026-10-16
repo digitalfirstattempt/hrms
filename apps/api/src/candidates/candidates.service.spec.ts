@@ -225,6 +225,54 @@ describe('CandidatesService duplicates', () => {
     ).rejects.toThrow(new ConflictException(PHONE_TAKEN));
   });
 
+  describe('inside a caller transaction (lead conversion)', () => {
+    const txClient = () => ({
+      candidate: {
+        findMany: vi.fn().mockResolvedValue([]),
+        create: vi.fn().mockResolvedValue({
+          id,
+          createdAt: new Date('2026-10-10T10:00:00.000Z'),
+          archivedAt: null,
+          resumeFileName: null,
+          resumeMimeType: null,
+          resumeSizeBytes: null,
+          resumeUploadedAt: null,
+        }),
+      },
+    });
+    const asTx = (t: ReturnType<typeof txClient>) =>
+      t as unknown as Prisma.TransactionClient;
+
+    it('runs the duplicate check on the transaction client, never on the pool', async () => {
+      const tx = txClient();
+      await service.create(caller, { name: 'Deepa', phone, email }, asTx(tx));
+      expect(tx.candidate.findMany).toHaveBeenCalledTimes(1);
+      expect(tx.candidate.create).toHaveBeenCalledTimes(1);
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses a taken phone from the transaction check without writing', async () => {
+      const tx = txClient();
+      tx.candidate.findMany.mockResolvedValue([{ id, phone, email: null }]);
+      await expect(
+        service.create(caller, { name: 'Deepa', phone }, asTx(tx)),
+      ).rejects.toThrow(new ConflictException(PHONE_TAKEN));
+      expect(tx.candidate.create).not.toHaveBeenCalled();
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+
+    it('explains a lost race on the pool, because the aborted transaction can run nothing', async () => {
+      const tx = txClient();
+      tx.candidate.create.mockRejectedValue(uniqueViolation());
+      prisma.candidate.findMany.mockResolvedValue([{ id, phone, email: null }]);
+      await expect(
+        service.create(caller, { name: 'Deepa', phone }, asTx(tx)),
+      ).rejects.toThrow(new ConflictException(PHONE_TAKEN));
+      expect(tx.candidate.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.candidate.findMany).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('does not count the candidate being edited as a duplicate', async () => {
     await expect(service.update(caller, id, { phone })).rejects.toThrow('stop');
     expect(prisma.candidate.findMany).toHaveBeenCalledWith(
@@ -241,5 +289,64 @@ describe('CandidatesService duplicates', () => {
     await expect(
       service.checkDuplicates(caller, { phone, email }),
     ).resolves.toEqual({ phoneTaken: true, emailTaken: false, matches: [] });
+  });
+});
+
+describe('CandidatesService.archive', () => {
+  const archived = {
+    id,
+    createdAt: new Date('2026-10-10T10:00:00.000Z'),
+    archivedAt: new Date('2026-10-11T10:00:00.000Z'),
+    resumeFileName: null,
+    resumeMimeType: null,
+    resumeSizeBytes: null,
+    resumeUploadedAt: null,
+  };
+  let prisma: {
+    candidate: {
+      findFirst: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
+    };
+  };
+  let service: CandidatesService;
+
+  beforeEach(() => {
+    prisma = {
+      candidate: {
+        findFirst: vi.fn().mockResolvedValue({ resumeKey: null }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(archived),
+      },
+    };
+    service = new CandidatesService(
+      prisma as unknown as PrismaService,
+      {} as FileStorageService,
+    );
+  });
+
+  it('archives only a candidate still active and returns the re-read row', async () => {
+    const res = await service.archive(caller, id);
+    expect(prisma.candidate.updateMany).toHaveBeenCalledWith({
+      where: { id, archivedAt: null },
+      data: { archivedAt: expect.any(Date) },
+    });
+    expect(res).toMatchObject({ id, archivedAt: '2026-10-11T10:00:00.000Z' });
+  });
+
+  it('a candidate archived in between (a second archive at once) is a 404 and is not re-read', async () => {
+    prisma.candidate.updateMany.mockResolvedValue({ count: 0 });
+    await expect(service.archive(caller, id)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(prisma.candidate.findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('a candidate outside the scope is a 404 before any write', async () => {
+    prisma.candidate.findFirst.mockResolvedValue(null);
+    await expect(service.archive(caller, id)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
   });
 });

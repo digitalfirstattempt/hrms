@@ -3,7 +3,13 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  changeBehindLock,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 const LEAD_PHONE_TAKEN = 'A lead with this phone number already exists.';
 const ALREADY_CONVERTED =
@@ -292,6 +298,29 @@ describe('Leads (e2e)', () => {
       expect((await post(tlCookie, `/leads/${lead.id}/convert`)).status).toBe(
         404,
       );
+    });
+
+    it('an archive that waits behind another archive is a 404 and keeps the first time', async () => {
+      const { tlCookie } = await org();
+      const lead = await addLead(tlCookie);
+      const first = new Date('2026-10-01T10:00:00.000Z');
+      const res = await changeBehindLock(
+        prisma,
+        'leads',
+        lead.id,
+        (tx) =>
+          tx.lead.update({
+            where: { id: lead.id },
+            data: { archivedAt: first },
+          }),
+        () => post(tlCookie, `/leads/${lead.id}/archive`),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(404);
+      const stored = await prisma.lead.findUniqueOrThrow({
+        where: { id: lead.id },
+        select: { archivedAt: true },
+      });
+      expect(stored.archivedAt).toEqual(first);
     });
   });
 

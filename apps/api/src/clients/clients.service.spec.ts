@@ -212,6 +212,42 @@ describe('ClientsService rules', () => {
     expect(changeCreate).not.toHaveBeenCalled();
   });
 
+  it('an Owner edit that names no manager still goes through when the client moved, and logs the locked manager (T-462)', async () => {
+    // `editable` read manager id(4); behind the lock it is id(5). The Owner's right to edit does
+    // not depend on the manager and the body names none, so nothing stale is written back.
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(4) });
+    update.mockResolvedValueOnce({ ...row, status: 'ON_HOLD' });
+    await service.update(BOSS, id(10), { status: 'ON_HOLD' });
+    expect(update.mock.calls[0][0].data.managerId).toBeUndefined();
+    expect(changeCreate).toHaveBeenCalledWith({
+      data: {
+        clientId: id(10),
+        fromManagerId: id(5),
+        toManagerId: id(5),
+        fromStatus: 'ACTIVE',
+        toStatus: 'ON_HOLD',
+        changedById: BOSS.id,
+      },
+    });
+  });
+
+  it('an Owner edit that names a manager is a 409 when the client moved after the scope check', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(4) });
+    await expect(
+      service.update(BOSS, id(10), { managerId: id(4), status: 'ON_HOLD' }),
+    ).rejects.toThrow(ConflictException);
+    expect(update).not.toHaveBeenCalled();
+    expect(changeCreate).not.toHaveBeenCalled();
+  });
+
+  it('a Manager edit that names no manager is a 409 when the client moved after the scope check', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: MANAGER.id });
+    await expect(
+      service.update(MANAGER, id(10), { name: 'Deepa' }),
+    ).rejects.toThrow(ConflictException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('checks a new manager only when it changes', async () => {
     clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
     await service.update(BOSS, id(10), { name: 'Deepa' });

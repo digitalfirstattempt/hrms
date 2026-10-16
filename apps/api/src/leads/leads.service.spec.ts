@@ -86,6 +86,7 @@ describe('LeadsService', () => {
       findFirst: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
     };
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -118,6 +119,7 @@ describe('LeadsService', () => {
         findFirst: vi.fn().mockResolvedValue({ candidateId: null }),
         create: vi.fn(),
         updateMany: vi.fn(),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(row),
       },
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     };
@@ -252,6 +254,34 @@ describe('LeadsService', () => {
       await expect(
         service.update(caller, id, { name: 'Deepa' }),
       ).rejects.toThrow(new ConflictException(ALREADY_CONVERTED));
+    });
+  });
+
+  describe('archive', () => {
+    it('archives only a lead still active and returns the re-read row', async () => {
+      prisma.lead.updateMany.mockResolvedValue({ count: 1 });
+      const res = await service.archive(caller, id);
+      expect(prisma.lead.updateMany).toHaveBeenCalledWith({
+        where: { id, archivedAt: null },
+        data: { archivedAt: expect.any(Date) },
+      });
+      expect(res.id).toBe(id);
+    });
+
+    it('a lead archived in between (a second archive at once) is a 404 and is not re-read', async () => {
+      prisma.lead.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.archive(caller, id)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.lead.findUniqueOrThrow).not.toHaveBeenCalled();
+    });
+
+    it('a lead outside the scope is a 404 before any write', async () => {
+      prisma.lead.findFirst.mockResolvedValue(null);
+      await expect(service.archive(caller, id)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.lead.updateMany).not.toHaveBeenCalled();
     });
   });
 

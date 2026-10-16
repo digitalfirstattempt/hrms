@@ -129,7 +129,12 @@ describe('TasksService', () => {
 
   let prisma: {
     task: Record<
-      'findMany' | 'count' | 'findFirst' | 'update',
+      | 'findMany'
+      | 'count'
+      | 'findFirst'
+      | 'update'
+      | 'updateMany'
+      | 'findUniqueOrThrow',
       ReturnType<typeof vi.fn>
     >;
     user: Record<'findMany' | 'count' | 'findFirst', ReturnType<typeof vi.fn>>;
@@ -179,6 +184,8 @@ describe('TasksService', () => {
         count: vi.fn().mockResolvedValue(1),
         findFirst: vi.fn(),
         update: vi.fn().mockResolvedValue(row()),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(row()),
       },
       user: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -714,19 +721,29 @@ describe('TasksService', () => {
   describe('archive', () => {
     it('the creator archives it', async () => {
       existing();
-      await service.archive(as('TL'), TASK);
-      expect(prisma.task.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: TASK },
-          data: { archivedAt: NOW },
-        }),
-      );
+      const res = await service.archive(as('TL'), TASK);
+      // Only while still active, so two archives at once can't overwrite the first time.
+      expect(prisma.task.updateMany).toHaveBeenCalledWith({
+        where: { id: TASK, archivedAt: null },
+        data: { archivedAt: NOW },
+      });
+      expect(prisma.task.update).not.toHaveBeenCalled();
+      expect(res.id).toBe(TASK);
     });
 
     it('the Owner may archive any task', async () => {
       existing({ createdById: OTHER });
       await service.archive(as('BOSS'), TASK);
-      expect(prisma.task.update).toHaveBeenCalledTimes(1);
+      expect(prisma.task.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('a task archived in between (a second archive at once) is a 404 and is not re-read', async () => {
+      existing();
+      prisma.task.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.archive(as('TL'), TASK)).rejects.toThrow(
+        new NotFoundException('This task was not found.'),
+      );
+      expect(prisma.task.findUniqueOrThrow).not.toHaveBeenCalled();
     });
 
     it('the assignee may not', async () => {
@@ -736,7 +753,7 @@ describe('TasksService', () => {
           'Only the person who created this task can remove it.',
         ),
       );
-      expect(prisma.task.update).not.toHaveBeenCalled();
+      expect(prisma.task.updateMany).not.toHaveBeenCalled();
     });
 
     it('a task outside the scope is a 404', async () => {
@@ -744,7 +761,7 @@ describe('TasksService', () => {
       await expect(service.archive(as('TL'), TASK)).rejects.toThrow(
         NotFoundException,
       );
-      expect(prisma.task.update).not.toHaveBeenCalled();
+      expect(prisma.task.updateMany).not.toHaveBeenCalled();
     });
   });
 });

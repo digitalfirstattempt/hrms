@@ -233,12 +233,19 @@ export class LeadsService {
     return this.findOne(caller, id);
   }
 
-  /** Archives a lead (never deletes), open or converted. Its candidate, if any, stays. */
+  /**
+   * Archives a lead (never deletes), open or converted. Its candidate, if any, stays. Archived in
+   * between (a second archive at once) is a 404, so the first archive's time is never overwritten.
+   */
   async archive(caller: Caller, id: string): Promise<LeadResponse> {
     await this.findInScope(caller, id);
-    const row = await this.prisma.lead.update({
-      where: { id },
+    const { count } = await this.prisma.lead.updateMany({
+      where: { id, archivedAt: null },
       data: { archivedAt: new Date() },
+    });
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    const row = await this.prisma.lead.findUniqueOrThrow({
+      where: { id },
       select: LEAD_SELECT,
     });
     return toResponse(row);

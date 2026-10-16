@@ -6,6 +6,7 @@ import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
   bootApp,
+  changeBehindLock,
   createDeepa,
   sessionFor,
   userIds,
@@ -317,6 +318,32 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       await post(tlA, `/tasks/${task.body.id}/archive`).expect(200);
       expect((await get(recA, '/tasks')).body.total).toBe(0);
       await patch(tlA, `/tasks/${task.body.id}`, { title: 'x' }).expect(404);
+    });
+
+    it('an archive that waits behind another archive is a 404 and keeps the first time', async () => {
+      const { tlA, recA } = await branch();
+      const task = await post(tlA, '/tasks', {
+        title: 'Screen ten profiles',
+        assigneeId: recA.id,
+      }).expect(201);
+      const first = new Date('2026-10-01T10:00:00.000Z');
+      const res = await changeBehindLock(
+        prisma,
+        'tasks',
+        task.body.id,
+        (tx) =>
+          tx.task.update({
+            where: { id: task.body.id },
+            data: { archivedAt: first },
+          }),
+        () => post(tlA, `/tasks/${task.body.id}/archive`),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(404);
+      const stored = await prisma.task.findUniqueOrThrow({
+        where: { id: task.body.id },
+        select: { archivedAt: true },
+      });
+      expect(stored.archivedAt).toEqual(first);
     });
   });
 
