@@ -25,7 +25,8 @@ function messagesFrom(body: unknown): string[] {
   if (typeof body !== "object" || body === null || !("message" in body)) return [FALLBACK_MESSAGE];
   const { message } = body;
   if (typeof message === "string") return [message];
-  if (Array.isArray(message) && message.every((m) => typeof m === "string")) return message;
+  // An empty list has nothing to show, so it reads like a missing message.
+  if (Array.isArray(message) && message.length > 0 && message.every((m) => typeof m === "string")) return message;
   return [FALLBACK_MESSAGE];
 }
 

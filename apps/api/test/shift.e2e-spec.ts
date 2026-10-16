@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import { OUTSIDE_SHIFT } from '@fa/shared';
 import request from 'supertest';
+import { attendanceDay } from './../src/attendance/attendance-day.js';
+import { toDbDate } from './../src/common/date-only.js';
 import { formatShiftTime, kolkataMinuteOfDay } from './../src/auth/shift.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { PASSWORD, bootApp, createDeepa, userIds } from './helpers.js';
@@ -44,6 +46,9 @@ describe('Shift login window (e2e, T-106)', () => {
   });
 
   afterAll(async () => {
+    await prisma.attendanceDay.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
@@ -101,5 +106,54 @@ describe('Shift login window (e2e, T-106)', () => {
       data: shiftCoveringNow(),
     });
     await http().get('/api/v1/auth/me').set('Cookie', cookie).expect(200);
+  });
+
+  it('after the shift ends a person can still read today and check out, but nothing else', async () => {
+    const deepa = await createDeepa('RECRUITER', null, shiftCoveringNow());
+    const cookie = cookieFrom(await login(deepa.email).expect(200));
+
+    // The shift ends with the day still open. The open row is written from the same day rule the
+    // API uses, so this holds at any time of day.
+    const outside = shiftNotNow();
+    await prisma.user.update({ where: { id: deepa.id }, data: outside });
+    const now = new Date();
+    await prisma.attendanceDay.create({
+      data: {
+        userId: deepa.id,
+        day: toDbDate(attendanceDay(outside, now)),
+        checkInAt: new Date(now.getTime() - 60_000),
+      },
+    });
+
+    await http().get('/api/v1/leaves').set('Cookie', cookie).expect(403);
+    await http()
+      .post('/api/v1/attendance/check-in')
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .expect(403);
+
+    const today = await http()
+      .get('/api/v1/attendance/today')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(today.body.status).toBe('CHECKED_IN');
+
+    const out = await http()
+      .post('/api/v1/attendance/check-out')
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .expect(200);
+    expect(out.body.status).toBe('CHECKED_OUT');
+    expect(out.body.record.checkOutAt).toEqual(expect.any(String));
+
+    // Still a session check: an archived person gets 401 on the open routes too.
+    await prisma.user.update({
+      where: { id: deepa.id },
+      data: { archivedAt: new Date() },
+    });
+    await http()
+      .get('/api/v1/attendance/today')
+      .set('Cookie', cookie)
+      .expect(401);
   });
 });

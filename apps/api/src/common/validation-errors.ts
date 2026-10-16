@@ -1,6 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import type { ValidationError } from '@nestjs/common';
 
+/** Sent when validation failed without a sentence to show, so `message` is never an empty list. */
+const FALLBACK_MESSAGE = 'One or more fields are not valid.';
+
 /**
  * Builds the 400 for a failed DTO validation. `message` is the same flat list of sentences Nest
  * sends by default; `fields` adds the same sentences grouped by the property that failed, so a
@@ -11,9 +14,10 @@ export function validationException(
 ): BadRequestException {
   const fields: Record<string, string[]> = {};
   collect(errors, '', fields);
+  const messages = Object.values(fields).flat();
   return new BadRequestException({
     statusCode: 400,
-    message: Object.values(fields).flat(),
+    message: messages.length > 0 ? messages : [FALLBACK_MESSAGE],
     error: 'Bad Request',
     fields,
   });

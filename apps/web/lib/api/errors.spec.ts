@@ -58,6 +58,12 @@ describe("unwrap", () => {
     }
   });
 
+  it("treats an empty message list like a missing message, so an alert is never blank", async () => {
+    const error = await caught(unwrap(result(400, { error: { statusCode: 400, message: [], fields: {} } })));
+    expect(error.messages).toEqual([FALLBACK]);
+    expect(error.message).toBe(FALLBACK);
+  });
+
   it("throws on a failed status even when data is present", async () => {
     const error = await caught(unwrap(result(500, { data: { id: "1" }, error: { message: "Boom." } })));
     expect(error.messages).toEqual(["Boom."]);

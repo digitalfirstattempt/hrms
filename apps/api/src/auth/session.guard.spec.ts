@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { AuthService } from './auth.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
+import { AllowOutsideShift } from './allow-outside-shift.decorator.js';
 import { VendorPortal } from './audience.decorator.js';
 import { Public } from './public.decorator.js';
 import { SessionGuard } from './session.guard.js';
@@ -22,6 +23,16 @@ class Probe {
 
   @Public()
   open() {}
+}
+
+class ShiftProbe {
+  @AllowOutsideShift()
+  checkOut() {}
+}
+
+@AllowOutsideShift()
+class ShiftClassProbe {
+  inherited() {}
 }
 
 @Public()
@@ -114,7 +125,9 @@ describe('SessionGuard', () => {
     await expect(
       guard.canActivate(contextFor(probe.guarded, Probe, request)),
     ).resolves.toBe(true);
-    expect(userFromToken).toHaveBeenCalledWith('token-1');
+    expect(userFromToken).toHaveBeenCalledWith('token-1', {
+      allowOutsideShift: false,
+    });
     expect(request.user).toEqual(deepa);
   });
 
@@ -137,9 +150,66 @@ describe('SessionGuard', () => {
     await expect(
       guard.canActivate(contextFor(probe.guarded, Probe, request)),
     ).rejects.toThrow(new UnauthorizedException('Please sign in.'));
-    expect(userFromToken).toHaveBeenCalledWith('stale');
+    expect(userFromToken).toHaveBeenCalledWith('stale', {
+      allowOutsideShift: false,
+    });
     expect(request.user).toBeUndefined();
   });
+
+  describe('@AllowOutsideShift (D-028)', () => {
+    it('asks the auth service to skip only the shift check on a marked route', async () => {
+      userFromToken.mockResolvedValue(deepa);
+      const request: FakeRequest = { cookies: { fa_session: 'token-1' } };
+      await expect(
+        guard.canActivate(
+          contextFor(ShiftProbe.prototype.checkOut, ShiftProbe, request),
+        ),
+      ).resolves.toBe(true);
+      expect(userFromToken).toHaveBeenCalledWith('token-1', {
+        allowOutsideShift: true,
+      });
+      expect(request.user).toEqual(deepa);
+    });
+
+    it('honours the mark on the controller', async () => {
+      userFromToken.mockResolvedValue(deepa);
+      await guard.canActivate(
+        contextFor(ShiftClassProbe.prototype.inherited, ShiftClassProbe, {
+          cookies: { fa_session: 'token-1' },
+        }),
+      );
+      expect(userFromToken).toHaveBeenCalledWith('token-1', {
+        allowOutsideShift: true,
+      });
+    });
+
+    it('still needs a session on a marked route', async () => {
+      userFromToken.mockResolvedValue(null);
+      await expect(
+        guard.canActivate(
+          contextFor(ShiftProbe.prototype.checkOut, ShiftProbe, {
+            cookies: { fa_session: 'stale' },
+          }),
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+      await expect(
+        guard.canActivate(
+          contextFor(ShiftProbe.prototype.checkOut, ShiftProbe, {}),
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('does not skip the shift check on an unmarked route', async () => {
+      userFromToken.mockResolvedValue(deepa);
+      await guard.canActivate(
+        contextFor(probe.guarded, Probe, { cookies: { fa_session: 't' } }),
+      );
+      expect(userFromToken).toHaveBeenCalledWith('t', {
+        allowOutsideShift: false,
+      });
+    });
+  });
+
   describe('vendor portal routes (T-701, D-040)', () => {
     const portal = PortalProbe.prototype;
 
@@ -223,7 +293,9 @@ describe('SessionGuard', () => {
       await expect(
         lane.canActivate(contextFor(probe.guarded, Probe, request)),
       ).resolves.toBe(true);
-      expect(userFromToken).toHaveBeenCalledExactlyOnceWith('mine');
+      expect(userFromToken).toHaveBeenCalledExactlyOnceWith('mine', {
+        allowOutsideShift: false,
+      });
     });
 
     it('rejects a request that only has the portless staff cookie', async () => {

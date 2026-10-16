@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
-import { assignEach } from "./assign-each";
+import { AssignStoppedError, assignEach, assignStopped } from "./assign-each";
 
 describe("assignEach", () => {
   it("assigns every item in order", async () => {
@@ -36,12 +36,36 @@ describe("assignEach", () => {
     expect(assignOne).toHaveBeenCalledTimes(2);
   });
 
-  it("stops at a network error", async () => {
-    const offline = new TypeError("Failed to fetch");
-    await expect(
-      assignEach(["A", "B"], async () => {
-        throw offline;
-      }),
-    ).rejects.toBe(offline);
+  it("stops at a network error with a plain sentence and status 0", async () => {
+    const error = await assignEach(["A", "B"], async () => {
+      throw new TypeError("Failed to fetch");
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AssignStoppedError);
+    expect(error).toMatchObject({ status: 0, message: "Can't reach the server. Check your connection and try again." });
+  });
+
+  it("attaches what was done before a stop, and says how many went through", async () => {
+    const error = await assignEach(["A", "B", "C", "D", "E"], async (name) => {
+      if (name === "B") throw new ApiError(409, ["Already in the pipeline."]);
+      if (name === "D") throw new ApiError(500, ["Server error."]);
+      return `${name} assigned`;
+    }).catch((e: unknown) => e);
+    const stopped = assignStopped<string>(error);
+    expect(stopped?.outcome).toEqual({ assigned: ["A assigned", "C assigned"], refused: [{ item: "B", message: "Already in the pipeline." }] });
+    expect(stopped?.remaining).toEqual(["D", "E"]);
+    expect(stopped?.status).toBe(500);
+    expect(stopped?.message).toBe("2 of 5 assigned. Server error.");
+  });
+
+  it("keeps the cause's code, so a session check still sees the shift rule", async () => {
+    const error = await assignEach(["A"], async () => {
+      throw new ApiError(403, ["Outside your shift."], "OUTSIDE_SHIFT");
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 403, code: "OUTSIDE_SHIFT", message: "Outside your shift." });
+  });
+
+  it("is not an AssignStoppedError for any other error", () => {
+    expect(assignStopped(new Error("x"))).toBeNull();
   });
 });

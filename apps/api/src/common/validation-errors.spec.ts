@@ -53,6 +53,16 @@ describe('validationException', () => {
 
   it('skips properties with no constraints', () => {
     const exception = validationException([error('name')]);
-    expect(exception.getResponse()).toMatchObject({ message: [], fields: {} });
+    expect(exception.getResponse()).toMatchObject({
+      message: ['One or more fields are not valid.'],
+      fields: {},
+    });
+  });
+
+  it('never sends an empty message list', () => {
+    const exception = validationException([]);
+    expect(exception.getResponse()).toMatchObject({
+      message: ['One or more fields are not valid.'],
+    });
   });
 });
