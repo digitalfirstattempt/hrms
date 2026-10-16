@@ -1,5 +1,5 @@
 import { EMPLOYEE_TYPE_LABEL, ROLE_LABEL } from '@fa/shared';
-import { monthEndOf, sentenceDay, toDbDate } from '../common/date-only.js';
+import { monthEndOf, monthLabel, sentenceDay } from '../common/date-only.js';
 import type { PayslipResponse } from './dto/payslip.response.js';
 import {
   A4,
@@ -11,22 +11,12 @@ import {
 
 const COMPANY = 'First Attempt';
 
-const MONTH_LABEL = new Intl.DateTimeFormat('en-IN', {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 const KOLKATA_DAY = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
   timeZone: 'Asia/Kolkata',
 });
-
-/** `YYYY-MM` as "October 2026". */
-export function monthLabel(month: string): string {
-  return MONTH_LABEL.format(toDbDate(`${month}-01`));
-}
 
 /** `YYYY-MM` as "1 Oct 2026 to 31 Oct 2026". */
 function periodLabel(month: string): string {

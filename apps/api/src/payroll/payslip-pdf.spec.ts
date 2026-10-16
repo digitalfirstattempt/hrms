@@ -1,10 +1,5 @@
 import type { PayslipResponse } from './dto/payslip.response.js';
-import {
-  monthLabel,
-  payslipCode,
-  payslipFileName,
-  payslipPdf,
-} from './payslip-pdf.js';
+import { payslipCode, payslipFileName, payslipPdf } from './payslip-pdf.js';
 
 const PAYSLIP: PayslipResponse = {
   id: '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e',
@@ -32,8 +27,7 @@ const PAYSLIP: PayslipResponse = {
 };
 
 describe('payslip helpers', () => {
-  it('names the month, the code and the file', () => {
-    expect(monthLabel('2026-10')).toBe('October 2026');
+  it('names the code and the file', () => {
     expect(payslipCode(12)).toBe('PAY-0012');
     expect(payslipFileName(PAYSLIP)).toBe('payslip-PAY-0012-2026-10.pdf');
   });

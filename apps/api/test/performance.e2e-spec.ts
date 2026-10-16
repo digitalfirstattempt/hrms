@@ -6,6 +6,7 @@ import {
   addDays,
   indiaDay,
   indiaDayStart,
+  monthLabel,
   monthStartOf,
   nextMonthStartOf,
 } from './../src/common/date-only.js';
@@ -250,6 +251,9 @@ describe('Performance (e2e, T-405)', () => {
     await prisma.client.deleteMany({ where: { id: clientId } });
     await prisma.performanceReward.deleteMany({
       where: { recipientId: { in: userIds } },
+    });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
     });
     await prisma.performanceTarget.deleteMany({
       where: { userId: { in: userIds } },
@@ -846,6 +850,46 @@ describe('Performance (e2e, T-405)', () => {
         where: { id: annReward.id },
       });
       expect(row.archivedAt).not.toBeNull();
+    });
+
+    it('tells the recipient they were given a reward, never the giver (T-430)', async () => {
+      const notices = async (user: TestUser) => {
+        const res = await get(user, '/notifications', { pageSize: 100 });
+        expect(res.status).toBe(200);
+        return (res.body as { items: { kind: string; message: string }[] })
+          .items;
+      };
+      const kinds = async (user: TestUser) =>
+        (await notices(user)).map((n) => n.kind);
+      const eve = await person('RECRUITER', 'eve', fx.tl.id);
+      const outsider = await person('RECRUITER', 'outsider', fx.thirdTl.id);
+
+      const res = await grant(fx.manager, eve, {
+        title: 'Star of the month',
+        month: lastMonth,
+      });
+      expect(res.status).toBe(201);
+      const [notice] = await notices(eve);
+      expect(notice).toMatchObject({
+        kind: 'REWARD_GIVEN',
+        message: `Deepa ${run} manager gave you a reward for ${monthLabel(lastMonth)}: Star of the month`,
+        taskId: null,
+        meetingId: null,
+      });
+      expect(await kinds(eve)).toEqual(['REWARD_GIVEN']);
+      expect(await kinds(fx.manager)).not.toContain('REWARD_GIVEN');
+
+      // The Owner's gift notifies the recipient too, not the Owner.
+      expect((await grant(fx.boss, eve)).status).toBe(201);
+      expect(await kinds(eve)).toEqual(['REWARD_GIVEN', 'REWARD_GIVEN']);
+      expect(await kinds(fx.boss)).not.toContain('REWARD_GIVEN');
+
+      // A refused grant writes nothing: outside the scope (404), a future month (400).
+      expect((await grant(fx.manager, outsider)).status).toBe(404);
+      expect(
+        (await grant(fx.boss, outsider, { month: nextMonth })).status,
+      ).toBe(400);
+      expect(await kinds(outsider)).toEqual([]);
     });
   });
 });

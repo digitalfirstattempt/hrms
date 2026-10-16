@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope, rewardScope } from '../common/data-scope.js';
-import { fromDbDate } from '../common/date-only.js';
+import { fromDbDate, monthLabel } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -21,7 +21,12 @@ import type {
 import { monthDate } from './performance-counts.js';
 import { currentMonth } from './performance.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'reportsToId'>;
+
+/** The notification sentence for the person who is given a reward (T-430, D-019). */
+export function rewardGivenMessage(by: string, title: string, month: string) {
+  return `${by} gave you a reward for ${monthLabel(month)}: ${title}`;
+}
 
 /** The fields of `RewardResponse`. */
 const REWARD_SELECT = {
@@ -111,7 +116,8 @@ export class RewardsService {
 
   /**
    * Gives a reward to a team lead or recruiter in the caller's `peopleScope`, never to themselves,
-   * for this month or an earlier one. Outside the scope is a 404.
+   * for this month or an earlier one. Outside the scope is a 404. The recipient gets a
+   * `REWARD_GIVEN` notification in the same transaction (T-430).
    */
   async grant(
     user: Caller,
@@ -136,17 +142,27 @@ export class RewardsService {
       select: { id: true },
     });
     if (!recipient) throw new NotFoundException('This person was not found.');
-    const row = await this.prisma.performanceReward.create({
-      data: {
-        recipientId: recipient.id,
-        month: monthDate(dto.month),
-        title: dto.title,
-        note: dto.note ?? null,
-        grantedById: user.id,
-      },
-      select: REWARD_SELECT,
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.performanceReward.create({
+        data: {
+          recipientId: recipient.id,
+          month: monthDate(dto.month),
+          title: dto.title,
+          note: dto.note ?? null,
+          grantedById: user.id,
+        },
+        select: REWARD_SELECT,
+      });
+      // The recipient is never the giver (checked above), so this never notifies the caller.
+      await tx.notification.create({
+        data: {
+          userId: recipient.id,
+          kind: 'REWARD_GIVEN',
+          message: rewardGivenMessage(user.name, row.title, dto.month),
+        },
+      });
+      return toResponse(row);
     });
-    return toResponse(row);
   }
 
   /**
