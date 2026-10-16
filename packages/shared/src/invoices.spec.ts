@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import {
+  canSeeInvoiceTiles,
+  canWriteInvoices,
+  GST_RATE_PERCENT,
+  INVOICE_DUE_DAYS,
+  INVOICE_STANDING_LABEL,
+  INVOICE_STANDINGS,
+  INVOICE_STATUS_LABEL,
+  INVOICE_STATUSES,
+  INVOICE_TILE_ROLES,
+  INVOICE_WRITE_ROLES,
+  MAX_INVOICE_LINES,
+  MAX_INVOICE_PAISE,
+} from "./invoices.js";
+import { ROLES, type Role } from "./roles.js";
+
+describe("canWriteInvoices (D-038)", () => {
+  it.each<[Role, boolean]>([
+    ["BOSS", true],
+    ["ACCOUNTS", true],
+    ["MANAGER", false],
+    ["TL", false],
+    ["RECRUITER", false],
+  ])("%s -> %s", (role, allowed) => {
+    expect(canWriteInvoices(role)).toBe(allowed);
+  });
+
+  it("agrees with INVOICE_WRITE_ROLES for every role", () => {
+    for (const role of ROLES) {
+      expect(canWriteInvoices(role)).toBe((INVOICE_WRITE_ROLES as readonly string[]).includes(role));
+    }
+  });
+});
+
+describe("canSeeInvoiceTiles (D-053)", () => {
+  it.each<[Role, boolean]>([
+    ["BOSS", true],
+    ["ACCOUNTS", true],
+    ["MANAGER", false],
+    ["TL", false],
+    ["RECRUITER", false],
+  ])("%s -> %s", (role, allowed) => {
+    expect(canSeeInvoiceTiles(role)).toBe(allowed);
+  });
+
+  it("agrees with INVOICE_TILE_ROLES for every role", () => {
+    for (const role of ROLES) {
+      expect(canSeeInvoiceTiles(role)).toBe((INVOICE_TILE_ROLES as readonly string[]).includes(role));
+    }
+  });
+});
+
+describe("invoice lists and limits", () => {
+  it("has a label for every status and every standing", () => {
+    expect(Object.keys(INVOICE_STATUS_LABEL).sort()).toEqual([...INVOICE_STATUSES].sort());
+    expect(Object.keys(INVOICE_STANDING_LABEL).sort()).toEqual([...INVOICE_STANDINGS].sort());
+  });
+
+  it("pins the status and standing lists", () => {
+    expect([...INVOICE_STATUSES]).toEqual(["ISSUED", "VOID"]);
+    expect([...INVOICE_STANDINGS]).toEqual(["OPEN", "PART_PAID", "PAID", "OVERDUE", "VOID"]);
+  });
+
+  it("pins GST at 18% and the due date at 30 days", () => {
+    expect(GST_RATE_PERCENT).toBe(18);
+    expect(INVOICE_DUE_DAYS).toBe(30);
+  });
+
+  it("caps an invoice at one Postgres integer of paise and 100 lines", () => {
+    expect(MAX_INVOICE_PAISE).toBe(2 ** 31 - 1);
+    expect(MAX_INVOICE_LINES).toBe(100);
+  });
+});
