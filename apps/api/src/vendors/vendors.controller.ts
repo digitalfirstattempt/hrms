@@ -29,7 +29,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import type { UploadedResume } from '../candidates/resume-file.js';
-import { attachmentDisposition } from '../common/content-disposition.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
 import { AGREEMENT_MIME_TYPES } from './agreement-file.js';
 import { AgreementUploadInterceptor } from './agreement-upload.interceptor.js';
 import { PaginationQuery } from '../common/pagination.query.js';
@@ -194,11 +194,7 @@ export class VendorsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
     const file = await this.agreements.download(user, id);
-    return new StreamableFile(file.stream, {
-      type: file.mimeType,
-      length: file.sizeBytes,
-      disposition: attachmentDisposition(file.fileName),
-    });
+    return storedFileDownload(file);
   }
 
   /** The requirements shared with the vendor (T-705, D-051): Owner and Manager, within their scope. */

@@ -30,6 +30,7 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { invoiceTotals, standingWhere } from '../invoices/invoice-totals.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -67,7 +68,7 @@ export class DashboardService {
     const periods = periodsAt(now);
     const body = await this.prisma.$transaction(
       (db) => this.forRole(db, user, periods),
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      READ_TRANSACTION,
     );
     return { generatedAt: now.toISOString(), periods, ...body };
   }

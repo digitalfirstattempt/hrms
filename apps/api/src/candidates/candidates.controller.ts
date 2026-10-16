@@ -33,7 +33,7 @@ import {
   CandidateResponse,
 } from './dto/candidate.response.js';
 import { CandidateResumeResponse } from './dto/candidate-resume.response.js';
-import { attachmentDisposition } from '../common/content-disposition.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
 import { CheckDuplicatesQuery } from './dto/check-duplicates.query.js';
 import { CreateCandidateDto } from './dto/create-candidate.dto.js';
 import { ListCandidatesQuery } from './dto/list-candidates.query.js';
@@ -157,10 +157,6 @@ export class CandidatesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
     const file = await this.candidates.downloadResume(user, id);
-    return new StreamableFile(file.stream, {
-      type: file.mimeType,
-      length: file.sizeBytes,
-      disposition: attachmentDisposition(file.fileName),
-    });
+    return storedFileDownload(file);
   }
 }

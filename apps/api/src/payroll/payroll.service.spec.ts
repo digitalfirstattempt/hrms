@@ -1,8 +1,9 @@
 import {
   BadRequestException,
   ConflictException,
-  InternalServerErrorException,
+  Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -361,6 +362,9 @@ describe('PayrollService', () => {
     });
 
     it('fails rather than paying only some people past the cap', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
       prisma.user.findMany.mockResolvedValue(
         Array.from({ length: PAYROLL_RUN_MAX + 1 }, (_, i) =>
           person(String(i), 100),
@@ -368,7 +372,11 @@ describe('PayrollService', () => {
       );
       await expect(
         service.run(as('BOSS'), '2026-10', NOW),
-      ).rejects.toBeInstanceOf(InternalServerErrorException);
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(String(PAYROLL_RUN_MAX)),
+      );
+      warn.mockRestore();
       expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
     });
   });

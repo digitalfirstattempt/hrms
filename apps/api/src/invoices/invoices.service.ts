@@ -26,6 +26,7 @@ import {
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -471,42 +472,39 @@ export class InvoicesService {
   ): Promise<BillableJoiningPage> {
     const today = indiaDay(now);
     const { skip, take } = pageArgs(query);
-    const page = await this.prisma.$transaction(
-      async (tx) => {
-        const { refs, total } = await billablePage(tx, caller, {
-          clientId: query.clientId,
-          q: query.q,
-          skip,
-          take,
-          today,
-        });
-        const idsOf = (kind: BillableRef['kind']) =>
-          refs.filter((ref) => ref.kind === kind).map((ref) => ref.id);
-        const joiningIds = idsOf('JOINING');
-        const submissionIds = idsOf('SELECTION');
-        const joinings = joiningIds.length
-          ? await tx.joining.findMany({
-              where: {
-                AND: [{ id: { in: joiningIds } }, billableJoiningScope(caller)],
-              },
-              select: JOINING_SELECT,
-            })
-          : [];
-        const selections = submissionIds.length
-          ? await tx.submission.findMany({
-              where: {
-                AND: [
-                  { id: { in: submissionIds } },
-                  billableSubmissionScope(caller),
-                ],
-              },
-              select: SELECTION_SELECT,
-            })
-          : [];
-        return { refs, joinings, selections, total };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    const page = await this.prisma.$transaction(async (tx) => {
+      const { refs, total } = await billablePage(tx, caller, {
+        clientId: query.clientId,
+        q: query.q,
+        skip,
+        take,
+        today,
+      });
+      const idsOf = (kind: BillableRef['kind']) =>
+        refs.filter((ref) => ref.kind === kind).map((ref) => ref.id);
+      const joiningIds = idsOf('JOINING');
+      const submissionIds = idsOf('SELECTION');
+      const joinings = joiningIds.length
+        ? await tx.joining.findMany({
+            where: {
+              AND: [{ id: { in: joiningIds } }, billableJoiningScope(caller)],
+            },
+            select: JOINING_SELECT,
+          })
+        : [];
+      const selections = submissionIds.length
+        ? await tx.submission.findMany({
+            where: {
+              AND: [
+                { id: { in: submissionIds } },
+                billableSubmissionScope(caller),
+              ],
+            },
+            select: SELECTION_SELECT,
+          })
+        : [];
+      return { refs, joinings, selections, total };
+    }, READ_TRANSACTION);
     const joinings = new Map(page.joinings.map((row) => [row.id, row]));
     const selections = new Map(page.selections.map((row) => [row.id, row]));
     const items = page.refs.flatMap((ref): BillableJoiningResponse[] => {

@@ -7,7 +7,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope } from '../common/data-scope.js';
 import { indiaDay } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
-import { Prisma } from '../generated/prisma/client.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SetTargetDto } from './dto/set-target.dto.js';
 import type {
@@ -33,10 +33,6 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
  * or paged view keeps the same ranks, so the group has to be bounded.
  */
 export const LEADERBOARD_MAX_PEOPLE = 1000;
-
-const REPEATABLE_READ = {
-  isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-};
 
 /** This month in India, `YYYY-MM`. */
 export function currentMonth(now: Date): string {
@@ -114,7 +110,7 @@ export class PerformanceService {
         pageSize: query.pageSize,
         month,
       };
-    }, REPEATABLE_READ);
+    }, READ_TRANSACTION);
   }
 
   /**
@@ -164,7 +160,7 @@ export class PerformanceService {
         rank: self?.rank ?? 1,
         outOf: ranked.length || 1,
       };
-    }, REPEATABLE_READ);
+    }, READ_TRANSACTION);
   }
 
   /**

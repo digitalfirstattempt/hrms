@@ -12,20 +12,13 @@ import {
 } from '@fa/shared';
 import { pageArgs } from '../common/pagination.query.js';
 import { indiaDay, monthStartOf } from '../common/date-only.js';
-import { Prisma } from '../generated/prisma/client.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import type { ReportResponse } from './dto/report.response.js';
 import { reportCsv } from './report-csv.js';
 import { REPORTS, type ReportFilters } from './report-defs.js';
 import type { Caller } from './report-metrics.js';
-
-/** A report counts thousands of small queries for a full export; give the transaction room (D-046). */
-const TRANSACTION = {
-  isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-  timeout: 60_000,
-  maxWait: 10_000,
-} as const;
 
 export type ReportExport = { fileName: string; csv: string };
 
@@ -49,7 +42,7 @@ export class ReportsService {
     const report = REPORTS[kind];
     const body = await this.prisma.$transaction(
       (db) => report.run(db, user, filters, pageArgs(query), indiaDay(now)),
-      TRANSACTION,
+      READ_TRANSACTION,
     );
     return {
       kind,
@@ -92,7 +85,7 @@ export class ReportsService {
         { skip: 0, take: REPORT_EXPORT_MAX_ROWS },
         indiaDay(now),
       );
-    }, TRANSACTION);
+    }, READ_TRANSACTION);
     return {
       fileName: `${REPORT_LABEL[kind].toLowerCase().replaceAll(' ', '-')}-${filters.from}-to-${filters.to}.csv`,
       csv: reportCsv(

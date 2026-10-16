@@ -2,7 +2,9 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
@@ -11,6 +13,7 @@ import {
   buildOrgTree,
   employeeSelect,
   EmployeesService,
+  ORG_TREE_MAX,
   reportingLineError,
   shiftData,
   type LineManager,
@@ -697,5 +700,34 @@ describe('EmployeesService.setSalary (T-406)', () => {
     lockRow.mockResolvedValueOnce([{ salaryPaise: null }]);
     await service.setSalary(BOSS, BOSS.id, { salaryPaise: 1 });
     expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EmployeesService.orgTree limit', () => {
+  it('is a 422 with a warning, not a 500, past ORG_TREE_MAX people', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const rows = Array.from({ length: ORG_TREE_MAX + 1 }, (_, i) => ({
+      id: id(i + 1),
+      name: 'Deepa',
+      role: 'RECRUITER' as Role,
+      designation: null,
+      reportsToId: null,
+    }));
+    const prisma = {
+      user: { findMany: vi.fn().mockResolvedValue(rows) },
+    } as unknown as PrismaService;
+    const service = new EmployeesService(prisma);
+
+    await expect(service.orgTree()).rejects.toThrow(
+      new UnprocessableEntityException(
+        'The org tree is too large to show at once.',
+      ),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(String(ORG_TREE_MAX)),
+    );
+    warn.mockRestore();
   });
 });
