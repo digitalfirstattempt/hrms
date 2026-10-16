@@ -87,6 +87,14 @@ export class ClientResponse {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   archivedAt: string | null;
 
+  @ApiProperty({
+    type: ClientManager,
+    nullable: true,
+    description:
+      'Who archived it (T-461). Null while active, and for clients archived before it was recorded.',
+  })
+  archivedBy: ClientManager | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
 }

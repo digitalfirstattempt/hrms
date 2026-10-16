@@ -422,6 +422,44 @@ describe('Clients (e2e)', () => {
       }
     });
 
+    it('names who archived it to every reader; an active client has no one (T-461)', async () => {
+      const { boss, manager, tl, accounts } = await org();
+      const client = await seedClient(manager);
+      const active = await get(manager, `/clients/${client.id}`).then((r) =>
+        r.expect(200),
+      );
+      expect(active.body.archivedBy).toBeNull();
+      await send(boss, 'post', `/clients/${client.id}/archive`).then((r) =>
+        r.expect(200),
+      );
+      for (const reader of [boss, manager, tl, accounts]) {
+        const res = await get(reader, `/clients/${client.id}`).then((r) =>
+          r.expect(200),
+        );
+        expect(res.body.archivedBy).toEqual({ id: boss.id, name: 'Deepa' });
+      }
+    });
+
+    it('two archives at once: one wins and is recorded, the other is a 404', async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      const results = await Promise.all(
+        [boss, manager].map(async (user) =>
+          http()
+            .post(`/api/v1/clients/${client.id}/archive`)
+            .set('Cookie', await sessionFor(user))
+            .set('X-Requested-With', 'fetch'),
+        ),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([200, 404]);
+      const winner = results.find((r) => r.status === 200);
+      const stored = await prisma.client.findUniqueOrThrow({
+        where: { id: client.id },
+        select: { archivedById: true },
+      });
+      expect(stored.archivedById).toBe(winner?.body.archivedBy.id);
+    });
+
     it("a Manager gets 404 on another manager's client; Accounts 403", async () => {
       const { manager, otherManager, accounts } = await org();
       const theirs = await seedClient(otherManager);
@@ -560,6 +598,8 @@ describe('Clients (e2e)', () => {
         `/clients/${client.id}/archive`,
       ).then((r) => r.expect(200));
       expect(res.body.archivedAt).toEqual(expect.any(String));
+      // Who archived it is the caller (T-461, D-922).
+      expect(res.body.archivedBy).toEqual({ id: manager.id, name: 'Deepa' });
 
       const list = await get(manager, `/clients?q=${client.name}`).then((r) =>
         r.expect(200),
@@ -569,6 +609,15 @@ describe('Clients (e2e)', () => {
       await send(manager, 'post', `/clients/${client.id}/archive`).then((r) =>
         r.expect(404),
       );
+      // A refused second archive leaves the first one's time and person.
+      const stored = await prisma.client.findUniqueOrThrow({
+        where: { id: client.id },
+        select: { archivedAt: true, archivedById: true },
+      });
+      expect(stored).toEqual({
+        archivedAt: new Date(res.body.archivedAt),
+        archivedById: manager.id,
+      });
       await send(manager, 'patch', `/clients/${client.id}`, {
         name: 'Deepa',
       }).then((r) => r.expect(404));
@@ -816,7 +865,17 @@ describe('Clients (e2e)', () => {
         'post',
         `${path}/${first.body.id}/archive`,
       ).then((r) => r.expect(200));
-      expect(archived.body).toMatchObject({ isPrimary: false });
+      expect(archived.body).toMatchObject({
+        isPrimary: false,
+        archivedAt: expect.any(String),
+        archivedBy: { id: manager.id, name: 'Deepa' },
+      });
+      expect(
+        await prisma.clientContact.findUniqueOrThrow({
+          where: { id: first.body.id },
+          select: { archivedById: true },
+        }),
+      ).toEqual({ archivedById: manager.id });
       const left = await get(manager, path).then((r) => r.expect(200));
       expect(left.body.total).toBe(1);
     });

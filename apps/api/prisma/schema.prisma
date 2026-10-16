@@ -153,6 +153,10 @@ model User {
   clientsTakenOver       ClientChange[]                @relation("ClientChangeToManager")
   assignmentChanges      RequirementAssignmentChange[] @relation("AssignmentChangeUser")
   assignmentChangesMade  RequirementAssignmentChange[] @relation("AssignmentChangeBy")
+  requirementChangesMade RequirementChange[]           @relation("RequirementChangeBy")
+  clientsArchived        Client[]                      @relation("ClientArchivedBy")
+  requirementsArchived   Requirement[]                 @relation("RequirementArchivedBy")
+  contactsArchived       ClientContact[]               @relation("ClientContactArchivedBy")
   ownedCandidates        Candidate[]                   @relation("CandidateOwner")
   ownedSubmissions       Submission[]                  @relation("SubmissionOwner")
   stageChanges           SubmissionStageChange[]       @relation("StageChangeBy")
@@ -315,11 +319,14 @@ model Client {
   managerId      String
   createdById    String
   archivedAt     DateTime?
+  /// Who archived it, set with `archivedAt` (T-461, D-922). Null while active, and on rows archived before T-461.
+  archivedById   String?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
   manager      User            @relation("ClientManager", fields: [managerId], references: [id])
   createdBy    User            @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy   User?           @relation("ClientArchivedBy", fields: [archivedById], references: [id])
   requirements Requirement[]
   contacts     ClientContact[]
   invoices     Invoice[]
@@ -327,6 +334,7 @@ model Client {
 
   @@index([managerId])
   @@index([createdById])
+  @@index([archivedById])
   @@index([status])
   @@map("clients")
 }
@@ -359,61 +367,98 @@ model ClientChange {
 
 /// A person at a client that First Attempt deals with. Follows its client's data scope.
 model ClientContact {
-  id          String    @id @default(uuid())
-  clientId    String
-  name        String
-  designation String?
+  id           String    @id @default(uuid())
+  clientId     String
+  name         String
+  designation  String?
   /// Stored as given: a contact is not a login, so it is not lower-cased like users.email.
-  email       String?
-  phone       String?
+  email        String?
+  phone        String?
   /// The client's main contact. At most one per client not archived: the API clears the others under a lock on the client row, and the partial unique index below backs it up (T-202, D-012, T-714).
-  isPrimary   Boolean   @default(false)
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  isPrimary    Boolean   @default(false)
+  archivedAt   DateTime?
+  /// Who archived it, set with `archivedAt` (T-461, D-922).
+  archivedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  client Client @relation(fields: [clientId], references: [id])
+  client     Client @relation(fields: [clientId], references: [id])
+  archivedBy User?  @relation("ClientContactArchivedBy", fields: [archivedById], references: [id])
 
   @@unique([clientId], where: raw("\"isPrimary\" = true AND \"archivedAt\" IS NULL"))
   @@index([clientId])
+  @@index([archivedById])
   @@map("client_contacts")
 }
 
 /// A job opening for a client.
 model Requirement {
-  id          String              @id @default(uuid())
+  id           String              @id @default(uuid())
   /// Human code, shown as REQ-0001.
-  code        Int                 @unique @default(autoincrement())
-  clientId    String
-  title       String
-  openings    Int                 @default(1)
-  status      RequirementStatus   @default(OPEN)
-  priority    RequirementPriority @default(MEDIUM)
+  code         Int                 @unique @default(autoincrement())
+  clientId     String
+  title        String
+  openings     Int                 @default(1)
+  status       RequirementStatus   @default(OPEN)
+  priority     RequirementPriority @default(MEDIUM)
   /// Free text, like clients.city.
-  location    String?
-  description String?
+  location     String?
+  description  String?
   /// This opening's fee in paise when it differs from the client's (D-012); null = the client's fee applies. CHECK >= 0 in the migration.
-  feePaise    Int?
-  createdById String
-  archivedAt  DateTime?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
+  feePaise     Int?
+  createdById  String
+  archivedAt   DateTime?
+  /// Who archived it, set with `archivedAt` (T-461, D-922).
+  archivedById String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
 
   client            Client                        @relation(fields: [clientId], references: [id])
   createdBy         User                          @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  archivedBy        User?                         @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
   assignments       RequirementAssignment[]
   submissions       Submission[]
   /// Vendors this requirement is shared with (T-705, D-051).
   vendorAssignments VendorRequirement[]
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges RequirementAssignmentChange[]
+  /// Status, openings, priority and fee edits (T-460, D-921).
+  changes           RequirementChange[]
 
   @@index([clientId])
   @@index([createdById])
+  @@index([archivedById])
   @@index([status])
   @@index([priority])
   @@index([location])
   @@map("requirements")
+}
+
+/// Audit log: one row per edit that changes a requirement's status, openings, priority or fee (T-460, D-921). Every
+/// pair is filled; a field that did not change is the same on both sides. No row on create: the first row's `from`
+/// side holds the values the requirement was added with.
+model RequirementChange {
+  id            String              @id @default(uuid())
+  requirementId String
+  fromStatus    RequirementStatus
+  toStatus      RequirementStatus
+  fromOpenings  Int
+  toOpenings    Int
+  fromPriority  RequirementPriority
+  toPriority    RequirementPriority
+  /// Null = the client's fee applies, as on `requirements.feePaise`.
+  fromFeePaise  Int?
+  toFeePaise    Int?
+  changedById   String
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  changedBy   User        @relation("RequirementChangeBy", fields: [changedById], references: [id])
+
+  @@index([requirementId])
+  @@index([changedById])
+  @@map("requirement_changes")
 }
 
 /// A TL or recruiter assigned to work on a requirement.

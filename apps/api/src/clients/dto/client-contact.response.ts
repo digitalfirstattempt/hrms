@@ -1,5 +1,6 @@
 import type { Page } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { ClientManager } from './client.response.js';
 
 /** A person at a client, and the body of create, update and archive. */
 export class ClientContactResponse {
@@ -26,6 +27,13 @@ export class ClientContactResponse {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   archivedAt: string | null;
+
+  @ApiProperty({
+    type: ClientManager,
+    nullable: true,
+    description: 'Who archived it (T-461). Null while active.',
+  })
+  archivedBy: ClientManager | null;
 }
 
 export class ClientContactPage implements Page<ClientContactResponse> {

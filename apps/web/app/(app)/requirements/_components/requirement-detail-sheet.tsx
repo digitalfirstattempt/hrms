@@ -17,6 +17,7 @@ import { useCurrentUser } from "@/lib/session";
 import { canAssignRequirements, canWriteRequirements } from "./format";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
+import { RequirementChanges } from "./requirement-changes";
 import { RequirementHistory } from "./requirement-history";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
@@ -136,7 +137,9 @@ function RequirementDetail({
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
         {req.archivedAt && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-            Archived on {formatDateTime(req.archivedAt)}. It is hidden from the list and can no longer be edited.
+            {/* Who archived it is recorded from T-461 on; older archives name no one (D-922). */}
+            Archived on {formatDateTime(req.archivedAt)}
+            {req.archivedBy && ` by ${req.archivedBy.name}`}. It is hidden from the list and can no longer be edited.
           </p>
         )}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
@@ -157,6 +160,8 @@ function RequirementDetail({
             <p className="text-sm text-muted-foreground">No description yet.</p>
           )}
         </section>
+        {/* The edit log carries the fee, so only the roles that see the fee get it (D-921, D-022). */}
+        {canSeeRequirementFee(me.role) && <RequirementChanges requirementId={req.id} />}
         <RequirementAssignments requirement={req} canAssign={canAssign} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
         {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}

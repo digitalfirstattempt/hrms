@@ -77,6 +77,7 @@ describe('RequirementsService rules', () => {
     description: null,
     createdAt: new Date('2026-10-09T10:00:00Z'),
     archivedAt: null,
+    archivedBy: null,
     client: { id: id(30), code: 1, name: 'Deepa Traders' },
     assignments: [],
   };
@@ -89,7 +90,8 @@ describe('RequirementsService rules', () => {
       | 'findMany'
       | 'count'
       | 'create'
-      | 'update',
+      | 'update'
+      | 'updateMany',
       ReturnType<typeof vi.fn>
     >;
     requirementAssignment: Record<
@@ -97,6 +99,7 @@ describe('RequirementsService rules', () => {
       ReturnType<typeof vi.fn>
     >;
     requirementAssignmentChange: Record<'create', ReturnType<typeof vi.fn>>;
+    requirementChange: Record<'create', ReturnType<typeof vi.fn>>;
     $queryRaw: ReturnType<typeof vi.fn>;
     $transaction: (
       arg: ((tx: unknown) => Promise<unknown>) | Promise<unknown>[],
@@ -121,6 +124,7 @@ describe('RequirementsService rules', () => {
         count: vi.fn().mockResolvedValue(1),
         create: vi.fn().mockResolvedValue(row),
         update: vi.fn().mockResolvedValue(row),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       requirementAssignment: {
         findFirst: vi.fn(),
@@ -129,6 +133,7 @@ describe('RequirementsService rules', () => {
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       requirementAssignmentChange: { create: vi.fn() },
+      requirementChange: { create: vi.fn() },
       $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
       // The interactive transaction runs on the same mocks; the batch form awaits each query.
       $transaction: (arg) =>
@@ -253,6 +258,87 @@ describe('RequirementsService rules', () => {
       }),
     );
     expect(prisma.requirement.update).not.toHaveBeenCalled();
+  });
+
+  describe('update writes the change log (T-460, D-921)', () => {
+    const before = {
+      status: 'OPEN',
+      openings: 2,
+      priority: 'MEDIUM',
+      feePaise: null,
+    };
+
+    beforeEach(() => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([before]);
+    });
+
+    it('a status, openings or fee move writes one row with both sides, by the caller', async () => {
+      prisma.requirement.update.mockResolvedValueOnce({
+        ...before,
+        status: 'CLOSED',
+        feePaise: 1_500_000,
+      });
+      await service.update(caller('MANAGER'), id(20), {
+        status: 'CLOSED',
+        feePaise: 1_500_000,
+      });
+      expect(prisma.requirementChange.create).toHaveBeenCalledExactlyOnceWith({
+        data: {
+          requirementId: id(20),
+          fromStatus: 'OPEN',
+          toStatus: 'CLOSED',
+          fromOpenings: 2,
+          toOpenings: 2,
+          fromPriority: 'MEDIUM',
+          toPriority: 'MEDIUM',
+          fromFeePaise: null,
+          toFeePaise: 1_500_000,
+          changedById: id(1),
+        },
+      });
+      // The response is read again with the caller's columns.
+      expect(prisma.requirement.findFirstOrThrow).toHaveBeenCalledWith({
+        where: { id: id(20) },
+        select: requirementSelect(caller('MANAGER')),
+      });
+    });
+
+    it('an edit that leaves all four as they were writes no row', async () => {
+      prisma.requirement.update.mockResolvedValueOnce(before);
+      await service.update(caller('MANAGER'), id(20), {
+        title: 'Deepa',
+        status: 'OPEN',
+      });
+      expect(prisma.requirementChange.create).not.toHaveBeenCalled();
+    });
+
+    it('a requirement archived before the lock is a 404 and is not written', async () => {
+      prisma.$queryRaw.mockReset().mockResolvedValueOnce([]);
+      await expect(
+        service.update(caller('MANAGER'), id(20), { status: 'CLOSED' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.requirement.update).not.toHaveBeenCalled();
+      expect(prisma.requirementChange.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it('archives only an active row, recording the caller as who archived it (T-461)', async () => {
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    await service.archive(caller('MANAGER'), id(20));
+    expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
+      where: { id: id(20), archivedAt: null },
+      data: { archivedAt: expect.any(Date), archivedById: id(1) },
+    });
+  });
+
+  it('an archive that lost a race to another archive is a 404', async () => {
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    prisma.requirement.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(service.archive(caller('BOSS'), id(20))).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(prisma.requirement.findFirstOrThrow).not.toHaveBeenCalled();
   });
 
   it('assigns someone the caller may assign, recording who assigned', async () => {

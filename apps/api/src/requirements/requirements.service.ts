@@ -2,6 +2,8 @@ import {
   canSeeRequirementFee,
   isOwner,
   MANAGER_ASSIGNABLE_ROLES,
+  type RequirementPriority,
+  type RequirementStatus,
 } from '@fa/shared';
 import {
   BadRequestException,
@@ -23,6 +25,7 @@ import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import type { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import type { ListRequirementsQuery } from './dto/list-requirements.query.js';
+import type { RequirementChangePage } from './dto/requirement-change.response.js';
 import type {
   RequirementPage,
   RequirementResponse,
@@ -60,6 +63,7 @@ const REQUIREMENT_SELECT = {
   description: true,
   createdAt: true,
   archivedAt: true,
+  archivedBy: STAFF_SELECT,
   client: { select: { id: true, code: true, name: true } },
   assignments: {
     select: { createdAt: true, user: STAFF_SELECT, assignedBy: STAFF_SELECT },
@@ -236,23 +240,70 @@ export class RequirementsService {
     dto: UpdateRequirementDto,
   ): Promise<RequirementResponse> {
     await this.editable(caller, id);
-    const row = await this.prisma.requirement.update({
-      where: { id },
-      data: dto,
-      select: requirementSelect(caller),
+    await this.prisma.$transaction(async (tx) => {
+      // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
+      // the same `from` (the pattern of `ClientsService.update`).
+      const [before] = await tx.$queryRaw<
+        {
+          status: RequirementStatus;
+          openings: number;
+          priority: RequirementPriority;
+          feePaise: number | null;
+        }[]
+      >`
+        SELECT "status", "openings", "priority", "feePaise" FROM "requirements"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!before) throw new NotFoundException(NOT_FOUND);
+      const updated = await tx.requirement.update({
+        where: { id },
+        data: dto,
+        select: {
+          status: true,
+          openings: true,
+          priority: true,
+          feePaise: true,
+        },
+      });
+      // Only a different status, openings, priority or fee is a change worth a row (D-921).
+      if (
+        updated.status !== before.status ||
+        updated.openings !== before.openings ||
+        updated.priority !== before.priority ||
+        updated.feePaise !== before.feePaise
+      ) {
+        await tx.requirementChange.create({
+          data: {
+            requirementId: id,
+            fromStatus: before.status,
+            toStatus: updated.status,
+            fromOpenings: before.openings,
+            toOpenings: updated.openings,
+            fromPriority: before.priority,
+            toPriority: updated.priority,
+            fromFeePaise: before.feePaise,
+            toFeePaise: updated.feePaise,
+            changedById: caller.id,
+          },
+        });
+      }
     });
-    return toResponse(row);
+    return this.read(caller, id);
   }
 
-  /** Archives a requirement (never deletes). Its assignments and submissions stay. */
+  /**
+   * Archives a requirement (never deletes), recording who did it in the same write (T-461,
+   * D-922). Its assignments and submissions stay. Archived in between is a 404, so the first
+   * archive's time and person are never overwritten.
+   */
   async archive(caller: Caller, id: string): Promise<RequirementResponse> {
     await this.editable(caller, id);
-    const row = await this.prisma.requirement.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-      select: requirementSelect(caller),
+    const { count } = await this.prisma.requirement.updateMany({
+      where: { id, archivedAt: null },
+      data: { archivedAt: new Date(), archivedById: caller.id },
     });
-    return toResponse(row);
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    return this.read(caller, id);
   }
 
   /** Puts a team lead or recruiter on a requirement. `assignedById` is the caller. */
@@ -385,6 +436,53 @@ export class RequirementsService {
         ...pageArgs(query),
       }),
       this.prisma.requirementAssignmentChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, ...row }) => ({
+        ...row,
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * The status, openings, priority and fee edits of one requirement in scope, newest first,
+   * paginated (D-921). Only fee roles call it (`@Roles`), so the fee is always in the rows.
+   */
+  async changes(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<RequirementChangePage> {
+    const requirement = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id }, requirementScope(caller)] },
+      select: { id: true },
+    });
+    if (!requirement) throw new NotFoundException(NOT_FOUND);
+    const where: Prisma.RequirementChangeWhereInput = { requirementId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.requirementChange.findMany({
+        where,
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          fromOpenings: true,
+          toOpenings: true,
+          fromPriority: true,
+          toPriority: true,
+          fromFeePaise: true,
+          toFeePaise: true,
+          changedBy: STAFF_SELECT,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.requirementChange.count({ where }),
     ]);
     return {
       items: rows.map(({ createdAt, ...row }) => ({

@@ -44,6 +44,7 @@ const CLIENT_SELECT = {
     take: 1,
   },
   archivedAt: true,
+  archivedBy: { select: { id: true, name: true } },
   createdAt: true,
 } satisfies Prisma.ClientSelect;
 
@@ -281,12 +282,20 @@ export class ClientsService {
     };
   }
 
-  /** Archives a client (never deletes). Its contacts stay as they are. */
+  /**
+   * Archives a client (never deletes), recording who did it in the same write (T-461, D-922).
+   * Its contacts stay as they are. Archived in between (a second archive at once) is a 404, so
+   * the first archive's time and person are never overwritten.
+   */
   async archive(caller: Caller, id: string): Promise<ClientResponse> {
     await this.editable(caller, id);
-    const row = await this.prisma.client.update({
+    const { count } = await this.prisma.client.updateMany({
+      where: { id, archivedAt: null },
+      data: { archivedAt: new Date(), archivedById: caller.id },
+    });
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    const row = await this.prisma.client.findUniqueOrThrow({
       where: { id },
-      data: { archivedAt: new Date() },
       select: CLIENT_SELECT,
     });
     return toResponse(row);
