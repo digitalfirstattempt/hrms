@@ -1,0 +1,109 @@
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { invoiceClientSql } from '../common/data-scope.js';
+import { Prisma } from '../generated/prisma/client.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+/** One item of the billable list: a joining (client billed per joining) or a submission (per selection). */
+export type BillableRef = { kind: 'JOINING' | 'SELECTION'; id: string };
+
+export type BillablePageQuery = {
+  clientId?: string;
+  q?: string;
+  skip: number;
+  take: number;
+  /** Today's India day, `YYYY-MM-DD`. */
+  today: string;
+};
+
+/** An ILIKE pattern that finds `q` anywhere, with `\`, `%` and `_` matching themselves. */
+export function containsPattern(q: string): string {
+  return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+/**
+ * Every billable item (D-038, D-052) as one SQL union, so a page can be ordered by date across
+ * both fee models (T-519, D-961): Prisma cannot order joinings and submissions together, nor a
+ * submission by its latest move to Selected in the stage log. Each item's day is the joining date
+ * or the India day of that latest move; oldest first, then by id, so pages never overlap or skip.
+ *
+ * - Per joining: stage Joined, not archived, client billed per joining, joining date plus billing
+ *   days not after today, and neither the joining nor its submission on a live invoice line.
+ * - Per selection: stage Selected or Joined, not archived, client billed per selection, a move to
+ *   Selected in the log whose latest India day plus billing days is not after today, and neither
+ *   the submission nor its joining on a live invoice line.
+ *
+ * The client scope is `invoiceClientSql`, the SQL twin of `invoiceClientScope`.
+ */
+function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
+  const scope = invoiceClientSql(caller);
+  const filters: Prisma.Sql[] = [];
+  if (query.clientId) filters.push(Prisma.sql`AND c."id" = ${query.clientId}`);
+  if (query.q) {
+    const like = containsPattern(query.q);
+    filters.push(
+      Prisma.sql`AND (ca."name" ILIKE ${like} OR r."title" ILIKE ${like} OR c."name" ILIKE ${like})`,
+    );
+  }
+  const filter = filters.length ? Prisma.join(filters, ' ') : Prisma.empty;
+  const today = Prisma.sql`${query.today}::date`;
+  return Prisma.sql`
+    SELECT 'JOINING' AS "kind", j."id", j."joiningDate" AS "day"
+    FROM "joinings" j
+    JOIN "submissions" s ON s."id" = j."submissionId"
+    JOIN "requirements" r ON r."id" = s."requirementId"
+    JOIN "clients" c ON c."id" = r."clientId"
+    JOIN "candidates" ca ON ca."id" = s."candidateId"
+    WHERE ${scope}
+      AND s."stage" = 'JOINED' AND s."archivedAt" IS NULL
+      AND c."feeModel" = 'PER_JOINING'
+      AND j."joiningDate" + COALESCE(c."billingDays", 0) <= ${today}
+      AND NOT EXISTS (
+        SELECT 1 FROM "invoice_lines" l
+        WHERE l."archivedAt" IS NULL
+          AND (l."joiningId" = j."id" OR l."submissionId" = s."id")
+      )
+      ${filter}
+    UNION ALL
+    SELECT 'SELECTION' AS "kind", s."id", sel."day"
+    FROM "submissions" s
+    JOIN "requirements" r ON r."id" = s."requirementId"
+    JOIN "clients" c ON c."id" = r."clientId"
+    JOIN "candidates" ca ON ca."id" = s."candidateId"
+    JOIN LATERAL (
+      SELECT ((MAX(sc."createdAt") AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata')::date AS "day"
+      FROM "submission_stage_changes" sc
+      WHERE sc."submissionId" = s."id" AND sc."toStage" = 'SELECTED'
+    ) sel ON sel."day" IS NOT NULL
+    LEFT JOIN "joinings" j ON j."submissionId" = s."id"
+    WHERE ${scope}
+      AND s."stage" IN ('SELECTED', 'JOINED') AND s."archivedAt" IS NULL
+      AND c."feeModel" = 'PER_SELECTION'
+      AND sel."day" + COALESCE(c."billingDays", 0) <= ${today}
+      AND NOT EXISTS (
+        SELECT 1 FROM "invoice_lines" l
+        WHERE l."archivedAt" IS NULL
+          AND (l."submissionId" = s."id" OR l."joiningId" = j."id")
+      )
+      ${filter}`;
+}
+
+/** One page of the billable list, in order, and the count of every match. Run inside one transaction. */
+export async function billablePage(
+  db: Prisma.TransactionClient,
+  caller: Caller,
+  query: BillablePageQuery,
+): Promise<{ refs: BillableRef[]; total: number }> {
+  const items = billableItems(caller, query);
+  const [counted] = await db.$queryRaw<{ total: number }[]>`
+    SELECT COUNT(*)::int AS "total" FROM (${items}) i`;
+  const total = counted?.total ?? 0;
+  const refs =
+    query.skip < total
+      ? await db.$queryRaw<BillableRef[]>`
+          SELECT i."kind", i."id" FROM (${items}) i
+          ORDER BY i."day", i."id"
+          LIMIT ${query.take} OFFSET ${query.skip}`
+      : [];
+  return { refs, total };
+}

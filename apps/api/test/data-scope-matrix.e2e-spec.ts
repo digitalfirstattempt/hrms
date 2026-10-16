@@ -15,6 +15,7 @@ import {
   expenseScope,
   interviewScope,
   invoiceClientScope,
+  invoiceClientSql,
   invoiceScope,
   joiningScope,
   leadScope,
@@ -33,6 +34,7 @@ import {
   vendorRequirementScope,
   vendorScope,
 } from './../src/common/data-scope.js';
+import { Prisma } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   COMPANY_GSTIN,
@@ -1604,6 +1606,21 @@ describe('Data scope role matrix (e2e)', () => {
           select: { id: true },
         }),
     );
+    // The SQL twin of `invoiceClientScope` for the billable list (T-519, D-961): the same rows.
+    add(
+      'invoiceClientSql',
+      'client',
+      {
+        boss: ['clientA', 'clientB'],
+        mgrA: ['clientA'],
+        mgrB: ['clientB'],
+        acc: ['clientA', 'clientB'],
+      },
+      (u, ids) =>
+        prisma.$queryRaw<{ id: string }[]>`
+          SELECT c."id" FROM "clients" c
+          WHERE ${invoiceClientSql(u)} AND c."id" IN (${Prisma.join(ids)})`,
+    );
     add(
       'invoiceScope',
       'invoice',
@@ -1873,6 +1890,7 @@ describe('Data scope role matrix (e2e)', () => {
         'expenseScope',
         'payslipScope',
         'invoiceClientScope',
+        'invoiceClientSql',
         'invoiceScope',
         'paymentScope',
         'billableJoiningScope',
@@ -1964,6 +1982,7 @@ describe('Data scope role matrix (e2e)', () => {
         () => expenseScope(stranger),
         () => payslipScope(stranger),
         () => invoiceClientScope(stranger),
+        () => invoiceClientSql(stranger),
         () => invoiceScope(stranger),
         () => paymentScope(stranger),
         () => billableJoiningScope(stranger),
