@@ -4,7 +4,7 @@ import {
   RECRUITING_ROLES,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 
 /**
  * Data scope (T-103, D-010). Each builder returns the Prisma `where` that limits a model
@@ -443,6 +443,26 @@ export function vendorScope(user: Caller): Prisma.VendorWhereInput {
     case 'TL':
     case 'RECRUITER':
       return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * `vendorScope` as a SQL condition on the `vendors` table's own columns, for the one query Prisma
+ * cannot write: the vendor performance page sorted by a computed number (T-707, D-971). Same cases
+ * as `vendorScope`; change both together (e2e compares their rows for every role).
+ */
+export function vendorScopeSql(user: Caller): Prisma.Sql {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return Prisma.sql`TRUE`;
+    case 'MANAGER':
+      return Prisma.sql`"ownerId" = ${user.id}`;
+    case 'TL':
+    case 'RECRUITER':
+      return Prisma.sql`FALSE`;
     default:
       return unknownRole(user.role);
   }

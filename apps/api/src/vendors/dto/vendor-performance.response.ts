@@ -3,28 +3,12 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 
 /**
- * One vendor's track record (T-703, D-049). Every count is of the vendor's candidates, never of
- * anyone else's; the exact definitions are in `docs/decisions.md` (D-049).
+ * The numbers of the performance page (T-703, D-049), for one vendor or, as the totals row, for every
+ * vendor the filters match (T-707). Every count is of the vendor's candidates, never of anyone
+ * else's; the exact definitions are in `docs/decisions.md` (D-049).
  */
-export class VendorPerformanceRow {
-  @ApiProperty({ format: 'uuid' })
-  id: string;
-
-  /** Human code; show it as `VEN-0001`. */
-  @ApiProperty()
-  code: number;
-
-  @ApiProperty()
-  name: string;
-
-  @ApiProperty({ enum: VENDOR_STATUSES })
-  status: VendorStatus;
-
-  /** The staff member who manages this vendor. */
-  @ApiProperty({ type: PersonSummary })
-  owner: PersonSummary;
-
-  /** Supplied: the vendor's candidates that are not archived. */
+export class VendorPerformanceTotals {
+  /** Supplied: the vendor's candidates that are not archived (inside the supply window, if any). */
   @ApiProperty({ type: 'integer' })
   supplied: number;
 
@@ -52,6 +36,26 @@ export class VendorPerformanceRow {
   averageDaysToSubmit: number | null;
 }
 
+/** One vendor's track record: who the vendor is, and its numbers. */
+export class VendorPerformanceRow extends VendorPerformanceTotals {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code; show it as `VEN-0001`. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: VENDOR_STATUSES })
+  status: VendorStatus;
+
+  /** The staff member who manages this vendor. */
+  @ApiProperty({ type: PersonSummary })
+  owner: PersonSummary;
+}
+
 export class VendorPerformancePage implements Page<VendorPerformanceRow> {
   @ApiProperty({ type: [VendorPerformanceRow] })
   items: VendorPerformanceRow[];
@@ -64,4 +68,11 @@ export class VendorPerformancePage implements Page<VendorPerformanceRow> {
 
   @ApiProperty()
   pageSize: number;
+
+  /**
+   * The totals row over every vendor the filters match, not only this page (T-707): each count is
+   * the sum of the vendors' counts; the success rate and the average are over all those candidates.
+   */
+  @ApiProperty({ type: VendorPerformanceTotals })
+  totals: VendorPerformanceTotals;
 }

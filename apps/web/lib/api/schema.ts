@@ -3540,6 +3540,12 @@ export interface components {
             pageSize: number;
         };
         VendorPerformanceRow: {
+            supplied: number;
+            submitted: number;
+            shortlisted: number;
+            placed: number;
+            successPercent: number | null;
+            averageDaysToSubmit: number | null;
             /** Format: uuid */
             id: string;
             code: number;
@@ -3547,6 +3553,8 @@ export interface components {
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             owner: components["schemas"]["PersonSummary"];
+        };
+        VendorPerformanceTotals: {
             supplied: number;
             submitted: number;
             shortlisted: number;
@@ -3559,6 +3567,7 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+            totals: components["schemas"]["VendorPerformanceTotals"];
         };
         CreateVendorDto: {
             /** @example Deepa Staffing Services */
@@ -7949,7 +7958,9 @@ export interface operations {
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
                 ownerId?: string;
-                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
+                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt" | "supplied" | "-supplied" | "placed" | "-placed" | "successPercent" | "-successPercent";
+                from?: string;
+                to?: string;
             };
             header?: never;
             path?: never;
@@ -7964,6 +7975,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VendorPerformancePage"];
                 };
+            };
+            /** @description A sort, date or filter is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

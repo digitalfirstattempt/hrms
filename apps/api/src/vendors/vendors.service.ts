@@ -8,12 +8,12 @@ import {
 import { isOwner, MANAGEMENT_ROLES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { hashPassword } from '../auth/password.js';
-import { vendorScope } from '../common/data-scope.js';
+import { vendorScope, vendorScopeSql } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { normalizePhone } from '../candidates/phone.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery, VendorSort } from './dto/list-vendors.query.js';
@@ -81,14 +81,17 @@ export function vendorOrderBy(
   return ORDER_BY[sort];
 }
 
+/** The vendor list's filters, shared by the list and the performance page (T-703, T-707). */
+export type VendorFilters = Pick<ListVendorsQuery, 'q' | 'status' | 'ownerId'>;
+
 /**
  * The `where` of the vendor list: the caller's scope, not archived, and the query's filters.
- * The vendors list and the performance page (T-703) both take their rows from it, so they show the same
- * vendors for the same filters.
+ * The performance page (T-707) needs the same rows in SQL: `vendorListSql` below writes this
+ * filter out; change both together (e2e compares their rows).
  */
 export function vendorListWhere(
   caller: Caller,
-  query: ListVendorsQuery,
+  query: VendorFilters,
 ): Prisma.VendorWhereInput {
   const filters: Prisma.VendorWhereInput[] = [
     vendorScope(caller),
@@ -105,16 +108,54 @@ export function vendorListWhere(
       { contactEmail: contains },
       { gstin: contains },
     ];
-    // A number typed as `+91 98765-43210` is looked up in its stored form.
-    const digits = normalizePhone(query.q) ?? query.q.replace(/\D/g, '');
-    if (digits.length >= 3 && /^[\d\s()+.-]+$/.test(query.q)) {
-      match.push({ contactPhone: { contains: digits } });
-    }
+    const digits = phoneDigits(query.q);
+    if (digits !== null) match.push({ contactPhone: { contains: digits } });
     const code = parseVendorCode(query.q);
     if (code !== null) match.push({ code });
     filters.push({ OR: match });
   }
   return { AND: filters };
+}
+
+/**
+ * `vendorListWhere` as a SQL condition on the `vendors` table's own columns (T-707, D-971), for the
+ * performance page, whose sort by a computed number Prisma cannot write. Prisma's `contains` does
+ * not escape `%` or `_`, and neither does this, so a search matches the same rows in both.
+ */
+export function vendorListSql(
+  caller: Caller,
+  query: VendorFilters,
+): Prisma.Sql {
+  const filters = [vendorScopeSql(caller), Prisma.sql`"archivedAt" IS NULL`];
+  if (query.status) filters.push(Prisma.sql`"status"::text = ${query.status}`);
+  if (query.ownerId) filters.push(Prisma.sql`"ownerId" = ${query.ownerId}`);
+  if (query.q) {
+    const contains = `%${query.q}%`;
+    const match = [
+      Prisma.sql`"name" ILIKE ${contains}`,
+      Prisma.sql`"city" ILIKE ${contains}`,
+      Prisma.sql`"contactName" ILIKE ${contains}`,
+      Prisma.sql`"contactEmail" ILIKE ${contains}`,
+      Prisma.sql`"gstin" ILIKE ${contains}`,
+    ];
+    const digits = phoneDigits(query.q);
+    if (digits !== null) {
+      match.push(Prisma.sql`"contactPhone" LIKE ${`%${digits}%`}`);
+    }
+    const code = parseVendorCode(query.q);
+    if (code !== null) match.push(Prisma.sql`"code" = ${code}`);
+    filters.push(Prisma.sql`(${Prisma.join(match, ' OR ')})`);
+  }
+  return Prisma.join(filters, ' AND ');
+}
+
+/**
+ * The digits to look up in the contact phone when `q` looks like a phone number (at least 3 digits,
+ * only phone punctuation), else `null`. `+91 98765-43210` is looked up in its stored form.
+ */
+function phoneDigits(q: string): string | null {
+  const digits = normalizePhone(q) ?? q.replace(/\D/g, '');
+  return digits.length >= 3 && /^[\d\s()+.-]+$/.test(q) ? digits : null;
 }
 
 /** `VEN-0001`, `ven 12`, `0001` or `12` → the code number; anything else → `null`. */

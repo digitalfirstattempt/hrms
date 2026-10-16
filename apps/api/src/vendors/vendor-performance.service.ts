@@ -1,17 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import type { Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { addDays, indiaDayStart } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { ListVendorsQuery } from './dto/list-vendors.query.js';
+import type {
+  VendorPerformanceQuery,
+  VendorPerformanceSort,
+} from './dto/vendor-performance.query.js';
 import type {
   VendorPerformancePage,
   VendorPerformanceRow,
+  VendorPerformanceTotals,
 } from './dto/vendor-performance.response.js';
-import { vendorListWhere, vendorOrderBy } from './vendors.service.js';
+import { vendorListSql } from './vendors.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
@@ -43,10 +47,87 @@ const TRANSACTION = {
 } as const;
 
 /**
- * Vendor performance (T-703, D-049): one row per vendor in the caller's `vendorScope`, counted
- * from the vendor's candidates (`candidates.vendorId`) and their live submissions. The counts are
- * the vendor's own track record, like `candidatesCount` on the vendors list; they hold no names.
- * All of one page is read in one repeatable-read transaction, so a row's numbers add up.
+ * The page's order, by allow-listed `sort` value (T-707). A computed number sorts the vendors with
+ * no success rate (nothing supplied) last either way; ties fall back to the name, then the id.
+ */
+const ORDER_BY: Record<VendorPerformanceSort, Prisma.Sql> = {
+  name: Prisma.sql`"name" ASC`,
+  '-name': Prisma.sql`"name" DESC`,
+  code: Prisma.sql`"code" ASC`,
+  '-code': Prisma.sql`"code" DESC`,
+  createdAt: Prisma.sql`"createdAt" ASC`,
+  '-createdAt': Prisma.sql`"createdAt" DESC`,
+  supplied: Prisma.sql`"supplied" ASC, "name" ASC`,
+  '-supplied': Prisma.sql`"supplied" DESC, "name" ASC`,
+  placed: Prisma.sql`"placed" ASC, "name" ASC`,
+  '-placed': Prisma.sql`"placed" DESC, "name" ASC`,
+  successPercent: Prisma.sql`"rate" ASC NULLS LAST, "name" ASC`,
+  '-successPercent': Prisma.sql`"rate" DESC NULLS LAST, "name" ASC`,
+};
+
+/** The supply window on `candidates.createdAt`: India days, both inclusive; either may be open. */
+function suppliedWithin(query: VendorPerformanceQuery): Prisma.Sql {
+  const bounds = [
+    query.from && Prisma.sql`AND c."createdAt" >= ${indiaDayStart(query.from)}`,
+    query.to &&
+      Prisma.sql`AND c."createdAt" < ${indiaDayStart(addDays(query.to, 1))}`,
+  ].filter((bound): bound is Prisma.Sql => Boolean(bound));
+  return bounds.length ? Prisma.join(bounds, ' ') : Prisma.empty;
+}
+
+/**
+ * The cohort behind every number (D-049), as SQL so the page can sort by a number (T-707):
+ * `v` = the vendors the list's filter matches in the caller's `vendorScope` (`vendorListSql`), `pc`
+ * = one row per supplied candidate of those vendors (not archived, inside the supply window) with
+ * the facts of their live submissions. "Live" is `LIVE_SUBMISSION` (live-submission.ts) written
+ * out: the submission, its candidate and its requirement are not archived. The page and the totals
+ * row both read `pc`, so the totals are the sum of the rows. e2e compares every number with the
+ * candidate and submission rows.
+ */
+function cohort(caller: Caller, query: VendorPerformanceQuery): Prisma.Sql {
+  const shortlisted = Prisma.join([...SHORTLISTED_STAGES]);
+  return Prisma.sql`
+    WITH "v" AS (
+      SELECT "id", "code", "name", "createdAt" FROM "vendors"
+      WHERE ${vendorListSql(caller, query)}
+    ), "pc" AS (
+      SELECT c."vendorId", c."createdAt", f."firstAt",
+             COALESCE(f."shortlisted", FALSE) AS "shortlisted",
+             COALESCE(f."placed", FALSE) AS "placed"
+      FROM "candidates" c
+      JOIN "v" ON v."id" = c."vendorId"
+      CROSS JOIN LATERAL (
+        SELECT MIN(s."createdAt") AS "firstAt",
+               BOOL_OR(
+                 s."stage"::text IN (${shortlisted})
+                 OR EXISTS (
+                   SELECT 1 FROM "submission_stage_changes" sc
+                   WHERE sc."submissionId" = s."id" AND sc."toStage"::text IN (${shortlisted})
+                 )
+               ) AS "shortlisted",
+               BOOL_OR(s."stage"::text = ${PLACED_STAGE}) AS "placed"
+        FROM "submissions" s
+        JOIN "requirements" r ON r."id" = s."requirementId"
+        WHERE s."candidateId" = c."id" AND s."archivedAt" IS NULL AND r."archivedAt" IS NULL
+      ) f
+      WHERE c."archivedAt" IS NULL ${suppliedWithin(query)}
+    )`;
+}
+
+/** The four counts and the average over a set of `pc` rows (one vendor's, or all of them). */
+const COUNTS = Prisma.sql`
+  COUNT(pc."vendorId")::int AS "supplied",
+  COUNT(pc."firstAt")::int AS "submitted",
+  COUNT(pc."vendorId") FILTER (WHERE pc."shortlisted")::int AS "shortlisted",
+  COUNT(pc."vendorId") FILTER (WHERE pc."placed")::int AS "placed",
+  AVG(EXTRACT(EPOCH FROM (pc."firstAt" - pc."createdAt")))::float8 AS "seconds"`;
+
+/**
+ * Vendor performance (T-703, D-049; sort, totals and supply window T-707, D-971): one row per
+ * vendor in the caller's `vendorScope`, counted from the vendor's candidates (`candidates.vendorId`)
+ * and their live submissions. The counts are the vendor's own track record, like `candidatesCount`
+ * on the vendors list; they hold no names. The page, the vendor count and the totals row are read
+ * in one repeatable-read transaction, so they agree.
  */
 @Injectable()
 export class VendorPerformanceService {
@@ -54,14 +135,33 @@ export class VendorPerformanceService {
 
   async list(
     caller: Caller,
-    query: ListVendorsQuery,
+    query: VendorPerformanceQuery,
   ): Promise<VendorPerformancePage> {
-    const where = vendorListWhere(caller, query);
-    const { rows, total, counts } = await this.prisma.$transaction(
+    const base = cohort(caller, query);
+    const { skip, take } = pageArgs(query);
+    const { rows, totals, vendors } = await this.prisma.$transaction(
       async (db) => {
         // One connection runs the transaction: queries go one after the other.
-        const rows = await db.vendor.findMany({
-          where,
+        const rows = await db.$queryRaw<PageRow[]>`
+          ${base}, "m" AS (
+            SELECT v."id", v."code", v."name", v."createdAt", ${COUNTS}
+            FROM "v" LEFT JOIN "pc" ON pc."vendorId" = v."id"
+            GROUP BY v."id", v."code", v."name", v."createdAt"
+          )
+          SELECT "id", "supplied", "submitted", "shortlisted", "placed", "seconds"
+          FROM "m"
+          CROSS JOIN LATERAL (
+            SELECT "placed"::float8 / NULLIF("supplied", 0) AS "rate"
+          ) r
+          ORDER BY ${ORDER_BY[query.sort]}, "id" ASC
+          LIMIT ${take} OFFSET ${skip}`;
+        const [totals] = await db.$queryRaw<TotalsRow[]>`
+          ${base}
+          SELECT (SELECT COUNT(*) FROM "v")::int AS "vendors", ${COUNTS}
+          FROM "pc"`;
+        // The names, status and manager of this page's vendors only.
+        const vendors = await db.vendor.findMany({
+          where: { id: { in: rows.map((row) => row.id) } },
           select: {
             id: true,
             code: true,
@@ -69,115 +169,24 @@ export class VendorPerformanceService {
             status: true,
             owner: { select: PERSON_SELECT },
           },
-          orderBy: [vendorOrderBy(query.sort), { id: 'asc' }],
-          ...pageArgs(query),
         });
-        const total = await db.vendor.count({ where });
-        const ids = rows.map((row) => row.id);
-        return { rows, total, counts: await this.counts(db, ids) };
+        return { rows, totals, vendors };
       },
       TRANSACTION,
     );
-    const items: VendorPerformanceRow[] = rows.map((row) => {
-      const c = counts.get(row.id) ?? EMPTY;
-      return {
-        ...row,
-        supplied: c.supplied,
-        submitted: c.submitted,
-        shortlisted: c.shortlisted,
-        placed: c.placed,
-        successPercent: successPercent(c.placed, c.supplied),
-        averageDaysToSubmit: averageDays(c.averageSeconds),
-      };
+    // Read in the same snapshot as `rows`, so every row has its vendor.
+    const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));
+    const items: VendorPerformanceRow[] = rows.flatMap((row) => {
+      const vendor = byId.get(row.id);
+      return vendor ? [{ ...vendor, ...numbers(row) }] : [];
     });
-    return { items, total, page: query.page, pageSize: query.pageSize };
-  }
-
-  /** The five numbers for each of these vendors (a vendor with no candidates has none). */
-  private async counts(db: Prisma.TransactionClient, vendorIds: string[]) {
-    const result = new Map<string, Counts>();
-    if (vendorIds.length === 0) return result;
-    const mine: Prisma.CandidateWhereInput = {
-      vendorId: { in: vendorIds },
-      archivedAt: null,
+    return {
+      items,
+      total: totals.vendors,
+      page: query.page,
+      pageSize: query.pageSize,
+      totals: numbers(totals),
     };
-    const onLive = (
-      submission: Prisma.SubmissionWhereInput,
-    ): Prisma.CandidateWhereInput => ({
-      AND: [
-        mine,
-        { submissions: { some: { AND: [LIVE_SUBMISSION, submission] } } },
-      ],
-    });
-    const count = (where: Prisma.CandidateWhereInput) =>
-      db.candidate.groupBy({
-        by: ['vendorId'],
-        where,
-        _count: { _all: true },
-      });
-    const supplied = await count(mine);
-    const submitted = await count(onLive({}));
-    const shortlisted = await count(
-      onLive({
-        OR: [
-          { stage: { in: [...SHORTLISTED_STAGES] } },
-          {
-            stageChanges: {
-              some: { toStage: { in: [...SHORTLISTED_STAGES] } },
-            },
-          },
-        ],
-      }),
-    );
-    const placed = await count(onLive({ stage: PLACED_STAGE }));
-    // Prisma cannot subtract two dates across a relation, so the average is SQL. Its
-    // "live" test is LIVE_SUBMISSION (live-submission.ts) written out: the submission, its
-    // candidate and its requirement are not archived. e2e compares it with a direct sum.
-    const averages = await db.$queryRaw<
-      { vendorId: string; seconds: number | null }[]
-    >`
-          SELECT c."vendorId" AS "vendorId",
-                 AVG(EXTRACT(EPOCH FROM (f."firstAt" - c."createdAt")))::float8 AS "seconds"
-          FROM "candidates" c
-          JOIN (
-            SELECT s."candidateId", MIN(s."createdAt") AS "firstAt"
-            FROM "submissions" s
-            JOIN "requirements" r ON r."id" = s."requirementId"
-            WHERE s."archivedAt" IS NULL AND r."archivedAt" IS NULL
-            GROUP BY s."candidateId"
-          ) f ON f."candidateId" = c."id"
-          WHERE c."archivedAt" IS NULL AND c."vendorId" IN (${Prisma.join(vendorIds)})
-          GROUP BY c."vendorId"`;
-    const entry = (vendorId: string | null) => {
-      if (vendorId === null) return null;
-      let c = result.get(vendorId);
-      if (!c) {
-        c = { ...EMPTY };
-        result.set(vendorId, c);
-      }
-      return c;
-    };
-    for (const g of supplied) {
-      const c = entry(g.vendorId);
-      if (c) c.supplied = g._count._all;
-    }
-    for (const g of submitted) {
-      const c = entry(g.vendorId);
-      if (c) c.submitted = g._count._all;
-    }
-    for (const g of shortlisted) {
-      const c = entry(g.vendorId);
-      if (c) c.shortlisted = g._count._all;
-    }
-    for (const g of placed) {
-      const c = entry(g.vendorId);
-      if (c) c.placed = g._count._all;
-    }
-    for (const a of averages) {
-      const c = entry(a.vendorId);
-      if (c) c.averageSeconds = a.seconds;
-    }
-    return result;
   }
 }
 
@@ -186,13 +195,19 @@ type Counts = {
   submitted: number;
   shortlisted: number;
   placed: number;
-  averageSeconds: number | null;
+  seconds: number | null;
 };
+type PageRow = Counts & { id: string };
+type TotalsRow = Counts & { vendors: number };
 
-const EMPTY: Counts = {
-  supplied: 0,
-  submitted: 0,
-  shortlisted: 0,
-  placed: 0,
-  averageSeconds: null,
-};
+/** The numbers shown for a vendor or the totals row, from the counts and the average in seconds. */
+function numbers(c: Counts): VendorPerformanceTotals {
+  return {
+    supplied: c.supplied,
+    submitted: c.submitted,
+    shortlisted: c.shortlisted,
+    placed: c.placed,
+    successPercent: successPercent(c.placed, c.supplied),
+    averageDaysToSubmit: averageDays(c.seconds),
+  };
+}
