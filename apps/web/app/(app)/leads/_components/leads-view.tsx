@@ -2,7 +2,7 @@
 
 import { DEFAULT_PAGE_SIZE, LEAD_SOURCE_LABEL, LEAD_SOURCES, LEAD_STATUS_LABEL, LEAD_STATUSES, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Briefcase, Lock, Magnet, Plus, Search, Upload } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
@@ -17,6 +17,7 @@ import { formatExperience } from "@/lib/experience";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { AssignLeadSheet } from "./assign-lead-sheet";
 import { LeadDetailSheet } from "./lead-detail-sheet";
 import { LeadFormSheet } from "./lead-form-sheet";
@@ -25,6 +26,14 @@ import { LeadStatusBadge } from "./lead-status-badge";
 import { useLeads, type Lead } from "./queries";
 
 const ALL = "all";
+
+/**
+ * The row action column stays in view while the table scrolls sideways (T-052): in a narrow content
+ * area Skills, Location and Added would push "Assign" off the right edge. The sticky cell needs a
+ * solid background, so it repeats the row's hover (`muted` at 50% over `card`) and selected colours.
+ */
+const STICKY_ACTION =
+  "sticky right-0 bg-card group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted";
 
 /**
  * Leads and sourcing inbox (T-306): people sourced from portals, referrals and walk-ins, waiting to
@@ -53,7 +62,10 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
   const [editing, setEditing] = useState<Lead | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [assigning, setAssigning] = useState<Lead | null>(null);
+  const [assigning, setAssigning] = useState<readonly Lead[] | null>(null);
+  /** The ticked leads (T-051), kept across pages and filters so a search can add to them; cleared by "Clear" or once assigned. */
+  const [selected, setSelected] = useState<Record<string, Lead>>({});
+  const selectedLeads = Object.values(selected);
 
   const { data, isPending, error, isFetching } = useLeads({ q: q || undefined, source, status, page, pageSize: DEFAULT_PAGE_SIZE });
 
@@ -63,6 +75,31 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
     event.preventDefault();
     setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
   };
+
+  const toggle = (lead: Lead) =>
+    setSelected((current) => {
+      const next = { ...current };
+      if (next[lead.id]) delete next[lead.id];
+      else next[lead.id] = lead;
+      return next;
+    });
+  /** Ticks every lead on this page, or unticks them all when they already are. */
+  const togglePage = (leads: readonly Lead[]) =>
+    setSelected((current) => {
+      const next = { ...current };
+      const all = leads.every((lead) => next[lead.id]);
+      for (const lead of leads) {
+        if (all) delete next[lead.id];
+        else next[lead.id] = lead;
+      }
+      return next;
+    });
+  const unselect = (leads: readonly Lead[]) =>
+    setSelected((current) => {
+      const next = { ...current };
+      for (const lead of leads) delete next[lead.id];
+      return next;
+    });
 
   const filtered = Boolean(q || source || status);
   const addButton = (
@@ -117,6 +154,19 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
+          {selectedLeads.length > 0 && (
+            <div className="flex items-center gap-2 sm:ml-auto">
+              <span className="text-sm font-medium text-primary" aria-live="polite">
+                {selectedLeads.length} selected
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setSelected({})}>
+                Clear
+              </Button>
+              <Button type="button" size="sm" className="ml-auto sm:ml-0" onClick={() => setAssigning(selectedLeads)}>
+                <Briefcase /> Assign to requirement
+              </Button>
+            </div>
+          )}
         </div>
 
         {error ? (
@@ -138,7 +188,10 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
           <div className="rounded-xl border bg-card">
             <Table aria-busy={isFetching}>
               <TableHeader>
-                <TableRow>
+                <TableRow className="group">
+                  <TableHead className="w-0">
+                    <SelectAll leads={data.items} selected={selected} onToggle={() => togglePage(data.items)} />
+                  </TableHead>
                   <TableHead className="text-overline uppercase">Lead</TableHead>
                   <TableHead className="text-overline uppercase">Source</TableHead>
                   <TableHead className="text-overline uppercase">Skills</TableHead>
@@ -146,14 +199,23 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Location</TableHead>
                   <TableHead className="text-overline uppercase">Added</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
-                  <TableHead className="w-0">
+                  <TableHead className={cn("w-0", STICKY_ACTION)}>
                     <span className="sr-only">Actions</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.items.map((lead) => (
-                  <TableRow key={lead.id}>
+                  <TableRow key={lead.id} data-state={selected[lead.id] ? "selected" : undefined} className="group">
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        className="block size-4 accent-primary"
+                        checked={Boolean(selected[lead.id])}
+                        onChange={() => toggle(lead)}
+                        aria-label={`Select ${lead.name}`}
+                      />
+                    </TableCell>
                     <TableCell>
                       <button
                         type="button"
@@ -177,8 +239,8 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
                     <TableCell>
                       <LeadStatusBadge lead={lead} />
                     </TableCell>
-                    <TableCell className="text-right">
-                      <Button type="button" variant="outline" size="sm" aria-label={`Assign ${lead.name} to a requirement`} onClick={() => setAssigning(lead)}>
+                    <TableCell className={cn("text-right", STICKY_ACTION)}>
+                      <Button type="button" variant="outline" size="sm" aria-label={`Assign ${lead.name} to a requirement`} onClick={() => setAssigning([lead])}>
                         <Briefcase /> Assign
                       </Button>
                     </TableCell>
@@ -203,7 +265,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
         }}
       />
       <LeadImportSheet open={importing} onOpenChange={setImporting} />
-      <AssignLeadSheet lead={assigning} onOpenChange={(isOpen) => !isOpen && setAssigning(null)} />
+      <AssignLeadSheet leads={assigning} onOpenChange={(isOpen) => !isOpen && setAssigning(null)} onAssigned={unselect} />
       <LeadDetailSheet
         leadId={openId}
         onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
@@ -213,9 +275,30 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
         }}
         onAssign={(lead) => {
           setOpenId(null);
-          setAssigning(lead);
+          setAssigning([lead]);
         }}
       />
     </>
+  );
+}
+
+/** The header checkbox: ticks or unticks every lead on this page; shows a dash when only some are ticked. */
+function SelectAll({ leads, selected, onToggle }: { leads: readonly Lead[]; selected: Record<string, Lead>; onToggle: () => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const ticked = leads.filter((lead) => selected[lead.id]).length;
+  const some = ticked > 0 && ticked < leads.length;
+  // `indeterminate` is a DOM property only; React has no attribute for it.
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = some;
+  }, [some]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className="block size-4 accent-primary"
+      checked={ticked > 0 && ticked === leads.length}
+      onChange={onToggle}
+      aria-label="Select all leads on this page"
+    />
   );
 }
