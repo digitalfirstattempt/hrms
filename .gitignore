@@ -23,3 +23,6 @@ graphify-out/cache/
 # Playwright browser suite output (T-023)
 apps/web/test-results/
 apps/web/playwright-report/
+
+# Supabase CLI local state (holds project ids)
+supabase/.temp/

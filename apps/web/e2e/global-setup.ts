@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { REPORTS_TO, ROLE_LABEL, ROLES, type Role } from "@fa/shared";
 import { request } from "@playwright/test";
 import { API_URL, WRITE_HEADERS, seedOwner } from "./env";
+import { assertLoopbackApi } from "./guard";
 import type { TestUser } from "./users";
 
 /**
@@ -10,6 +11,7 @@ import type { TestUser } from "./users";
  * collide; the password is random per run and only kept in memory (`E2E_USERS`, read by `users.ts`).
  */
 export default async function globalSetup() {
+  assertLoopbackApi(API_URL, process.env);
   const owner = seedOwner();
   const api = await request.newContext({ extraHTTPHeaders: WRITE_HEADERS });
   try {

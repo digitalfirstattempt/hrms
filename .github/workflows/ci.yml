@@ -1,0 +1,146 @@
+# CI: `pnpm verify` on every PR and push to main, the API e2e suite against a throwaway Postgres,
+# and the Playwright smoke suite (D-029). Every job builds its own `.env` from `.env.example`
+# with a freshly generated JWT_SECRET (the API refuses the placeholder), because the API, Prisma,
+# Next.js and `pnpm verify`'s openapi test all read the repo-root `.env`.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version comes from package.json `packageManager`
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Create .env
+        run: |
+          secret="$(openssl rand -base64 48 | tr -d '\n')"
+          echo "::add-mask::$secret"
+          cp .env.example .env
+          sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$secret|" .env
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+
+  api-e2e:
+    name: api-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hrms
+          POSTGRES_PASSWORD: hrms
+          POSTGRES_DB: hrms
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hrms"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Create .env
+        run: |
+          secret="$(openssl rand -base64 48 | tr -d '\n')"
+          echo "::add-mask::$secret"
+          cp .env.example .env
+          sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$secret|" .env
+          sed -i "s|localhost:5433|localhost:5432|" .env
+      - run: pnpm install --frozen-lockfile
+      - name: Apply migrations
+        run: pnpm --filter @fa/api exec prisma migrate deploy
+      - name: Seed the Owner
+        run: pnpm db:seed
+      - name: API e2e
+        run: pnpm --filter @fa/api test:e2e
+
+  # Not verified on a runner yet: kept non-blocking until it has passed once in GitHub Actions.
+  web-browser:
+    name: web-browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hrms
+          POSTGRES_PASSWORD: hrms
+          POSTGRES_DB: hrms
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hrms"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Create .env
+        run: |
+          secret="$(openssl rand -base64 48 | tr -d '\n')"
+          echo "::add-mask::$secret"
+          cp .env.example .env
+          sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$secret|" .env
+          sed -i "s|localhost:5433|localhost:5432|" .env
+      - run: pnpm install --frozen-lockfile
+      - name: Apply migrations
+        run: pnpm --filter @fa/api exec prisma migrate deploy
+      - name: Seed the Owner
+        run: pnpm db:seed
+      - name: Install Chromium
+        run: pnpm --filter @fa/web exec playwright install --with-deps chromium
+      - name: Build the web app
+        run: pnpm --filter @fa/web build
+      - name: Start API and web
+        run: |
+          nohup pnpm --filter @fa/api start:prod > api.log 2>&1 &
+          nohup pnpm --filter @fa/web start > web.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:4100/api/v1/health > /dev/null 2>&1 \
+              && curl -fsS http://localhost:3000/login > /dev/null 2>&1 \
+              && exit 0
+            sleep 2
+          done
+          echo "API or web did not come up" >&2
+          tail -n 50 api.log web.log
+          exit 1
+      - name: Browser smoke suite
+        run: pnpm --filter @fa/web test:browser
+      - name: Upload logs and results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-browser-results
+          path: |
+            apps/web/test-results/
+            api.log
+            web.log

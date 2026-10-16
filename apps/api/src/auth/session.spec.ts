@@ -74,6 +74,21 @@ describe('session', () => {
       ).toThrow('JWT_SECRET must be at least 32 characters long.');
     });
 
+    it.each([
+      'change-me-to-a-long-random-string',
+      'CHANGE-ME-to-a-long-random-string',
+      'Change-Me-' + 'x'.repeat(30),
+    ])('refuses the .env.example placeholder %j and says how to fix it', (value) => {
+      expect(() => jwtSecret(configWith({ JWT_SECRET: value }))).toThrow(
+        'JWT_SECRET is still the placeholder from .env.example. Generate a real one with `openssl rand -base64 48` and set it in your .env.',
+      );
+    });
+
+    it('accepts a random secret that merely contains change-me', () => {
+      const secret = 'x'.repeat(20) + 'change-me' + 'y'.repeat(20);
+      expect(jwtSecret(configWith({ JWT_SECRET: secret }))).toBe(secret);
+    });
+
     it('fails when JWT_SECRET is not set', () => {
       expect(() => jwtSecret(configWith({}))).toThrow('Missing JWT_SECRET');
     });

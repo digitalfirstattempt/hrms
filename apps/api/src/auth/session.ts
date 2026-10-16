@@ -18,11 +18,23 @@ export function sessionCookieName(config: ConfigService, base: string): string {
   return port ? `${base}_${port}` : base;
 }
 
-/** `JWT_SECRET`, refused when shorter than 32 characters so a weak secret fails at startup. */
+/** The `JWT_SECRET` value `.env.example` ships with. Anything starting with it is a placeholder. */
+const PLACEHOLDER_SECRET_PREFIX = 'change-me';
+
+/**
+ * `JWT_SECRET`, refused at startup when it is shorter than 32 characters or still the
+ * `change-me...` placeholder from `.env.example`, which is public and would let anyone forge a
+ * session. The error names the fix: `openssl rand -base64 48`.
+ */
 export function jwtSecret(config: ConfigService): string {
   const secret = config.getOrThrow<string>('JWT_SECRET');
   if (secret.length < 32) {
     throw new Error('JWT_SECRET must be at least 32 characters long.');
+  }
+  if (secret.toLowerCase().startsWith(PLACEHOLDER_SECRET_PREFIX)) {
+    throw new Error(
+      'JWT_SECRET is still the placeholder from .env.example. Generate a real one with `openssl rand -base64 48` and set it in your .env.',
+    );
   }
   return secret;
 }
