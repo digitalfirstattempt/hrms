@@ -164,7 +164,7 @@ export class ClientContactsService {
       await this.editable(caller, clientId, id, tx);
       return tx.clientContact.update({
         where: { id },
-        // Who archived it is written with the time (T-461, D-922).
+        // Who archived it is written with the time (T-461, D-068).
         data: {
           archivedAt: new Date(),
           archivedById: caller.id,

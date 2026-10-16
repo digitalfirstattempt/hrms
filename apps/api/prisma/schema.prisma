@@ -319,7 +319,7 @@ model Client {
   managerId      String
   createdById    String
   archivedAt     DateTime?
-  /// Who archived it, set with `archivedAt` (T-461, D-922). Null while active, and on rows archived before T-461.
+  /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
   archivedById   String?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -377,7 +377,7 @@ model ClientContact {
   /// The client's main contact. At most one per client not archived: the API clears the others under a lock on the client row, and the partial unique index below backs it up (T-202, D-012, T-714).
   isPrimary    Boolean   @default(false)
   archivedAt   DateTime?
-  /// Who archived it, set with `archivedAt` (T-461, D-922).
+  /// Who archived it, set with `archivedAt` (T-461, D-068).
   archivedById String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -408,7 +408,7 @@ model Requirement {
   feePaise     Int?
   createdById  String
   archivedAt   DateTime?
-  /// Who archived it, set with `archivedAt` (T-461, D-922).
+  /// Who archived it, set with `archivedAt` (T-461, D-068).
   archivedById String?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
@@ -422,7 +422,7 @@ model Requirement {
   vendorAssignments VendorRequirement[]
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges RequirementAssignmentChange[]
-  /// Status, openings, priority and fee edits (T-460, D-921).
+  /// Status, openings, priority and fee edits (T-460, D-067).
   changes           RequirementChange[]
 
   @@index([clientId])
@@ -434,7 +434,7 @@ model Requirement {
   @@map("requirements")
 }
 
-/// Audit log: one row per edit that changes a requirement's status, openings, priority or fee (T-460, D-921). Every
+/// Audit log: one row per edit that changes a requirement's status, openings, priority or fee (T-460, D-067). Every
 /// pair is filled; a field that did not change is the same on both sides. No row on create: the first row's `from`
 /// side holds the values the requirement was added with.
 model RequirementChange {

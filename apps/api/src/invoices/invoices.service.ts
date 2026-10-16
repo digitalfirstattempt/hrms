@@ -459,7 +459,7 @@ export class InvoicesService {
    *   per selection, and the India day of the latest move to Selected in the stage log plus the
    *   billing days not after today.
    * Both kinds are one list ordered by that day, the joining date or the selection day, oldest
-   * first, then by id (T-519, D-961). Prisma cannot order across the two, so `billablePage` finds
+   * first, then by id (T-519, D-070). Prisma cannot order across the two, so `billablePage` finds
    * the page in SQL; the rows are then read with Prisma under `billableJoiningScope` and
    * `billableSubmissionScope`, in the same repeatable-read snapshot. `joiningScope` and
    * `submissionScope` are untouched.

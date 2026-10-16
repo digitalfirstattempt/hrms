@@ -123,7 +123,7 @@ const COUNTS = Prisma.sql`
   AVG(EXTRACT(EPOCH FROM (pc."firstAt" - pc."createdAt")))::float8 AS "seconds"`;
 
 /**
- * Vendor performance (T-703, D-049; sort, totals and supply window T-707, D-971): one row per
+ * Vendor performance (T-703, D-049; sort, totals and supply window T-707, D-071): one row per
  * vendor in the caller's `vendorScope`, counted from the vendor's candidates (`candidates.vendorId`)
  * and their live submissions. The counts are the vendor's own track record, like `candidatesCount`
  * on the vendors list; they hold no names. The page, the vendor count and the totals row are read

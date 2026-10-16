@@ -3,7 +3,7 @@ import type { Request } from 'express';
 /**
  * Name of the httpOnly cookie that carries the vendor portal session JWT (T-701, D-040). It is
  * not the staff cookie (`fa_session`): a vendor session is never read as a staff one. Set and read
- * under `sessionCookieName(config, VENDOR_SESSION_COOKIE)`, like the staff cookie (D-981).
+ * under `sessionCookieName(config, VENDOR_SESSION_COOKIE)`, like the staff cookie (D-065).
  */
 export const VENDOR_SESSION_COOKIE = 'fa_vendor_session';
 

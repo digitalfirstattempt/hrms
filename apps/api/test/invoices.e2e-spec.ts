@@ -1216,7 +1216,7 @@ describe('Invoices (e2e)', () => {
     });
   });
 
-  // T-519 (D-961): one list across both fee models, by joining date or selection day, oldest first.
+  // T-519 (D-070): one list across both fee models, by joining date or selection day, oldest first.
   describe('ordering the billable list by date', () => {
     /** The day an item is ordered by. */
     const dayOf = (i: BillableJoining) => i.joiningDate ?? i.selectedOn;

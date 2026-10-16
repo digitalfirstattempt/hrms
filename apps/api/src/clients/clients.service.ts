@@ -283,7 +283,7 @@ export class ClientsService {
   }
 
   /**
-   * Archives a client (never deletes), recording who did it in the same write (T-461, D-922).
+   * Archives a client (never deletes), recording who did it in the same write (T-461, D-068).
    * Its contacts stay as they are. Archived in between (a second archive at once) is a 404, so
    * the first archive's time and person are never overwritten.
    */

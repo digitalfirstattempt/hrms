@@ -17,7 +17,7 @@ function feeText(paise: number | null) {
   return paise === null ? "Client's fee" : formatPaise(paise);
 }
 
-/** What a row says: only the fields that moved, each old → new (D-921). */
+/** What a row says: only the fields that moved, each old → new (D-067). */
 function ChangeLines({ change }: { change: RequirementChange }) {
   return (
     <>

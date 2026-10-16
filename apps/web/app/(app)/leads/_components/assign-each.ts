@@ -1,13 +1,13 @@
 import { ApiError, errorMessage } from "@/lib/api/errors";
 
-/** Statuses that refuse one lead only (D-911): bad or closed requirement (400), lead gone (404), taken phone or already in the pipeline (409). */
+/** Statuses that refuse one lead only (D-066): bad or closed requirement (400), lead gone (404), taken phone or already in the pipeline (409). */
 const LEAD_REFUSALS = new Set([400, 404, 409]);
 
 export type Refusal<T> = { item: T; message: string };
 export type AssignOutcome<T, R> = { assigned: R[]; refused: Refusal<T>[] };
 
 /**
- * Runs `assignOne` for each item in turn (T-051, D-911). A refusal of one lead is kept with the
+ * Runs `assignOne` for each item in turn (T-051, D-066). A refusal of one lead is kept with the
  * API's sentence and the rest still go; anything else (signed out, outside shift, no access,
  * network, server) would refuse every lead, so it stops the loop and is thrown.
  */

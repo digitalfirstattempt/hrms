@@ -23,7 +23,7 @@ describe('session', () => {
     expect(SESSION_COOKIE).toBe('fa_session');
   });
 
-  describe('sessionCookieName (D-981)', () => {
+  describe('sessionCookieName (D-065)', () => {
     it('keeps the base name when WEB_ORIGIN has no port, as in production', () => {
       expect(
         sessionCookieName(

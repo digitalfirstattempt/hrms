@@ -1622,7 +1622,7 @@ describe('Data scope role matrix (e2e)', () => {
           select: { id: true },
         }),
     );
-    // The SQL twin of `invoiceClientScope` for the billable list (T-519, D-961): the same rows.
+    // The SQL twin of `invoiceClientScope` for the billable list (T-519, D-070): the same rows.
     add(
       'invoiceClientSql',
       'client',

@@ -344,7 +344,7 @@ describe('Requirements (e2e)', () => {
     });
   });
 
-  describe('change log (T-460, D-921)', () => {
+  describe('change log (T-460, D-067)', () => {
     const edit = (
       cookie: string,
       requirementId: string,
@@ -762,7 +762,7 @@ describe('Requirements (e2e)', () => {
         .set('X-Requested-With', 'fetch')
         .expect(200);
       expect(archived.body.archivedAt).toEqual(expect.any(String));
-      // Who archived it is the caller, shown to every reader (T-461, D-922).
+      // Who archived it is the caller, shown to every reader (T-461, D-068).
       expect(archived.body.archivedBy).toEqual({
         id: manager.id,
         name: 'Deepa',
@@ -810,7 +810,7 @@ describe('Requirements (e2e)', () => {
     });
   });
 
-  describe('archive records who (T-461, D-922)', () => {
+  describe('archive records who (T-461, D-068)', () => {
     it('two archives at once: one wins and is recorded, the other is a 404', async () => {
       const { boss, manager, client } = await branch();
       const requirement = await createRequirement(manager, client.id);

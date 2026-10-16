@@ -260,7 +260,7 @@ describe('RequirementsService rules', () => {
     expect(prisma.requirement.update).not.toHaveBeenCalled();
   });
 
-  describe('update writes the change log (T-460, D-921)', () => {
+  describe('update writes the change log (T-460, D-067)', () => {
     const before = {
       status: 'OPEN',
       openings: 2,

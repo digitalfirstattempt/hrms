@@ -598,7 +598,7 @@ describe('Clients (e2e)', () => {
         `/clients/${client.id}/archive`,
       ).then((r) => r.expect(200));
       expect(res.body.archivedAt).toEqual(expect.any(String));
-      // Who archived it is the caller (T-461, D-922).
+      // Who archived it is the caller (T-461, D-068).
       expect(res.body.archivedBy).toEqual({ id: manager.id, name: 'Deepa' });
 
       const list = await get(manager, `/clients?q=${client.name}`).then((r) =>

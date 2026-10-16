@@ -23,7 +23,7 @@ export function containsPattern(q: string): string {
 
 /**
  * Every billable item (D-038, D-052) as one SQL union, so a page can be ordered by date across
- * both fee models (T-519, D-961): Prisma cannot order joinings and submissions together, nor a
+ * both fee models (T-519, D-070): Prisma cannot order joinings and submissions together, nor a
  * submission by its latest move to Selected in the stage log. Each item's day is the joining date
  * or the India day of that latest move; oldest first, then by id, so pages never overlap or skip.
  *

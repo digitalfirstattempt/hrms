@@ -353,7 +353,7 @@ export class EmployeesService {
   }
 
   /**
-   * A person's role, reporting-line and archive log, newest first, paginated (T-450, D-941). Only
+   * A person's role, reporting-line and archive log, newest first, paginated (T-450, D-069). Only
    * people the caller may edit (`userEditScope`: the Owner everyone, a Manager their own chain),
    * archived ones too; anyone else is the same 404 as a missing id. `@Roles` already 403s the rest.
    */

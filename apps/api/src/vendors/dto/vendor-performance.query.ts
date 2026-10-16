@@ -41,7 +41,7 @@ class FromNotAfterTo implements ValidatorConstraintInterface {
 
 /**
  * The vendor list's filters (`ListVendorsQuery`) with the performance sorts, and an optional
- * supply window (T-707, D-971): `from` and `to` are India business days, both inclusive, on the day
+ * supply window (T-707, D-071): `from` and `to` are India business days, both inclusive, on the day
  * a candidate was supplied (`candidates.createdAt`). Either may be left out.
  */
 export class VendorPerformanceQuery extends OmitType(ListVendorsQuery, [

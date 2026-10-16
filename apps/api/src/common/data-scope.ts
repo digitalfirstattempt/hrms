@@ -216,7 +216,7 @@ export function invoiceClientScope(user: Caller): Prisma.ClientWhereInput {
 
 /**
  * `invoiceClientScope` as a SQL condition on a `clients` row aliased `c`, for the one list Prisma
- * cannot order: the billable list (T-519, D-961). The same cases as `invoiceClientScope`; change
+ * cannot order: the billable list (T-519, D-070). The same cases as `invoiceClientScope`; change
  * both together. The matrix spec runs the two against the same rows.
  */
 export function invoiceClientSql(user: Caller): Prisma.Sql {
@@ -470,7 +470,7 @@ export function vendorScope(user: Caller): Prisma.VendorWhereInput {
 
 /**
  * `vendorScope` as a SQL condition on the `vendors` table's own columns, for the one query Prisma
- * cannot write: the vendor performance page sorted by a computed number (T-707, D-971). Same cases
+ * cannot write: the vendor performance page sorted by a computed number (T-707, D-071). Same cases
  * as `vendorScope`; change both together (e2e compares their rows for every role).
  */
 export function vendorScopeSql(user: Caller): Prisma.Sql {

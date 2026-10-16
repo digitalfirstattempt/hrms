@@ -188,7 +188,7 @@ describe('data scope', () => {
     });
   });
 
-  describe('invoiceClientSql (T-519, D-961) is invoiceClientScope in SQL', () => {
+  describe('invoiceClientSql (T-519, D-070) is invoiceClientScope in SQL', () => {
     it.each<[Role, string, unknown[]]>([
       ['BOSS', 'TRUE', []],
       ['ACCOUNTS', 'TRUE', []],

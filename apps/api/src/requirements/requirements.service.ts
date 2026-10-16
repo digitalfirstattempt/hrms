@@ -265,7 +265,7 @@ export class RequirementsService {
           feePaise: true,
         },
       });
-      // Only a different status, openings, priority or fee is a change worth a row (D-921).
+      // Only a different status, openings, priority or fee is a change worth a row (D-067).
       if (
         updated.status !== before.status ||
         updated.openings !== before.openings ||
@@ -293,7 +293,7 @@ export class RequirementsService {
 
   /**
    * Archives a requirement (never deletes), recording who did it in the same write (T-461,
-   * D-922). Its assignments and submissions stay. Archived in between is a 404, so the first
+   * D-068). Its assignments and submissions stay. Archived in between is a 404, so the first
    * archive's time and person are never overwritten.
    */
   async archive(caller: Caller, id: string): Promise<RequirementResponse> {
@@ -450,7 +450,7 @@ export class RequirementsService {
 
   /**
    * The status, openings, priority and fee edits of one requirement in scope, newest first,
-   * paginated (D-921). Only fee roles call it (`@Roles`), so the fee is always in the rows.
+   * paginated (D-067). Only fee roles call it (`@Roles`), so the fee is always in the rows.
    */
   async changes(
     caller: Caller,

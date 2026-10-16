@@ -14,7 +14,7 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // A portless web origin, as in production, so the session cookies keep their production names
-    // (`fa_session`, `fa_vendor_session`) whatever port the lane's `.env` gives the web app (D-981).
+    // (`fa_session`, `fa_vendor_session`) whatever port the lane's `.env` gives the web app (D-065).
     // The suite talks to the API with supertest, never a browser, so it shares no cookie jar.
     env: { WEB_ORIGIN: 'http://localhost' },
     // Opt-in (T-024): only active with `--coverage` (`pnpm test:e2e:cov`), so a plain run is unchanged.

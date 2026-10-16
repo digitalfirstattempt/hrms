@@ -118,7 +118,7 @@ export function vendorListWhere(
 }
 
 /**
- * `vendorListWhere` as a SQL condition on the `vendors` table's own columns (T-707, D-971), for the
+ * `vendorListWhere` as a SQL condition on the `vendors` table's own columns (T-707, D-071), for the
  * performance page, whose sort by a computed number Prisma cannot write. Prisma's `contains` does
  * not escape `%` or `_`, and neither does this, so a search matches the same rows in both.
  */

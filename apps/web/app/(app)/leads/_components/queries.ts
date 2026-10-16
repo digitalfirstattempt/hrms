@@ -66,7 +66,7 @@ export function useConvertLead() {
 }
 
 /**
- * Assigns leads to one requirement (`POST /leads/:id/assign` for each, in turn, T-051, D-911): each
+ * Assigns leads to one requirement (`POST /leads/:id/assign` for each, in turn, T-051, D-066): each
  * open lead is converted and put forward at Interested in its own transaction (D-054). A lead the API
  * refuses is named in `refused` and the others still go; see `assignEach`. Refreshes leads,
  * candidates and the pipeline board once, also after a stop part-way.

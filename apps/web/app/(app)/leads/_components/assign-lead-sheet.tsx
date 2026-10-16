@@ -27,7 +27,7 @@ function assignHint(leads: readonly Lead[]) {
 }
 
 /**
- * "Assign to requirement" (T-309, D-054; many at once T-051, D-911): put leads forward for an open
+ * "Assign to requirement" (T-309, D-054; many at once T-051, D-066): put leads forward for an open
  * requirement you work on. An open lead becomes a candidate first, in the same step; the candidate
  * starts at Interested. Leads the API refuses stay in the sheet, named with the reason.
  * `onAssigned` gets the leads that went through, so the caller can drop them from its selection.

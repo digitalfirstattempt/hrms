@@ -33,7 +33,7 @@ export function useRequirement(id: string) {
   });
 }
 
-/** One page of status, openings, priority and fee edits, newest first (`GET /requirements/:id/changes`, D-921). */
+/** One page of status, openings, priority and fee edits, newest first (`GET /requirements/:id/changes`, D-067). */
 export function useRequirementChanges(id: string, page: number) {
   return useQuery({
     // Starts with the slug, so a save refreshes the log.

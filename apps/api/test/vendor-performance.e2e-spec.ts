@@ -378,7 +378,7 @@ describe('Vendor performance (e2e)', () => {
     await get(cookies.boss, '/vendors/performance?pageSize=100000').expect(400);
   });
 
-  // T-707 (D-971): sort by a number across pages, the totals row over every match, the supply window.
+  // T-707 (D-071): sort by a number across pages, the totals row over every match, the supply window.
   describe('sort, totals and supply window', () => {
     const tag = randomUUID().slice(0, 8);
     /** Vendor label → id. V1..V5 are the Manager's, V6 another Manager's. */

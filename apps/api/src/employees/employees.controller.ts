@@ -73,7 +73,7 @@ export class EmployeesController {
   }
 
   /**
-   * Who changed this person's role, reporting line or archive, and when (T-450, D-941). The Owner,
+   * Who changed this person's role, reporting line or archive, and when (T-450, D-069). The Owner,
    * and a Manager for their own chain (`userEditScope`); archived people too.
    */
   @Get(':id/changes')

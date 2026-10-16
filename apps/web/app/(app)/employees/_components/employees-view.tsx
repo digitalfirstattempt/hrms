@@ -102,7 +102,7 @@ export function EmployeesView() {
       )}
       <EmployeeDetailSheet
         employee={viewing}
-        // The history is read by whoever may edit the person (`userEditScope`, D-941).
+        // The history is read by whoever may edit the person (`userEditScope`, D-069).
         canSeeHistory={viewing !== null && editable.has(viewing.id)}
         onOpenChange={(open) => !open && setViewing(null)}
       />

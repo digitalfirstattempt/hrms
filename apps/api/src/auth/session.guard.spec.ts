@@ -52,7 +52,7 @@ type FakeRequest = {
   vendor?: VendorSession;
 };
 
-/** A ConfigService stand-in with only `WEB_ORIGIN`, which names the cookies (D-981). */
+/** A ConfigService stand-in with only `WEB_ORIGIN`, which names the cookies (D-065). */
 function configFor(webOrigin: string): ConfigService {
   return { getOrThrow: () => webOrigin } as unknown as ConfigService;
 }
@@ -199,7 +199,7 @@ describe('SessionGuard', () => {
     });
   });
 
-  describe('on a local stack with a web port (T-520, D-981)', () => {
+  describe('on a local stack with a web port (T-520, D-065)', () => {
     let lane: SessionGuard;
 
     beforeEach(() => {
