@@ -481,6 +481,35 @@ describe('Candidates (e2e)', () => {
     });
   });
 
+  describe('an edit that waits behind an archive', () => {
+    it('is a 404 and writes nothing to the archived record', async () => {
+      const { recCookie } = await team();
+      const candidate = await addCandidate(recCookie);
+      const first = new Date('2026-10-01T10:00:00.000Z');
+      const res = await changeBehindLock(
+        prisma,
+        'candidates',
+        candidate.id,
+        (tx) =>
+          tx.candidate.update({
+            where: { id: candidate.id },
+            data: { archivedAt: first },
+          }),
+        () =>
+          patch(recCookie, `/candidates/${candidate.id}`, {
+            notes: 'Written after the archive',
+          }),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(404);
+      const stored = await prisma.candidate.findUniqueOrThrow({
+        where: { id: candidate.id },
+        select: { archivedAt: true, notes: true },
+      });
+      expect(stored.archivedAt).toEqual(first);
+      expect(stored.notes).not.toBe('Written after the archive');
+    });
+  });
+
   // T-036 (D-025): the database holds the stored phone form too, so a write that skips the API
   // (a script, a later module) can't store a free-form number.
   describe('database CHECK candidates_phone_mobile', () => {

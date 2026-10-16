@@ -373,6 +373,24 @@ describe('Interviews (e2e)', () => {
       );
     });
 
+    it('a completed interview cannot move when the same request names Completed again (400, nothing written)', async () => {
+      const { recCookie, interview } = await scheduled();
+      const path = `/interviews/${interview.id}`;
+      await patch(recCookie, path, { status: 'COMPLETED' }).expect(200);
+      const before = await get(recCookie, `${path}/changes`).expect(200);
+      const res = await patch(recCookie, path, {
+        scheduledAt: iso(2 * DAY_MS),
+        status: 'COMPLETED',
+      }).expect(400);
+      expect(res.body.message).toBe(
+        'A completed interview cannot be moved to another time. Set it back to scheduled first.',
+      );
+      const after = await get(recCookie, `${path}/changes`).expect(200);
+      expect(after.body.total).toBe(before.body.total);
+      const kept = await get(recCookie, path).expect(200);
+      expect(kept.body.scheduledAt).toBe(interview.scheduledAt);
+    });
+
     it('a dropped candidate’s interview cannot be rescheduled or set scheduled or completed (400), but can be cancelled or marked no show', async () => {
       const { recCookie, submissionId, interview } = await scheduled();
       await post(recCookie, `/submissions/${submissionId}/move`, {

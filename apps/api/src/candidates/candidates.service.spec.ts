@@ -161,7 +161,8 @@ describe('CandidatesService duplicates', () => {
       findFirst: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
-      update: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
     };
   };
   let service: CandidatesService;
@@ -178,7 +179,8 @@ describe('CandidatesService duplicates', () => {
         findFirst: vi.fn().mockResolvedValue({ resumeKey: null }),
         findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn().mockRejectedValue(new Error('stop')),
-        update: vi.fn().mockRejectedValue(new Error('stop')),
+        updateMany: vi.fn().mockRejectedValue(new Error('stop')),
+        findUniqueOrThrow: vi.fn(),
       },
     };
     service = new CandidatesService(
@@ -280,6 +282,48 @@ describe('CandidatesService duplicates', () => {
         where: { AND: [{ OR: [{ phone }] }, { id: { not: id } }] },
       }),
     );
+  });
+
+  it('writes an edit only while the candidate is active and returns the re-read row', async () => {
+    prisma.candidate.updateMany.mockResolvedValue({ count: 1 });
+    prisma.candidate.findUniqueOrThrow.mockResolvedValue({
+      id,
+      createdAt: new Date('2026-10-10T10:00:00.000Z'),
+      archivedAt: null,
+      resumeFileName: null,
+      resumeMimeType: null,
+      resumeSizeBytes: null,
+      resumeUploadedAt: null,
+      notes: 'Deepa',
+    });
+    const res = await service.update(caller, id, { notes: 'Deepa' });
+    expect(prisma.candidate.updateMany).toHaveBeenCalledWith({
+      where: { id, archivedAt: null },
+      data: { notes: 'Deepa' },
+    });
+    expect(prisma.candidate.findUniqueOrThrow).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id } }),
+    );
+    expect(res).toMatchObject({ id, notes: 'Deepa' });
+  });
+
+  it('a candidate archived after the scope check is a 404 and is not re-read', async () => {
+    prisma.candidate.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      service.update(caller, id, { notes: 'Deepa' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.candidate.findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('loses a race for the same phone on an edit with the same clear 409', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 'other', phone, email: null }]);
+    prisma.candidate.updateMany.mockRejectedValue(uniqueViolation());
+    await expect(service.update(caller, id, { phone })).rejects.toThrow(
+      new ConflictException(PHONE_TAKEN),
+    );
+    expect(prisma.candidate.findUniqueOrThrow).not.toHaveBeenCalled();
   });
 
   it('flags a match outside the scope without listing it', async () => {
