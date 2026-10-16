@@ -817,6 +817,7 @@ enum NotificationKind {
   LEAVE_ASKED
   LEAVE_DECIDED
   LEAVE_CANCELLED
+  REWARD_GIVEN
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

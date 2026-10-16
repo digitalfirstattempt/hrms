@@ -6,6 +6,7 @@ import {
   indiaDayRange,
   indiaDayStart,
   monthEndOf,
+  monthLabel,
   monthStartOf,
   nextMonthStartOf,
   toDbDate,
@@ -67,6 +68,11 @@ describe('month helpers', () => {
     expect(monthEndOf('2024-02-10')).toBe('2024-02-29');
     expect(monthEndOf('2026-02-10')).toBe('2026-02-28');
     expect(monthEndOf('2026-04-30')).toBe('2026-04-30');
+  });
+
+  it('names a month in words', () => {
+    expect(monthLabel('2026-10')).toBe('October 2026');
+    expect(monthLabel('2027-01')).toBe('January 2027');
   });
 });
 

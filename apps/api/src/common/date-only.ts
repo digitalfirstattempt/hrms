@@ -87,3 +87,14 @@ const SENTENCE_DAY = new Intl.DateTimeFormat('en-IN', {
 export function sentenceDay(day: string): string {
   return SENTENCE_DAY.format(toDbDate(day));
 }
+
+const MONTH_LABEL = new Intl.DateTimeFormat('en-IN', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** A month `YYYY-MM` as "October 2026", for a payslip or a notification sentence. */
+export function monthLabel(month: string): string {
+  return MONTH_LABEL.format(toDbDate(`${month}-01`));
+}

@@ -457,7 +457,46 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       expect(note).toMatchObject({ meetingId: meeting.body.id });
       expect(note.message).toMatch(/^Deepa cancelled Weekly review on /);
       expect((await get(boss, '/notifications')).body.total).toBe(0);
+      // The organiser is told too, because someone else cancelled it (T-425).
+      expect((await get(manager, '/notifications')).body.items).toMatchObject([
+        { kind: 'MEETING_CANCELLED', meetingId: meeting.body.id },
+      ]);
+    });
+
+    it("the Owner moving a Manager's meeting tells the Manager; the Manager's own edit does not (T-425)", async () => {
+      const { boss, manager, tlA } = await branch();
+      const meeting = await post(manager, '/meetings', newMeeting([tlA.id]));
+
+      const mine = newMeeting([], 2);
+      await patch(manager, `/meetings/${meeting.body.id}`, {
+        startsAt: mine.startsAt,
+        endsAt: mine.endsAt,
+      }).expect(200);
       expect((await get(manager, '/notifications')).body.total).toBe(0);
+
+      const moved = newMeeting([], 3);
+      await patch(boss, `/meetings/${meeting.body.id}`, {
+        startsAt: moved.startsAt,
+        endsAt: moved.endsAt,
+      }).expect(200);
+      const notes = (await get(manager, '/notifications')).body;
+      expect(notes.items).toMatchObject([
+        {
+          kind: 'MEETING_RESCHEDULED',
+          meetingId: meeting.body.id,
+          taskId: null,
+        },
+      ]);
+      expect(notes.items[0].message).toMatch(/^Deepa moved Weekly review to /);
+      expect((await get(boss, '/notifications')).body.total).toBe(0);
+      const kinds = (await get(tlA, '/notifications')).body.items.map(
+        (n: { kind: string }) => n.kind,
+      );
+      expect(kinds.sort()).toEqual([
+        'MEETING_INVITED',
+        'MEETING_RESCHEDULED',
+        'MEETING_RESCHEDULED',
+      ]);
     });
   });
 
