@@ -21,7 +21,11 @@ import { LoginDto } from './dto/login.dto.js';
 import { VendorSessionResponse } from './dto/vendor-session.response.js';
 import { TooManyLoginAttemptsException } from './login-throttle.js';
 import { Public } from './public.decorator.js';
-import { sessionCookieOptions, sessionTtlSeconds } from './session.js';
+import {
+  sessionCookieName,
+  sessionCookieOptions,
+  sessionTtlSeconds,
+} from './session.js';
 import { VendorAuthService } from './vendor-auth.service.js';
 import { VENDOR_SESSION_COOKIE, type VendorSession } from './vendor-session.js';
 
@@ -66,10 +70,14 @@ export class VendorAuthController {
       }
       throw err;
     }
-    res.cookie(VENDOR_SESSION_COOKIE, session.token, {
-      ...sessionCookieOptions(this.config),
-      maxAge: sessionTtlSeconds(this.config) * 1000,
-    });
+    res.cookie(
+      sessionCookieName(this.config, VENDOR_SESSION_COOKIE),
+      session.token,
+      {
+        ...sessionCookieOptions(this.config),
+        maxAge: sessionTtlSeconds(this.config) * 1000,
+      },
+    );
     return toResponse(session.vendor);
   }
 
@@ -79,7 +87,10 @@ export class VendorAuthController {
   @HttpCode(204)
   @ApiNoContentResponse()
   logout(@Res({ passthrough: true }) res: Response): void {
-    res.clearCookie(VENDOR_SESSION_COOKIE, sessionCookieOptions(this.config));
+    res.clearCookie(
+      sessionCookieName(this.config, VENDOR_SESSION_COOKIE),
+      sessionCookieOptions(this.config),
+    );
   }
 
   @Get('me')

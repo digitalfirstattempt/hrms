@@ -1,8 +1,22 @@
 import type { ConfigService } from '@nestjs/config';
 import type { CookieOptions } from 'express';
 
-/** Name of the httpOnly cookie that carries the session JWT (D-007). */
+/**
+ * Name of the httpOnly cookie that carries the session JWT (D-007). Set and read under
+ * `sessionCookieName(config, SESSION_COOKIE)`, which adds the web port on a local stack (D-981).
+ */
 export const SESSION_COOKIE = 'fa_session';
+
+/**
+ * The name a session cookie goes by on this deployment (T-520, D-981): `base` when `WEB_ORIGIN`
+ * has no port (production, `https://app.<domain>`), else `base_<port>`, e.g. `fa_session_3248`.
+ * Browsers keep cookies per host, not per port, so two local stacks on `localhost` would
+ * otherwise overwrite each other's session.
+ */
+export function sessionCookieName(config: ConfigService, base: string): string {
+  const { port } = new URL(config.getOrThrow<string>('WEB_ORIGIN'));
+  return port ? `${base}_${port}` : base;
+}
 
 /** `JWT_SECRET`, refused when shorter than 32 characters so a weak secret fails at startup. */
 export function jwtSecret(config: ConfigService): string {

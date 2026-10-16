@@ -4,13 +4,14 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { AUDIENCE_KEY, type Audience } from './audience.decorator.js';
 import { AuthService } from './auth.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
 import { IS_PUBLIC } from './public.decorator.js';
-import { SESSION_COOKIE } from './session.js';
+import { SESSION_COOKIE, sessionCookieName } from './session.js';
 import { VendorAuthService } from './vendor-auth.service.js';
 import { VENDOR_SESSION_COOKIE, type VendorRequest } from './vendor-session.js';
 
@@ -27,11 +28,18 @@ export type SessionRequest = Request & { user: SessionUser };
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
+  private readonly staffCookie: string;
+  private readonly vendorCookie: string;
+
   constructor(
     private readonly reflector: Reflector,
     private readonly auth: AuthService,
     private readonly vendorAuth: VendorAuthService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.staffCookie = sessionCookieName(config, SESSION_COOKIE);
+    this.vendorCookie = sessionCookieName(config, VENDOR_SESSION_COOKIE);
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
@@ -45,7 +53,7 @@ export class SessionGuard implements CanActivate {
 
     if (audience === 'vendor') {
       const request = context.switchToHttp().getRequest<VendorRequest>();
-      const token: unknown = request.cookies?.[VENDOR_SESSION_COOKIE];
+      const token: unknown = request.cookies?.[this.vendorCookie];
       const vendor =
         typeof token === 'string'
           ? await this.vendorAuth.vendorFromToken(token)
@@ -56,7 +64,7 @@ export class SessionGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<SessionRequest>();
-    const token: unknown = request.cookies?.[SESSION_COOKIE];
+    const token: unknown = request.cookies?.[this.staffCookie];
     const user =
       typeof token === 'string' ? await this.auth.userFromToken(token) : null;
     if (!user) throw new UnauthorizedException('Please sign in.');

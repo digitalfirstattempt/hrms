@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import {
   jwtSecret,
   SESSION_COOKIE,
+  sessionCookieName,
   sessionCookieOptions,
   sessionTtlSeconds,
 } from './session.js';
@@ -20,6 +21,45 @@ function configWith(values: Record<string, string>): ConfigService {
 describe('session', () => {
   it('names the cookie fa_session', () => {
     expect(SESSION_COOKIE).toBe('fa_session');
+  });
+
+  describe('sessionCookieName (D-981)', () => {
+    it('keeps the base name when WEB_ORIGIN has no port, as in production', () => {
+      expect(
+        sessionCookieName(
+          configWith({ WEB_ORIGIN: 'https://app.example.com' }),
+          SESSION_COOKIE,
+        ),
+      ).toBe('fa_session');
+    });
+
+    it('adds the web port on a local stack, so lanes on one host never clash', () => {
+      const name = (origin: string) =>
+        sessionCookieName(configWith({ WEB_ORIGIN: origin }), SESSION_COOKIE);
+      expect(name('http://localhost:3248')).toBe('fa_session_3248');
+      expect(name('http://localhost:3249')).toBe('fa_session_3249');
+      expect(
+        sessionCookieName(
+          configWith({ WEB_ORIGIN: 'http://localhost:3248' }),
+          'fa_vendor_session',
+        ),
+      ).toBe('fa_vendor_session_3248');
+    });
+
+    it('treats the scheme default port as no port', () => {
+      expect(
+        sessionCookieName(
+          configWith({ WEB_ORIGIN: 'https://app.example.com:443' }),
+          SESSION_COOKIE,
+        ),
+      ).toBe('fa_session');
+    });
+
+    it('fails when WEB_ORIGIN is not set', () => {
+      expect(() => sessionCookieName(configWith({}), SESSION_COOKIE)).toThrow(
+        'Missing WEB_ORIGIN',
+      );
+    });
   });
 
   describe('jwtSecret', () => {

@@ -24,6 +24,7 @@ import { SessionUser } from './dto/session-user.response.js';
 import { Public } from './public.decorator.js';
 import {
   SESSION_COOKIE,
+  sessionCookieName,
   sessionCookieOptions,
   sessionTtlSeconds,
 } from './session.js';
@@ -65,7 +66,7 @@ export class AuthController {
       throw err;
     }
     const { user, token } = session;
-    res.cookie(SESSION_COOKIE, token, {
+    res.cookie(sessionCookieName(this.config, SESSION_COOKIE), token, {
       ...sessionCookieOptions(this.config),
       maxAge: sessionTtlSeconds(this.config) * 1000,
     });
@@ -78,7 +79,10 @@ export class AuthController {
   @HttpCode(204)
   @ApiNoContentResponse()
   logout(@Res({ passthrough: true }) res: Response): void {
-    res.clearCookie(SESSION_COOKIE, sessionCookieOptions(this.config));
+    res.clearCookie(
+      sessionCookieName(this.config, SESSION_COOKIE),
+      sessionCookieOptions(this.config),
+    );
   }
 
   @Get('me')
