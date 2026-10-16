@@ -20,14 +20,13 @@ import {
   addDays,
   fromDbDate,
   indiaDay,
-  indiaDayRange,
   sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   BillableJoiningPage,
@@ -42,6 +41,7 @@ import type {
 import type { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
 import type { ListInvoicesQuery } from './dto/list-invoices.query.js';
 import { invoiceCode } from './invoice-pdf.js';
+import { type BillableRef, billablePage } from './billable-page.js';
 import { standingWhere, totalsArgs, totalsOf } from './invoice-totals.js';
 import {
   defaultDueDate,
@@ -458,11 +458,11 @@ export class InvoicesService {
    * - Per selection: stage Selected or Joined (a dropped candidate is not billed), the client billed
    *   per selection, and the India day of the latest move to Selected in the stage log plus the
    *   billing days not after today.
-   * A finance view over `billableJoiningScope` and `billableSubmissionScope`; `joiningScope` and
-   * `submissionScope` are untouched. The two kinds are never mixed on one invoice, so the list
-   * shows the per-joining items first (oldest joining first) and then the per-selection ones
-   * (longest unchanged first, which is the selection order since nothing else moves a selected
-   * submission), and a page is cut across the two.
+   * Both kinds are one list ordered by that day, the joining date or the selection day, oldest
+   * first, then by id (T-519, D-961). Prisma cannot order across the two, so `billablePage` finds
+   * the page in SQL; the rows are then read with Prisma under `billableJoiningScope` and
+   * `billableSubmissionScope`, in the same repeatable-read snapshot. `joiningScope` and
+   * `submissionScope` are untouched.
    */
   async billable(
     caller: Caller,
@@ -470,137 +470,55 @@ export class InvoicesService {
     now: Date = new Date(),
   ): Promise<BillableJoiningPage> {
     const today = indiaDay(now);
-    // Prisma can't add a column to a date, so the maturity test is one clause per distinct value
-    // of `billingDays` (at most 3,651: the DTO caps it at 3650).
-    const periods = await this.prisma.client.groupBy({
-      by: ['billingDays'],
-      where: { billingDays: { not: null } },
-    });
-    const days = periods.flatMap(({ billingDays }) =>
-      billingDays === null ? [] : [billingDays],
-    );
-    const joiningMatured: Prisma.JoiningWhereInput[] = [
-      {
-        joiningDate: { lte: toDbDate(today) },
-        submission: { requirement: { client: { billingDays: null } } },
-      },
-      ...days.map((billingDays): Prisma.JoiningWhereInput => ({
-        joiningDate: { lte: toDbDate(addDays(today, -billingDays)) },
-        submission: { requirement: { client: { billingDays } } },
-      })),
-    ];
-    // The latest move to Selected must be on or before the cutoff day: one such row, none later.
-    const selectionMatured = [null, ...days].map(
-      (billingDays): Prisma.SubmissionWhereInput => {
-        const before = indiaDayRange(addDays(today, -(billingDays ?? 0))).lt;
-        return {
-          requirement: { client: { billingDays } },
-          AND: [
-            {
-              stageChanges: {
-                some: { toStage: 'SELECTED', createdAt: { lt: before } },
-              },
-            },
-            {
-              stageChanges: {
-                none: { toStage: 'SELECTED', createdAt: { gte: before } },
-              },
-            },
-          ],
-        };
-      },
-    );
-    const live = { archivedAt: null };
-    const joiningFilters: Prisma.JoiningWhereInput[] = [
-      billableJoiningScope(caller),
-      {
-        submission: {
-          stage: 'JOINED',
-          archivedAt: null,
-          requirement: { client: { feeModel: 'PER_JOINING' } },
-          invoiceLines: { none: live },
-        },
-      },
-      { invoiceLines: { none: live } },
-      { OR: joiningMatured },
-    ];
-    const selectionFilters: Prisma.SubmissionWhereInput[] = [
-      billableSubmissionScope(caller),
-      {
-        archivedAt: null,
-        stage: { in: ['SELECTED', 'JOINED'] },
-        requirement: { client: { feeModel: 'PER_SELECTION' } },
-      },
-      { invoiceLines: { none: live } },
-      {
-        OR: [
-          { joining: { is: null } },
-          { joining: { invoiceLines: { none: live } } },
-        ],
-      },
-      { OR: selectionMatured },
-    ];
-    if (query.clientId) {
-      joiningFilters.push({
-        submission: { requirement: { clientId: query.clientId } },
-      });
-      selectionFilters.push({ requirement: { clientId: query.clientId } });
-    }
-    if (query.q) {
-      const contains = { contains: query.q, mode: 'insensitive' } as const;
-      joiningFilters.push({
-        OR: [
-          { submission: { candidate: { name: contains } } },
-          { submission: { requirement: { title: contains } } },
-          { submission: { requirement: { client: { name: contains } } } },
-        ],
-      });
-      selectionFilters.push({
-        OR: [
-          { candidate: { name: contains } },
-          { requirement: { title: contains } },
-          { requirement: { client: { name: contains } } },
-        ],
-      });
-    }
-    const joiningWhere: Prisma.JoiningWhereInput = { AND: joiningFilters };
-    const selectionWhere: Prisma.SubmissionWhereInput = {
-      AND: selectionFilters,
-    };
     const { skip, take } = pageArgs(query);
-    const page = await this.prisma.$transaction(async (tx) => {
-      const joiningTotal = await tx.joining.count({ where: joiningWhere });
-      const selectionTotal = await tx.submission.count({
-        where: selectionWhere,
-      });
-      const joinings =
-        skip < joiningTotal
+    const page = await this.prisma.$transaction(
+      async (tx) => {
+        const { refs, total } = await billablePage(tx, caller, {
+          clientId: query.clientId,
+          q: query.q,
+          skip,
+          take,
+          today,
+        });
+        const idsOf = (kind: BillableRef['kind']) =>
+          refs.filter((ref) => ref.kind === kind).map((ref) => ref.id);
+        const joiningIds = idsOf('JOINING');
+        const submissionIds = idsOf('SELECTION');
+        const joinings = joiningIds.length
           ? await tx.joining.findMany({
-              where: joiningWhere,
+              where: {
+                AND: [{ id: { in: joiningIds } }, billableJoiningScope(caller)],
+              },
               select: JOINING_SELECT,
-              orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
-              skip,
-              take,
             })
           : [];
-      const room = take - joinings.length;
-      const selections =
-        room > 0 && selectionTotal > 0
+        const selections = submissionIds.length
           ? await tx.submission.findMany({
-              where: selectionWhere,
+              where: {
+                AND: [
+                  { id: { in: submissionIds } },
+                  billableSubmissionScope(caller),
+                ],
+              },
               select: SELECTION_SELECT,
-              orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-              skip: Math.max(0, skip - joiningTotal),
-              take: room,
             })
           : [];
-      return { joinings, selections, total: joiningTotal + selectionTotal };
+        return { refs, joinings, selections, total };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    const joinings = new Map(page.joinings.map((row) => [row.id, row]));
+    const selections = new Map(page.selections.map((row) => [row.id, row]));
+    const items = page.refs.flatMap((ref): BillableJoiningResponse[] => {
+      if (ref.kind === 'JOINING') {
+        const row = joinings.get(ref.id);
+        return row ? [toBillable(row)] : [];
+      }
+      const row = selections.get(ref.id);
+      return row ? [toBillableSelection(row, today)] : [];
     });
     return {
-      items: [
-        ...page.joinings.map(toBillable),
-        ...page.selections.map((row) => toBillableSelection(row, today)),
-      ],
+      items,
       total: page.total,
       page: query.page,
       pageSize: query.pageSize,

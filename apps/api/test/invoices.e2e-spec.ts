@@ -894,46 +894,6 @@ describe('Invoices (e2e)', () => {
       );
     });
 
-    it('pages across joinings and selections: joinings first, every candidate once', async () => {
-      const token = `Mixed ${randomUUID().slice(0, 8)}`;
-      const perJoining = await makeClient();
-      const perSelection = await makeClient({ feeModel: 'PER_SELECTION' });
-      const joiningA = await placement(perJoining, { title: token });
-      const joiningB = await placement(perJoining, {
-        title: token,
-        joiningDate: addDays(TODAY, -9),
-      });
-      const picks = [
-        await selection(perSelection, { title: token }),
-        await selection(perSelection, { title: token }),
-        await selection(perSelection, { title: token }),
-      ];
-      const seen: BillableJoining[] = [];
-      for (const page of [1, 2, 3]) {
-        const res = await get(
-          cookies.accounts,
-          `/invoices/billable-joinings?q=${encodeURIComponent(token)}&page=${page}&pageSize=2`,
-        ).expect(200);
-        expect(res.body.total).toBe(5);
-        seen.push(...(res.body.items as BillableJoining[]));
-      }
-      expect(seen.map((i) => i.feeModel)).toEqual([
-        'PER_JOINING',
-        'PER_JOINING',
-        'PER_SELECTION',
-        'PER_SELECTION',
-        'PER_SELECTION',
-      ]);
-      expect(seen.slice(0, 2).map((i) => i.joiningId)).toEqual([
-        // Oldest joining first.
-        joiningB.joiningId,
-        joiningA.joiningId,
-      ]);
-      expect(new Set(seen.slice(2).map((i) => i.submissionId))).toEqual(
-        new Set(picks.map((p) => p.submissionId)),
-      );
-    });
-
     it('invoices a selected candidate once, at the agreed fee plus 18% GST (201), then refuses it (409)', async () => {
       const client = await makeClient({
         feeModel: 'PER_SELECTION',
@@ -1253,6 +1213,152 @@ describe('Invoices (e2e)', () => {
           },
         }),
       ).rejects.toThrow();
+    });
+  });
+
+  // T-519 (D-961): one list across both fee models, by joining date or selection day, oldest first.
+  describe('ordering the billable list by date', () => {
+    /** The day an item is ordered by. */
+    const dayOf = (i: BillableJoining) => i.joiningDate ?? i.selectedOn;
+    const keyOf = (i: BillableJoining) => i.joiningId ?? i.submissionId;
+
+    async function walk(
+      cookie: string,
+      query: string,
+      pageSize: number,
+    ): Promise<{ items: BillableJoining[]; totals: number[] }> {
+      const items: BillableJoining[] = [];
+      const totals: number[] = [];
+      for (let page = 1; ; page += 1) {
+        const res = await get(
+          cookie,
+          `/invoices/billable-joinings?${query}&page=${page}&pageSize=${pageSize}`,
+        ).expect(200);
+        totals.push(res.body.total as number);
+        const got = res.body.items as BillableJoining[];
+        items.push(...got);
+        if (got.length < pageSize) return { items, totals };
+      }
+    }
+
+    /**
+     * Six items under one title across two clients: per joining 20, 10 and 5 days ago, per selection
+     * 25, 15 and 10 days ago. The selection 25 days ago is made last, so its submission changed
+     * last: the old order (by last change) put it after the one selected 15 days ago.
+     */
+    async function mixed(managerId = manager.id) {
+      const token = `Order ${randomUUID().slice(0, 8)}`;
+      const perJoining = await makeClient({ managerId });
+      const perSelection = await makeClient({
+        feeModel: 'PER_SELECTION',
+        managerId,
+      });
+      const joined = (daysAgo: number) =>
+        placement(perJoining, {
+          title: token,
+          joiningDate: addDays(TODAY, -daysAgo),
+        });
+      const selected = (daysAgo: number) =>
+        selection(perSelection, { title: token, selectedDaysAgo: daysAgo });
+      const s15 = await selected(15);
+      const j20 = await joined(20);
+      const s10 = await selected(10);
+      const j10 = await joined(10);
+      const j5 = await joined(5);
+      const s25 = await selected(25);
+      return { token, perJoining, s25, j20, s15, j10, s10, j5 };
+    }
+
+    it('orders a mixed list by joining date or selection day, oldest first, across 2 pages, every item once', async () => {
+      const m = await mixed();
+      const query = `q=${encodeURIComponent(m.token)}`;
+      const { items, totals } = await walk(cookies.accounts, query, 4);
+      expect(totals).toEqual([6, 6]);
+      expect(items).toHaveLength(6);
+      expect(new Set(items.map(keyOf)).size).toBe(6);
+      expect(items.map(dayOf)).toEqual(
+        [25, 20, 15, 10, 10, 5].map((d) => addDays(TODAY, -d)),
+      );
+      expect(items.map((i) => i.feeModel)).toEqual([
+        'PER_SELECTION',
+        'PER_JOINING',
+        'PER_SELECTION',
+        expect.any(String),
+        expect.any(String),
+        'PER_JOINING',
+      ]);
+      expect(keyOf(items[0]!)).toBe(m.s25.submissionId);
+      expect(keyOf(items[1]!)).toBe(m.j20.joiningId);
+      expect(keyOf(items[2]!)).toBe(m.s15.submissionId);
+      // Same day: both kinds, in a fixed order (by id).
+      expect(new Set(items.slice(3, 5).map(keyOf))).toEqual(
+        new Set([m.j10.joiningId, m.s10.submissionId]),
+      );
+      expect(keyOf(items[5]!)).toBe(m.j5.joiningId);
+    });
+
+    it('keeps pages stable: the same order at every page size, and on every read', async () => {
+      const m = await mixed();
+      const query = `q=${encodeURIComponent(m.token)}`;
+      const whole = (await walk(cookies.accounts, query, 100)).items.map(keyOf);
+      expect(whole).toHaveLength(6);
+      for (const pageSize of [1, 2, 4, 5]) {
+        const { items, totals } = await walk(cookies.accounts, query, pageSize);
+        expect(items.map(keyOf), `pageSize ${pageSize}`).toEqual(whole);
+        expect(new Set(totals)).toEqual(new Set([6]));
+      }
+      // Past the last page: no items, the same total.
+      const past = await get(
+        cookies.accounts,
+        `/invoices/billable-joinings?${query}&page=3&pageSize=4`,
+      ).expect(200);
+      expect(past.body).toMatchObject({ items: [], total: 6, page: 3 });
+    });
+
+    it('applies the data scope to the mixed list: a Manager sees only their own clients, in the same order', async () => {
+      const own = await mixed(manager.id);
+      const theirs = await mixed(otherManager.id);
+      const keys = async (cookie: string, token: string) =>
+        (await walk(cookie, `q=${encodeURIComponent(token)}`, 4)).items.map(
+          keyOf,
+        );
+      const all = await keys(cookies.accounts, own.token);
+      expect(all).toHaveLength(6);
+      expect(await keys(cookies.manager, own.token)).toEqual(all);
+      expect(await keys(cookies.boss, own.token)).toEqual(all);
+      expect(await keys(cookies.manager, theirs.token)).toEqual([]);
+      expect(await keys(cookies.otherManager, theirs.token)).toHaveLength(6);
+      await get(
+        cookies.tl,
+        `/invoices/billable-joinings?q=${encodeURIComponent(own.token)}`,
+      ).expect(403);
+    });
+
+    it('drops an invoiced item from the order and moves the rest up', async () => {
+      const m = await mixed();
+      const query = `q=${encodeURIComponent(m.token)}`;
+      const before = (await walk(cookies.accounts, query, 4)).items.map(keyOf);
+      await raised(m.perJoining.id, [m.j20.joiningId]);
+      const after = (await walk(cookies.accounts, query, 4)).items.map(keyOf);
+      expect(after).toEqual(before.filter((k) => k !== m.j20.joiningId));
+    });
+
+    it('matches % and _ in the search as themselves', async () => {
+      const client = await makeClient();
+      const percent = await placement(client, {
+        title: 'Telecaller 50% bonus',
+      });
+      await placement(client, { title: 'Telecaller 50 bonus' });
+      for (const q of ['%', '50%', '0%_b']) {
+        const res = await get(
+          cookies.accounts,
+          `/invoices/billable-joinings?clientId=${client.id}&q=${encodeURIComponent(q)}`,
+        ).expect(200);
+        const ids = (res.body.items as BillableJoining[]).map(
+          (i) => i.joiningId,
+        );
+        expect(ids, q).toEqual(q === '0%_b' ? [] : [percent.joiningId]);
+      }
     });
   });
 

@@ -12,6 +12,7 @@ import {
   expenseScope,
   interviewScope,
   invoiceClientScope,
+  invoiceClientSql,
   invoiceScope,
   joiningScope,
   leadScope,
@@ -184,6 +185,20 @@ describe('data scope', () => {
       ['RECRUITER', NOTHING],
     ])('%s', (role, where) => {
       expect(invoiceClientScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('invoiceClientSql (T-519, D-961) is invoiceClientScope in SQL', () => {
+    it.each<[Role, string, unknown[]]>([
+      ['BOSS', 'TRUE', []],
+      ['ACCOUNTS', 'TRUE', []],
+      ['MANAGER', 'c."managerId" = $1', [ME]],
+      ['TL', 'FALSE', []],
+      ['RECRUITER', 'FALSE', []],
+    ])('%s', (role, sql, values) => {
+      const where = invoiceClientSql(as(role));
+      expect(where.text).toBe(sql);
+      expect(where.values).toEqual(values);
     });
   });
 
@@ -405,6 +420,7 @@ describe('data scope', () => {
     ['stageChangeScope', stageChangeScope],
     ['expenseScope', expenseScope],
     ['invoiceClientScope', invoiceClientScope],
+    ['invoiceClientSql', invoiceClientSql],
     ['invoiceScope', invoiceScope],
     ['paymentScope', paymentScope],
     ['billableJoiningScope', billableJoiningScope],

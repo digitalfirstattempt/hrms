@@ -4,7 +4,7 @@ import {
   RECRUITING_ROLES,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 
 /**
  * Data scope (T-103, D-010). Each builder returns the Prisma `where` that limits a model
@@ -209,6 +209,26 @@ export function invoiceClientScope(user: Caller): Prisma.ClientWhereInput {
     case 'TL':
     case 'RECRUITER':
       return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * `invoiceClientScope` as a SQL condition on a `clients` row aliased `c`, for the one list Prisma
+ * cannot order: the billable list (T-519, D-961). The same cases as `invoiceClientScope`; change
+ * both together. The matrix spec runs the two against the same rows.
+ */
+export function invoiceClientSql(user: Caller): Prisma.Sql {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return Prisma.sql`TRUE`;
+    case 'MANAGER':
+      return Prisma.sql`c."managerId" = ${user.id}`;
+    case 'TL':
+    case 'RECRUITER':
+      return Prisma.sql`FALSE`;
     default:
       return unknownRole(user.role);
   }
