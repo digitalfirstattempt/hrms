@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementProblem, formatDays, formatPercent, formatReplacementDays, generatePassword } from "./format";
+import { agreementProblem, formatDays, formatPercent, formatReplacementDays, generatePassword, nextPerformanceSort, parsePerformanceSort } from "./format";
 
 describe("agreementProblem", () => {
   it("accepts a PDF up to 2 MB and says why anything else is refused", () => {
@@ -43,5 +43,30 @@ describe("generatePassword", () => {
   it("maps every byte to a character and differs between calls", () => {
     expect(generatePassword((bytes) => bytes.fill(0))).toBe("aaaaaaaaaaaa");
     expect(generatePassword()).not.toBe(generatePassword());
+  });
+});
+
+describe("parsePerformanceSort", () => {
+  it("reads a known column in either direction and falls back to the name for anything else", () => {
+    expect(parsePerformanceSort("-supplied")).toBe("-supplied");
+    expect(parsePerformanceSort("successPercent")).toBe("successPercent");
+    expect(parsePerformanceSort("-name")).toBe("-name");
+    expect(parsePerformanceSort(null)).toBe("name");
+    expect(parsePerformanceSort("")).toBe("name");
+    expect(parsePerformanceSort("-rate")).toBe("name");
+    expect(parsePerformanceSort("--placed")).toBe("name");
+    expect(parsePerformanceSort("code")).toBe("name");
+  });
+});
+
+describe("nextPerformanceSort", () => {
+  it("starts a number largest first and the name A to Z, and a second click flips it", () => {
+    expect(nextPerformanceSort("name", "supplied")).toBe("-supplied");
+    expect(nextPerformanceSort("-supplied", "supplied")).toBe("supplied");
+    expect(nextPerformanceSort("supplied", "supplied")).toBe("-supplied");
+    expect(nextPerformanceSort("-placed", "successPercent")).toBe("-successPercent");
+    expect(nextPerformanceSort("-supplied", "name")).toBe("name");
+    expect(nextPerformanceSort("name", "name")).toBe("-name");
+    expect(nextPerformanceSort("-name", "name")).toBe("name");
   });
 });

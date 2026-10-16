@@ -61,6 +61,40 @@ test("the performance page lists a new vendor with zero counts, and a TL has no 
   await expect(page.getByText("No access")).toBeVisible();
 });
 
+test("the performance page sorts by a number on the server, shows the totals row and takes supply dates", async ({ page }) => {
+  const tag = `Deepa Perf ${Date.now().toString(36)}`;
+  await signInAs(page, "MANAGER");
+  for (const name of [`${tag} A`, `${tag} B`]) {
+    const created = await page.request.post(`${API_URL}/vendors`, {
+      data: { name, city: "Pune", contactName: "Deepa", contactPhone: "9876543210" },
+      headers: WRITE_HEADERS,
+    });
+    expect(created.ok(), "add vendor").toBe(true);
+  }
+
+  await page.goto(`/vendors/performance?q=${encodeURIComponent(tag)}`);
+  const footer = page.locator("tfoot");
+  await expect(footer).toContainText("Total");
+  await expect(footer).toContainText("2 vendors, every page");
+
+  const supplied = page.getByRole("columnheader", { name: "Supplied" }).first();
+  await expect(supplied).toHaveAttribute("aria-sort", "none");
+  await page.getByRole("button", { name: "Supplied", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]sort=-supplied/);
+  await expect(supplied).toHaveAttribute("aria-sort", "descending");
+  await page.getByRole("button", { name: "Supplied", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]sort=supplied/);
+  await expect(supplied).toHaveAttribute("aria-sort", "ascending");
+
+  // Each date lands in the URL before the next is set, as a person picking two dates would.
+  await page.getByLabel("Supplied from").fill("2026-01-01");
+  await expect(page).toHaveURL(/[?&]from=2026-01-01/);
+  await page.getByLabel("Supplied to").fill("2026-01-31");
+  await expect(page).toHaveURL(/[?&]from=2026-01-01.*&to=2026-01-31/);
+  await expect(page.getByRole("row").filter({ hasText: `${tag} A` })).toHaveCount(1);
+  await expect(footer).toContainText("2 vendors, every page");
+});
+
 test("a Manager uploads the signed agreement and sets the replacement period; Accounts can download but not upload", async ({ page }) => {
   const name = `Deepa Staffing ${Date.now().toString(36)}`;
   await signInAs(page, "MANAGER");

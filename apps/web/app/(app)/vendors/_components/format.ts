@@ -35,3 +35,30 @@ export function formatDays(value: number | null): string {
   if (value === null) return "—";
   return `${value} ${value === 1 ? "day" : "days"}`;
 }
+
+/** Columns of the performance table the API sorts by (T-707); the page is sorted on the server. */
+export const PERFORMANCE_SORT_KEYS = ["name", "supplied", "placed", "successPercent"] as const;
+export type PerformanceSortKey = (typeof PERFORMANCE_SORT_KEYS)[number];
+/** A leading `-` sorts descending, as the API reads it. */
+export type PerformanceSort = PerformanceSortKey | `-${PerformanceSortKey}`;
+
+/** The default order: vendor name, A to Z. */
+export const DEFAULT_PERFORMANCE_SORT: PerformanceSort = "name";
+
+/** The `sort` value from the URL, or the default when it is missing or not one of ours. */
+export function parsePerformanceSort(value: string | null): PerformanceSort {
+  const key = value?.startsWith("-") ? value.slice(1) : value;
+  const known = PERFORMANCE_SORT_KEYS.find((k) => k === key);
+  if (!known) return DEFAULT_PERFORMANCE_SORT;
+  return value?.startsWith("-") ? `-${known}` : known;
+}
+
+/**
+ * The sort after a click on a column header: the same column flips direction; a new column starts
+ * with its most useful end (numbers largest first, the name A to Z).
+ */
+export function nextPerformanceSort(current: PerformanceSort, key: PerformanceSortKey): PerformanceSort {
+  if (current === key) return `-${key}`;
+  if (current === `-${key}`) return key;
+  return key === "name" ? "name" : `-${key}`;
+}

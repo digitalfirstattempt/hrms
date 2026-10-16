@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, findNavItem, isOwner } from "@fa/shared";
-import { Lock, Search, TrendingUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Lock, Search, TrendingUp } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -10,11 +10,20 @@ import { Pager } from "@/components/patterns/pager";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { vendorCode } from "@/lib/codes";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { formatDays, formatPercent } from "./format";
+import { cn } from "@/lib/utils";
+import {
+  DEFAULT_PERFORMANCE_SORT,
+  formatDays,
+  formatPercent,
+  nextPerformanceSort,
+  parsePerformanceSort,
+  type PerformanceSort,
+  type PerformanceSortKey,
+} from "./format";
 import { useManagerOptions, useVendorPerformance } from "./queries";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorsViewSwitch } from "./view-switch";
@@ -34,7 +43,9 @@ const DEFINITIONS = [
 /**
  * Vendor performance (T-703): one read-only row per vendor with the candidates it supplied,
  * shortlisted and placed, its success rate and the average time to submit. Same roles and scope as
- * the vendors list (the API enforces them); search, status, manager (Owner only) and page live in the URL.
+ * the vendors list (the API enforces them). T-707 adds a sort by the name or a number, a supply
+ * window and a totals row over every matching vendor, all counted and sorted by the API. Search,
+ * status, manager (Owner only), sort, dates and page live in the URL.
  */
 export function PerformanceView() {
   const me = useCurrentUser();
@@ -56,10 +67,22 @@ function PerformanceTable() {
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
+  const sort = parsePerformanceSort(searchParams.get("sort"));
+  const from = searchParams.get("from") ?? "";
+  const to = searchParams.get("to") ?? "";
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useVendorPerformance({ q: q || undefined, status, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useVendorPerformance({
+    q: q || undefined,
+    status,
+    ownerId,
+    sort,
+    from: from || undefined,
+    to: to || undefined,
+    page,
+    pageSize: DEFAULT_PAGE_SIZE,
+  });
 
   /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
   const setParams = (changes: Record<string, string | null>) => {
@@ -79,6 +102,12 @@ function PerformanceTable() {
     setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
   };
 
+  /** A header click re-sorts on the server and returns to page 1; the default sort leaves the URL clean. */
+  const onSort = (key: PerformanceSortKey) => {
+    const next = nextPerformanceSort(sort, key);
+    setParams({ sort: next === DEFAULT_PERFORMANCE_SORT ? null : next, page: null });
+  };
+
   const filtered = Boolean(q || status || ownerId);
 
   return (
@@ -89,8 +118,8 @@ function PerformanceTable() {
         actions={<VendorsViewSwitch current="performance" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:min-w-56 sm:flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input key={q} name="q" defaultValue={q} placeholder="Search agency, contact, city or code" aria-label="Search vendors" className="pl-8" />
           </form>
@@ -123,6 +152,26 @@ function PerformanceTable() {
               </SelectContent>
             </Select>
           )}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-full text-sm text-muted-foreground sm:w-auto">Supplied</span>
+            <Input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(event) => setParams({ from: event.target.value, page: null })}
+              aria-label="Supplied from"
+              className="min-w-0 flex-1 sm:w-40 sm:flex-none"
+            />
+            <span className="text-sm text-muted-foreground">to</span>
+            <Input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(event) => setParams({ to: event.target.value, page: null })}
+              aria-label="Supplied to"
+              className="min-w-0 flex-1 sm:w-40 sm:flex-none"
+            />
+          </div>
         </div>
 
         {error ? (
@@ -144,13 +193,13 @@ function PerformanceTable() {
             <Table aria-busy={isFetching}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-overline uppercase">Vendor</TableHead>
+                  <SortHead label="Vendor" column="name" sort={sort} onSort={onSort} />
                   <TableHead className="text-overline uppercase">Manager</TableHead>
-                  <TableHead className="text-overline text-right uppercase">Supplied</TableHead>
+                  <SortHead label="Supplied" column="supplied" sort={sort} onSort={onSort} numeric />
                   <TableHead className="text-overline text-right uppercase">Submitted</TableHead>
                   <TableHead className="text-overline text-right uppercase">Shortlisted</TableHead>
-                  <TableHead className="text-overline text-right uppercase">Placed</TableHead>
-                  <TableHead className="text-overline text-right uppercase">Success rate</TableHead>
+                  <SortHead label="Placed" column="placed" sort={sort} onSort={onSort} numeric />
+                  <SortHead label="Success rate" column="successPercent" sort={sort} onSort={onSort} numeric />
                   <TableHead className="text-overline text-right uppercase">Time to submit</TableHead>
                 </TableRow>
               </TableHeader>
@@ -174,6 +223,23 @@ function PerformanceTable() {
                   </TableRow>
                 ))}
               </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell>
+                    <span className="block font-semibold">Total</span>
+                    <span className="text-xs text-muted-foreground">
+                      {data.total} {data.total === 1 ? "vendor" : "vendors"}, every page
+                    </span>
+                  </TableCell>
+                  <TableCell />
+                  <TableCell className="tabular text-right font-semibold">{data.totals.supplied}</TableCell>
+                  <TableCell className="tabular text-right font-semibold">{data.totals.submitted}</TableCell>
+                  <TableCell className="tabular text-right font-semibold">{data.totals.shortlisted}</TableCell>
+                  <TableCell className="tabular text-right font-semibold">{data.totals.placed}</TableCell>
+                  <TableCell className="tabular text-right font-semibold">{formatPercent(data.totals.successPercent)}</TableCell>
+                  <TableCell className="tabular text-right font-semibold">{formatDays(data.totals.averageDaysToSubmit)}</TableCell>
+                </TableRow>
+              </TableFooter>
             </Table>
             <div className="border-t px-4 py-3">
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
@@ -192,8 +258,48 @@ function PerformanceTable() {
             ))}
           </dl>
           <p className="mt-3 text-xs text-muted-foreground">Archived candidates, archived submissions and submissions to archived requirements are never counted.</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            With supply dates set, only candidates supplied on those days (India time, both days included) count. The Total row adds up every
+            vendor that matches the filters, not only this page.
+          </p>
         </details>
       </div>
     </>
+  );
+}
+
+/**
+ * A column header that sorts the table on the server (T-707). `aria-sort` tells a screen reader the
+ * current order; the button names the column. Numbers sit on the right, so their icon does too.
+ */
+function SortHead({
+  label,
+  column,
+  sort,
+  onSort,
+  numeric = false,
+}: {
+  label: string;
+  column: PerformanceSortKey;
+  sort: PerformanceSort;
+  onSort: (column: PerformanceSortKey) => void;
+  numeric?: boolean;
+}) {
+  const direction = sort === column ? "ascending" : sort === `-${column}` ? "descending" : "none";
+  const Icon = direction === "ascending" ? ArrowUp : direction === "descending" ? ArrowDown : ArrowUpDown;
+  return (
+    <TableHead aria-sort={direction} className={cn("text-overline uppercase", numeric && "text-right")}>
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={cn(
+          "inline-flex items-center gap-1 rounded-sm uppercase outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+          direction !== "none" && "text-foreground",
+        )}
+      >
+        {label}
+        <Icon aria-hidden className={cn("size-3.5", direction === "none" && "opacity-50")} />
+      </button>
+    </TableHead>
   );
 }
