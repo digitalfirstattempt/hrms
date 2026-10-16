@@ -1,4 +1,5 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { AuthService } from './auth.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
@@ -51,6 +52,11 @@ type FakeRequest = {
   vendor?: VendorSession;
 };
 
+/** A ConfigService stand-in with only `WEB_ORIGIN`, which names the cookies (D-981). */
+function configFor(webOrigin: string): ConfigService {
+  return { getOrThrow: () => webOrigin } as unknown as ConfigService;
+}
+
 function contextFor(
   handler: () => void,
   cls: object,
@@ -74,7 +80,13 @@ describe('SessionGuard', () => {
     vendorFromToken = vi.fn();
     const auth = { userFromToken } as unknown as AuthService;
     const vendorAuth = { vendorFromToken } as unknown as VendorAuthService;
-    guard = new SessionGuard(new Reflector(), auth, vendorAuth);
+    // A portless origin, as in production: the cookies keep their base names.
+    guard = new SessionGuard(
+      new Reflector(),
+      auth,
+      vendorAuth,
+      configFor('https://app.example.com'),
+    );
   });
 
   it('lets a @Public route through without a cookie or a lookup', async () => {
@@ -184,6 +196,58 @@ describe('SessionGuard', () => {
       expect(vendorFromToken).not.toHaveBeenCalled();
       expect(userFromToken).not.toHaveBeenCalled();
       expect(request.user).toBeUndefined();
+    });
+  });
+
+  describe('on a local stack with a web port (T-520, D-981)', () => {
+    let lane: SessionGuard;
+
+    beforeEach(() => {
+      lane = new SessionGuard(
+        new Reflector(),
+        { userFromToken } as unknown as AuthService,
+        { vendorFromToken } as unknown as VendorAuthService,
+        configFor('http://localhost:3248'),
+      );
+    });
+
+    it("reads the staff cookie named for its port and ignores another stack's", async () => {
+      userFromToken.mockResolvedValue(deepa);
+      const request: FakeRequest = {
+        cookies: {
+          fa_session: 'other-lane',
+          fa_session_3249: 'next-lane',
+          fa_session_3248: 'mine',
+        },
+      };
+      await expect(
+        lane.canActivate(contextFor(probe.guarded, Probe, request)),
+      ).resolves.toBe(true);
+      expect(userFromToken).toHaveBeenCalledExactlyOnceWith('mine');
+    });
+
+    it('rejects a request that only has the portless staff cookie', async () => {
+      const request: FakeRequest = { cookies: { fa_session: 'other-lane' } };
+      await expect(
+        lane.canActivate(contextFor(probe.guarded, Probe, request)),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(userFromToken).not.toHaveBeenCalled();
+    });
+
+    it('reads the vendor cookie named for its port on a portal route', async () => {
+      vendorFromToken.mockResolvedValue(acme);
+      const request: FakeRequest = {
+        cookies: {
+          fa_vendor_session: 'other-lane',
+          fa_vendor_session_3248: 'mine',
+        },
+      };
+      await expect(
+        lane.canActivate(
+          contextFor(PortalProbe.prototype.portal, PortalProbe, request),
+        ),
+      ).resolves.toBe(true);
+      expect(vendorFromToken).toHaveBeenCalledExactlyOnceWith('mine');
     });
   });
 });

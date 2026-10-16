@@ -48,7 +48,7 @@ describe('AuthController', () => {
     res = { cookie, clearCookie, setHeader } as unknown as Response;
   });
 
-  it('login sets the session cookie with the TTL in ms and returns the user only', async () => {
+  it('login sets the session cookie, named for the web port, with the TTL in ms and returns the user only', async () => {
     login.mockResolvedValue({ user: deepa, token: 'signed-token' });
 
     const body = await controller({
@@ -58,7 +58,7 @@ describe('AuthController', () => {
 
     expect(login).toHaveBeenCalledWith(deepa.email, 'pw', '203.0.113.7');
     expect(body).toEqual(deepa);
-    expect(cookie).toHaveBeenCalledWith('fa_session', 'signed-token', {
+    expect(cookie).toHaveBeenCalledWith('fa_session_3000', 'signed-token', {
       httpOnly: true,
       sameSite: 'lax',
       secure: false,
