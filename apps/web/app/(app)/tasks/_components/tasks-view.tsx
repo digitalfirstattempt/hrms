@@ -2,12 +2,12 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, TASK_STATUSES, canAccess, canSchedule, findNavItem } from "@fa/shared";
 import { CalendarPlus, Lock, Plus } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { pageParam, useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { MeetingFormSheet } from "./meeting-form-sheet";
 import { MeetingList } from "./meeting-list";
@@ -26,16 +26,13 @@ const TASK_VIEWS: readonly TaskView[] = ["MINE", "CREATED", "ALL"];
 export function TasksView() {
   const me = useCurrentUser();
   const item = findNavItem("tasks", me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const tab: Tab = TABS.find((t) => t === searchParams.get("view")) ?? "tasks";
   const show = TASK_VIEWS.find((v) => v === searchParams.get("show")) ?? "MINE";
   const status = TASK_STATUSES.find((s) => s === searchParams.get("status"));
   const when: MeetingWhen = searchParams.get("when") === "PAST" ? "PAST" : "UPCOMING";
   const q = searchParams.get("q") ?? "";
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
-  const meetingPage = Math.max(1, Number(searchParams.get("mpage")) || 1);
+  const meetingPage = pageParam(searchParams.get("mpage"));
   const maySchedule = canSchedule(me.role);
 
   const [taskSheet, setTaskSheet] = useState<{ open: boolean; task?: Task }>({ open: false });
@@ -45,17 +42,6 @@ export function TasksView() {
   if (!canAccess(me.role, item)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
-
-  /** Updates the URL query; an empty value removes the key. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   return (
     <>

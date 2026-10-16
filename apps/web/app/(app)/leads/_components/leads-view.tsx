@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE, LEAD_SOURCE_LABEL, LEAD_SOURCES, LEAD_STATUS_LABEL, LEAD_STATUSES, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Briefcase, Lock, Magnet, Plus, Search, Upload } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -15,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { AssignLeadSheet } from "./assign-lead-sheet";
@@ -44,13 +44,10 @@ export function LeadsView() {
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function LeadList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const source = LEAD_SOURCES.find((s) => s === searchParams.get("source"));
   const status = LEAD_STATUSES.find((s) => s === searchParams.get("status"));
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   // `"new"` = the add form; a lead = its edit form.
   const [editing, setEditing] = useState<Lead | "new" | null>(null);
@@ -59,17 +56,6 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
   const [assigning, setAssigning] = useState<Lead | null>(null);
 
   const { data, isPending, error, isFetching } = useLeads({ q: q || undefined, source, status, page, pageSize: DEFAULT_PAGE_SIZE });
-
-  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { FileUp, Inbox, Search } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -16,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
@@ -30,23 +30,9 @@ const NONE = <span className="text-muted-foreground">—</span>;
  * in the response. Search and page live in the URL.
  */
 export function MySubmissions() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const { data, isPending, error, isFetching } = useSubmissions({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
-
-  /** Updates the URL query; an empty value removes the key. A new search returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

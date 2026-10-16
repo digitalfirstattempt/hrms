@@ -2,7 +2,6 @@
 
 import { ANNOUNCING_ROLES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canPostAnnouncements, findNavItem, isOwner } from "@fa/shared";
 import { Lock, Megaphone, Plus, Search, Trash2 } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -12,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { AnnouncementPoll } from "./announcement-poll";
@@ -33,25 +33,11 @@ const AUDIENCE: Record<(typeof ANNOUNCING_ROLES)[number], string> = {
 export function AnnouncementsView() {
   const me = useCurrentUser();
   const item = findNavItem("announcements", me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const [posting, setPosting] = useState(false);
   const [archiving, setArchiving] = useState<Announcement | null>(null);
   const { data, isPending, error, isFetching } = useAnnouncements({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
-
-  /** Updates the URL query; an empty value removes the key. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

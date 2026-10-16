@@ -12,7 +12,6 @@ import {
   findNavItem,
 } from "@fa/shared";
 import { FileText, Landmark, Lock, Plus, Search } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -24,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate, monthRange } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -57,14 +57,11 @@ export function InvoicesView() {
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const standing = INVOICE_STANDINGS.find((s) => s === searchParams.get("standing"));
   const month = searchParams.get("month") ?? "";
   const range = monthRange(month);
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   const canWrite = canWriteInvoices(me.role);
   const canSeeSettings = canReadCompanySettings(me.role);
@@ -84,17 +81,6 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
-
-  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

@@ -3,7 +3,6 @@
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Check, Lock, PhoneCall, Plus, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -18,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { FollowUpSheet } from "./follow-up-sheet";
@@ -36,24 +36,14 @@ const WINDOW_EMPTY: Record<DueWindow, string> = {
 export function FollowUpsView() {
   const me = useCurrentUser();
   const item = findNavItem("follow-ups", me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const due = WINDOWS.find((w) => w === searchParams.get("due")) ?? "TODAY";
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const [adding, setAdding] = useState(false);
   const { data, isPending, error, isFetching } = useFollowUps(due, page, DEFAULT_PAGE_SIZE, item !== undefined && canAccess(me.role, item));
   const setDone = useSetFollowUpDone();
 
-  const go = (nextDue: DueWindow, nextPage = 1) => {
-    const next = new URLSearchParams(searchParams);
-    if (nextDue === "TODAY") next.delete("due");
-    else next.set("due", nextDue);
-    if (nextPage > 1) next.set("page", String(nextPage));
-    else next.delete("page");
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
+  const go = (nextDue: DueWindow, nextPage = 1) =>
+    setParams({ due: nextDue === "TODAY" ? null : nextDue, page: nextPage > 1 ? String(nextPage) : null });
 
   useClampPage(data, (p) => go(due, p));
 

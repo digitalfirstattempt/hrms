@@ -8,10 +8,10 @@ import { ATTENDANCE_TONE, StatusBadge, type Tone } from "@/components/patterns/s
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, shiftMonth, todayInIndia } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { cn } from "@/lib/utils";
 import { dayStatusLabel, formatMinutes, lateLabel, mondayOffset } from "./format";
 import { useAttendanceMonth, type AttendanceMonthDay } from "./queries";
-import { useListParams } from "./use-list-params";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 

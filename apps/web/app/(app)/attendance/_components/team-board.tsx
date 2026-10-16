@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTime, todayInIndia } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
-import { useListParams } from "./use-list-params";
 import { lateLabel, shiftLabel } from "./format";
 import { useTeamAttendance } from "./queries";
 

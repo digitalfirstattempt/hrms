@@ -2,7 +2,6 @@
 
 import { CLIENT_FEE_MODEL_LABEL, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner } from "@fa/shared";
 import { Building2, Lock, Plus, Search } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -13,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -43,13 +43,10 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   const canWrite = canWriteClients(me.role);
   const meIsOwner = isOwner(me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = CLIENT_STATUSES.find((s) => s === searchParams.get("status"));
   const managerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   // `"new"` = the add form; a client = its edit form.
   const [editing, setEditing] = useState<Client | "new" | null>(null);
@@ -57,17 +54,6 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
 
   const managers = useManagerOptions(meIsOwner);
   const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
-
-  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

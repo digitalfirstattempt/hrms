@@ -2,12 +2,12 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canManage, canSeeSalary, findNavItem, isOwner } from "@fa/shared";
 import { Lock, UserPlus } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { EmployeeDetailSheet } from "./employee-detail-sheet";
 import { EmployeeDirectory } from "./employee-directory";
@@ -29,12 +29,9 @@ type View = (typeof VIEWS)[number];
 export function EmployeesView() {
   const me = useCurrentUser();
   const item = findNavItem("employees", me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const view: View = VIEWS.find((v) => v === searchParams.get("view")) ?? "directory";
   const q = searchParams.get("q") ?? "";
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   const orgTree = useOrgTree();
   const tree = useMemo(() => orgTree.data ?? [], [orgTree.data]);
@@ -51,17 +48,6 @@ export function EmployeesView() {
   if (!canAccess(me.role, item)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
-
-  /** Updates the URL query; an empty value removes the key. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   return (
     <>

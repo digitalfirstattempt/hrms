@@ -11,7 +11,6 @@ import {
   findNavItem,
 } from "@fa/shared";
 import { Ban, Lock, Plus, Search, Wallet } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
@@ -27,6 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { invoiceCode, paymentCode } from "@/lib/codes";
 import { formatBusinessDate, monthRange } from "@/lib/datetime";
+import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -38,8 +38,6 @@ import { ReversePaymentDialog } from "./reverse-payment-dialog";
 const ALL = "all";
 /** Standings that can still owe money. */
 const OWING_STANDINGS = ["OPEN", "PART_PAID", "OVERDUE"] as const;
-
-type SetParams = (changes: Record<string, string | null>) => void;
 
 /**
  * Payments (T-502, D-039): what clients paid, and what they still owe. Two tabs: Payments (every
@@ -60,26 +58,13 @@ export function PaymentsView() {
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, setParams } = useListParams();
   const tab = searchParams.get("tab") === "outstanding" ? "outstanding" : "payments";
   const recordId = searchParams.get("record");
   const canWrite = canWriteInvoices(me.role);
 
   const [recording, setRecording] = useState<PayableInvoice | "pick" | null>(null);
   const [reversing, setReversing] = useState<Payment | null>(null);
-
-  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
-  const setParams: SetParams = (changes) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   // A link from an invoice (`?record=<id>`) opens the form for it once the invoice has loaded.
   const linked = usePayableInvoice(canWrite ? recordId : null);
@@ -148,12 +133,11 @@ function ListSkeleton() {
 }
 
 function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; setParams: SetParams; onReverse: (payment: Payment) => void }) {
-  const searchParams = useSearchParams();
+  const { searchParams, page } = useListParams();
   const q = searchParams.get("q") ?? "";
   const method = PAYMENT_METHODS.find((m) => m === searchParams.get("method"));
   const month = searchParams.get("month") ?? "";
   const range = monthRange(month);
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const { data, isPending, error, isFetching } = usePayments({ q: q || undefined, method, from: range?.from, to: range?.to, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || method || range);
@@ -246,10 +230,9 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
 }
 
 function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; setParams: SetParams; onRecord: (invoice: PayableInvoice) => void }) {
-  const searchParams = useSearchParams();
+  const { searchParams, page } = useListParams();
   const q = searchParams.get("q") ?? "";
   const standing = OWING_STANDINGS.find((s) => s === searchParams.get("standing"));
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const { data, isPending, error, isFetching } = useOwingInvoices({ q: q || undefined, standing, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || standing);

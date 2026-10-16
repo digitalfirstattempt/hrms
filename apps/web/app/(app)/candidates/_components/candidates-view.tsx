@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isRecruiter } from "@fa/shared";
 import { Lock, Plus, Search, Users } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -16,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -53,15 +53,12 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   // A Recruiter only ever sees their own candidates, so there is nobody to filter by.
   const canFilterOwner = !isRecruiter(me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const location = searchParams.get("location") ?? "";
   const noticeParam = searchParams.get("notice");
   const notice = NOTICE_CHOICES.find((n) => String(n) === noticeParam);
   const ownerId = canFilterOwner ? (searchParams.get("owner") ?? undefined) : undefined;
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
   // `"new"` = the add form; a candidate = its edit form.
   const [editing, setEditing] = useState<Candidate | "new" | null>(null);
@@ -77,17 +74,6 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
-
-  /** Updates the URL query; an empty value removes the key. Any filter change returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 

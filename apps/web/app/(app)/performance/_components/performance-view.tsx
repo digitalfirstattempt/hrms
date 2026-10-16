@@ -2,13 +2,13 @@
 
 import { ROLE_LABEL, canAccess, canGrantRewards, findNavItem, isMonth, isRecruiter } from "@fa/shared";
 import { Award, Lock } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { currentMonthInIndia } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { Leaderboard } from "./leaderboard";
 import { MonthSwitch } from "./month-switch";
@@ -20,26 +20,15 @@ const TABS = ["leaderboard", "rewards"] as const;
 
 /** URL state: `month` (this month when absent), `tab`, `page`, `q`. An empty value removes the key. */
 function useViewParams() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
+  const { searchParams, get, page, setParams } = useListParams();
   const thisMonth = currentMonthInIndia();
-  const month = searchParams.get("month") ?? "";
+  const month = get("month");
   return {
     month: isMonth(month) ? month : thisMonth,
     thisMonth,
     tab: TABS.find((t) => t === searchParams.get("tab")) ?? "leaderboard",
-    page: Math.max(1, Number(searchParams.get("page")) || 1),
-    q: searchParams.get("q") ?? "",
+    page,
+    q: get("q"),
     setParams,
   };
 }

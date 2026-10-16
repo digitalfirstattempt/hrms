@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { CalendarDays, Lock, Pencil, Plus } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
@@ -17,6 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { useInterviews, type When } from "@/lib/interviews";
+import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { InterviewSheet } from "./interview-sheet";
@@ -34,23 +34,13 @@ const WHEN_EMPTY: Record<When, string> = {
 export function InterviewsView() {
   const me = useCurrentUser();
   const item = findNavItem("interviews", me.role);
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, page, setParams } = useListParams();
   const when = WHENS.find((w) => w === searchParams.get("when")) ?? "UPCOMING";
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const [sheet, setSheet] = useState<{ interview?: Interview } | null>(null);
   const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, item !== undefined && canAccess(me.role, item));
 
-  const go = (nextWhen: When, nextPage = 1) => {
-    const next = new URLSearchParams(searchParams);
-    if (nextWhen === "UPCOMING") next.delete("when");
-    else next.set("when", nextWhen);
-    if (nextPage > 1) next.set("page", String(nextPage));
-    else next.delete("page");
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
+  const go = (nextWhen: When, nextPage = 1) =>
+    setParams({ when: nextWhen === "UPCOMING" ? null : nextWhen, page: nextPage > 1 ? String(nextPage) : null });
 
   useClampPage(data, (p) => go(when, p));
 

@@ -2,7 +2,6 @@
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { Briefcase, Download, MapPin, Search } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -12,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
+import { pageParam, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { jdFileName } from "./format";
@@ -24,23 +24,10 @@ import { useAssignedRequirements, useDownloadJd, type AssignedRequirement } from
  * so they do not clash with "My submissions").
  */
 export function AssignedRequirements() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, setParams } = useListParams();
   const q = searchParams.get("rq") ?? "";
-  const page = Math.max(1, Number(searchParams.get("rpage")) || 1);
+  const page = pageParam(searchParams.get("rpage"));
   const { data, isPending, error, isFetching } = useAssignedRequirements({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
-
-  /** Updates the URL query; an empty value removes the key. A new search returns to page 1. */
-  const setParams = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  };
 
   useClampPage(data, (p) => setParams({ rpage: p > 1 ? String(p) : null }));
 
