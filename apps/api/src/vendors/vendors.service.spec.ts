@@ -74,6 +74,8 @@ describe('VendorsService', () => {
     findFirst: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
   };
   const user = { findFirst: vi.fn() };
   const queryRaw = vi.fn();
@@ -158,6 +160,30 @@ describe('VendorsService', () => {
     // Writes look for an active vendor inside the scope.
     expect(vendor.findFirst.mock.calls[1][0].where).toEqual({
       AND: [{ id: 'v-9' }, { archivedAt: null }, { ownerId: manager.id }],
+    });
+  });
+
+  describe('archive', () => {
+    it('archives only a vendor still active and returns the re-read row', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      vendor.updateMany.mockResolvedValue({ count: 1 });
+      vendor.findUniqueOrThrow.mockResolvedValue(row);
+      const res = await service.archive(manager, 'v-1');
+      expect(res.id).toBe('v-1');
+      expect(vendor.updateMany).toHaveBeenCalledWith({
+        where: { id: 'v-1', archivedAt: null },
+        data: { archivedAt: expect.any(Date) },
+      });
+      expect(vendor.update).not.toHaveBeenCalled();
+    });
+
+    it('a vendor archived in between (a second archive at once) is a 404 and is not re-read', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      vendor.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.archive(manager, 'v-1')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(vendor.findUniqueOrThrow).not.toHaveBeenCalled();
     });
   });
 

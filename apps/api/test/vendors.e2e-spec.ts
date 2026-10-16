@@ -407,6 +407,29 @@ describe('Vendors (e2e)', () => {
       expect(res.status, JSON.stringify(res.body)).toBe(404);
     });
 
+    it('an archive that waits behind another archive is a 404 and keeps the first time', async () => {
+      const { managerCookie } = await org();
+      const vendor = await addVendor(managerCookie);
+      const first = new Date('2026-10-01T10:00:00.000Z');
+      const res = await changeBehindLock(
+        prisma,
+        'vendors',
+        vendor.id,
+        (tx) =>
+          tx.vendor.update({
+            where: { id: vendor.id },
+            data: { archivedAt: first },
+          }),
+        () => post(managerCookie, `/vendors/${vendor.id}/archive`),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(404);
+      const stored = await prisma.vendor.findUniqueOrThrow({
+        where: { id: vendor.id },
+        select: { archivedAt: true },
+      });
+      expect(stored.archivedAt).toEqual(first);
+    });
+
     it('another manager gets 404 on edit and archive', async () => {
       const { managerCookie, otherManagerCookie } = await org();
       const vendor = await addVendor(managerCookie);

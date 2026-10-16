@@ -289,7 +289,10 @@ export class TasksService {
     });
   }
 
-  /** Archives a task (never deletes). Only its creator or the Owner. */
+  /**
+   * Archives a task (never deletes). Only its creator or the Owner. Archived in between (a second
+   * archive at once) is a 404, so the first archive's time is never overwritten.
+   */
   async archive(caller: Caller, id: string): Promise<TaskResponse> {
     const task = await this.visible(caller, id);
     if (!isOwner(caller.role) && task.createdById !== caller.id) {
@@ -297,9 +300,13 @@ export class TasksService {
         'Only the person who created this task can remove it.',
       );
     }
-    const row = await this.prisma.task.update({
-      where: { id },
+    const { count } = await this.prisma.task.updateMany({
+      where: { id, archivedAt: null },
       data: { archivedAt: new Date() },
+    });
+    if (count === 0) throw new NotFoundException('This task was not found.');
+    const row = await this.prisma.task.findUniqueOrThrow({
+      where: { id },
       select: TASK_SELECT,
     });
     return toResponse(

@@ -6,7 +6,7 @@ import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
-import type { Prisma } from './../src/generated/prisma/client.js';
+import { Prisma } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
 /** The one password every e2e test user signs in with. */
@@ -115,6 +115,16 @@ export async function sessionFor(user: { id: string; email: string }) {
   return cookie;
 }
 
+/** Tables whose rows `changeBehindLock` can lock: a closed list, so the identifier is never input. */
+const LOCKABLE_TABLES = {
+  clients: Prisma.raw('"clients"'),
+  vendors: Prisma.raw('"vendors"'),
+  candidates: Prisma.raw('"candidates"'),
+  leads: Prisma.raw('"leads"'),
+  tasks: Prisma.raw('"tasks"'),
+} as const;
+type LockableTable = keyof typeof LOCKABLE_TABLES;
+
 /**
  * Runs a change to a row while an API request is parked behind that row's `FOR UPDATE` lock, the
  * interleaving a race produces but without the luck (T-714). It locks the row, fires the request,
@@ -124,7 +134,7 @@ export async function sessionFor(user: { id: string; email: string }) {
  */
 export async function changeBehindLock(
   prisma: PrismaService,
-  table: 'clients' | 'vendors',
+  table: LockableTable,
   id: string,
   change: (tx: Prisma.TransactionClient) => Promise<unknown>,
   fire: () => PromiseLike<request.Response>,
@@ -135,11 +145,7 @@ export async function changeBehindLock(
       const [{ pid }] = await tx.$queryRaw<
         { pid: number }[]
       >`SELECT pg_backend_pid()::int AS pid`;
-      if (table === 'clients') {
-        await tx.$queryRaw`SELECT "id" FROM "clients" WHERE "id" = ${id} FOR UPDATE`;
-      } else {
-        await tx.$queryRaw`SELECT "id" FROM "vendors" WHERE "id" = ${id} FOR UPDATE`;
-      }
+      await tx.$queryRaw`SELECT "id" FROM ${LOCKABLE_TABLES[table]} WHERE "id" = ${id} FOR UPDATE`;
       response = Promise.resolve(fire());
       const deadline = Date.now() + 10_000;
       for (;;) {

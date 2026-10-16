@@ -781,6 +781,95 @@ describe('Clients (e2e)', () => {
       await get(manager, `${path}?pageSize=0`).then((r) => r.expect(400));
     });
 
+    it("an Owner's status edit behind a manager reassignment is a 200 and logs its own from and to (T-462)", async () => {
+      const { boss, manager, otherManager } = await org();
+      const created = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        managerId: manager.id,
+      }).then((r) => r.expect(201));
+      const cookie = await sessionFor(boss);
+      // The status-only PATCH passes the scope check (manager = `manager`), then waits on the row
+      // lock while a reassignment and its log row commit. It names no manager, so it must not
+      // refuse (409) and must log the manager it found under the lock.
+      const res = await changeBehindLock(
+        prisma,
+        'clients',
+        created.body.id,
+        async (tx) => {
+          await tx.client.update({
+            where: { id: created.body.id },
+            data: { managerId: otherManager.id },
+          });
+          await tx.clientChange.create({
+            data: {
+              clientId: created.body.id,
+              fromManagerId: manager.id,
+              toManagerId: otherManager.id,
+              fromStatus: 'ACTIVE',
+              toStatus: 'ACTIVE',
+              changedById: boss.id,
+            },
+          });
+        },
+        () =>
+          http()
+            .patch(`/api/v1/clients/${created.body.id}`)
+            .set('Cookie', cookie)
+            .set('X-Requested-With', 'fetch')
+            .send({ status: 'ON_HOLD' }),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.status).toBe('ON_HOLD');
+      expect(res.body.manager.id).toBe(otherManager.id);
+      const [first, reassigned, edited, ...rest] = await rows(created.body.id);
+      expect(rest).toHaveLength(0);
+      expect(first).toMatchObject({ fromManagerId: null });
+      expect(reassigned).toMatchObject({
+        fromManagerId: manager.id,
+        toManagerId: otherManager.id,
+      });
+      // The second edit starts where the first ended.
+      expect(edited).toMatchObject({
+        fromManagerId: otherManager.id,
+        toManagerId: otherManager.id,
+        fromStatus: 'ACTIVE',
+        toStatus: 'ON_HOLD',
+        changedById: boss.id,
+      });
+    });
+
+    it("an Owner's edit that names a manager behind a reassignment is a 409 (T-462)", async () => {
+      const { boss, manager, otherManager } = await org();
+      const created = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        managerId: manager.id,
+      }).then((r) => r.expect(201));
+      const cookie = await sessionFor(boss);
+      const res = await changeBehindLock(
+        prisma,
+        'clients',
+        created.body.id,
+        async (tx) => {
+          await tx.client.update({
+            where: { id: created.body.id },
+            data: { managerId: otherManager.id },
+          });
+        },
+        () =>
+          http()
+            .patch(`/api/v1/clients/${created.body.id}`)
+            .set('Cookie', cookie)
+            .set('X-Requested-With', 'fetch')
+            .send({ managerId: manager.id, status: 'ON_HOLD' }),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(409);
+      const after = await prisma.client.findUniqueOrThrow({
+        where: { id: created.body.id },
+        select: { managerId: true, status: true },
+      });
+      expect(after).toEqual({ managerId: otherManager.id, status: 'ACTIVE' });
+    });
+
     it('two edits at once each log their own from and to', async () => {
       const { boss, manager, otherManager } = await org();
       const created = await send(boss, 'post', '/clients', {
@@ -788,6 +877,7 @@ describe('Clients (e2e)', () => {
         managerId: manager.id,
       }).then((r) => r.expect(201));
       const path = `/clients/${created.body.id}`;
+      // Owner edits only conflict when both name a manager, and here only one does; both pass.
       const [a, b] = await Promise.all([
         send(boss, 'patch', path, { status: 'ON_HOLD' }),
         send(boss, 'patch', path, { managerId: otherManager.id }),

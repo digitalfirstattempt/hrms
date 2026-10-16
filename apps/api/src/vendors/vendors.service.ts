@@ -312,12 +312,18 @@ export class VendorsService {
   /**
    * Archives a vendor (never deletes). Its portal login stops working at once (the vendor session
    * is read fresh on every request); the candidates it submitted stay, with their vendor shown.
+   * Archived in between (a second archive at once) is a 404, so the first archive's time is never
+   * overwritten.
    */
   async archive(caller: Caller, id: string): Promise<VendorResponse> {
     await this.editable(caller, id);
-    const row = await this.prisma.vendor.update({
-      where: { id },
+    const { count } = await this.prisma.vendor.updateMany({
+      where: { id, archivedAt: null },
       data: { archivedAt: new Date() },
+    });
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    const row = await this.prisma.vendor.findUniqueOrThrow({
+      where: { id },
       select: VENDOR_SELECT,
     });
     return toResponse(row);

@@ -3,7 +3,13 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  changeBehindLock,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 const PHONE_TAKEN = 'A candidate with this phone number already exists.';
 const EMAIL_TAKEN = 'A candidate with this email already exists.';
@@ -449,6 +455,29 @@ describe('Candidates (e2e)', () => {
         notes: 'Deepa',
       }).expect(404);
       await post(recCookie, `/candidates/${candidate.id}/archive`).expect(404);
+    });
+
+    it('an archive that waits behind another archive is a 404 and keeps the first time', async () => {
+      const { recCookie } = await team();
+      const candidate = await addCandidate(recCookie);
+      const first = new Date('2026-10-01T10:00:00.000Z');
+      const res = await changeBehindLock(
+        prisma,
+        'candidates',
+        candidate.id,
+        (tx) =>
+          tx.candidate.update({
+            where: { id: candidate.id },
+            data: { archivedAt: first },
+          }),
+        () => post(recCookie, `/candidates/${candidate.id}/archive`),
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(404);
+      const stored = await prisma.candidate.findUniqueOrThrow({
+        where: { id: candidate.id },
+        select: { archivedAt: true },
+      });
+      expect(stored.archivedAt).toEqual(first);
     });
   });
 

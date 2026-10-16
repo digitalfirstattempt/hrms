@@ -256,7 +256,8 @@ export class CandidatesService {
   /**
    * Adds a candidate owned by `owner` (the caller; for a vendor's submission the vendor's staff
    * owner, T-701). A taken phone or email is 409. Pass `db` to write inside the caller's
-   * `$transaction` (lead conversion, T-306); the duplicate check runs either way. `vendor` marks
+   * `$transaction` (lead conversion, T-306); the duplicate check runs on the same client, so the
+   * transaction holds one pooled connection, not two. `vendor` marks
    * the candidate as submitted by that vendor, with the consent time.
    */
   async create(
@@ -265,7 +266,7 @@ export class CandidatesService {
     db: Prisma.TransactionClient = this.prisma,
     vendor?: VendorOrigin,
   ): Promise<CandidateResponse> {
-    await this.assertUnique(dto.phone, dto.email);
+    await this.assertUnique(dto.phone, dto.email, undefined, db);
     try {
       const row = await db.candidate.create({
         data: { ...dto, ownerId: owner.id, ...vendor },
@@ -310,13 +311,18 @@ export class CandidatesService {
 
   /**
    * Archives a candidate (never deletes). The phone and email stay taken, so the same person
-   * can't be added again as a new candidate.
+   * can't be added again as a new candidate. Archived in between (a second archive at once) is
+   * a 404, so the first archive's time is never overwritten.
    */
   async archive(caller: Caller, id: string): Promise<CandidateResponse> {
     await this.findInScope(caller, id);
-    const row = await this.prisma.candidate.update({
-      where: { id },
+    const { count } = await this.prisma.candidate.updateMany({
+      where: { id, archivedAt: null },
       data: { archivedAt: new Date() },
+    });
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    const row = await this.prisma.candidate.findUniqueOrThrow({
+      where: { id },
       select: CANDIDATE_SELECT,
     });
     return toResponse(row);
@@ -430,6 +436,7 @@ export class CandidatesService {
     phone: string | undefined,
     email: string | null | undefined,
     exceptId?: string,
+    db: Pick<Prisma.TransactionClient, 'candidate'> = this.prisma,
   ) {
     const or: Prisma.CandidateWhereInput[] = [];
     if (phone) or.push({ phone });
@@ -437,20 +444,25 @@ export class CandidatesService {
     if (or.length === 0) return Promise.resolve([]);
     const filters: Prisma.CandidateWhereInput[] = [{ OR: or }];
     if (exceptId) filters.push({ id: { not: exceptId } });
-    return this.prisma.candidate.findMany({
+    return db.candidate.findMany({
       where: { AND: filters },
       select: { id: true, phone: true, email: true },
       take: 2,
     });
   }
 
-  /** 409 with a sentence that names the taken field (phone first) when one is taken. */
+  /**
+   * 409 with a sentence that names the taken field (phone first) when one is taken. Inside a
+   * transaction pass its client as `db`; a second query on `this.prisma` would need another
+   * pooled connection while the transaction holds one.
+   */
   private async assertUnique(
     phone: string | undefined,
     email: string | null | undefined,
     exceptId?: string,
+    db: Pick<Prisma.TransactionClient, 'candidate'> = this.prisma,
   ) {
-    const taken = await this.duplicates(phone, email, exceptId);
+    const taken = await this.duplicates(phone, email, exceptId, db);
     if (phone && taken.some((c) => c.phone === phone)) {
       throw new ConflictException(PHONE_TAKEN);
     }
@@ -462,6 +474,8 @@ export class CandidatesService {
   /**
    * A write that lost a race for the same phone or email hits the unique index (P2002): throw
    * the same sentence as the check before it. Any other error is left to the caller to rethrow.
+   * The check runs on `this.prisma` on purpose: after a P2002 the caller's transaction is aborted
+   * and can run nothing more.
    */
   private async explainUniqueViolation(
     error: unknown,
