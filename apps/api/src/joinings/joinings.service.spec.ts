@@ -1,4 +1,24 @@
-import { dateFilter } from './joinings.service.js';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Role } from '@fa/shared';
+import { joiningScope, submissionScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { PaginationQuery } from '../common/pagination.query.js';
+import { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { NO_SUBMISSION } from '../submissions/submission-messages.js';
+import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
+import {
+  ALREADY_SCHEDULED,
+  CHANGED_MEANWHILE,
+  dateFilter,
+  JoiningsService,
+  NOT_SELECTED,
+  SAME_DATE,
+} from './joinings.service.js';
 
 describe('dateFilter', () => {
   it('a month covers its first day to the first of the next', () => {
@@ -21,5 +41,452 @@ describe('dateFilter', () => {
 
   it('has no filter without a month, from or to', () => {
     expect(dateFilter({})).toBeUndefined();
+  });
+});
+
+describe('dateFilter: month with from and to', () => {
+  it('a from inside the month narrows it, a from before the month does not widen it', () => {
+    expect(dateFilter({ month: '2026-11', from: '2026-11-10' })?.gte).toEqual(
+      new Date('2026-11-10T00:00:00Z'),
+    );
+    expect(dateFilter({ month: '2026-11', from: '2026-10-01' })?.gte).toEqual(
+      new Date('2026-11-01T00:00:00Z'),
+    );
+  });
+
+  it('a to inside the month narrows it, a to after the month does not widen it', () => {
+    expect(dateFilter({ month: '2026-11', to: '2026-11-10' })?.lt).toEqual(
+      new Date('2026-11-11T00:00:00Z'),
+    );
+    expect(dateFilter({ month: '2026-11', to: '2027-02-01' })?.lt).toEqual(
+      new Date('2026-12-01T00:00:00Z'),
+    );
+  });
+
+  it('a single day is from = to', () => {
+    expect(dateFilter({ from: '2026-11-03', to: '2026-11-03' })).toEqual({
+      gte: new Date('2026-11-03T00:00:00Z'),
+      lt: new Date('2026-11-04T00:00:00Z'),
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// schedule, move, scope and the joining_changes audit row (T-305, D-037).
+// ---------------------------------------------------------------------------------------------
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const JOINING = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const caller = (role: Role = 'MANAGER') => ({ id: ME, role });
+const D0 = new Date('2026-11-02T00:00:00.000Z');
+
+const joiningRow = (joiningDate = D0) => ({
+  id: JOINING,
+  joiningDate,
+  submission: { id: SUBMISSION },
+  createdBy: { id: ME, name: 'Deepa' },
+  createdAt: new Date('2026-10-20T05:00:00.000Z'),
+});
+
+const prismaError = (code: string) =>
+  new Prisma.PrismaClientKnownRequestError('Database refused', {
+    code,
+    clientVersion: '7.10.0',
+  });
+
+function mock(
+  over: {
+    submission?: {
+      id: string;
+      stage: string;
+      joining: { id: string } | null;
+    } | null;
+    current?: ReturnType<typeof joiningRow> | null;
+    create?: ReturnType<typeof vi.fn>;
+    updated?: number;
+  } = {},
+) {
+  const order: string[] = [];
+  const tx = {
+    joining: {
+      updateMany: vi.fn().mockImplementation(async () => {
+        order.push('update joining');
+        return { count: over.updated ?? 1 };
+      }),
+    },
+    joiningChange: {
+      create: vi.fn().mockImplementation(async () => {
+        order.push('change log');
+        return {};
+      }),
+    },
+  };
+  const prisma = {
+    submission: {
+      findFirst: vi
+        .fn()
+        .mockResolvedValue(
+          over.submission === undefined
+            ? { id: SUBMISSION, stage: 'SELECTED', joining: null }
+            : over.submission,
+        ),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    joining: {
+      findFirst: vi
+        .fn()
+        .mockResolvedValue(
+          over.current === undefined ? joiningRow() : over.current,
+        ),
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+      create: over.create ?? vi.fn().mockResolvedValue({ id: JOINING }),
+    },
+    joiningChange: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
+    $transaction: vi
+      .fn()
+      .mockImplementation(
+        async (
+          arg: ((t: typeof tx) => Promise<unknown>) | Promise<unknown>[],
+        ) => (typeof arg === 'function' ? arg(tx) : Promise.all(arg)),
+      ),
+  };
+  return { prisma, tx, order };
+}
+
+const service = (prisma: object) =>
+  new JoiningsService(prisma as unknown as PrismaService);
+
+type CreateDto = Parameters<JoiningsService['create']>[1];
+type UpdateDto = Parameters<JoiningsService['update']>[2];
+const createDto = (over: Partial<CreateDto> = {}) =>
+  ({
+    submissionId: SUBMISSION,
+    joiningDate: '2026-11-02',
+    ...over,
+  }) as CreateDto;
+const updateDto = (over: Partial<UpdateDto> = {}) =>
+  ({ joiningDate: '2026-11-09', ...over }) as UpdateDto;
+
+describe('JoiningsService.create', () => {
+  it('is 404 for a candidate outside the scope, looked up under the caller scope and the live rule', async () => {
+    const { prisma } = mock({ submission: null });
+    await expect(
+      service(prisma).create(caller('TL'), createDto()),
+    ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    expect(prisma.submission.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
+      { id: SUBMISSION },
+      submissionScope(caller('TL')),
+      LIVE_SUBMISSION,
+    ]);
+    expect(prisma.joining.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'INTERESTED',
+    'CV_SUBMITTED',
+    'SCREENING',
+    'INTERVIEW_SCHEDULED',
+    'INTERVIEW_COMPLETED',
+    'JOINED',
+    'DROPPED',
+  ])(
+    'refuses a candidate at %s: only Selected gets a joining date',
+    async (stage) => {
+      const { prisma } = mock({
+        submission: { id: SUBMISSION, stage, joining: null },
+      });
+      await expect(
+        service(prisma).create(caller(), createDto()),
+      ).rejects.toThrow(new BadRequestException(NOT_SELECTED));
+      expect(prisma.joining.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('is 409 when the candidate already has a joining date, and writes nothing', async () => {
+    const { prisma } = mock({
+      submission: { id: SUBMISSION, stage: 'SELECTED', joining: { id: 'j' } },
+    });
+    await expect(service(prisma).create(caller(), createDto())).rejects.toThrow(
+      new ConflictException(ALREADY_SCHEDULED),
+    );
+    expect(prisma.joining.create).not.toHaveBeenCalled();
+  });
+
+  it('writes the joining and its first joining_changes row (from nothing) in one create', async () => {
+    const { prisma } = mock();
+    await service(prisma).create(
+      caller(),
+      createDto({ joiningDate: '2026-11-02', note: 'Offer accepted' }),
+    );
+    expect(prisma.joining.create.mock.calls[0]?.[0].data).toEqual({
+      submissionId: SUBMISSION,
+      joiningDate: D0,
+      createdById: ME,
+      changes: {
+        create: {
+          fromDate: null,
+          toDate: D0,
+          changedById: ME,
+          note: 'Offer accepted',
+        },
+      },
+    });
+  });
+
+  it('takes the creator from the session, never from the body', async () => {
+    const { prisma } = mock();
+    await service(prisma).create(
+      { id: '11111111-2222-4333-8444-555555555555', role: 'BOSS' },
+      { ...createDto(), createdById: 'someone-else' } as CreateDto,
+    );
+    const data = prisma.joining.create.mock.calls[0]?.[0].data;
+    expect(data.createdById).toBe('11111111-2222-4333-8444-555555555555');
+    expect(data.changes.create.changedById).toBe(
+      '11111111-2222-4333-8444-555555555555',
+    );
+  });
+
+  it('never changes the stage: Joined stays a manual move', async () => {
+    const { prisma } = mock();
+    await service(prisma).create(caller(), createDto());
+    expect(prisma.submission.update).not.toHaveBeenCalled();
+    expect(prisma.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('returns the joining with the date as YYYY-MM-DD', async () => {
+    const { prisma } = mock();
+    const result = await service(prisma).create(caller(), createDto());
+    expect(result).toMatchObject({ id: JOINING, joiningDate: '2026-11-02' });
+  });
+
+  it('gives a racing second schedule the same 409 (unique index on the submission)', async () => {
+    const { prisma } = mock({
+      create: vi.fn().mockRejectedValue(prismaError('P2002')),
+    });
+    await expect(service(prisma).create(caller(), createDto())).rejects.toThrow(
+      new ConflictException(ALREADY_SCHEDULED),
+    );
+  });
+
+  it('rethrows any other database error untouched', async () => {
+    const boom = prismaError('P2003');
+    const { prisma } = mock({ create: vi.fn().mockRejectedValue(boom) });
+    await expect(service(prisma).create(caller(), createDto())).rejects.toBe(
+      boom,
+    );
+  });
+});
+
+describe('JoiningsService.update', () => {
+  it('is 404 outside the scope, looked up under joiningScope and the live rule', async () => {
+    const { prisma } = mock({ current: null });
+    await expect(
+      service(prisma).update(caller('RECRUITER'), JOINING, updateDto()),
+    ).rejects.toThrow(new NotFoundException('This joining was not found.'));
+    expect(prisma.joining.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
+      { id: JOINING },
+      joiningScope(caller('RECRUITER')),
+      { submission: LIVE_SUBMISSION },
+    ]);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses the date it already has, and writes no log row', async () => {
+    const { prisma } = mock();
+    await expect(
+      service(prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(SAME_DATE));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('moves the date, guarded by the date that was read, and logs who, from, to and why', async () => {
+    const { prisma, tx, order } = mock();
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-09', note: 'Notice period' }),
+    );
+    expect(tx.joining.updateMany).toHaveBeenCalledWith({
+      where: { id: JOINING, joiningDate: D0 },
+      data: { joiningDate: new Date('2026-11-09T00:00:00.000Z') },
+    });
+    expect(tx.joiningChange.create).toHaveBeenCalledWith({
+      data: {
+        joiningId: JOINING,
+        fromDate: D0,
+        toDate: new Date('2026-11-09T00:00:00.000Z'),
+        changedById: ME,
+        note: 'Notice period',
+      },
+    });
+    expect(order).toEqual(['update joining', 'change log']);
+  });
+
+  it('writes a null note when none is given', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(caller(), JOINING, updateDto());
+    expect(tx.joiningChange.create.mock.calls[0]?.[0].data.note).toBeNull();
+  });
+
+  it('takes the person who changed it from the session', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(
+      { id: '11111111-2222-4333-8444-555555555555', role: 'TL' },
+      JOINING,
+      updateDto(),
+    );
+    expect(tx.joiningChange.create.mock.calls[0]?.[0].data.changedById).toBe(
+      '11111111-2222-4333-8444-555555555555',
+    );
+  });
+
+  it('is 409 when the date moved between the read and the write, and logs nothing', async () => {
+    const { prisma, tx } = mock({ updated: 0 });
+    await expect(
+      service(prisma).update(caller(), JOINING, updateDto()),
+    ).rejects.toThrow(new ConflictException(CHANGED_MEANWHILE));
+    expect(tx.joiningChange.create).not.toHaveBeenCalled();
+  });
+
+  it('can move a date earlier as well as later', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-10-26' }),
+    );
+    expect(tx.joiningChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromDate: D0,
+      toDate: new Date('2026-10-26T00:00:00.000Z'),
+    });
+  });
+});
+
+describe('JoiningsService.list: scope wiring', () => {
+  const query = (over: Partial<ListJoiningsQuery> = {}) =>
+    ({ page: 1, pageSize: 20, ...over }) as ListJoiningsQuery;
+
+  async function run(role: Role, over: Partial<ListJoiningsQuery> = {}) {
+    const { prisma } = mock();
+    await service(prisma).list(caller(role), query(over));
+    const findMany = prisma.joining.findMany.mock.calls[0]?.[0];
+    const count = prisma.joining.count.mock.calls[0]?.[0];
+    return { findMany, count };
+  }
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+    'a %s gets joiningScope and the live rule, the same for the rows and the count',
+    async (role) => {
+      const { findMany, count } = await run(role);
+      expect(findMany.where.AND).toEqual([
+        joiningScope(caller(role)),
+        { submission: LIVE_SUBMISSION },
+      ]);
+      expect(count.where).toEqual(findMany.where);
+    },
+  );
+
+  it('Accounts reads no joining through this list (the billable view is separate)', async () => {
+    const { findMany } = await run('ACCOUNTS');
+    expect(findMany.where.AND[0]).toEqual({
+      submission: { id: { in: [] } },
+    });
+  });
+
+  it('adds the month, submission and search filters next to the scope, never replacing it', async () => {
+    const { findMany } = await run('MANAGER', {
+      month: '2026-11',
+      submissionId: SUBMISSION,
+      q: 'dee',
+    });
+    expect(findMany.where.AND[0]).toEqual(joiningScope(caller('MANAGER')));
+    expect(findMany.where.AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-11-01T00:00:00.000Z'),
+        lt: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+    expect(findMany.where.AND).toContainEqual({ submissionId: SUBMISSION });
+    expect(findMany.where.AND).toHaveLength(5);
+  });
+
+  it('pages on the server, soonest date first with a stable tie-break', async () => {
+    const { findMany } = await run('BOSS', { page: 3, pageSize: 10 });
+    expect(findMany).toMatchObject({
+      skip: 20,
+      take: 10,
+      orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+    });
+  });
+
+  it('answers a Page with the date as YYYY-MM-DD', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joiningRow()]);
+    prisma.joining.count.mockResolvedValue(31);
+    const page = await service(prisma).list(
+      caller('BOSS'),
+      query({ page: 2, pageSize: 1 }),
+    );
+    expect(page).toMatchObject({ total: 31, page: 2, pageSize: 1 });
+    expect(page.items[0]).toMatchObject({
+      id: JOINING,
+      joiningDate: '2026-11-02',
+      createdAt: '2026-10-20T05:00:00.000Z',
+    });
+  });
+});
+
+describe('JoiningsService.changes', () => {
+  const query = { page: 1, pageSize: 20 } as PaginationQuery;
+
+  it('is 404 for a joining the caller cannot see, and reads no log', async () => {
+    const { prisma } = mock({ current: null });
+    await expect(
+      service(prisma).changes(caller('RECRUITER'), JOINING, query),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.joiningChange.findMany).not.toHaveBeenCalled();
+  });
+
+  it("reads this joining's log newest first and shows the dates as YYYY-MM-DD", async () => {
+    const { prisma } = mock();
+    prisma.joiningChange.findMany.mockResolvedValue([
+      {
+        id: 'c2',
+        fromDate: D0,
+        toDate: new Date('2026-11-09T00:00:00.000Z'),
+        note: 'Notice period',
+        changedBy: { id: ME, name: 'Deepa' },
+        createdAt: new Date('2026-10-25T05:00:00.000Z'),
+      },
+      {
+        id: 'c1',
+        fromDate: null,
+        toDate: D0,
+        note: null,
+        changedBy: { id: ME, name: 'Deepa' },
+        createdAt: new Date('2026-10-20T05:00:00.000Z'),
+      },
+    ]);
+    prisma.joiningChange.count.mockResolvedValue(2);
+    const page = await service(prisma).changes(caller(), JOINING, query);
+    expect(prisma.joiningChange.findMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { joiningId: JOINING },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    expect(page.total).toBe(2);
+    expect(page.items.map((i) => [i.fromDate, i.toDate])).toEqual([
+      ['2026-11-02', '2026-11-09'],
+      [null, '2026-11-02'],
+    ]);
   });
 });
