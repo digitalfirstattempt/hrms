@@ -31,16 +31,16 @@ describe("navForRole", () => {
     ],
     MANAGER: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
-      "employees", "attendance", "tasks", "performance", "invoices", "payments", "expenses",
+      "employees", "attendance", "tasks", "performance", "my-payslips", "invoices", "payments", "expenses",
       "announcements", "feedback", "chat", "reports", "ai",
     ],
     TL: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads",
-      "employees", "attendance", "tasks", "performance", "announcements", "feedback", "reports", "ai",
+      "employees", "attendance", "tasks", "performance", "my-payslips", "announcements", "feedback", "reports", "ai",
     ],
     RECRUITER: [
       "dashboard", "requirements", "candidates", "interviews", "follow-ups",
-      "employees", "attendance", "tasks", "performance", "announcements", "feedback", "chat",
+      "employees", "attendance", "tasks", "performance", "my-payslips", "announcements", "feedback", "chat",
     ],
     ACCOUNTS: [
       "dashboard", "clients", "joinings", "vendors", "employees", "attendance",

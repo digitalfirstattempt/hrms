@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   monthBounds,
@@ -100,6 +102,7 @@ describe('PayrollService', () => {
     user: { findMany: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
+  let selfService: ReturnType<typeof vi.fn>;
   let service: PayrollService;
 
   beforeEach(() => {
@@ -128,7 +131,13 @@ describe('PayrollService', () => {
           : Promise.all(arg as Promise<unknown>[]),
       ),
     };
-    service = new PayrollService(prisma as unknown as PrismaService);
+    selfService = vi.fn().mockResolvedValue(true);
+    service = new PayrollService(
+      prisma as unknown as PrismaService,
+      {
+        get: selfService,
+      } as unknown as AppSettingsService,
+    );
   });
 
   describe('list', () => {
@@ -223,6 +232,67 @@ describe('PayrollService', () => {
       await expect(service.findOne(as('TL'), SLIP)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('self-service (T-508)', () => {
+    it("lists only the caller's own payslips in force when the setting is on", async () => {
+      await service.listOwn(as('RECRUITER'), { page: 1, pageSize: 20 });
+      expect(selfService).toHaveBeenCalledWith('payslip.selfService');
+      const where = prisma.payslip.findMany.mock.calls[0][0].where;
+      expect(where).toEqual({
+        AND: [{ userId: ME }, { archivedAt: null }],
+      });
+    });
+
+    it("filters by month and never by the client's user id", async () => {
+      await service.listOwn(as('TL'), {
+        page: 1,
+        pageSize: 20,
+        month: '2026-10',
+      });
+      expect(prisma.payslip.findMany.mock.calls[0][0].where).toEqual({
+        AND: [
+          { userId: ME },
+          { archivedAt: null },
+          { month: new Date('2026-10-01T00:00:00.000Z') },
+        ],
+      });
+    });
+
+    it('is 403 for staff when the setting is off, before any read', async () => {
+      selfService.mockResolvedValue(false);
+      await expect(
+        service.listOwn(as('RECRUITER'), { page: 1, pageSize: 20 }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.findOwn(as('MANAGER'), SLIP)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(prisma.payslip.findMany).not.toHaveBeenCalled();
+      expect(prisma.payslip.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('lets the Owner and Accounts through without reading the setting', async () => {
+      selfService.mockResolvedValue(false);
+      await expect(service.selfServiceOpen(as('BOSS'))).resolves.toBe(true);
+      await expect(service.selfServiceOpen(as('ACCOUNTS'))).resolves.toBe(true);
+      await expect(service.selfServiceOpen(as('TL'))).resolves.toBe(false);
+      expect(selfService).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads one payslip inside the own scope; someone else's is 404", async () => {
+      await expect(service.findOwn(as('RECRUITER'), SLIP)).resolves.toEqual(
+        response,
+      );
+      expect(prisma.payslip.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { AND: [{ id: SLIP }, { userId: ME }, { archivedAt: null }] },
+        }),
+      );
+      prisma.payslip.findFirst.mockResolvedValue(null);
+      await expect(
+        service.findOwn(as('RECRUITER'), SLIP),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

@@ -37,6 +37,12 @@ export type SettingDefinition = {
  * Never rename or reuse a key: stored values and audit rows are keyed by it.
  */
 export const APP_SETTINGS = {
+  "payslip.selfService": {
+    type: "boolean",
+    default: false,
+    label: "Staff can open their own payslips",
+    description: "When off, only the Owner and Accounts see payslips.",
+  },
   "salary.accountsMayTarget": {
     type: "choice",
     default: "belowManager",

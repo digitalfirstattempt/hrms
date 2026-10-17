@@ -1,11 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { canSeeSalary } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   fromDbDate,
@@ -13,7 +16,7 @@ import {
   monthEndOf,
   toDbDate,
 } from '../common/date-only.js';
-import { payslipScope } from '../common/data-scope.js';
+import { ownPayslipScope, payslipScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -105,7 +108,49 @@ function toResponse(
 export class PayrollService {
   private readonly logger = new Logger(PayrollService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
+
+  /**
+   * Whether the caller may open their own payslips (T-508, D-072): the Owner and Accounts always (they
+   * read every payslip in Payroll), everyone else only while the `payslip.selfService` setting is on.
+   */
+  async selfServiceOpen(caller: Caller): Promise<boolean> {
+    return (
+      canSeeSalary(caller.role) ||
+      (await this.settings.get('payslip.selfService'))
+    );
+  }
+
+  private async assertSelfService(caller: Caller): Promise<void> {
+    if (!(await this.selfServiceOpen(caller))) {
+      throw new ForbiddenException('Payslips are not open to staff.');
+    }
+  }
+
+  /** The caller's own payslips in force, newest month first (T-508). 403 while self-service is off. */
+  async listOwn(
+    caller: Caller,
+    query: ListPayslipsQuery,
+  ): Promise<PayslipPage> {
+    await this.assertSelfService(caller);
+    const where: Prisma.PayslipWhereInput = {
+      AND: [
+        ownPayslipScope(caller),
+        { archivedAt: null },
+        ...(query.month ? [{ month: monthBounds(query.month).first }] : []),
+      ],
+    };
+    return this.page(where, query);
+  }
+
+  /** One of the caller's own payslips, or 404 (someone else's included). 403 while self-service is off. */
+  async findOwn(caller: Caller, id: string): Promise<PayslipResponse> {
+    await this.assertSelfService(caller);
+    return this.findInScope(id, ownPayslipScope(caller));
+  }
 
   /** Payslips in force: voided ones are hidden (T-507). */
   async list(caller: Caller, query: ListPayslipsQuery): Promise<PayslipPage> {
@@ -120,7 +165,13 @@ export class PayrollService {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({ user: { OR: [{ name: contains }, { email: contains }] } });
     }
-    const where: Prisma.PayslipWhereInput = { AND: filters };
+    return this.page({ AND: filters }, query);
+  }
+
+  private async page(
+    where: Prisma.PayslipWhereInput,
+    query: ListPayslipsQuery,
+  ): Promise<PayslipPage> {
     const [rows, total, sum] = await this.prisma.$transaction([
       this.prisma.payslip.findMany({
         where,
@@ -142,8 +193,15 @@ export class PayrollService {
 
   /** A payslip in the caller's scope, or 404. A voided payslip is a 404 too (T-507). */
   async findOne(caller: Caller, id: string): Promise<PayslipResponse> {
+    return this.findInScope(id, payslipScope(caller));
+  }
+
+  private async findInScope(
+    id: string,
+    scope: Prisma.PayslipWhereInput,
+  ): Promise<PayslipResponse> {
     const row = await this.prisma.payslip.findFirst({
-      where: { AND: [{ id }, payslipScope(caller), { archivedAt: null }] },
+      where: { AND: [{ id }, scope, { archivedAt: null }] },
       select: PAYSLIP_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
