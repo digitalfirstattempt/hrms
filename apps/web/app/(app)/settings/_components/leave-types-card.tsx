@@ -1,0 +1,188 @@
+"use client";
+
+import { MAX_LEAVE_NAME_LENGTH } from "@fa/shared";
+import { CalendarCheck, Plus } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { LoadError } from "@/components/patterns/load-error";
+import { Pager } from "@/components/patterns/pager";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useLeaveTypes, useSaveLeaveType, type LeaveType } from "./leave-policy-queries";
+
+const PAGE_SIZE = 10;
+
+/** The Owner's leave types: name, paid or unpaid, yearly allowance. A type is retired, never deleted. */
+export function LeaveTypesCard() {
+  const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<LeaveType | "new" | null>(null);
+  const { data, error, isPending, refetch, isFetching } = useLeaveTypes(page, PAGE_SIZE);
+  const retire = useSaveLeaveType();
+
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-base font-semibold">Leave types</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Staff pick one when they ask for leave. A paid type can have a yearly allowance in days; with none there is no limit.</p>
+        </div>
+        <Button size="sm" onClick={() => setEditing("new")}>
+          <Plus /> Add leave type
+        </Button>
+      </div>
+      <div className="mt-3">
+        {error ? (
+          <LoadError error={error} compact onRetry={() => void refetch()} />
+        ) : isPending ? (
+          <Skeleton className="h-24" />
+        ) : data.items.length === 0 ? (
+          <EmptyState icon={CalendarCheck} title="No leave types" hint="Add one so staff can ask for leave." compact />
+        ) : (
+          <div className="grid gap-3">
+            <div className="overflow-x-auto rounded-lg border">
+              <Table aria-busy={isFetching}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-overline uppercase">Name</TableHead>
+                    <TableHead className="text-overline uppercase">Pay</TableHead>
+                    <TableHead className="text-overline text-right uppercase">Days a year</TableHead>
+                    <TableHead className="text-overline uppercase">Status</TableHead>
+                    <TableHead className="text-overline text-right uppercase">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.items.map((type) => (
+                    <TableRow key={type.id}>
+                      <TableCell className="font-medium">{type.name}</TableCell>
+                      <TableCell>{type.paid ? "Paid" : "Unpaid"}</TableCell>
+                      <TableCell className="tabular text-right">{type.yearlyAllowanceDays ?? "No limit"}</TableCell>
+                      <TableCell>
+                        <StatusBadge tone={type.active ? "success" : "neutral"}>{type.active ? "In use" : "Retired"}</StatusBadge>
+                      </TableCell>
+                      <TableCell className="space-x-2 text-right whitespace-nowrap">
+                        <Button variant="outline" size="sm" onClick={() => setEditing(type)} aria-label={`Edit ${type.name}`}>
+                          Edit
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={retire.isPending}
+                          aria-label={`${type.active ? "Retire" : "Restore"} ${type.name}`}
+                          onClick={() =>
+                            retire.mutate(
+                              { id: type.id, body: { active: !type.active } },
+                              { onSuccess: () => toast.success(`${type.name} ${type.active ? "retired" : "back in use"}.`), onError: (e) => toast.error(e.message) },
+                            )
+                          }
+                        >
+                          {type.active ? "Retire" : "Restore"}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
+          </div>
+        )}
+      </div>
+      <LeaveTypeSheet editing={editing} onClose={() => setEditing(null)} />
+    </div>
+  );
+}
+
+function LeaveTypeSheet({ editing, onClose }: { editing: LeaveType | "new" | null; onClose: () => void }) {
+  return (
+    <Sheet open={editing !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>{editing === "new" ? "Add leave type" : "Edit leave type"}</SheetTitle>
+          <SheetDescription>Changes apply to new requests at once. Leave already counted keeps its days.</SheetDescription>
+        </SheetHeader>
+        {editing !== null && <LeaveTypeForm type={editing === "new" ? null : editing} onClose={onClose} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () => void }) {
+  const save = useSaveLeaveType();
+  const [paid, setPaid] = useState(type?.paid ?? true);
+  const [allowance, setAllowance] = useState(type?.yearlyAllowanceDays?.toString() ?? "");
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
+    const days = paid && allowance.trim() !== "" ? Number(allowance) : null;
+    save.mutate(
+      { id: type?.id ?? null, body: { name, paid, yearlyAllowanceDays: days } },
+      {
+        onSuccess: () => {
+          toast.success(`${name} saved.`);
+          onClose();
+        },
+      },
+    );
+  };
+
+  return (
+    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+        <Field id="name" label="Name" required>
+          <Input id="name" name="name" required maxLength={MAX_LEAVE_NAME_LENGTH} defaultValue={type?.name ?? ""} placeholder="Casual leave" />
+        </Field>
+        <Field id="paid" label="Pay">
+          <Select
+            value={paid ? "paid" : "unpaid"}
+            onValueChange={(v) => {
+              setPaid(v === "paid");
+              if (v === "unpaid") setAllowance("");
+            }}
+          >
+            <SelectTrigger id="paid" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="paid">Paid</SelectItem>
+              <SelectItem value="unpaid">Unpaid</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field id="yearlyAllowanceDays" label="Days a year" hint={paid ? "Leave empty for no limit." : "Unpaid leave has no yearly allowance."}>
+          <Input
+            id="yearlyAllowanceDays"
+            name="yearlyAllowanceDays"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={366}
+            step={1}
+            disabled={!paid}
+            value={allowance}
+            onChange={(e) => setAllowance(e.target.value)}
+          />
+        </Field>
+        <FormErrorNote />
+      </div>
+      <SheetFooter className="sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? "Saving…" : "Save"}
+        </Button>
+      </SheetFooter>
+    </Form>
+  );
+}

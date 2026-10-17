@@ -12,6 +12,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  leaveFields,
 } from './helpers.js';
 
 describe('Employees (e2e)', () => {
@@ -1127,6 +1128,11 @@ describe('Employees (e2e)', () => {
             userId: recA.id,
             startDate: today,
             endDate: today,
+            ...(await leaveFields(
+              prisma,
+              indiaDay(new Date()),
+              indiaDay(new Date()),
+            )),
             reason: 'Family function',
             status: 'APPROVED',
           },
@@ -1134,6 +1140,11 @@ describe('Employees (e2e)', () => {
             userId: recB.id,
             startDate: today,
             endDate: today,
+            ...(await leaveFields(
+              prisma,
+              indiaDay(new Date()),
+              indiaDay(new Date()),
+            )),
             reason: 'Doctor',
             status: 'PENDING',
           },
@@ -1153,6 +1164,11 @@ describe('Employees (e2e)', () => {
           userId: recA.id,
           startDate: today,
           endDate: today,
+          ...(await leaveFields(
+            prisma,
+            indiaDay(new Date()),
+            indiaDay(new Date()),
+          )),
           reason: 'Family function',
           status: 'APPROVED',
         },

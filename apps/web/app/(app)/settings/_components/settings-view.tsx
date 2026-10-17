@@ -5,15 +5,17 @@ import { ModulePlaceholderBody } from "@/components/patterns/module-placeholder-
 import { PageHeader } from "@/components/patterns/page-header";
 import { useCurrentUser } from "@/lib/session";
 import { ConfigurationSection } from "./configuration-section";
+import { LeavePolicySection } from "./leave-policy-section";
 
 /** The Settings page. Only the Owner has anything on it yet (Configuration); everyone else sees the module's placeholder. */
 export function SettingsView() {
   const { role } = useCurrentUser();
   if (!canManageAppSettings(role)) return <ModulePlaceholderBody slug="settings" />;
   return (
-    <>
+    <div className="grid gap-6">
       <PageHeader title="Settings" description="Choose how the agency's rules work. A change applies at once and is logged." />
       <ConfigurationSection />
-    </>
+      <LeavePolicySection />
+    </div>
   );
 }

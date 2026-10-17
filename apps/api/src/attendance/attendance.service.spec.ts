@@ -5,6 +5,7 @@ import {
   attendanceScope,
 } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AttendanceService } from './attendance.service.js';
 import type {
@@ -95,7 +96,12 @@ function mock(
 }
 
 const service = (prisma: object) =>
-  new AttendanceService(prisma as unknown as PrismaService);
+  new AttendanceService(
+    prisma as unknown as PrismaService,
+    {
+      rules: vi.fn().mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
+    } as unknown as LeavePolicyService,
+  );
 
 describe('AttendanceService.checkIn (D-033)', () => {
   it("writes the caller's row for today with the check-in time and the minutes late", async () => {

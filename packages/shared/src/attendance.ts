@@ -37,3 +37,19 @@ export const LEAVE_STATUS_LABEL: Record<LeaveStatus, string> = {
 
 /** Longest single leave request, in calendar days (first and last day included). Longer leave is several requests. */
 export const MAX_LEAVE_DAYS = 31;
+
+/** Who defines leave types, holidays and the weekly offs (T-419, D-078): the Owner only. */
+export const LEAVE_POLICY_ROLES = ["BOSS"] as const satisfies readonly Role[];
+
+export function canManageLeavePolicy(role: Role): boolean {
+  return LEAVE_POLICY_ROLES.some((r) => r === role);
+}
+
+/** Days of the week as stored for the weekly offs: 0 = Sunday to 6 = Saturday (`Date#getUTCDay`). */
+export const WEEKDAY_LABEL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+/** The weekly off until the Owner sets one (T-419, D-078): Sunday. */
+export const DEFAULT_WEEKLY_OFF_DAYS: readonly number[] = [0];
+
+/** Longest leave type name and holiday name, in characters. */
+export const MAX_LEAVE_NAME_LENGTH = 60;

@@ -4,18 +4,21 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import type { LeaveStatus, Role } from '@fa/shared';
+import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   canCancelLeave,
   canDecideLeave,
   leaveAskedMessage,
-  leaveDays,
+  calendarDays,
+  overBalanceMessage,
   leaveDecidedMessage,
   LeavesService,
 } from './leaves.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const TYPE = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const LEAVE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const as = (role: Role) => ({ id: ME, name: 'Deepa', role });
 
@@ -89,11 +92,43 @@ describe('canCancelLeave', () => {
   });
 });
 
-describe('leaveDays', () => {
+describe('calendarDays', () => {
   it('counts both the first and the last day', () => {
     const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
-    expect(leaveDays(day('2026-10-20'), day('2026-10-20'))).toBe(1);
-    expect(leaveDays(day('2026-10-28'), day('2026-11-03'))).toBe(7);
+    expect(calendarDays(day('2026-10-20'), day('2026-10-20'))).toBe(1);
+    expect(calendarDays(day('2026-10-28'), day('2026-11-03'))).toBe(7);
+  });
+});
+
+describe('overBalanceMessage (T-419)', () => {
+  const casual = { name: 'Casual', paid: true, yearlyAllowanceDays: 10 };
+
+  it('lets a request that fits the allowance through', () => {
+    expect(overBalanceMessage(casual, 8, 2, 2026)).toBeNull();
+    expect(overBalanceMessage(casual, 0, 10, 2026)).toBeNull();
+  });
+
+  it('refuses one over the allowance with what is left', () => {
+    expect(overBalanceMessage(casual, 8, 3, 2026)).toBe(
+      'You have 2 of 10 days of Casual left for 2026, and this leave needs 3.',
+    );
+    expect(overBalanceMessage(casual, 12, 1, 2026)).toBe(
+      'You have 0 of 10 days of Casual left for 2026, and this leave needs 1.',
+    );
+  });
+
+  it('never refuses an unpaid type or a type with no cap', () => {
+    expect(
+      overBalanceMessage({ ...casual, paid: false }, 99, 99, 2026),
+    ).toBeNull();
+    expect(
+      overBalanceMessage(
+        { ...casual, yearlyAllowanceDays: null },
+        99,
+        99,
+        2026,
+      ),
+    ).toBeNull();
   });
 });
 
@@ -138,6 +173,13 @@ describe('LeavesService', () => {
     startDate: new Date('2026-10-20T00:00:00.000Z'),
     endDate: new Date('2026-10-21T00:00:00.000Z'),
     reason: 'Family function',
+    days: 2,
+    leaveType: {
+      id: 'type-1',
+      name: 'General',
+      paid: true,
+      yearlyAllowanceDays: null,
+    },
     status,
     createdAt: new Date('2026-10-10T04:00:00.000Z'),
     user: { id: userId, name: 'Deepa', role: 'RECRUITER', reportsToId },
@@ -150,7 +192,10 @@ describe('LeavesService', () => {
       $transaction: vi.fn(),
     };
     return {
-      leaves: new LeavesService(prisma as unknown as PrismaService),
+      leaves: new LeavesService(
+        prisma as unknown as PrismaService,
+        {} as unknown as LeavePolicyService,
+      ),
       prisma,
     };
   }
@@ -159,6 +204,7 @@ describe('LeavesService', () => {
     const { leaves, prisma } = service(null);
     await expect(
       leaves.create(as('RECRUITER'), {
+        leaveTypeId: TYPE,
         startDate: '2026-10-21',
         endDate: '2026-10-20',
         reason: 'x',
@@ -166,6 +212,7 @@ describe('LeavesService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       leaves.create(as('RECRUITER'), {
+        leaveTypeId: TYPE,
         startDate: '2026-10-01',
         endDate: '2026-11-01',
         reason: 'x',

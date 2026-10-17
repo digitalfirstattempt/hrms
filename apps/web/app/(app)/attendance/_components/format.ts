@@ -46,3 +46,11 @@ export function dayStatusLabel(day: { status: AttendanceStatus; future: boolean 
   if (day.status === "CHECKED_OUT") return "Present";
   return day.status === "CHECKED_IN" ? "Checked in" : "On leave";
 }
+
+/** What is left of a leave type for the year, in the leave form: "6 of 10 days left in 2026", or that it has no limit. */
+export function balanceLabel(balance: { year: number; allowanceDays: number | null; remainingDays: number | null; leaveType: { paid: boolean } }) {
+  if (balance.allowanceDays === null || balance.remainingDays === null) {
+    return balance.leaveType.paid ? "No yearly limit." : "Unpaid leave, no yearly limit.";
+  }
+  return `${balance.remainingDays} of ${balance.allowanceDays} ${balance.allowanceDays === 1 ? "day" : "days"} left in ${balance.year}.`;
+}

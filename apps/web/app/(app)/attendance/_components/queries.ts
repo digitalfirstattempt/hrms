@@ -7,6 +7,7 @@ export type TodayAttendance = components["schemas"]["TodayAttendanceResponse"];
 export type AttendanceDay = components["schemas"]["AttendanceResponse"];
 export type TeamAttendanceRow = components["schemas"]["TeamAttendanceRow"];
 export type Leave = components["schemas"]["LeaveResponse"];
+export type LeaveBalance = components["schemas"]["LeaveBalanceResponse"];
 export type CreateLeaveBody = components["schemas"]["CreateLeaveDto"];
 export type AttendanceMonth = components["schemas"]["AttendanceMonthResponse"];
 export type AttendanceMonthDay = components["schemas"]["AttendanceMonthDay"];
@@ -69,6 +70,14 @@ export function useLeaves(params: LeaveListParams) {
     queryKey: [ATTENDANCE, "leaves", params],
     queryFn: () => unwrap(api.GET("/leaves", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The caller's yearly balance on every leave type in use (`GET /leaves/balances`, T-419). A handful of types, so one page of 100. */
+export function useLeaveBalances() {
+  return useQuery({
+    queryKey: [ATTENDANCE, "leave-balances"],
+    queryFn: () => unwrap(api.GET("/leaves/balances", { params: { query: { pageSize: 100 } } })),
   });
 }
 

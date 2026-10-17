@@ -40,13 +40,15 @@ function dayDescription(day: AttendanceMonthDay) {
   if (day.late) parts.push(lateLabel(day.lateMinutes) ?? "Late");
   if (day.workedMinutes !== null) parts.push(`worked ${formatMinutes(day.workedMinutes)}`);
   if (day.onLeave && day.status !== "ON_LEAVE") parts.push("on leave");
+  if (day.holiday) parts.push(`holiday, ${day.holiday}`);
+  else if (day.weeklyOff) parts.push("weekly off");
   return parts.join(", ");
 }
 
 /**
  * The caller's month (T-421, D-035): a Monday-first grid, one cell per calendar day, over a summary strip whose
  * totals the API computes from the same days. The month is `?month=YYYY-MM` (this month when absent). A day with
- * no check-in reads "No check-in", never "absent": there is no weekly-off or holiday model yet.
+ * no check-in reads "No check-in", never "absent". Company holidays and weekly offs (T-419, D-078) are only marked on the day.
  */
 export function MonthCalendar({ userId }: { userId: string }) {
   const { get, setParams } = useListParams();
@@ -136,6 +138,7 @@ export function MonthCalendar({ userId }: { userId: string }) {
                         {day.workedMinutes !== null && <span className="tabular text-muted-foreground">{formatMinutes(day.workedMinutes)}</span>}
                         {day.late && <span className="truncate text-warning">Late</span>}
                         {day.onLeave && day.status !== "ON_LEAVE" && <span className="truncate text-warning">Leave</span>}
+                        {day.holiday ? <span className="truncate text-muted-foreground">{day.holiday}</span> : day.weeklyOff && <span className="truncate text-muted-foreground">Off</span>}
                       </span>
                     </button>
                   </li>
@@ -187,6 +190,7 @@ function DayDetail({ day }: { day: AttendanceMonthDay }) {
         <StatusBadge tone={ATTENDANCE_TONE[day.status]}>{dayStatusLabel(day)}</StatusBadge>
         {day.onLeave && day.status !== "ON_LEAVE" && <StatusBadge tone="warning">On leave</StatusBadge>}
         {day.late && <StatusBadge tone="warning">{lateLabel(day.lateMinutes)}</StatusBadge>}
+        {day.holiday ? <StatusBadge tone="neutral">Holiday: {day.holiday}</StatusBadge> : day.weeklyOff && <StatusBadge tone="neutral">Weekly off</StatusBadge>}
       </div>
       {day.checkInAt ? (
         <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">

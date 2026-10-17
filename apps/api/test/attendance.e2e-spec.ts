@@ -10,6 +10,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  leaveFields,
 } from './helpers.js';
 
 /** `minute` moved by `delta` minutes, wrapped to a minute of the day. */
@@ -42,15 +43,20 @@ describe('Attendance and leave (e2e, T-402)', () => {
     return { boss, manager, tl, recruiter, otherTl };
   }
 
+  /** `leaveTypeId` is the seeded 'General' type, set in `beforeAll`. */
   const LEAVE = {
+    leaveTypeId: '',
     startDate: '2030-01-14',
     endDate: '2030-01-15',
     reason: 'Family function',
   };
 
-  /** Asks for leave as `user` and returns its body. */
+  /** Asks for leave as `user` (on the General type unless the body names one) and returns its body. */
   async function askLeave(user: TestUser, body: object = LEAVE) {
-    const res = await post(await sessionFor(user), '/leaves', body);
+    const res = await post(await sessionFor(user), '/leaves', {
+      leaveTypeId: LEAVE.leaveTypeId,
+      ...body,
+    });
     // The body in the message says why, when this fails (T-025).
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     return res.body as { id: string; status: string };
@@ -58,6 +64,9 @@ describe('Attendance and leave (e2e, T-402)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    LEAVE.leaveTypeId = (
+      await leaveFields(prisma, LEAVE.startDate, LEAVE.endDate)
+    ).leaveTypeId;
   });
 
   afterAll(async () => {
@@ -276,11 +285,10 @@ describe('Attendance and leave (e2e, T-402)', () => {
       ],
     ])('refuses %o (400)', async (body, message) => {
       const { recruiter } = await org();
-      const res = await post(
-        await sessionFor(recruiter),
-        '/leaves',
-        body,
-      ).expect(400);
+      const res = await post(await sessionFor(recruiter), '/leaves', {
+        ...body,
+        leaveTypeId: LEAVE.leaveTypeId,
+      }).expect(400);
       expect([res.body.message].flat()).toContain(message);
     });
 

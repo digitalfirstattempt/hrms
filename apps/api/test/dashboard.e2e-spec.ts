@@ -18,6 +18,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  leaveFields,
 } from './helpers.js';
 
 /**
@@ -244,12 +245,13 @@ describe('Dashboard (e2e, T-601)', () => {
       data: { userId: recruiter.id, day: today, checkInAt: now },
     });
     // Leave: the TL asked the Manager for leave; the recruiter asked the TL.
-    const leave = (userId: string) =>
+    const leave = async (userId: string) =>
       prisma.leaveRequest.create({
         data: {
           userId,
           startDate: toDbDate('2031-03-03'),
           endDate: toDbDate('2031-03-04'),
+          ...(await leaveFields(prisma, '2031-03-03', '2031-03-04')),
           reason: 'Family function',
         },
       });

@@ -13,14 +13,26 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { leaveScope } from '../common/data-scope.js';
-import { indiaDay, sentenceDay, toDbDate } from '../common/date-only.js';
+import {
+  fromDbDate,
+  indiaDay,
+  sentenceDay,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
+import { countLeaveDays } from '../leave-policy/working-days.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateLeaveDto } from './dto/create-leave.dto.js';
-import type { LeavePage, LeaveResponse } from './dto/leave.response.js';
+import type {
+  LeaveBalancePage,
+  LeavePage,
+  LeaveResponse,
+} from './dto/leave.response.js';
 import type { ListLeavesQuery } from './dto/list-leaves.query.js';
+import type { PaginationQuery } from '../common/pagination.query.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 /** The person acting, whose name goes in a notification sentence. */
@@ -35,8 +47,12 @@ const LEAVE_SELECT = {
   startDate: true,
   endDate: true,
   reason: true,
+  days: true,
   status: true,
   createdAt: true,
+  leaveType: {
+    select: { id: true, name: true, paid: true, yearlyAllowanceDays: true },
+  },
   user: { select: { ...PERSON_SELECT, reportsToId: true } },
   // Bounded by the status rules: asked, at most one decision, at most one cancel.
   statusChanges: {
@@ -55,6 +71,16 @@ const LEAVE_SELECT = {
 type LeaveRow = Prisma.LeaveRequestGetPayload<{ select: typeof LEAVE_SELECT }>;
 
 const NOT_FOUND = 'This leave request was not found.';
+
+/** A `startDate` filter for the leave that starts in India calendar year `year`. */
+function yearOf(year: number): Prisma.LeaveRequestWhereInput {
+  return {
+    startDate: {
+      gte: toDbDate(`${year}-01-01`),
+      lte: toDbDate(`${year}-12-31`),
+    },
+  };
+}
 
 /**
  * Who may approve or reject leave (T-402, D-033): the person's own manager (one level up the
@@ -83,9 +109,28 @@ export function canCancelLeave(
   return leave.status === 'APPROVED' && leave.startDate > today;
 }
 
-/** Calendar days from `start` to `end`, both included. */
-export function leaveDays(start: Date, end: Date): number {
+/**
+ * Calendar days from `start` to `end`, both included: the span a request covers, bounded by
+ * `MAX_LEAVE_DAYS`. The days it uses are fewer when weekly offs and holidays fall inside it.
+ */
+export function calendarDays(start: Date, end: Date): number {
   return Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1;
+}
+
+/**
+ * The sentence that refuses a request over the yearly allowance, or null when it fits (T-419,
+ * D-078). Only a paid type with an allowance has a cap; unpaid and uncapped types never refuse.
+ */
+export function overBalanceMessage(
+  type: { name: string; paid: boolean; yearlyAllowanceDays: number | null },
+  usedDays: number,
+  askedDays: number,
+  year: number,
+): string | null {
+  if (!type.paid || type.yearlyAllowanceDays === null) return null;
+  if (usedDays + askedDays <= type.yearlyAllowanceDays) return null;
+  const left = Math.max(type.yearlyAllowanceDays - usedDays, 0);
+  return `You have ${left} of ${type.yearlyAllowanceDays} days of ${type.name} left for ${year}, and this leave needs ${askedDays}.`;
 }
 
 /** "14 Oct 2026", or "14 Oct 2026 to 16 Oct 2026" for several days. */
@@ -131,14 +176,18 @@ function toResponse(
   row: LeaveRow,
   today: string,
 ): LeaveResponse {
-  const { user, statusChanges, ...fields } = row;
+  const { user, statusChanges, leaveType, ...fields } = row;
   const startDate = row.startDate.toISOString().slice(0, 10);
   return {
     ...fields,
     person: { id: user.id, name: user.name, role: user.role },
     startDate,
     endDate: row.endDate.toISOString().slice(0, 10),
-    days: leaveDays(row.startDate, row.endDate),
+    leaveType: {
+      id: leaveType.id,
+      name: leaveType.name,
+      paid: leaveType.paid,
+    },
     createdAt: row.createdAt.toISOString(),
     history: statusChanges.map((change) => ({
       ...change,
@@ -156,7 +205,59 @@ function toResponse(
 /** Leave requests with approval one level up and an audit row per change (T-402, D-033). */
 @Injectable()
 export class LeavesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly policy: LeavePolicyService,
+  ) {}
+
+  /**
+   * The caller's yearly balance on every leave type in use, for the India calendar year of `now`
+   * (T-419, D-078): the allowance, the approved days used and what is left (null without a cap).
+   */
+  async balances(
+    caller: Caller,
+    query: PaginationQuery,
+    now = new Date(),
+  ): Promise<LeaveBalancePage> {
+    const year = Number(indiaDay(now).slice(0, 4));
+    const where = { active: true };
+    const [types, total] = await this.prisma.$transaction([
+      this.prisma.leaveType.findMany({
+        where,
+        select: { id: true, name: true, paid: true, yearlyAllowanceDays: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.leaveType.count({ where }),
+    ]);
+    const used = await this.prisma.leaveRequest.groupBy({
+      by: ['leaveTypeId'],
+      where: {
+        userId: caller.id,
+        status: 'APPROVED',
+        leaveTypeId: { in: types.map((t) => t.id) },
+        ...yearOf(year),
+      },
+      _sum: { days: true },
+    });
+    const usedBy = new Map(used.map((u) => [u.leaveTypeId, u._sum.days ?? 0]));
+    return {
+      items: types.map((type) => {
+        const usedDays = usedBy.get(type.id) ?? 0;
+        const cap = type.paid ? type.yearlyAllowanceDays : null;
+        return {
+          leaveType: { id: type.id, name: type.name, paid: type.paid },
+          year,
+          allowanceDays: cap,
+          usedDays,
+          remainingDays: cap === null ? null : Math.max(cap - usedDays, 0),
+        };
+      }),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
 
   async list(
     caller: Caller,
@@ -199,9 +300,12 @@ export class LeavesService {
   }
 
   /**
-   * Asks for leave as `PENDING` and writes the first audit row. 400 for dates in the wrong order
-   * or more than `MAX_LEAVE_DAYS`; 409 when it overlaps the caller's own pending or approved
-   * leave. The caller's row is locked first so two requests at once can't both pass the check.
+   * Asks for leave as `PENDING` and writes the first audit row. 400 for dates in the wrong order,
+   * more than `MAX_LEAVE_DAYS`, across New Year, an unknown or retired leave type, days that are
+   * all weekly offs or holidays, or more days than the type's yearly allowance leaves; 409 when
+   * it overlaps the caller's own pending or approved leave. The days it uses skip weekly offs and
+   * holidays (D-078) and are stored. The caller's row is locked first so two requests at once
+   * can't both pass the checks.
    */
   async create(
     caller: Actor,
@@ -215,14 +319,44 @@ export class LeavesService {
         'The last day must be on or after the first day.',
       );
     }
-    if (leaveDays(start, end) > MAX_LEAVE_DAYS) {
+    if (calendarDays(start, end) > MAX_LEAVE_DAYS) {
       throw new BadRequestException(
         `One request can cover at most ${MAX_LEAVE_DAYS} days. Split longer leave into several requests.`,
+      );
+    }
+    if (dto.startDate.slice(0, 4) !== dto.endDate.slice(0, 4)) {
+      throw new BadRequestException(
+        'Leave can not run across New Year. Ask for each year as its own request.',
       );
     }
     const id = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE.
       await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${caller.id} FOR UPDATE`;
+      const type = await tx.leaveType.findFirst({
+        where: { id: dto.leaveTypeId, active: true },
+        select: { id: true, name: true, paid: true, yearlyAllowanceDays: true },
+      });
+      if (!type) {
+        throw new BadRequestException('Choose a leave type that is in use.');
+      }
+      const days = countLeaveDays(
+        dto.startDate,
+        dto.endDate,
+        await this.policy.rules(dto.startDate, dto.endDate, tx),
+      );
+      if (days === 0) {
+        throw new BadRequestException(
+          `${leaveRange(dto.startDate, dto.endDate)} ${dto.startDate === dto.endDate ? 'is a weekly off or a holiday' : 'are all weekly offs or holidays'}, so there is no leave to ask for.`,
+        );
+      }
+      const year = Number(dto.startDate.slice(0, 4));
+      const over = overBalanceMessage(
+        type,
+        await this.approvedDays(tx, caller.id, type.id, year),
+        days,
+        year,
+      );
+      if (over) throw new BadRequestException(over);
       const overlap = await tx.leaveRequest.findFirst({
         where: {
           userId: caller.id,
@@ -247,6 +381,8 @@ export class LeavesService {
           startDate: start,
           endDate: end,
           reason: dto.reason,
+          leaveTypeId: type.id,
+          days,
           statusChanges: {
             create: {
               fromStatus: null,
@@ -268,7 +404,7 @@ export class LeavesService {
               caller.name,
               dto.startDate,
               dto.endDate,
-              leaveDays(start, end),
+              days,
             ),
           },
         });
@@ -312,7 +448,17 @@ export class LeavesService {
               note,
             ),
           };
-    await this.move(caller, leave, ['PENDING'], to, note, notify);
+    await this.move(
+      caller,
+      leave,
+      ['PENDING'],
+      to,
+      note,
+      notify,
+      to === 'APPROVED'
+        ? (tx) => this.assertWithinBalance(tx, leave)
+        : undefined,
+    );
     return this.findOne(caller, id, now);
   }
 
@@ -399,6 +545,7 @@ export class LeavesService {
       kind: 'LEAVE_DECIDED' | 'LEAVE_CANCELLED';
       message: string;
     },
+    beforeWrite?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<void> {
     if (!allowed.includes(leave.status)) {
       throw new ConflictException(
@@ -406,6 +553,7 @@ export class LeavesService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
+      await beforeWrite?.(tx);
       const { count } = await tx.leaveRequest.updateMany({
         where: { id: leave.id, status: leave.status },
         data: { status: to },
@@ -426,6 +574,40 @@ export class LeavesService {
       });
       if (notify) await tx.notification.create({ data: notify });
     });
+  }
+
+  /** Approved days of one type that start in `year`, for one person. */
+  private async approvedDays(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    leaveTypeId: string,
+    year: number,
+  ): Promise<number> {
+    const { _sum } = await tx.leaveRequest.aggregate({
+      where: { userId, leaveTypeId, status: 'APPROVED', ...yearOf(year) },
+      _sum: { days: true },
+    });
+    return _sum.days ?? 0;
+  }
+
+  /**
+   * Approving must not take the person over the yearly allowance either: two requests asked
+   * while the balance was enough could together be too much. The person's row is locked, as in
+   * `create`, so an approval can't race a request. 409 with the same sentence as the refusal.
+   */
+  private async assertWithinBalance(
+    tx: Prisma.TransactionClient,
+    leave: LeaveRow,
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${leave.user.id} FOR UPDATE`;
+    const year = Number(fromDbDate(leave.startDate).slice(0, 4));
+    const over = overBalanceMessage(
+      leave.leaveType,
+      await this.approvedDays(tx, leave.user.id, leave.leaveType.id, year),
+      leave.days,
+      year,
+    );
+    if (over) throw new ConflictException(over);
   }
 
   /** A leave request in the caller's scope, or 404 (out of scope looks like missing). */

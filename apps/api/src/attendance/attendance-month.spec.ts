@@ -185,4 +185,24 @@ describe('foldMonth', () => {
     expect(summary.daysPresent + summary.daysOnLeave).toBe(3);
     expect(days.filter((x) => x.status === 'NOT_CHECKED_IN')).toHaveLength(28);
   });
+
+  it('marks holidays and weekly offs on the day without changing a status or a total (T-419)', () => {
+    const rules = {
+      weeklyOffs: [0],
+      holidays: new Map([['2026-10-20', 'Deepa day']]),
+    };
+    const plain = foldMonth(range, [], [], today);
+    const marked = foldMonth(range, [], [], today, rules);
+    // 18 Oct 2026 is a Sunday.
+    expect(marked.days[17]).toMatchObject({ weeklyOff: true, holiday: null });
+    expect(marked.days[19]).toMatchObject({
+      weeklyOff: false,
+      holiday: 'Deepa day',
+    });
+    expect(marked.days[0]).toMatchObject({ weeklyOff: false, holiday: null });
+    expect(marked.days.map((d) => d.status)).toEqual(
+      plain.days.map((d) => d.status),
+    );
+    expect(marked.summary).toEqual(plain.summary);
+  });
 });

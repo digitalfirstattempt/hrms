@@ -123,6 +123,14 @@ export class AttendanceMonthDay {
   /** Approved leave covers the day, even when they checked in anyway. */
   @ApiProperty()
   onLeave: boolean;
+
+  /** The holiday's name when the day is a company holiday, else null. Marks the day only; no status or total changes. */
+  @ApiProperty({ type: String, nullable: true })
+  holiday: string | null;
+
+  /** The weekday is a weekly off for everyone. Marks the day only. */
+  @ApiProperty()
+  weeklyOff: boolean;
 }
 
 /** Totals computed from the same `days` the response carries. */

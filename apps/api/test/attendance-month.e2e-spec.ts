@@ -3,7 +3,13 @@ import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+  leaveFields,
+} from './helpers.js';
 
 type Day = { day: string; status: string; onLeave: boolean };
 
@@ -108,6 +114,7 @@ describe('GET /attendance/month (e2e, T-421)', () => {
           userId: recruiter.id,
           startDate: startOf('2031-03-30'),
           endDate: startOf('2031-04-02'),
+          ...(await leaveFields(prisma, '2031-03-30', '2031-04-02')),
           reason: 'Family function',
           status: 'APPROVED',
         },
@@ -115,6 +122,7 @@ describe('GET /attendance/month (e2e, T-421)', () => {
           userId: recruiter.id,
           startDate: startOf('2031-04-10'),
           endDate: startOf('2031-04-11'),
+          ...(await leaveFields(prisma, '2031-04-10', '2031-04-11')),
           reason: 'Doctor',
           status: 'PENDING',
         },

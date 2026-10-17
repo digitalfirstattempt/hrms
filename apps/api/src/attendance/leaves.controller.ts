@@ -22,7 +22,12 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { CreateLeaveDto } from './dto/create-leave.dto.js';
 import { LeaveNoteDto, RejectLeaveDto } from './dto/decide-leave.dto.js';
-import { LeavePage, LeaveResponse } from './dto/leave.response.js';
+import {
+  LeaveBalancePage,
+  LeavePage,
+  LeaveResponse,
+} from './dto/leave.response.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { ListLeavesQuery } from './dto/list-leaves.query.js';
 import { LeavesService } from './leaves.service.js';
 
@@ -42,6 +47,15 @@ export class LeavesController {
     @Query() query: ListLeavesQuery,
   ): Promise<LeavePage> {
     return this.leaves.list(user, query);
+  }
+
+  @Get('balances')
+  @ApiOkResponse({ type: LeaveBalancePage })
+  balances(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<LeaveBalancePage> {
+    return this.leaves.balances(user, query);
   }
 
   @Post()

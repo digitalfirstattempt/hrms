@@ -58,7 +58,7 @@ function LeaveDetail({ leave, onDone }: { leave: Leave; onDone: () => void }) {
           {leave.endDate !== leave.startDate && ` – ${formatBusinessDay(leave.endDate)}`}
         </SheetTitle>
         <SheetDescription>
-          {leave.person.name} · {ROLE_LABEL[leave.person.role]} · {leave.days} {leave.days === 1 ? "day" : "days"}
+          {leave.person.name} · {ROLE_LABEL[leave.person.role]} · {leave.leaveType.name}{leave.leaveType.paid ? "" : " (unpaid)"} · {leave.days} {leave.days === 1 ? "day" : "days"}
         </SheetDescription>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">
