@@ -7,11 +7,13 @@ import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { todayInIndia } from "@/lib/datetime";
-import { leaveCode } from "./format";
-import { useCreateLeave } from "./queries";
+import { balanceLabel, leaveCode } from "./format";
+import { useCreateLeave, useLeaveBalances } from "./queries";
 
 /** "Ask for leave" in a right-hand sheet. It stays pending until the person's manager (or the Owner) decides. */
 export function LeaveFormSheet({ open, onOpenChange, onDone }: { open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
@@ -20,7 +22,7 @@ export function LeaveFormSheet({ open, onOpenChange, onDone }: { open: boolean; 
       <SheetContent className="overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle>Ask for leave</SheetTitle>
-          <SheetDescription>Whole days, first and last included, up to {MAX_LEAVE_DAYS} at a time. Your manager approves it.</SheetDescription>
+          <SheetDescription>Whole days, first and last included, up to {MAX_LEAVE_DAYS} at a time. Weekly offs and holidays are not counted. Your manager approves it.</SheetDescription>
         </SheetHeader>
         {open && (
           <LeaveForm
@@ -38,6 +40,11 @@ export function LeaveFormSheet({ open, onOpenChange, onDone }: { open: boolean; 
 
 function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const create = useCreateLeave();
+  const balances = useLeaveBalances();
+  const [typeId, setTypeId] = useState<string | null>(null);
+  // One leave type in use is chosen for the person; with several they pick.
+  const types = balances.data?.items ?? [];
+  const chosen = types.find((b) => b.leaveType.id === (typeId ?? (types.length === 1 ? types[0].leaveType.id : ""))) ?? null;
   const [start, setStart] = useState(todayInIndia());
   const [end, setEnd] = useState(start);
   const [endError, setEndError] = useState<string | null>(null);
@@ -48,9 +55,9 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
     // `YYYY-MM-DD` strings compare in date order.
     const badEnd = end < start;
     setEndError(badEnd ? "The last day must be on or after the first day." : null);
-    if (badEnd) return;
+    if (badEnd || !chosen) return;
     create.mutate(
-      { startDate: start, endDate: end, reason },
+      { leaveTypeId: chosen.leaveType.id, startDate: start, endDate: end, reason },
       {
         onSuccess: (leave) => {
           toast.success(`Leave ${leaveCode(leave.code)} sent for approval.`);
@@ -63,6 +70,31 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
   return (
     <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+        <Field
+          id="leaveTypeId"
+          label="Leave type"
+          required
+          hint={chosen ? balanceLabel(chosen) : undefined}
+          error={balances.isSuccess && types.length === 0 ? "No leave type is in use yet. Ask the Owner to add one in Settings." : balances.isError ? "Could not load the leave types. Close and try again." : null}
+        >
+          {balances.isPending ? (
+            <Skeleton className="h-9" />
+          ) : (
+            <Select value={chosen?.leaveType.id ?? ""} onValueChange={setTypeId}>
+              <SelectTrigger id="leaveTypeId" className="w-full">
+                <SelectValue placeholder="Choose a leave type" />
+              </SelectTrigger>
+              <SelectContent>
+                {types.map((b) => (
+                  <SelectItem key={b.leaveType.id} value={b.leaveType.id}>
+                    {b.leaveType.name}
+                    {b.leaveType.paid ? "" : " (unpaid)"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="startDate" label="First day" required>
             <Input
@@ -100,7 +132,7 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" disabled={create.isPending}>
+        <Button type="submit" disabled={create.isPending || !chosen}>
           {create.isPending ? "Sending…" : "Ask for leave"}
         </Button>
       </SheetFooter>

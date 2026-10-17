@@ -24,6 +24,18 @@ export class LeaveStatusChangeResponse {
   createdAt: string;
 }
 
+/** The leave type a request or balance is about. */
+export class LeaveTypeSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  paid: boolean;
+}
+
 /** A leave request in the list, and the body of every leave route. */
 export class LeaveResponse {
   @ApiProperty({ format: 'uuid' })
@@ -44,7 +56,10 @@ export class LeaveResponse {
   @ApiProperty({ type: String, format: 'date' })
   endDate: string;
 
-  /** Calendar days from first to last, both included. */
+  @ApiProperty({ type: LeaveTypeSummary })
+  leaveType: LeaveTypeSummary;
+
+  /** Leave days it uses: first to last, both included, minus weekly offs and holidays, counted when it was asked. */
   @ApiProperty()
   days: number;
 
@@ -73,6 +88,42 @@ export class LeaveResponse {
 export class LeavePage implements Page<LeaveResponse> {
   @ApiProperty({ type: [LeaveResponse] })
   items: LeaveResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** The caller's yearly balance on one leave type. */
+export class LeaveBalanceResponse {
+  @ApiProperty({ type: LeaveTypeSummary })
+  leaveType: LeaveTypeSummary;
+
+  /** The India calendar year the numbers are for. */
+  @ApiProperty()
+  year: number;
+
+  /** Days allowed per year; null = no cap (always null on an unpaid type). */
+  @ApiProperty({ type: Number, nullable: true })
+  allowanceDays: number | null;
+
+  /** Approved days that start this year. */
+  @ApiProperty()
+  usedDays: number;
+
+  /** Allowance minus used, never below 0; null without a cap. */
+  @ApiProperty({ type: Number, nullable: true })
+  remainingDays: number | null;
+}
+
+export class LeaveBalancePage implements Page<LeaveBalanceResponse> {
+  @ApiProperty({ type: [LeaveBalanceResponse] })
+  items: LeaveBalanceResponse[];
 
   @ApiProperty()
   total: number;

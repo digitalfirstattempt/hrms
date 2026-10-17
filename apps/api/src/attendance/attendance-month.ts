@@ -1,5 +1,7 @@
 import type { AttendanceStatus } from '@fa/shared';
 import { addDays, fromDbDate, monthEndOf } from '../common/date-only.js';
+import type { DayRules } from '../leave-policy/working-days.js';
+import { weekdayOf } from '../leave-policy/working-days.js';
 import { attendanceStatus, isLate, workedMinutes } from './attendance-day.js';
 
 /** One calendar month: first and last day and every day between, `YYYY-MM-DD`. */
@@ -40,6 +42,10 @@ export interface MonthDay {
   checkOutAt: string | null;
   workedMinutes: number | null;
   onLeave: boolean;
+  /** The holiday's name when the day is a company holiday (T-419), else null. */
+  holiday: string | null;
+  /** The day of the week is a weekly off for everyone (T-419). */
+  weeklyOff: boolean;
 }
 
 export interface MonthSummary {
@@ -57,14 +63,16 @@ export interface MonthSummary {
  * - on leave = approved leave and no check-in (`status` ON_LEAVE); `onLeave` is true on both;
  * - late = present with `isLate`; open = checked in, no check-out yet;
  * - hours = sum of `workedMinutes` over days with a check-out (no break deduction).
- * A day with nothing is NOT_CHECKED_IN, never counted as absent (no weekly-off or holiday model,
- * T-419). `today` is the India business day: later days are `future`.
+ * A day with nothing is NOT_CHECKED_IN, never counted as absent. Holidays and weekly offs (T-419,
+ * D-078) only mark the day (`holiday`, `weeklyOff`); they change no status and no total.
+ * `today` is the India business day: later days are `future`.
  */
 export function foldMonth(
   range: MonthRange,
   records: MonthRecord[],
   leaves: MonthLeave[],
   today: string,
+  rules: DayRules = { weeklyOffs: [], holidays: new Map() },
 ): { days: MonthDay[]; summary: MonthSummary } {
   const byDay = new Map(records.map((r) => [fromDbDate(r.day), r]));
   const spans = leaves.map((l) => [
@@ -86,6 +94,8 @@ export function foldMonth(
         ? workedMinutes(record.checkInAt, record.checkOutAt)
         : null,
       onLeave,
+      holiday: rules.holidays.get(day) ?? null,
+      weeklyOff: rules.weeklyOffs.includes(weekdayOf(day)),
     };
   });
   const present = days.filter((d) => d.checkInAt !== null);

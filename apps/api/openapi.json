@@ -4802,6 +4802,59 @@
         ]
       }
     },
+    "/leaves/balances": {
+      "get": {
+        "operationId": "LeavesController_balances",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalancePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Leaves"
+        ]
+      }
+    },
     "/leaves/{id}/approve": {
       "post": {
         "operationId": "LeavesController_approve",
@@ -4949,6 +5002,352 @@
         },
         "tags": [
           "Leaves"
+        ]
+      }
+    },
+    "/leave-policy/types": {
+      "get": {
+        "operationId": "LeavePolicyController_listTypes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveTypePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      },
+      "post": {
+        "operationId": "LeavePolicyController_createType",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeaveTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveTypeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or allowance."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "409": {
+            "description": "The name is taken."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/types/{id}": {
+      "patch": {
+        "operationId": "LeavePolicyController_updateType",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLeaveTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveTypeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or allowance."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "404": {
+            "description": "No such leave type."
+          },
+          "409": {
+            "description": "The name is taken."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/holidays": {
+      "get": {
+        "operationId": "LeavePolicyController_listHolidays",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 2000,
+              "maximum": 2100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolidayPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      },
+      "post": {
+        "operationId": "LeavePolicyController_createHoliday",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHolidayDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolidayResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date or name."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "409": {
+            "description": "The date is already a holiday."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/holidays/{id}": {
+      "delete": {
+        "operationId": "LeavePolicyController_deleteHoliday",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "404": {
+            "description": "No such holiday."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/weekly-offs": {
+      "get": {
+        "operationId": "LeavePolicyController_weeklyOffs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      },
+      "put": {
+        "operationId": "LeavePolicyController_setWeeklyOffs",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWeeklyOffsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid days."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
         ]
       }
     },
@@ -12156,6 +12555,13 @@
           },
           "onLeave": {
             "type": "boolean"
+          },
+          "holiday": {
+            "type": "string",
+            "nullable": true
+          },
+          "weeklyOff": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12167,7 +12573,9 @@
           "checkInAt",
           "checkOutAt",
           "workedMinutes",
-          "onLeave"
+          "onLeave",
+          "holiday",
+          "weeklyOff"
         ]
       },
       "AttendanceMonthSummary": {
@@ -12291,6 +12699,26 @@
           "pageSize"
         ]
       },
+      "LeaveTypeSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "paid"
+        ]
+      },
       "LeaveStatusChangeResponse": {
         "type": "object",
         "properties": {
@@ -12359,6 +12787,9 @@
             "type": "string",
             "format": "date"
           },
+          "leaveType": {
+            "$ref": "#/components/schemas/LeaveTypeSummary"
+          },
           "days": {
             "type": "number"
           },
@@ -12397,6 +12828,7 @@
           "person",
           "startDate",
           "endDate",
+          "leaveType",
           "days",
           "reason",
           "status",
@@ -12432,9 +12864,69 @@
           "pageSize"
         ]
       },
+      "LeaveBalanceResponse": {
+        "type": "object",
+        "properties": {
+          "leaveType": {
+            "$ref": "#/components/schemas/LeaveTypeSummary"
+          },
+          "year": {
+            "type": "number"
+          },
+          "allowanceDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "usedDays": {
+            "type": "number"
+          },
+          "remainingDays": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "leaveType",
+          "year",
+          "allowanceDays",
+          "usedDays",
+          "remainingDays"
+        ]
+      },
+      "LeaveBalancePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaveBalanceResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
       "CreateLeaveDto": {
         "type": "object",
         "properties": {
+          "leaveTypeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A leave type in use (`GET /leaves/balances`)."
+          },
           "startDate": {
             "type": "string",
             "format": "date",
@@ -12451,6 +12943,7 @@
           }
         },
         "required": [
+          "leaveTypeId",
           "startDate",
           "endDate",
           "reason"
@@ -12475,6 +12968,219 @@
         },
         "required": [
           "note"
+        ]
+      },
+      "LeaveTypeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "yearlyAllowanceDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "paid",
+          "yearlyAllowanceDays",
+          "active"
+        ]
+      },
+      "LeaveTypePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaveTypeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateLeaveTypeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Casual leave"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "yearlyAllowanceDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 366,
+            "description": "Days per India calendar year; empty for no cap."
+          }
+        },
+        "required": [
+          "name",
+          "paid"
+        ]
+      },
+      "UpdateLeaveTypeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "yearlyAllowanceDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 366
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Off keeps old requests and hides it from new ones."
+          }
+        }
+      },
+      "HolidayResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "name"
+        ]
+      },
+      "HolidayPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HolidayResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateHolidayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-20"
+          },
+          "name": {
+            "type": "string",
+            "example": "Diwali"
+          }
+        },
+        "required": [
+          "date",
+          "name"
+        ]
+      },
+      "WeeklyOffsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "updatedAt",
+          "updatedBy"
+        ]
+      },
+      "SetWeeklyOffsDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "example": [
+              0
+            ],
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 6,
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "days"
         ]
       },
       "DashboardPeriods": {

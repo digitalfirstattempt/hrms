@@ -49,6 +49,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  leaveFields,
 } from './helpers.js';
 
 /** A random Indian mobile number in its stored form (10 digits). */
@@ -652,6 +653,7 @@ describe('Data scope role matrix (e2e)', () => {
             userId,
             startDate: DAY_DATE,
             endDate: DAY_DATE,
+            ...(await leaveFields(prisma, DAY, DAY)),
             reason: `Deepa leave ${label} ${TAG}`,
           },
         })

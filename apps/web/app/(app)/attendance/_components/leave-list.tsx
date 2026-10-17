@@ -61,6 +61,7 @@ export function LeaveList({ lead }: { lead: boolean }) {
               <TableRow>
                 {view === "decide" && <TableHead className="text-overline uppercase">Person</TableHead>}
                 <TableHead className="text-overline uppercase">Dates</TableHead>
+                <TableHead className="text-overline uppercase">Type</TableHead>
                 <TableHead className="text-overline text-right uppercase">Days</TableHead>
                 <TableHead className="text-overline uppercase">Reason</TableHead>
                 <TableHead className="text-overline uppercase">Status</TableHead>
@@ -84,6 +85,10 @@ export function LeaveList({ lead }: { lead: boolean }) {
                       {leave.endDate !== leave.startDate && ` – ${formatBusinessDay(leave.endDate)}`}
                     </span>
                     <span className="block font-mono text-xs text-muted-foreground">{leaveCode(leave.code)}</span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {leave.leaveType.name}
+                    {!leave.leaveType.paid && <span className="block text-xs text-muted-foreground">Unpaid</span>}
                   </TableCell>
                   <TableCell className="tabular text-right">{leave.days}</TableCell>
                   <TableCell className="max-w-xs truncate">{leave.reason}</TableCell>

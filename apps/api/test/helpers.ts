@@ -172,3 +172,31 @@ export async function changeBehindLock(
   );
   return response!;
 }
+
+/**
+ * The `leaveTypeId` and `days` a leave row needs when a spec writes one straight to the database
+ * (T-419): the seeded 'General' type (made here if a test database lacks it), and the calendar
+ * days from `startDate` to `endDate` (`YYYY-MM-DD`), which is how rows predating T-419 count.
+ */
+export async function leaveFields(
+  prisma: PrismaService,
+  startDate: string,
+  endDate: string,
+): Promise<{ leaveTypeId: string; days: number }> {
+  const type =
+    (await prisma.leaveType.findFirst({
+      where: { name: 'General' },
+      select: { id: true },
+    })) ??
+    (await prisma.leaveType.create({
+      data: { name: 'General' },
+      select: { id: true },
+    }));
+  const days =
+    Math.round(
+      (Date.parse(`${endDate}T00:00:00Z`) -
+        Date.parse(`${startDate}T00:00:00Z`)) /
+        86_400_000,
+    ) + 1;
+  return { leaveTypeId: type.id, days };
+}

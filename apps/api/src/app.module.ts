@@ -8,6 +8,7 @@ import { CandidatesModule } from './candidates/candidates.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { RequestedWithMiddleware } from './common/requested-with.middleware.js';
 import { CompanySettingsModule } from './company-settings/company-settings.module.js';
+import { LeavePolicyModule } from './leave-policy/leave-policy.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
@@ -57,6 +58,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     InterviewsModule,
     JoiningsModule,
     CompanySettingsModule,
+    LeavePolicyModule,
     AppSettingsModule,
     InvoicesModule,
     PaymentsModule,

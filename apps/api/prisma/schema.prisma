@@ -187,6 +187,8 @@ model User {
   companySettingsEdits   CompanySettings[]             @relation("CompanySettingsUpdatedBy")
   appSettingEdits        AppSetting[]                  @relation("AppSettingUpdatedBy")
   appSettingChanges      AppSettingChange[]            @relation("AppSettingChangeBy")
+  leavePolicyEdits       LeavePolicy[]                 @relation("LeavePolicyUpdatedBy")
+  leavePolicyChanges     LeavePolicyChange[]           @relation("LeavePolicyChangeBy")
   paymentsRecorded       Payment[]                     @relation("PaymentRecordedBy")
   paymentsReversed       PaymentReversal[]             @relation("PaymentReversedBy")
   ownedLeads             Lead[]                        @relation("LeadOwner")
@@ -1115,19 +1117,102 @@ model LeaveRequest {
   startDate DateTime    @db.Date
   endDate   DateTime    @db.Date
   reason    String
+  /// Which leave type it draws on (T-419, D-078). Existing requests belong to the seeded 'General' type.
+  leaveTypeId String
+  /// Leave days it uses: calendar days from first to last minus weekly offs and holidays, counted when it was asked
+  /// and never recounted, so a later policy change leaves history alone. CHECK: 1 to 31.
+  days      Int
   /// Every change writes a `leave_status_changes` row in the same transaction.
   status    LeaveStatus @default(PENDING)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
 
   user          User                @relation("LeaveRequester", fields: [userId], references: [id])
+  leaveType     LeaveType           @relation(fields: [leaveTypeId], references: [id])
   statusChanges LeaveStatusChange[]
 
   @@index([userId])
+  @@index([leaveTypeId])
   @@index([status])
   @@index([startDate])
   @@index([endDate])
   @@map("leave_requests")
+}
+
+/// A kind of leave the Owner defines in Settings (T-419, D-078): paid or unpaid, with an optional yearly allowance in
+/// days. Never deleted (requests point at it): turn `active` off. Only a paid type can have an allowance (CHECK); no
+/// allowance means no cap. Names are unique ignoring case (unique index on lower("name"), in the migration).
+model LeaveType {
+  id                  String   @id @default(uuid())
+  name                String
+  paid                Boolean  @default(true)
+  /// Days a person may take per India calendar year; null = no cap. CHECK: null, or 1 to 366 on a paid type.
+  yearlyAllowanceDays Int?
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  leaves LeaveRequest[]
+
+  @@map("leave_types")
+}
+
+/// A company holiday (T-419, D-078): a business date, unique. Leave day counts skip it. Deleting one never changes a
+/// request already counted. Every create and delete writes a `leave_policy_changes` row.
+model Holiday {
+  id        String   @id @default(uuid())
+  date      DateTime @unique @db.Date
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("holidays")
+}
+
+/// The days of the week that are off for everyone (T-419, D-078), one row for the agency (unique `singleton`, like
+/// `company_settings`). 0 = Sunday to 6 = Saturday. No row means Sunday only. CHECK: 0 to 6, at least one working day.
+model LeavePolicy {
+  id            String   @id @default(uuid())
+  /// Always true.
+  singleton     Boolean  @unique @default(true)
+  weeklyOffDays Int[]
+  updatedById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  updatedBy User @relation("LeavePolicyUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("leave_policy")
+}
+
+enum LeavePolicySubject {
+  LEAVE_TYPE
+  HOLIDAY
+  WEEKLY_OFF
+}
+
+/// Audit of the leave policy (T-419, D-078): one row per Owner edit of a leave type, holiday or the weekly offs. `fromValue`
+/// is null when the thing did not exist before (created), `toValue` null when it is gone (a holiday deleted). Never
+/// updated or deleted.
+model LeavePolicyChange {
+  id          String             @id @default(uuid())
+  subject     LeavePolicySubject
+  /// The leave type or holiday id; null for the weekly offs.
+  subjectId   String?
+  /// What the Owner sees: the type's name, the holiday's date and name, or "Weekly offs".
+  label       String
+  fromValue   Json?
+  toValue     Json?
+  changedById String
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  changedBy User @relation("LeavePolicyChangeBy", fields: [changedById], references: [id])
+
+  @@index([subject, createdAt])
+  @@index([changedById])
+  @@map("leave_policy_changes")
 }
 
 /// Audit log of a leave request: asked (from null), approved, rejected or cancelled; who, when, why.

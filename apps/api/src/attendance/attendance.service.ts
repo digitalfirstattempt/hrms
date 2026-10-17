@@ -27,6 +27,7 @@ import {
   lateMinutes,
   workedMinutes,
 } from './attendance-day.js';
+import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { foldMonth, monthRange } from './attendance-month.js';
 import type {
   AttendanceMonthResponse,
@@ -130,7 +131,10 @@ function approvedLeaveOn(day: Date): Prisma.LeaveRequestWhereInput {
  */
 @Injectable()
 export class AttendanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly policy: LeavePolicyService,
+  ) {}
 
   /**
    * The caller's day: shift, status and the row, for the check-in / check-out buttons. With no row
@@ -385,7 +389,14 @@ export class AttendanceService {
         take: 40,
       }),
     ]);
-    const { days, summary } = foldMonth(range, records, leaves, indiaDay(now));
+    const rules = await this.policy.rules(range.first, range.last);
+    const { days, summary } = foldMonth(
+      range,
+      records,
+      leaves,
+      indiaDay(now),
+      rules,
+    );
     return { month: query.month, person, days, summary };
   }
 
