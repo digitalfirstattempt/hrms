@@ -7,6 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -223,7 +224,10 @@ describe('EmployeesService rules', () => {
       user: { findFirst, create, update },
       $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
     } as unknown as PrismaService;
-    service = new EmployeesService(prisma);
+    service = new EmployeesService(
+      prisma,
+      { get: vi.fn() } as unknown as AppSettingsService,
+    );
   });
 
   it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
@@ -636,9 +640,11 @@ describe('EmployeesService.setSalary (T-406)', () => {
   let lockRow: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
   let logChange: ReturnType<typeof vi.fn>;
+  let rule: ReturnType<typeof vi.fn>;
   let service: EmployeesService;
 
   beforeEach(() => {
+    rule = vi.fn().mockResolvedValue('belowManager');
     lockRow = vi.fn();
     update = vi.fn().mockResolvedValue({
       id: id(5),
@@ -655,11 +661,13 @@ describe('EmployeesService.setSalary (T-406)', () => {
     const prisma = {
       $transaction: (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
     } as unknown as PrismaService;
-    service = new EmployeesService(prisma);
+    service = new EmployeesService(prisma, {
+      get: rule,
+    } as unknown as AppSettingsService);
   });
 
   it('sets the salary and logs who changed it, from and to', async () => {
-    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_000_000 }]);
+    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_000_000, role: 'RECRUITER' }]);
     const res = await service.setSalary(ACCOUNTS, id(5), {
       salaryPaise: 3_500_000,
     });
@@ -678,7 +686,7 @@ describe('EmployeesService.setSalary (T-406)', () => {
   });
 
   it('logs nothing when the amount is unchanged', async () => {
-    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_500_000 }]);
+    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_500_000, role: 'RECRUITER' }]);
     await service.setSalary(BOSS, id(5), { salaryPaise: 3_500_000 });
     expect(logChange).not.toHaveBeenCalled();
   });
@@ -697,10 +705,45 @@ describe('EmployeesService.setSalary (T-406)', () => {
     ).rejects.toThrow(
       new BadRequestException("You can't change your own salary."),
     );
-    lockRow.mockResolvedValueOnce([{ salaryPaise: null }]);
+    lockRow.mockResolvedValueOnce([{ salaryPaise: null, role: 'BOSS' }]);
     await service.setSalary(BOSS, BOSS.id, { salaryPaise: 1 });
     expect(update).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['belowManager', 'BOSS', false],
+    ['belowManager', 'MANAGER', false],
+    ['belowManager', 'TL', true],
+    ['belowManager', 'ACCOUNTS', true],
+    ['all', 'BOSS', true],
+    ['all', 'MANAGER', true],
+    ['none', 'RECRUITER', false],
+  ])(
+    'with rule %s, Accounts setting a %s salary is allowed: %s',
+    async (setting, targetRole, allowed) => {
+      rule.mockResolvedValue(setting);
+      lockRow.mockResolvedValueOnce([{ salaryPaise: null, role: targetRole }]);
+      const call = service.setSalary(ACCOUNTS, id(5), { salaryPaise: 1 });
+      if (allowed) {
+        await call;
+        expect(update).toHaveBeenCalledTimes(1);
+      } else {
+        await expect(call).rejects.toThrow(ForbiddenException);
+        expect(update).not.toHaveBeenCalled();
+        expect(logChange).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each(['belowManager', 'all', 'none'])(
+    'the Owner may set a Manager salary with rule %s',
+    async (setting) => {
+      rule.mockResolvedValue(setting);
+      lockRow.mockResolvedValueOnce([{ salaryPaise: null, role: 'MANAGER' }]);
+      await service.setSalary(BOSS, id(5), { salaryPaise: 1 });
+      expect(update).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe('EmployeesService.orgTree limit', () => {
@@ -718,7 +761,10 @@ describe('EmployeesService.orgTree limit', () => {
     const prisma = {
       user: { findMany: vi.fn().mockResolvedValue(rows) },
     } as unknown as PrismaService;
-    const service = new EmployeesService(prisma);
+    const service = new EmployeesService(
+      prisma,
+      { get: vi.fn() } as unknown as AppSettingsService,
+    );
 
     await expect(service.orgTree()).rejects.toThrow(
       new UnprocessableEntityException(

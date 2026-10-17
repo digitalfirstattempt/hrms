@@ -11,6 +11,7 @@ import {
   canAssignRole,
   canManage,
   canSeeSalary,
+  canSetSalaryOf,
   isManager,
   isOwner,
   REPORTS_TO,
@@ -19,6 +20,7 @@ import {
   ROLES,
   type Role,
 } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { hashPassword } from '../auth/password.js';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
@@ -45,6 +47,7 @@ import type {
   OrgNode,
 } from './dto/employee.response.js';
 import type { ListEmployeesQuery } from './dto/list-employees.query.js';
+import type { SalaryRuleResponse } from './dto/salary-rule.response.js';
 import type { SetSalaryDto } from './dto/set-salary.dto.js';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 
@@ -231,7 +234,10 @@ function assertCanAssignRole(caller: Caller, role: Role) {
 export class EmployeesService {
   private readonly logger = new Logger(EmployeesService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
 
   /** The directory: active people, everyone can read it. */
   async list(caller: Caller, query: ListEmployeesQuery): Promise<EmployeePage> {
@@ -604,10 +610,18 @@ export class EmployeesService {
     }
   }
 
+  /** The Owner's rule for Accounts, for the web app to hide the control (T-111, D-073). */
+  async salaryRule(): Promise<SalaryRuleResponse> {
+    return {
+      accountsMayTarget: await this.settings.get('salary.accountsMayTarget'),
+    };
+  }
+
   /**
    * Sets or clears an active person's salary and logs the change (`salary_changes`), in one
    * transaction. Only `SALARY_ROLES` reach this (`@Roles` on the route). Everyone but the Owner is
-   * refused their own salary, so Accounts can't raise their own pay.
+   * refused their own salary, so Accounts can't raise their own pay. Whose salary Accounts may set
+   * is the Owner's `salary.accountsMayTarget` rule (T-111, D-073); outside it is a 403.
    */
   async setSalary(
     caller: Caller,
@@ -617,14 +631,22 @@ export class EmployeesService {
     if (id === caller.id && !isOwner(caller.role)) {
       throw new BadRequestException("You can't change your own salary.");
     }
+    const rule = await this.settings.get('salary.accountsMayTarget');
     return this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise log the
       // same `fromPaise` twice and the audit chain would not line up.
-      const [current] = await tx.$queryRaw<{ salaryPaise: number | null }[]>`
-        SELECT "salaryPaise" FROM "users"
+      const [current] = await tx.$queryRaw<
+        { salaryPaise: number | null; role: Role }[]
+      >`
+        SELECT "salaryPaise", "role" FROM "users"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!current) throw new NotFoundException('This person was not found.');
+      if (!canSetSalaryOf(caller.role, current.role, rule)) {
+        throw new ForbiddenException(
+          "You can't set this person's salary. Ask the Owner.",
+        );
+      }
       const row = await tx.user.update({
         where: { id },
         data: { salaryPaise: dto.salaryPaise },

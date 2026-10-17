@@ -953,6 +953,68 @@ describe('Employees (e2e)', () => {
       ]);
     });
 
+    describe('who Accounts may target (T-111, D-073)', () => {
+      const KEY = 'salary.accountsMayTarget';
+      const setRule = async (owner: TestUser, value: string) =>
+        http()
+          .put(`/api/v1/settings/app/${KEY}`)
+          .set('Cookie', await sessionFor(owner))
+          .set('X-Requested-With', 'fetch')
+          .send({ value })
+          .expect(200);
+      const changeRows = () =>
+        prisma.appSettingChange.count({ where: { settingKey: KEY } });
+
+      afterEach(async () => {
+        await prisma.appSettingChange.deleteMany({
+          where: { settingKey: KEY },
+        });
+        await prisma.appSetting.deleteMany({ where: { key: KEY } });
+      });
+
+      it("by default Accounts get 403 on the Owner's and a Manager's salary, 200 on a Team Lead's", async () => {
+        const { boss, manager, tlA } = await branch();
+        const cookie = await sessionFor(await createDeepa('ACCOUNTS', boss.id));
+        await setSalary(cookie, boss.id, { salaryPaise: 100 }).expect(403);
+        await setSalary(cookie, manager.id, { salaryPaise: 100 }).expect(403);
+        await setSalary(cookie, tlA.id, { salaryPaise: 100 }).expect(200);
+        const rows = await prisma.user.findMany({
+          where: { id: { in: [boss.id, manager.id] } },
+          select: { salaryPaise: true },
+        });
+        expect(rows).toEqual([{ salaryPaise: null }, { salaryPaise: null }]);
+      });
+
+      it("the Owner changing the rule changes the outcome and writes one change row", async () => {
+        const { boss, manager } = await branch();
+        const cookie = await sessionFor(await createDeepa('ACCOUNTS', boss.id));
+        await setSalary(cookie, manager.id, { salaryPaise: 100 }).expect(403);
+
+        await setRule(boss, 'all');
+        expect(await changeRows()).toBe(1);
+        await setSalary(cookie, manager.id, { salaryPaise: 100 }).expect(200);
+
+        await setRule(boss, 'none');
+        expect(await changeRows()).toBe(2);
+        await setSalary(cookie, manager.id, { salaryPaise: 200 }).expect(403);
+      });
+
+      it('GET /employees/salary-rule shows the rule to the Owner and Accounts, 403 to others', async () => {
+        const { boss, manager } = await branch();
+        const read = async (user: TestUser) =>
+          http()
+            .get('/api/v1/employees/salary-rule')
+            .set('Cookie', await sessionFor(user));
+        const accounts = await createDeepa('ACCOUNTS', boss.id);
+        expect((await read(accounts)).body).toEqual({
+          accountsMayTarget: 'belowManager',
+        });
+        await setRule(boss, 'none');
+        expect((await read(boss)).body).toEqual({ accountsMayTarget: 'none' });
+        await read(manager).then((r) => expect(r.status).toBe(403));
+      });
+    });
+
     it.each<Role>(['MANAGER', 'TL', 'RECRUITER'])(
       'a %s gets 403 on PATCH /employees/:id/salary',
       async (role) => {

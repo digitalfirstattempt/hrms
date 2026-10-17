@@ -31,6 +31,15 @@ export function useOrgTree() {
   });
 }
 
+/** The Owner's rule for whose salary Accounts may set (`GET /employees/salary-rule`, T-111, D-073). Owner and Accounts only. */
+export function useSalaryRule(enabled: boolean) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "salary-rule"],
+    queryFn: () => unwrap(api.GET("/employees/salary-rule")),
+    enabled,
+  });
+}
+
 /** One page of a person's role, line and archive log, newest first (`GET /employees/:id/changes`, D-060). */
 export function useEmployeeChanges(id: string, page: number) {
   return useQuery({

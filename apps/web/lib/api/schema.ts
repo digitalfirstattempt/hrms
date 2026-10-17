@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/employees/salary-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeesController_salaryRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/employees/{id}": {
         parameters: {
             query?: never;
@@ -254,6 +270,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["EmployeeDocumentsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AppSettingsController_getAll"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/app/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AppSettingsController_set"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1412,38 +1460,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/settings/app": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AppSettingsController_getAll"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app/{key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["AppSettingsController_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/invoices": {
         parameters: {
             query?: never;
@@ -2007,6 +2023,13 @@ export interface components {
             designation: string | null;
             reports: components["schemas"]["OrgNode"][];
         };
+        SalaryRuleResponse: {
+            /**
+             * @description Whose salary Accounts may set: everyone, everyone except the Owner and Managers, or no one.
+             * @enum {string}
+             */
+            accountsMayTarget: "all" | "belowManager" | "none";
+        };
         EmployeeResponse: {
             /** Format: uuid */
             id: string;
@@ -2134,6 +2157,24 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        AppSettingUpdatedBy: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        AppSettingResponse: {
+            /** @example payslip.selfService */
+            key: string;
+            /** @description A boolean, a whole number or a string, by the key’s definition. The default when never set. */
+            value: boolean | number | string;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["AppSettingUpdatedBy"] | null;
+        };
+        UpdateAppSettingDto: {
+            /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
+            value: boolean | number | string;
         };
         Object: Record<string, never>;
         RequirementClientSummary: {
@@ -3393,24 +3434,6 @@ export interface components {
             /** @example Maharashtra */
             state: string;
         };
-        AppSettingUpdatedBy: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        AppSettingResponse: {
-            /** @example payslip.selfService */
-            key: string;
-            /** @description A boolean, a whole number or a string, by the key’s definition. The default when never set. */
-            value: boolean | number | string;
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["AppSettingUpdatedBy"] | null;
-        };
-        UpdateAppSettingDto: {
-            /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
-            value: boolean | number | string;
-        };
         InvoiceClient: {
             /** Format: uuid */
             id: string;
@@ -4274,6 +4297,32 @@ export interface operations {
             };
         };
     };
+    EmployeesController_salaryRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryRuleResponse"];
+                };
+            };
+            /** @description Only the Owner and Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     EmployeesController_findOne: {
         parameters: {
             query?: never;
@@ -4618,6 +4667,78 @@ export interface operations {
                 content?: never;
             };
             /** @description No such person or document, or already archived. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppSettingsController_getAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingResponse"][];
+                };
+            };
+            /** @description Only the Owner reads the settings. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppSettingsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAppSettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingResponse"];
+                };
+            };
+            /** @description The value does not fit this setting. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes the settings. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No setting has this key. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7738,78 +7859,6 @@ export interface operations {
             };
             /** @description Only the Owner sets them. */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AppSettingsController_getAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppSettingResponse"][];
-                };
-            };
-            /** @description Only the Owner reads the settings. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AppSettingsController_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAppSettingDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppSettingResponse"];
-                };
-            };
-            /** @description The value does not fit this setting. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner changes the settings. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No setting has this key. */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

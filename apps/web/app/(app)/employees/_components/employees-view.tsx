@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canManage, canSeeSalary, findNavItem, isOwner } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canManage, canSeeSalary, canSetSalaryOf, findNavItem, isOwner } from "@fa/shared";
 import { Lock, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -16,7 +16,7 @@ import { MoveRecruiterDialog } from "./move-recruiter-dialog";
 import { editableIds } from "./org";
 import { OrgTree } from "./org-tree";
 import { SalaryDialog } from "./salary-dialog";
-import { useOrgTree, type Employee } from "./queries";
+import { useOrgTree, useSalaryRule, type Employee } from "./queries";
 
 const VIEWS = ["directory", "tree"] as const;
 type View = (typeof VIEWS)[number];
@@ -38,6 +38,7 @@ export function EmployeesView() {
   const editable = useMemo(() => editableIds(tree, me), [tree, me]);
   const mayManage = canManage(me.role);
   const salaryRole = canSeeSalary(me.role);
+  const salaryRule = useSalaryRule(salaryRole).data?.accountsMayTarget;
 
   const [sheet, setSheet] = useState<{ open: boolean; employee?: Employee }>({ open: false });
   const [moving, setMoving] = useState<Employee | null>(null);
@@ -79,8 +80,12 @@ export function EmployeesView() {
             onEdit={(employee) => setSheet({ open: true, employee })}
             onMove={setMoving}
             showSalary={salaryRole}
-            // Only the Owner may set their own salary (D-014).
-            canSetSalary={(employee) => salaryRole && (employee.id !== me.id || isOwner(me.role))}
+            // Only the Owner may set their own salary (D-014); Accounts follow the Owner's rule until it loads (D-073).
+            canSetSalary={(employee) =>
+              salaryRole &&
+              (employee.id !== me.id || isOwner(me.role)) &&
+              (isOwner(me.role) || (salaryRule !== undefined && canSetSalaryOf(me.role, employee.role, salaryRule)))
+            }
             onSetSalary={setSalaryFor}
           />
         </TabsContent>

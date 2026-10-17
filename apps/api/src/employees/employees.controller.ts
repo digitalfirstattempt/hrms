@@ -30,6 +30,7 @@ import {
   OrgNode,
 } from './dto/employee.response.js';
 import { ListEmployeesQuery } from './dto/list-employees.query.js';
+import { SalaryRuleResponse } from './dto/salary-rule.response.js';
 import { SetSalaryDto } from './dto/set-salary.dto.js';
 import { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 import { EmployeesService } from './employees.service.js';
@@ -57,6 +58,15 @@ export class EmployeesController {
   @ApiOkResponse({ type: [OrgNode] })
   orgTree(): Promise<OrgNode[]> {
     return this.employees.orgTree();
+  }
+
+  /** What the web app needs to hide "Set salary" the rule forbids (T-111, D-073); the API still enforces it. */
+  @Get('salary-rule')
+  @Roles(...SALARY_ROLES)
+  @ApiOkResponse({ type: SalaryRuleResponse })
+  @ApiForbiddenResponse({ description: 'Only the Owner and Accounts.' })
+  salaryRule(): Promise<SalaryRuleResponse> {
+    return this.employees.salaryRule();
   }
 
   @Get(':id')

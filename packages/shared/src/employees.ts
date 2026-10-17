@@ -24,6 +24,20 @@ export const PAYMENT_FREQUENCY_LABEL: Record<PaymentFrequency, string> = {
  */
 export const SALARY_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
 
+/** The `salary.accountsMayTarget` values (T-111, D-073). */
+export type SalaryTargetRule = "all" | "belowManager" | "none";
+
+/**
+ * Whether `caller` may set the salary of a person with `targetRole` under the Owner's rule (T-111,
+ * D-073). The Owner always may; Accounts follow the rule; no other role sets salary. Not about
+ * "your own salary": that is refused to everyone but the Owner, separately.
+ */
+export function canSetSalaryOf(caller: Role, targetRole: Role, rule: SalaryTargetRule): boolean {
+  if (caller === "BOSS") return true;
+  if (caller !== "ACCOUNTS" || rule === "none") return false;
+  return rule === "all" || (targetRole !== "BOSS" && targetRole !== "MANAGER");
+}
+
 export function canSeeSalary(role: Role): boolean {
   return SALARY_ROLES.some((r) => r === role);
 }
