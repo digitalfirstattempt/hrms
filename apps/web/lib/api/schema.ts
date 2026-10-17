@@ -3894,6 +3894,7 @@ export interface components {
             pageSize: number;
             /** @example 2026-10 */
             month: string;
+            teamLeadsRanked: boolean;
         };
         MyPerformanceResponse: {
             /** @example 2026-10 */
@@ -8971,6 +8972,8 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 month?: string;
+                /** @description TL ranks team leads separately; 403 unless the Owner turned that on. */
+                role?: "RECRUITER" | "TL";
             };
             header?: never;
             path?: never;
@@ -8988,6 +8991,13 @@ export interface operations {
             };
             /** @description The month is not valid. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Team leads asked for, but they are not ranked. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9016,6 +9026,13 @@ export interface operations {
             };
             /** @description The month is not valid. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A team lead, while team leads have no targets or rank. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

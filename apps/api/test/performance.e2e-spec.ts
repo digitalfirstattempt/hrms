@@ -32,6 +32,8 @@ import {
  * recruiter's submissions (and of their moves to Joined in the stage log) in the month, and the
  * data scope of each role holds for targets, the leaderboard and rewards.
  */
+const TL_SETTING = 'performance.teamLeadTargets';
+
 describe('Performance (e2e, T-405)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -257,6 +259,12 @@ describe('Performance (e2e, T-405)', () => {
     });
     await prisma.performanceTarget.deleteMany({
       where: { userId: { in: userIds } },
+    });
+    await prisma.appSettingChange.deleteMany({
+      where: { settingKey: TL_SETTING, changedById: { in: userIds } },
+    });
+    await prisma.appSetting.deleteMany({
+      where: { key: TL_SETTING, updatedById: { in: userIds } },
     });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -890,6 +898,171 @@ describe('Performance (e2e, T-405)', () => {
         (await grant(fx.boss, outsider, { month: nextMonth })).status,
       ).toBe(400);
       expect(await kinds(outsider)).toEqual([]);
+    });
+  });
+
+  /**
+   * Team leads behind the Owner's setting (T-431, D-074). Last in the file: it flips the one
+   * global setting on and back off, and the "off" cases above must not see it on.
+   */
+  describe('team leads (setting performance.teamLeadTargets)', () => {
+    const setTl = (user: TestUser, on: boolean) =>
+      send('put', user, `/settings/app/${TL_SETTING}`, { value: on });
+    const changeCount = () =>
+      prisma.appSettingChange.count({
+        where: { settingKey: TL_SETTING, changedById: fx.boss.id },
+      });
+    const target = (user: TestUser, tl: TestUser, extra = {}) =>
+      send('put', user, '/performance/targets', {
+        userId: tl.id,
+        month: thisMonth,
+        submissionsTarget: 30,
+        joiningsTarget: 3,
+        ...extra,
+      });
+
+    afterAll(async () => {
+      await setTl(fx.boss, false);
+    });
+
+    it('changes nothing while the setting is off', async () => {
+      const page = await leaderboard(fx.boss, { q: run });
+      expect(page.teamLeadsRanked).toBe(false);
+      expect((await get(fx.tl, '/performance/me')).status).toBe(403);
+      for (const user of [fx.boss, fx.manager]) {
+        expect(
+          (await get(user, '/performance/leaderboard', { role: 'TL' })).status,
+        ).toBe(403);
+      }
+      expect((await target(fx.boss, fx.tl)).status).toBe(404);
+      expect((await target(fx.manager, fx.tl)).status).toBe(404);
+    });
+
+    it('is one audit row per real flip', async () => {
+      expect(await changeCount()).toBe(0);
+      expect((await setTl(fx.boss, true)).status).toBe(200);
+      expect(await changeCount()).toBe(1);
+      expect((await setTl(fx.boss, true)).status).toBe(200);
+      expect(await changeCount()).toBe(1);
+      const row = await prisma.appSettingChange.findFirstOrThrow({
+        where: { settingKey: TL_SETTING, changedById: fx.boss.id },
+      });
+      expect(row).toMatchObject({ fromValue: false, toValue: true });
+    });
+
+    it('gives a team lead their own month and rank among their manager’s team leads', async () => {
+      await submit(fx.tl);
+      await submit(fx.tl, { stage: 'JOINED', joinedAt: now });
+      await submit(fx.otherTl);
+      const res = await get(fx.tl, '/performance/me');
+      expect(res.status).toBe(200);
+      expect(res.body as MyPerformanceResponse).toMatchObject({
+        month: thisMonth,
+        ...(await directCounts(fx.tl, thisMonth)),
+        submissions: 2,
+        joinings: 1,
+        rank: 1,
+        outOf: 2, // the TL and otherTl; thirdTl reports to another Manager
+      });
+      expect((await get(fx.otherTl, '/performance/me')).body).toMatchObject({
+        rank: 2,
+        outOf: 2,
+      });
+      // Recruiters' own view is unchanged, and the others still have none.
+      expect((await get(fx.ann, '/performance/me')).body).toMatchObject({
+        outOf: await prisma.user.count({
+          where: { role: 'RECRUITER', archivedAt: null, reportsToId: fx.tl.id },
+        }),
+      });
+      for (const user of [fx.boss, fx.manager, fx.accounts]) {
+        expect((await get(user, '/performance/me')).status).toBe(403);
+      }
+    });
+
+    it('ranks team leads in their own list by scope, and leaves the recruiter ranking alone', async () => {
+      const page = (user: TestUser) =>
+        get(user, '/performance/leaderboard', {
+          role: 'TL',
+          q: run,
+          pageSize: 100,
+        });
+      const byBoss = (await page(fx.boss)).body as LeaderboardPage;
+      expect(byBoss.teamLeadsRanked).toBe(true);
+      expect(byBoss.items.map((r) => r.userId).sort()).toEqual(
+        [fx.tl.id, fx.otherTl.id, fx.thirdTl.id].sort(),
+      );
+      expect(rowOf(byBoss, fx.tl)).toMatchObject({
+        rank: 1,
+        submissions: 2,
+        joinings: 1,
+      });
+      const byManager = (await page(fx.manager)).body as LeaderboardPage;
+      expect(byManager.items.map((r) => r.userId).sort()).toEqual(
+        [fx.tl.id, fx.otherTl.id].sort(),
+      );
+      // A TL reads their own month, not a list; a recruiter and Accounts get nothing.
+      for (const user of [fx.tl, fx.ann, fx.accounts]) {
+        expect((await page(user)).status, user.role).toBe(403);
+      }
+      expect(
+        (await get(fx.boss, '/performance/leaderboard', { role: 'MANAGER' }))
+          .status,
+      ).toBe(400);
+
+      // The recruiter list has no team lead and the same numbers as with the setting off.
+      const recruiters = await leaderboard(fx.boss, { q: run });
+      expect(recruiters.items.map((r) => r.userId)).not.toContain(fx.tl.id);
+      expect(rowOf(recruiters, fx.ann)).toMatchObject({
+        submissions: 3,
+        joinings: 1,
+      });
+      expect(rowOf(recruiters, fx.cara)).toMatchObject({
+        submissions: 2,
+        joinings: 2,
+      });
+    });
+
+    it('lets only the Owner and the team lead’s Manager set a team lead’s targets', async () => {
+      expect((await target(fx.boss, fx.tl)).status).toBe(200);
+      const byManager = await target(fx.manager, fx.tl, {
+        submissionsTarget: 35,
+      });
+      expect(byManager.status).toBe(200);
+      expect((byManager.body as TargetResponse).setBy.id).toBe(fx.manager.id);
+      expect((await target(fx.manager, fx.thirdTl)).status).toBe(404);
+      expect((await target(fx.otherManager, fx.tl)).status).toBe(404);
+      // A TL never sets a team lead's targets, their own included.
+      expect((await target(fx.tl, fx.tl)).status).toBe(404);
+      expect((await target(fx.tl, fx.otherTl)).status).toBe(404);
+      expect((await target(fx.ann, fx.tl)).status).toBe(403);
+      // Recruiters' targets work as before.
+      expect((await target(fx.tl, fx.ann)).status).toBe(200);
+
+      const mine = (await get(fx.tl, '/performance/me'))
+        .body as MyPerformanceResponse;
+      expect(mine).toMatchObject({
+        submissionsTarget: 35,
+        joiningsTarget: 3,
+      });
+      const row = rowOf(
+        (await get(fx.boss, '/performance/leaderboard', {
+          role: 'TL',
+          q: run,
+          pageSize: 100,
+        }).then((r) => r.body)) as LeaderboardPage,
+        fx.tl,
+      );
+      expect(row).toMatchObject({ submissionsTarget: 35, joiningsTarget: 3 });
+    });
+
+    it('goes back to recruiters only when turned off', async () => {
+      expect((await setTl(fx.boss, false)).status).toBe(200);
+      expect(await changeCount()).toBe(2);
+      expect((await get(fx.tl, '/performance/me')).status).toBe(403);
+      expect(
+        (await get(fx.boss, '/performance/leaderboard', { role: 'TL' })).status,
+      ).toBe(403);
+      expect((await target(fx.boss, fx.tl)).status).toBe(404);
     });
   });
 });

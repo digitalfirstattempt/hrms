@@ -13,6 +13,7 @@ import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
@@ -40,7 +41,8 @@ import { RewardsService } from './rewards.service.js';
 
 /**
  * Performance (T-405, D-055). Roles follow the Performance `NavItem` (Owner, Manager, TL,
- * Recruiter; Accounts has none). The leaderboard and targets are for the people who run a team
+ * Recruiter; Accounts has none). With the `performance.teamLeadTargets` setting on (T-431, D-074) a TL also
+ * reads `me`. The leaderboard and targets are for the people who run a team
  * (`TARGET_WRITE_ROLES`), a recruiter reads only their own month, and rewards are given by the
  * Owner and Managers (`REWARD_WRITE_ROLES`). Rows follow `peopleScope` and `rewardScope`.
  */
@@ -56,6 +58,9 @@ export class PerformanceController {
   @Roles('BOSS', 'MANAGER', 'TL')
   @ApiOkResponse({ type: LeaderboardPage })
   @ApiBadRequestResponse({ description: 'The month is not valid.' })
+  @ApiForbiddenResponse({
+    description: 'Team leads asked for, but they are not ranked.',
+  })
   leaderboard(
     @CurrentUser() user: SessionUser,
     @Query() query: LeaderboardQuery,
@@ -64,8 +69,11 @@ export class PerformanceController {
   }
 
   @Get('me')
-  @Roles('RECRUITER')
+  @Roles('RECRUITER', 'TL')
   @ApiOkResponse({ type: MyPerformanceResponse })
+  @ApiForbiddenResponse({
+    description: 'A team lead, while team leads have no targets or rank.',
+  })
   @ApiBadRequestResponse({ description: 'The month is not valid.' })
   mine(
     @CurrentUser() user: SessionUser,

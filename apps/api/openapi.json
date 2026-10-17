@@ -7131,6 +7131,20 @@
               "example": "2026-10",
               "type": "string"
             }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "description": "TL ranks team leads separately; 403 unless the Owner turned that on.",
+            "schema": {
+              "default": "RECRUITER",
+              "type": "string",
+              "enum": [
+                "RECRUITER",
+                "TL"
+              ]
+            }
           }
         ],
         "responses": {
@@ -7146,6 +7160,9 @@
           },
           "400": {
             "description": "The month is not valid."
+          },
+          "403": {
+            "description": "Team leads asked for, but they are not ranked."
           }
         },
         "tags": [
@@ -7180,6 +7197,9 @@
           },
           "400": {
             "description": "The month is not valid."
+          },
+          "403": {
+            "description": "A team lead, while team leads have no targets or rank."
           }
         },
         "tags": [
@@ -14531,6 +14551,9 @@
           "month": {
             "type": "string",
             "example": "2026-10"
+          },
+          "teamLeadsRanked": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -14538,7 +14561,8 @@
           "total",
           "page",
           "pageSize",
-          "month"
+          "month",
+          "teamLeadsRanked"
         ]
       },
       "MyPerformanceResponse": {

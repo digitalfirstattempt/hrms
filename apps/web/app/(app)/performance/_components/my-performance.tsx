@@ -8,10 +8,10 @@ import { rankText } from "./format";
 import { TargetMeter } from "./target-meter";
 
 /**
- * A recruiter's own month (T-405, D-055): submissions and joinings against their targets, and where they stand among
+ * A recruiter's (or, with the Owner's setting on, a team lead's, T-431) own month (T-405, D-055): submissions and joinings against their targets, and where they stand among
  * the recruiters of their team lead. Colleagues' names and numbers never reach the page.
  */
-export function MyPerformance({ month }: { month: string }) {
+export function MyPerformance({ month, role }: { month: string; role: "RECRUITER" | "TL" }) {
   const { data, isPending, error } = useMyPerformance(month);
 
   if (error) return <LoadError error={error} />;
@@ -44,7 +44,7 @@ export function MyPerformance({ month }: { month: string }) {
         <CardContent className="grid gap-2 p-4">
           <p className="text-xs font-medium text-muted-foreground">Your rank</p>
           <p className="tabular text-2xl font-semibold tracking-tight">{rankText(data.rank, data.outOf)}</p>
-          <p className="text-xs text-muted-foreground">Among the recruiters who report to your team lead, by joinings then submissions.</p>
+          <p className="text-xs text-muted-foreground">{role === "TL" ? "Among the team leads who report to your manager" : "Among the recruiters who report to your team lead"}, by joinings then submissions.</p>
         </CardContent>
       </Card>
     </div>

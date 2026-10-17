@@ -1,6 +1,6 @@
 import { MONTH_PATTERN } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 const MONTH_MESSAGE = 'Enter the month as YYYY-MM.';
@@ -13,12 +13,25 @@ export class MyPerformanceQuery {
   month?: string;
 }
 
-/** `GET /performance/leaderboard`: one month, paged. `q` matches the recruiter's name; ranks stay the whole group's. */
+/** Who a leaderboard ranks. Team leads need the `performance.teamLeadTargets` setting (T-431, D-074). */
+export const RANKED_ROLES = ['RECRUITER', 'TL'] as const;
+
+/** `GET /performance/leaderboard`: one month, paged. `q` matches the person's name; ranks stay the whole group's. */
 export class LeaderboardQuery extends PaginationQuery {
   @ApiPropertyOptional({ type: String, example: '2026-10' })
   @IsOptional()
   @Matches(MONTH_PATTERN, { message: MONTH_MESSAGE })
   month?: string;
+
+  @ApiPropertyOptional({
+    enum: RANKED_ROLES,
+    default: 'RECRUITER',
+    description:
+      'TL ranks team leads separately; 403 unless the Owner turned that on.',
+  })
+  @IsOptional()
+  @IsIn(RANKED_ROLES, { message: 'Choose recruiters or team leads.' })
+  role?: (typeof RANKED_ROLES)[number];
 }
 
 /** `GET /performance/rewards`: `q` matches the title or the recipient's name. */

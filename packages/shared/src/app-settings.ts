@@ -36,7 +36,15 @@ export type SettingDefinition = {
  * `AppSettingsService.get("payslip.selfService")`: the value's type follows the definition.
  * Never rename or reuse a key: stored values and audit rows are keyed by it.
  */
-export const APP_SETTINGS = {} as const satisfies Record<string, SettingDefinition>;
+export const APP_SETTINGS = {
+  "performance.teamLeadTargets": {
+    type: "boolean",
+    default: false,
+    label: "Team leads get targets, a rank and My performance",
+    description:
+      "When off, only recruiters have monthly targets and a rank (D-055). When on, the Owner and Managers can set a Team Lead's targets, Team Leads are ranked in their own list (recruiter ranks do not change) and each Team Lead sees their own month.",
+  },
+} as const satisfies Record<string, SettingDefinition>;
 
 /** `area.name`, camelCase: the shape every registered key has. */
 export const APP_SETTING_KEY_PATTERN = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;

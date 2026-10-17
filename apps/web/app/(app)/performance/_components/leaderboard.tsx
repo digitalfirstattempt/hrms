@@ -18,22 +18,26 @@ import { TargetSheet } from "./target-sheet";
 
 /**
  * One month's leaderboard (T-405, D-055): the recruiters the caller may see, ranked by joinings then submissions, with
- * their targets. The API counts and ranks; this only shows. Targets can be set for this month and later.
+ * their targets. The API counts and ranks; this only shows. Targets can be set for this month and later. `role` "TL" is
+ * the separate team lead list the Owner's setting turns on (T-431, D-074).
  */
 export function Leaderboard({
+  role,
   month,
   q,
   page,
   onSearch,
   onPage,
 }: {
+  role: "RECRUITER" | "TL";
   month: string;
   q: string;
   page: number;
   onSearch: (q: string) => void;
   onPage: (page: number) => void;
 }) {
-  const { data, isPending, error, isFetching } = useLeaderboard({ month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const person = role === "TL" ? "team lead" : "recruiter";
+  const { data, isPending, error, isFetching } = useLeaderboard({ role, month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, onPage);
   const [editing, setEditing] = useState<LeaderboardRow | null>(null);
   const canSetForMonth = month >= currentMonthInIndia();
@@ -49,7 +53,7 @@ export function Leaderboard({
         className="relative w-full sm:max-w-xs"
       >
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input key={q} name="q" defaultValue={q} placeholder="Search recruiter" aria-label="Search recruiters" className="pl-8" />
+        <Input key={q} name="q" defaultValue={q} placeholder={`Search ${person}`} aria-label={`Search ${person}s`} className="pl-8" />
       </form>
 
       {error ? (
@@ -63,8 +67,8 @@ export function Leaderboard({
       ) : data.items.length === 0 ? (
         <EmptyState
           icon={Trophy}
-          title={q ? "No recruiter matches your search" : "No recruiters to rank yet"}
-          hint={q ? "Try a different name." : "Recruiters in your team appear here once they are added under you."}
+          title={q ? `No ${person} matches your search` : `No ${person}s to rank yet`}
+          hint={q ? "Try a different name." : `${role === "TL" ? "Team leads" : "Recruiters"} in your team appear here once they are added under you.`}
         />
       ) : (
         <div className="rounded-xl border bg-card">
@@ -72,8 +76,8 @@ export function Leaderboard({
             <TableHeader>
               <TableRow>
                 <TableHead className="w-16 text-overline uppercase">Rank</TableHead>
-                <TableHead className="text-overline uppercase">Recruiter</TableHead>
-                <TableHead className="text-overline uppercase">Team lead</TableHead>
+                <TableHead className="text-overline uppercase">{role === "TL" ? "Team lead" : "Recruiter"}</TableHead>
+                <TableHead className="text-overline uppercase">{role === "TL" ? "Manager" : "Team lead"}</TableHead>
                 <TableHead className="text-overline uppercase">Submissions</TableHead>
                 <TableHead className="text-overline uppercase">Joinings</TableHead>
                 {canSetForMonth && (
