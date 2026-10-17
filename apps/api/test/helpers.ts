@@ -38,15 +38,23 @@ let hash: Promise<string> | undefined;
  * Without an explicit listen, supertest does `listen(0)` on `::` for every request and then calls
  * 127.0.0.1; macOS can hand out a port another process holds on 127.0.0.1, and that process
  * answers instead (a stray 400). `controllers` adds test-only routes next to `AppModule`, so
- * `openapi.json` does not change. The app is also what `createDeepa` and `sessionFor` use.
+ * `openapi.json` does not change. `overrides` swaps a provider for a fixed value (the app-settings
+ * spec gives the service its own keys, T-740). The app is also what `createDeepa` and `sessionFor` use.
  */
 export async function bootApp(
-  options: { controllers?: Type<unknown>[] } = {},
+  options: {
+    controllers?: Type<unknown>[];
+    overrides?: { provide: string; useValue: unknown }[];
+  } = {},
 ): Promise<{ app: INestApplication; prisma: PrismaService }> {
-  const moduleFixture = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports: [AppModule],
     controllers: options.controllers ?? [],
-  }).compile();
+  });
+  for (const { provide, useValue } of options.overrides ?? []) {
+    builder.overrideProvider(provide).useValue(useValue);
+  }
+  const moduleFixture = await builder.compile();
   const created = moduleFixture.createNestApplication();
   configureApp(created);
   await created.listen(0, '127.0.0.1');

@@ -1,0 +1,77 @@
+import type { Role } from "./roles.js";
+
+/** Who reads and changes the admin-configurable settings (T-740, D-072): the Owner only. */
+export const APP_SETTINGS_ROLES = ["BOSS"] as const satisfies readonly Role[];
+
+export function canManageAppSettings(role: Role): boolean {
+  return APP_SETTINGS_ROLES.some((r) => r === role);
+}
+
+/** What one setting is: its kind, default and the words the Configuration screen shows. */
+export type SettingDefinition = {
+  label: string;
+  description: string;
+} & (
+  | { type: "boolean"; default: boolean }
+  | { type: "integer"; default: number; min: number; max: number }
+  | {
+      type: "choice";
+      default: string;
+      options: readonly { value: string; label: string }[];
+    });
+
+/**
+ * The admin-configurable settings (T-740, D-072): the one list of keys, their kind and their default.
+ * A key with no row in `app_settings` is at its default here. The API checks every write against its
+ * definition and the web app renders the Configuration section from it, so neither copies a key.
+ *
+ * A task that needs a setting adds ONE entry, in alphabetical order, nothing else in this file:
+ *   "payslip.selfService": {
+ *     type: "boolean",
+ *     default: false,
+ *     label: "Staff can open their own payslips",
+ *     description: "When off, only the Owner and Accounts see payslips.",
+ *   },
+ * Keys are `area.name` in camelCase (checked by the spec). Read one in the API with
+ * `AppSettingsService.get("payslip.selfService")`: the value's type follows the definition.
+ * Never rename or reuse a key: stored values and audit rows are keyed by it.
+ */
+export const APP_SETTINGS = {} as const satisfies Record<string, SettingDefinition>;
+
+/** `area.name`, camelCase: the shape every registered key has. */
+export const APP_SETTING_KEY_PATTERN = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
+
+export type AppSettingKey = keyof typeof APP_SETTINGS;
+
+type ValueOf<D extends SettingDefinition> = D extends { type: "boolean" }
+  ? boolean
+  : D extends { type: "integer" }
+    ? number
+    : D extends { type: "choice"; options: readonly { value: infer V }[] }
+      ? V
+      : never;
+
+/** The value type of one key: `boolean`, `number`, or the union of a choice's option values. */
+export type AppSettingValue<K extends AppSettingKey = AppSettingKey> = ValueOf<
+  (typeof APP_SETTINGS)[K]
+>;
+
+export function isAppSettingKey(key: string): key is AppSettingKey {
+  return Object.hasOwn(APP_SETTINGS, key);
+}
+
+/** `null` when `value` is valid for the definition, else the sentence to show the Owner. */
+export function settingValueError(def: SettingDefinition, value: unknown): string | null {
+  switch (def.type) {
+    case "boolean":
+      return typeof value === "boolean" ? null : "Choose on or off.";
+    case "integer":
+      return typeof value === "number" && Number.isInteger(value) && value >= def.min && value <= def.max
+        ? null
+        : `Enter a whole number from ${def.min} to ${def.max}.`;
+    case "choice":
+      return typeof value === "string" && def.options.some((o) => o.value === value)
+        ? null
+        : `Choose one of: ${def.options.map((o) => o.label).join(", ")}.`;
+  }
+}

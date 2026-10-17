@@ -1,0 +1,46 @@
+import { Body, Controller, Get, Param, Put } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { APP_SETTINGS_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { AppSettingsService } from './app-settings.service.js';
+import { AppSettingResponse } from './dto/app-setting.response.js';
+import { UpdateAppSettingDto } from './dto/update-app-setting.dto.js';
+
+/**
+ * Admin-configurable settings (T-740, D-072). Owner only, read and write. One set for the whole
+ * agency, so nothing is row-scoped.
+ */
+@Controller('settings/app')
+@Roles(...APP_SETTINGS_ROLES)
+export class AppSettingsController {
+  constructor(private readonly settings: AppSettingsService) {}
+
+  @Get()
+  @ApiOkResponse({ type: AppSettingResponse, isArray: true })
+  @ApiForbiddenResponse({ description: 'Only the Owner reads the settings.' })
+  getAll(): Promise<AppSettingResponse[]> {
+    return this.settings.getAll();
+  }
+
+  @Put(':key')
+  @ApiOkResponse({ type: AppSettingResponse })
+  @ApiBadRequestResponse({
+    description: 'The value does not fit this setting.',
+  })
+  @ApiForbiddenResponse({ description: 'Only the Owner changes the settings.' })
+  @ApiNotFoundResponse({ description: 'No setting has this key.' })
+  set(
+    @CurrentUser() user: SessionUser,
+    @Param('key') key: string,
+    @Body() body: UpdateAppSettingDto,
+  ): Promise<AppSettingResponse> {
+    return this.settings.set(user, key, body.value);
+  }
+}

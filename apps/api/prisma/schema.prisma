@@ -185,6 +185,8 @@ model User {
   createdInvoices        Invoice[]                     @relation("InvoiceCreatedBy")
   invoicesVoided         InvoiceVoid[]                 @relation("InvoiceVoidedBy")
   companySettingsEdits   CompanySettings[]             @relation("CompanySettingsUpdatedBy")
+  appSettingEdits        AppSetting[]                  @relation("AppSettingUpdatedBy")
+  appSettingChanges      AppSettingChange[]            @relation("AppSettingChangeBy")
   paymentsRecorded       Payment[]                     @relation("PaymentRecordedBy")
   paymentsReversed       PaymentReversal[]             @relation("PaymentReversedBy")
   ownedLeads             Lead[]                        @relation("LeadOwner")
@@ -1172,6 +1174,41 @@ model CompanySettings {
 
   @@index([updatedById])
   @@map("company_settings")
+}
+
+/// One admin-configurable setting (T-740, D-072): `key` is a key of `APP_SETTINGS` in `@fa/shared`, `value` the Owner's
+/// choice (a JSON boolean, number or string, checked against that key's definition on every read and write). A key with
+/// no row is at its registry default. Written only by `AppSettingsService.set`, always with an `app_setting_changes` row.
+model AppSetting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Json
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User @relation("AppSettingUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("app_settings")
+}
+
+/// Audit of `app_settings` (T-740, D-072): one row per write that really changed a value. `fromValue` is the value in
+/// force before (the registry default when the key had never been set), `toValue` the new one. Never updated or deleted.
+model AppSettingChange {
+  id          String   @id @default(uuid())
+  settingKey  String
+  fromValue   Json
+  toValue     Json
+  changedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  changedBy User @relation("AppSettingChangeBy", fields: [changedById], references: [id])
+
+  @@index([settingKey, createdAt])
+  @@index([changedById])
+  @@map("app_setting_changes")
 }
 
 /// A tax invoice to one client for one or more joinings (T-501, D-038). Amounts are integer paise and
