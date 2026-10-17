@@ -5,6 +5,7 @@ import { ModulePlaceholderBody } from "@/components/patterns/module-placeholder-
 import { PageHeader } from "@/components/patterns/page-header";
 import { useCurrentUser } from "@/lib/session";
 import { ConfigurationSection } from "./configuration-section";
+import { DeductionsSection } from "./deductions-section";
 
 /** The Settings page. Only the Owner has anything on it yet (Configuration); everyone else sees the module's placeholder. */
 export function SettingsView() {
@@ -14,6 +15,9 @@ export function SettingsView() {
     <>
       <PageHeader title="Settings" description="Choose how the agency's rules work. A change applies at once and is logged." />
       <ConfigurationSection />
+      <div className="mt-10">
+        <DeductionsSection />
+      </div>
     </>
   );
 }

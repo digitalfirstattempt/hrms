@@ -90,8 +90,31 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
   texts.push({ x: left, y, size: 10, text: 'Gross salary' });
   texts.push({ x: amountX, y, size: 10, text: formatInr(payslip.grossPaise) });
   y -= 20;
-  texts.push({ x: left, y, size: 10, text: 'Deductions' });
-  texts.push({ x: amountX, y, size: 10, text: formatInr(0) });
+  if (payslip.deductions.length > 0) {
+    y -= 8;
+    texts.push({ x: left, y, size: 10, text: 'Deductions', bold: true });
+    y -= 20;
+    for (const line of payslip.deductions) {
+      texts.push({ x: left, y, size: 10, text: line.name });
+      texts.push({
+        x: amountX,
+        y,
+        size: 10,
+        text: `- ${formatInr(line.amountPaise)}`,
+      });
+      y -= 18;
+    }
+    texts.push({ x: left, y, size: 10, text: 'Total deductions' });
+    texts.push({
+      x: amountX,
+      y,
+      size: 10,
+      text: `- ${formatInr(payslip.deductionsPaise)}`,
+    });
+  } else {
+    texts.push({ x: left, y, size: 10, text: 'Deductions' });
+    texts.push({ x: amountX, y, size: 10, text: formatInr(0) });
+  }
   y -= 12;
   rule(y);
   y -= 22;
@@ -100,7 +123,7 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
     x: amountX,
     y,
     size: 12,
-    text: formatInr(payslip.grossPaise),
+    text: formatInr(payslip.netPaise),
     bold: true,
   });
 

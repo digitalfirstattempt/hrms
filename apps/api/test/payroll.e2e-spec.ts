@@ -21,6 +21,11 @@ const MONTH_DATE = new Date('2001-01-01T00:00:00.000Z');
 /** The void tests (T-507) run payroll for their own month, so they don't change the one above. */
 const VOID_MONTH = '2001-03';
 const VOID_MONTH_DATE = new Date('2001-03-01T00:00:00.000Z');
+/** The deduction tests (T-505, D-077) run payroll for their own months. */
+const DED_MONTH = '2001-05';
+const DED_MONTH_DATE = new Date('2001-05-01T00:00:00.000Z');
+const NEG_MONTH = '2001-06';
+const NEG_MONTH_DATE = new Date('2001-06-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -35,12 +40,14 @@ describe('Payroll (e2e)', () => {
       .set('X-Requested-With', 'fetch')
       .send(body);
     // Payslips the run wrote for other spec files' people go at once, so their cleanup isn't blocked.
-    await prisma.payslip.deleteMany({
-      where: {
-        month: { in: [MONTH_DATE, VOID_MONTH_DATE] },
-        userId: { notIn: userIds },
+    const others = {
+      month: {
+        in: [MONTH_DATE, VOID_MONTH_DATE, DED_MONTH_DATE, NEG_MONTH_DATE],
       },
-    });
+      userId: { notIn: userIds },
+    };
+    await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
+    await prisma.payslip.deleteMany({ where: others });
     return res;
   }
 
@@ -89,10 +96,16 @@ describe('Payroll (e2e)', () => {
     await prisma.payslipVoid.deleteMany({
       where: { voidedById: { in: userIds } },
     });
-    await prisma.payslip.deleteMany({
-      where: {
-        OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
-      },
+    const mine = {
+      OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
+    };
+    await prisma.payslipDeduction.deleteMany({ where: { payslip: mine } });
+    await prisma.payslip.deleteMany({ where: mine });
+    await prisma.deductionComponentChange.deleteMany({
+      where: { changedById: { in: userIds } },
+    });
+    await prisma.deductionComponent.deleteMany({
+      where: { createdById: { in: userIds } },
     });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -387,6 +400,251 @@ describe('Payroll (e2e)', () => {
         select: { archivedAt: true },
       });
       expect(slip.archivedAt).toBeNull();
+    });
+  });
+
+  describe('deductions (T-505, D-077)', () => {
+    const asJson = async (user: TestUser) => ({
+      Cookie: await sessionFor(user),
+      'X-Requested-With': 'fetch',
+    });
+    const components = async (
+      user: TestUser,
+      method: 'get' | 'post' | 'patch',
+      path = '',
+      body?: object,
+    ) => {
+      const req = http()[method](`/api/v1/deduction-components${path}`);
+      req.set(await asJson(user));
+      return body ? req.send(body) : req;
+    };
+    const PF = {
+      name: 'Provident fund',
+      kind: 'PERCENT_OF_GROSS',
+      value: 1200,
+      capPaise: 180_000,
+      sortOrder: 0,
+    };
+    const PT = {
+      name: 'Professional tax',
+      kind: 'FLAT_PAISE',
+      value: 20_000,
+      sortOrder: 1,
+    };
+
+    // Components are global, so each test archives its own before the next payroll run anywhere.
+    afterEach(async () => {
+      await prisma.deductionComponent.updateMany({
+        where: { createdById: { in: userIds }, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+    });
+
+    it.each<[string, () => TestUser]>([
+      ['Manager', () => manager],
+      ['Accounts', () => accounts],
+      ['Recruiter', () => recruiter],
+    ])('refuses a %s on every route (403)', async (_, who) => {
+      const id = randomUUID();
+      expect((await components(who(), 'get')).status).toBe(403);
+      expect((await components(who(), 'post', '', PF)).status).toBe(403);
+      expect(
+        (await components(who(), 'patch', `/${id}`, { value: 5 })).status,
+      ).toBe(403);
+      expect((await components(who(), 'post', `/${id}/archive`)).status).toBe(
+        403,
+      );
+    });
+
+    it('the Owner adds, edits and archives, each leaving one audit row, and lists them paged', async () => {
+      const created = await components(boss, 'post', '', PF);
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body).toMatchObject({ ...PF, active: true });
+      const id = created.body.id as string;
+
+      const noop = await components(boss, 'patch', `/${id}`, { value: 1200 });
+      expect(noop.status).toBe(200);
+      const edited = await components(boss, 'patch', `/${id}`, {
+        value: 1250,
+        capPaise: null,
+      });
+      expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+      expect(edited.body).toMatchObject({ value: 1250, capPaise: null });
+
+      const list = await components(boss, 'get');
+      expect(list.status).toBe(200);
+      expect(list.body.items.some((c: { id: string }) => c.id === id)).toBe(
+        true,
+      );
+      expect(list.body).toMatchObject({ page: 1 });
+
+      const archived = await components(boss, 'post', `/${id}/archive`);
+      expect(archived.status).toBe(200);
+      expect((await components(boss, 'post', `/${id}/archive`)).status).toBe(
+        404,
+      );
+      const after = await components(boss, 'get');
+      expect(after.body.items.some((c: { id: string }) => c.id === id)).toBe(
+        false,
+      );
+
+      const log = await prisma.deductionComponentChange.findMany({
+        where: { componentId: id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(log.map((c) => c.action)).toEqual([
+        'CREATED',
+        'UPDATED',
+        'ARCHIVED',
+      ]);
+      expect(log[0]).toMatchObject({ fromValue: null, changedById: boss.id });
+      expect(log[1]).toMatchObject({
+        fromValue: expect.objectContaining({ value: 1200, capPaise: 180_000 }),
+        toValue: expect.objectContaining({ value: 1250, capPaise: null }),
+        changedById: boss.id,
+      });
+    });
+
+    it('validates: 400 for a bad kind, value, cap on a flat amount, 409 for a repeated name', async () => {
+      expect(
+        (await components(boss, 'post', '', { ...PF, kind: 'OTHER' })).status,
+      ).toBe(400);
+      expect(
+        (await components(boss, 'post', '', { ...PF, value: 0 })).status,
+      ).toBe(400);
+      const over = await components(boss, 'post', '', { ...PF, value: 10_001 });
+      expect(over.status).toBe(400);
+      expect(over.body.message).toBe('A percentage can be at most 100%.');
+      const capped = await components(boss, 'post', '', { ...PT, capPaise: 5 });
+      expect(capped.status).toBe(400);
+      expect(
+        (await components(boss, 'post', '', { ...PF, extra: 1 })).status,
+      ).toBe(400);
+      expect((await components(boss, 'post', '', PF)).status).toBe(201);
+      expect((await components(boss, 'post', '', PF)).status).toBe(409);
+      expect(
+        (await components(boss, 'patch', `/${randomUUID()}`, { value: 5 }))
+          .status,
+      ).toBe(404);
+    });
+
+    it('a payslip shows gross, each deduction and net, and a later edit leaves it unchanged', async () => {
+      const deepa = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 3_500_000,
+        joiningDate: toDbDate('2000-06-01'),
+      });
+      const pf = await components(boss, 'post', '', PF);
+      const pt = await components(boss, 'post', '', PT);
+      expect(pt.status).toBe(201);
+
+      const ran = await run(accounts, { month: DED_MONTH });
+      expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+      const cookie = await sessionFor(accounts);
+      const q = { month: DED_MONTH, q: deepa.email.slice(6, 42) };
+      const issued = await http()
+        .get('/api/v1/payslips')
+        .query(q)
+        .set('Cookie', cookie)
+        .expect(200);
+      const slip = issued.body.items[0];
+      // 12% of 35,000.00 = 4,200.00, over the 1,800.00 cap: 1,800.00; plus 200.00.
+      expect(slip).toMatchObject({
+        grossPaise: 3_500_000,
+        deductionsPaise: 200_000,
+        netPaise: 3_300_000,
+      });
+      expect(slip.deductions).toEqual([
+        {
+          name: 'Provident fund',
+          kind: 'PERCENT_OF_GROSS',
+          value: 1200,
+          capPaise: 180_000,
+          amountPaise: 180_000,
+        },
+        {
+          name: 'Professional tax',
+          kind: 'FLAT_PAISE',
+          value: 20_000,
+          capPaise: null,
+          amountPaise: 20_000,
+        },
+      ]);
+      expect(slip.netPaise).toBe(
+        slip.grossPaise -
+          slip.deductions.reduce(
+            (sum: number, d: { amountPaise: number }) => sum + d.amountPaise,
+            0,
+          ),
+      );
+
+      // The Owner edits one component and archives the other, after the payslip is out.
+      await components(boss, 'patch', `/${pf.body.id}`, {
+        name: 'Provident fund (new rate)',
+        value: 500,
+        capPaise: null,
+      }).then((r) => expect(r.status).toBe(200));
+      await components(boss, 'post', `/${pt.body.id}/archive`).then((r) =>
+        expect(r.status).toBe(200),
+      );
+
+      const again = await http()
+        .get(`/api/v1/payslips/${slip.id}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(again.body).toEqual(slip);
+
+      const pdf = await http()
+        .get(`/api/v1/payslips/${slip.id}/pdf`)
+        .set('Cookie', cookie)
+        .responseType('blob')
+        .expect(200);
+      const text = (pdf.body as Buffer).toString('latin1');
+      expect(text).toContain('(Provident fund)');
+      expect(text).toContain('(- INR 1,800.00)');
+      expect(text).toContain('(Professional tax)');
+      expect(text).toContain('(INR 33,000.00)');
+      expect(text).not.toContain('new rate');
+    });
+
+    it('refuses a payslip whose net would be negative, names the person, and writes the others', async () => {
+      const poor = await createDeepa('RECRUITER', manager.id, {
+        name: 'Deepa Lowpay',
+        salaryPaise: 10_000,
+        joiningDate: toDbDate('2000-06-01'),
+      });
+      const fine = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 3_500_000,
+        joiningDate: toDbDate('2000-06-01'),
+      });
+      await components(boss, 'post', '', PT);
+
+      const ran = await run(accounts, { month: NEG_MONTH });
+      expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+      expect(ran.body.negativeNet).toBeGreaterThanOrEqual(1);
+      expect(ran.body.negativeNetPeople).toContain('Deepa Lowpay');
+      expect(
+        await prisma.payslip.count({
+          where: { userId: poor.id, month: NEG_MONTH_DATE },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.payslip.count({
+          where: { userId: fine.id, month: NEG_MONTH_DATE },
+        }),
+      ).toBe(1);
+    });
+
+    it('with no components, payslips are as before: no lines, net equals gross', async () => {
+      const res = await http()
+        .get(`/api/v1/payslips/${payslipId}`)
+        .set('Cookie', await sessionFor(boss))
+        .expect(200);
+      expect(res.body).toMatchObject({
+        grossPaise: 3_512_345,
+        deductionsPaise: 0,
+        netPaise: 3_512_345,
+        deductions: [],
+      });
     });
   });
 });

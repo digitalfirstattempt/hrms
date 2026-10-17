@@ -1444,6 +1444,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deduction-components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeductionComponentsController_list"];
+        put?: never;
+        post: operations["DeductionComponentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deduction-components/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DeductionComponentsController_update"];
+        trace?: never;
+    };
+    "/deduction-components/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeductionComponentsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoices": {
         parameters: {
             query?: never;
@@ -2782,6 +2830,14 @@ export interface components {
             /** @example No receipt attached. */
             note: string;
         };
+        PayslipDeductionResponse: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            amountPaise: number;
+        };
         PayslipEmployee: {
             /** Format: uuid */
             id: string;
@@ -2815,6 +2871,9 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             grossPaise: number;
+            deductionsPaise: number;
+            netPaise: number;
+            deductions: components["schemas"]["PayslipDeductionResponse"][];
             employee: components["schemas"]["PayslipEmployee"];
             generatedBy: components["schemas"]["PersonSummary"];
             /** Format: date-time */
@@ -2838,6 +2897,8 @@ export interface components {
             created: number;
             alreadyGenerated: number;
             missingSalary: number;
+            negativeNet: number;
+            negativeNetPeople: string[];
         };
         VoidPayslipDto: {
             /** @example Salary was raised before the run. */
@@ -3410,6 +3471,51 @@ export interface components {
         UpdateAppSettingDto: {
             /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
             value: boolean | number | string;
+        };
+        DeductionComponentResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            active: boolean;
+            sortOrder: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DeductionComponentPage: {
+            items: components["schemas"]["DeductionComponentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateDeductionComponentDto: {
+            /** @example Provident fund */
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
+        };
+        UpdateDeductionComponentDto: {
+            /** @example Provident fund */
+            name?: string;
+            /** @enum {string} */
+            kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value?: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
         };
         InvoiceClient: {
             /** Format: uuid */
@@ -7809,6 +7915,176 @@ export interface operations {
                 content?: never;
             };
             /** @description No setting has this key. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentPage"];
+                };
+            };
+            /** @description Only the Owner reads them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeductionComponentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many deductions. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDeductionComponentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This deduction was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentResponse"];
+                };
+            };
+            /** @description Only the Owner archives them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This deduction was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

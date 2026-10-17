@@ -5368,6 +5368,191 @@
         ]
       }
     },
+    "/deduction-components": {
+      "get": {
+        "operationId": "DeductionComponentsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads them."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
+        ]
+      },
+      "post": {
+        "operationId": "DeductionComponentsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeductionComponentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "409": {
+            "description": "The name is already used."
+          },
+          "422": {
+            "description": "Too many deductions."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
+        ]
+      }
+    },
+    "/deduction-components/{id}": {
+      "patch": {
+        "operationId": "DeductionComponentsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeductionComponentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes them."
+          },
+          "404": {
+            "description": "This deduction was not found."
+          },
+          "409": {
+            "description": "The name is already used."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
+        ]
+      }
+    },
+    "/deduction-components/{id}/archive": {
+      "post": {
+        "operationId": "DeductionComponentsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This deduction was not found."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
+        ]
+      }
+    },
     "/invoices": {
       "get": {
         "operationId": "InvoicesController_list",
@@ -10499,6 +10684,38 @@
           "note"
         ]
       },
+      "PayslipDeductionResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value",
+          "capPaise",
+          "amountPaise"
+        ]
+      },
       "PayslipEmployee": {
         "type": "object",
         "properties": {
@@ -10612,6 +10829,18 @@
           "grossPaise": {
             "type": "number"
           },
+          "deductionsPaise": {
+            "type": "number"
+          },
+          "netPaise": {
+            "type": "number"
+          },
+          "deductions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayslipDeductionResponse"
+            }
+          },
           "employee": {
             "$ref": "#/components/schemas/PayslipEmployee"
           },
@@ -10637,6 +10866,9 @@
           "code",
           "month",
           "grossPaise",
+          "deductionsPaise",
+          "netPaise",
+          "deductions",
           "employee",
           "generatedBy",
           "createdAt",
@@ -10701,13 +10933,24 @@
           },
           "missingSalary": {
             "type": "number"
+          },
+          "negativeNet": {
+            "type": "number"
+          },
+          "negativeNetPeople": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "month",
           "created",
           "alreadyGenerated",
-          "missingSalary"
+          "missingSalary",
+          "negativeNet",
+          "negativeNetPeople"
         ]
       },
       "VoidPayslipDto": {
@@ -12742,6 +12985,159 @@
         "required": [
           "value"
         ]
+      },
+      "DeductionComponentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "value",
+          "capPaise",
+          "active",
+          "sortOrder",
+          "updatedAt"
+        ]
+      },
+      "DeductionComponentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeductionComponentResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateDeductionComponentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Provident fund"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1200
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value"
+        ]
+      },
+      "UpdateDeductionComponentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Provident fund"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1200
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          }
+        }
       },
       "InvoiceClient": {
         "type": "object",

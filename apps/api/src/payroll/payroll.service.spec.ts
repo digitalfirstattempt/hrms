@@ -40,6 +40,8 @@ describe('PayrollService', () => {
     code: 3,
     month: new Date('2026-10-01T00:00:00.000Z'),
     grossPaise: 3_500_000,
+    deductionsPaise: 0,
+    deductions: [],
     createdAt: CREATED,
     user: {
       id: OTHER,
@@ -59,6 +61,9 @@ describe('PayrollService', () => {
     code: 3,
     month: '2026-10',
     grossPaise: 3_500_000,
+    deductionsPaise: 0,
+    netPaise: 3_500_000,
+    deductions: [],
     createdAt: CREATED.toISOString(),
     employee: { ...row.user, joiningDate: '2026-01-05' },
     generatedBy: row.generatedBy,
@@ -98,6 +103,8 @@ describe('PayrollService', () => {
       ReturnType<typeof vi.fn>
     >;
     user: { findMany: ReturnType<typeof vi.fn> };
+    deductionComponent: { findMany: ReturnType<typeof vi.fn> };
+    payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let service: PayrollService;
@@ -121,6 +128,8 @@ describe('PayrollService', () => {
         update: vi.fn(),
       },
       user: { findMany: vi.fn().mockResolvedValue([]) },
+      deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
+      payslipDeduction: { createMany: vi.fn() },
       // An array of queries, or an interactive transaction run against the same mocks.
       $transaction: vi.fn((arg: unknown) =>
         typeof arg === 'function'
@@ -238,6 +247,7 @@ describe('PayrollService', () => {
       ...payslips: Slip[]
     ) => ({
       id,
+      name: `Deepa ${id}`,
       salaryPaise,
       payslips,
     });
@@ -276,6 +286,7 @@ describe('PayrollService', () => {
             userId: 'a',
             month: new Date('2026-10-01T00:00:00.000Z'),
             grossPaise: 3_500_000,
+            deductionsPaise: 0,
             generatedById: ME,
           },
         ],
@@ -288,7 +299,11 @@ describe('PayrollService', () => {
         created: 1,
         alreadyGenerated: 1,
         missingSalary: 2,
+        negativeNet: 0,
+        negativeNetPeople: [],
       });
+      // No components, so no lines: today's payslips are unchanged.
+      expect(prisma.payslipDeduction.createMany).not.toHaveBeenCalled();
     });
 
     it('writes a voided payslip again from the salary now and links it to the void', async () => {
@@ -332,6 +347,133 @@ describe('PayrollService', () => {
       expect(prisma.payslipVoid.update).not.toHaveBeenCalled();
     });
 
+    describe('deductions (T-505, D-077)', () => {
+      const PF = {
+        id: 'c-pf',
+        name: 'Provident fund',
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        capPaise: 180_000,
+        sortOrder: 0,
+      };
+      const FLAT = {
+        id: 'c-flat',
+        name: 'Professional tax',
+        kind: 'FLAT_PAISE',
+        value: 20_000,
+        capPaise: null,
+        sortOrder: 1,
+      };
+
+      it('reads only active, unarchived components in payslip order', async () => {
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.deductionComponent.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { archivedAt: null, active: true },
+            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+          }),
+        );
+      });
+
+      it('copies each component as a line, with the total on the payslip', async () => {
+        prisma.deductionComponent.findMany.mockResolvedValue([PF, FLAT]);
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        // 12% of 10,000.00 is 1,200.00: under the 1,800.00 cap.
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                userId: 'a',
+                grossPaise: 1_000_000,
+                deductionsPaise: 140_000,
+              }),
+            ],
+          }),
+        );
+        expect(prisma.payslipDeduction.createMany).toHaveBeenCalledWith({
+          data: [
+            {
+              payslipId: 'slip-a',
+              componentId: 'c-pf',
+              name: 'Provident fund',
+              kind: 'PERCENT_OF_GROSS',
+              value: 1200,
+              capPaise: 180_000,
+              amountPaise: 120_000,
+              sortOrder: 0,
+            },
+            {
+              payslipId: 'slip-a',
+              componentId: 'c-flat',
+              name: 'Professional tax',
+              kind: 'FLAT_PAISE',
+              value: 20_000,
+              capPaise: null,
+              amountPaise: 20_000,
+              sortOrder: 1,
+            },
+          ],
+        });
+      });
+
+      it('holds a percentage to its cap', async () => {
+        prisma.deductionComponent.findMany.mockResolvedValue([PF]);
+        prisma.user.findMany.mockResolvedValue([person('a', 5_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [expect.objectContaining({ deductionsPaise: 180_000 })],
+          }),
+        );
+      });
+
+      it('writes no payslip when deductions pass the gross, names the person and still writes the others', async () => {
+        prisma.deductionComponent.findMany.mockResolvedValue([FLAT]);
+        prisma.user.findMany.mockResolvedValue([
+          person('low', 15_000),
+          person('ok', 100_000),
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('ok'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [expect.objectContaining({ userId: 'ok' })],
+          }),
+        );
+        expect(result).toMatchObject({
+          created: 1,
+          negativeNet: 1,
+          negativeNetPeople: ['Deepa low'],
+        });
+      });
+
+      it('writes nothing when every payslip would be negative', async () => {
+        prisma.deductionComponent.findMany.mockResolvedValue([FLAT]);
+        prisma.user.findMany.mockResolvedValue([person('low', 15_000)]);
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          month: '2026-10',
+          created: 0,
+          alreadyGenerated: 0,
+          missingSalary: 0,
+          negativeNet: 1,
+          negativeNetPeople: ['Deepa low'],
+        });
+      });
+
+      it('lets deductions equal the gross: net 0 is not negative', async () => {
+        prisma.deductionComponent.findMany.mockResolvedValue([FLAT]);
+        prisma.user.findMany.mockResolvedValue([person('a', 20_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(result).toMatchObject({ created: 1, negativeNet: 0 });
+      });
+    });
+
     it('writes nothing when nobody is due', async () => {
       prisma.user.findMany.mockResolvedValue([person('a', 100, IN_FORCE)]);
       const result = await service.run(as('BOSS'), '2026-10', NOW);
@@ -341,6 +483,8 @@ describe('PayrollService', () => {
         created: 0,
         alreadyGenerated: 1,
         missingSalary: 0,
+        negativeNet: 0,
+        negativeNetPeople: [],
       });
     });
 

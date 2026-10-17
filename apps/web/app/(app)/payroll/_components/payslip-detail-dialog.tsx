@@ -1,0 +1,65 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { formatMonth } from "@/lib/datetime";
+import { describeRate } from "@/lib/deductions";
+import { formatPaiseFixed } from "@/lib/money";
+import { payslipCode } from "./format";
+import type { Payslip } from "./queries";
+
+/**
+ * One payslip's pay: gross, each deduction as it stood when the payslip was written (T-505, D-077),
+ * and net pay. The amounts are the API's; nothing is worked out here.
+ */
+export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Payslip | null; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog open={payslip !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {payslip && (
+          <>
+            <DialogHeader>
+              <DialogTitle>
+                <span className="font-mono">{payslipCode(payslip.code)}</span> · {payslip.employee.name}
+              </DialogTitle>
+              <DialogDescription>Pay for {formatMonth(payslip.month)}.</DialogDescription>
+            </DialogHeader>
+            <dl className="grid gap-2 text-sm">
+              <Row label="Gross pay" amount={formatPaiseFixed(payslip.grossPaise)} />
+              {payslip.deductions.length === 0 ? (
+                <Row label="Deductions" amount={formatPaiseFixed(0)} muted />
+              ) : (
+                <>
+                  {payslip.deductions.map((line) => (
+                    <Row key={line.name} label={line.name} hint={describeRate(line.kind, line.value, line.capPaise)} amount={`− ${formatPaiseFixed(line.amountPaise)}`} />
+                  ))}
+                  <Row label="Total deductions" amount={`− ${formatPaiseFixed(payslip.deductionsPaise)}`} muted />
+                </>
+              )}
+              <div className="mt-1 border-t pt-3">
+                <Row label="Net pay" amount={formatPaiseFixed(payslip.netPaise)} strong />
+              </div>
+            </dl>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Close
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Row({ label, amount, hint, muted, strong }: { label: string; amount: string; hint?: string; muted?: boolean; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className={muted ? "text-muted-foreground" : strong ? "font-semibold" : undefined}>
+        {label}
+        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+      </dt>
+      <dd className={`tabular text-right whitespace-nowrap ${strong ? "text-base font-semibold" : ""}`}>{amount}</dd>
+    </div>
+  );
+}
