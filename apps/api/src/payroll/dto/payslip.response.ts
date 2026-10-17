@@ -1,7 +1,9 @@
 import {
+  DEDUCTION_KINDS,
   EMPLOYEE_TYPES,
   PAYMENT_FREQUENCIES,
   ROLES,
+  type DeductionKind,
   type EmployeeType,
   type Page,
   type PaymentFrequency,
@@ -68,6 +70,31 @@ export class PayslipVoidResponse {
   voidedAt: string;
 }
 
+/**
+ * One deduction on a payslip (T-505, D-077): the component's name, kind, rate and cap as they were
+ * when the payslip was written, and the amount worked out then. A later edit of the component
+ * does not change it.
+ */
+export class PayslipDeductionResponse {
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: DEDUCTION_KINDS })
+  kind: DeductionKind;
+
+  /** Basis points for PERCENT_OF_GROSS (1250 = 12.5%), paise for FLAT_PAISE. */
+  @ApiProperty()
+  value: number;
+
+  /** Monthly ceiling in paise on a percentage, or null for none. */
+  @ApiProperty({ type: Number, nullable: true })
+  capPaise: number | null;
+
+  /** What was taken off, integer paise, more than 0. */
+  @ApiProperty()
+  amountPaise: number;
+}
+
 /** A payslip in the list, and the body of `GET /payslips/:id`. */
 export class PayslipResponse {
   @ApiProperty({ format: 'uuid' })
@@ -81,9 +108,21 @@ export class PayslipResponse {
   @ApiProperty({ example: '2026-10' })
   month: string;
 
-  /** Gross pay for the month, integer paise. Net pay is the same until deductions exist (D-027). */
+  /** Gross pay for the month, integer paise. */
   @ApiProperty()
   grossPaise: number;
+
+  /** Sum of `deductions`, integer paise; 0 when there are none. */
+  @ApiProperty()
+  deductionsPaise: number;
+
+  /** Pay after deductions: `grossPaise - deductionsPaise`, never negative. */
+  @ApiProperty()
+  netPaise: number;
+
+  /** One line per deduction, in payslip order. Empty when none applied. */
+  @ApiProperty({ type: [PayslipDeductionResponse] })
+  deductions: PayslipDeductionResponse[];
 
   @ApiProperty({ type: PayslipEmployee })
   employee: PayslipEmployee;
@@ -134,4 +173,12 @@ export class PayrollRunResponse {
   /** People paid monthly, joined by the month's end, with no salary set: no payslip until it is. */
   @ApiProperty()
   missingSalary: number;
+
+  /** People whose deductions come to more than their gross pay: no payslip until a deduction or their salary changes (D-077). */
+  @ApiProperty()
+  negativeNet: number;
+
+  /** The first names of those people (at most 20). */
+  @ApiProperty({ type: [String] })
+  negativeNetPeople: string[];
 }

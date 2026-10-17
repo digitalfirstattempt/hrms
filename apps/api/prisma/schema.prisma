@@ -164,6 +164,8 @@ model User {
   createdJoinings        Joining[]                     @relation("JoiningCreatedBy")
   interviewChanges       InterviewChange[]             @relation("InterviewChangeBy")
   joiningChanges         JoiningChange[]               @relation("JoiningChangeBy")
+  deductionComponentsCreated DeductionComponent[] @relation("DeductionComponentCreatedBy")
+  deductionComponentChanges DeductionComponentChange[] @relation("DeductionComponentChangeBy")
   salaryChanges          SalaryChange[]                @relation("SalaryChangeUser")
   salaryChangesMade      SalaryChange[]                @relation("SalaryChangeBy")
   userChanges            UserChange[]                  @relation("UserChangeUser")
@@ -978,8 +980,10 @@ model Payslip {
   userId        String
   /// First day of the month paid for (business date, `@db.Date`).
   month         DateTime  @db.Date
-  /// Gross pay for the month, integer paise, always > 0. Net pay equals it until deductions exist (D-027).
+  /// Gross pay for the month, integer paise, always > 0. Net pay = gross - `deductionsPaise` (D-077).
   grossPaise    Int
+  /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise` (CHECK).
+  deductionsPaise Int     @default(0)
   /// Who ran the payroll that wrote it (Owner or Accounts).
   generatedById String
   /// Set when the payslip is voided (T-507). Voided payslips are hidden and free the month for a re-issue.
@@ -993,11 +997,98 @@ model Payslip {
   voided      PayslipVoid? @relation("PayslipVoided")
   /// The void this payslip re-issues, when a run wrote it after one.
   replaces    PayslipVoid? @relation("PayslipReplacement")
+  /// What was taken off gross, one line per deduction component as it stood when the payslip was written (D-077).
+  deductions  PayslipDeduction[]
 
   @@unique([userId, month], where: raw("\"archivedAt\" IS NULL"))
   @@index([month])
   @@index([generatedById])
   @@map("payslips")
+}
+
+/// How a deduction is worked out (T-505, D-077). Matches `DEDUCTION_KINDS` in @fa/shared.
+enum DeductionKind {
+  PERCENT_OF_GROSS
+  FLAT_PAISE
+}
+
+/// A payroll deduction the Owner defines in Settings (T-505, D-077), e.g. a provident fund share. No rows ship: with none,
+/// payslips have no deductions. `value` is basis points for PERCENT_OF_GROSS (1% = 100) and paise for FLAT_PAISE. `capPaise`
+/// is an optional monthly ceiling on a percentage. Archived, never deleted: issued payslips keep their own copy of the lines.
+model DeductionComponent {
+  id          String        @id @default(uuid())
+  name        String
+  kind        DeductionKind
+  value       Int
+  capPaise    Int?
+  active      Boolean       @default(true)
+  /// Order on the payslip, lowest first.
+  sortOrder   Int           @default(0)
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  createdBy User                       @relation("DeductionComponentCreatedBy", fields: [createdById], references: [id])
+  changes   DeductionComponentChange[]
+  lines     PayslipDeduction[]
+
+  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@index([createdById])
+  @@map("deduction_components")
+}
+
+/// What an audit row records about a component.
+enum DeductionComponentAction {
+  CREATED
+  UPDATED
+  ARCHIVED
+}
+
+/// Audit of `deduction_components` (T-505, D-077): one row per Owner create, edit that changed something, or archive.
+/// `fromValue` / `toValue` are the component's fields as JSON ({ name, kind, value, capPaise, active, sortOrder });
+/// `fromValue` is null on CREATED. Written in the same transaction as the change. Never updated or deleted.
+model DeductionComponentChange {
+  id          String                   @id @default(uuid())
+  componentId String
+  action      DeductionComponentAction
+  fromValue   Json?
+  toValue     Json
+  changedById String
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  component DeductionComponent @relation(fields: [componentId], references: [id])
+  changedBy User               @relation("DeductionComponentChangeBy", fields: [changedById], references: [id])
+
+  @@index([componentId, createdAt])
+  @@index([changedById])
+  @@map("deduction_component_changes")
+}
+
+/// One deduction on one payslip (T-505, D-077): a snapshot of the component's name, kind, rate and cap on the day the
+/// payslip was written, plus the amount worked out then, so a later edit of the component never changes an issued payslip.
+/// `amountPaise` is always > 0 (a component that comes to nothing writes no line).
+model PayslipDeduction {
+  id          String        @id @default(uuid())
+  payslipId   String
+  componentId String
+  name        String
+  kind        DeductionKind
+  /// Basis points for PERCENT_OF_GROSS, paise for FLAT_PAISE, as of the payslip.
+  value       Int
+  capPaise    Int?
+  amountPaise Int
+  sortOrder   Int
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  payslip   Payslip            @relation(fields: [payslipId], references: [id])
+  component DeductionComponent @relation(fields: [componentId], references: [id])
+
+  @@index([payslipId])
+  @@index([componentId])
+  @@map("payslip_deductions")
 }
 
 /// Audit log: one row per voided payslip (T-507, D-030). Who voided it, when (`createdAt`) and why;

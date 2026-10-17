@@ -7,7 +7,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { canSeeSalary } from '@fa/shared';
+import { canSeeSalary, DEDUCTION_COMPONENTS_MAX } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
@@ -21,6 +21,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { computeDeductions } from './deductions.js';
 import type { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import type {
   PayrollRunResponse,
@@ -37,6 +38,9 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
  */
 export const PAYROLL_RUN_MAX = 2000;
 
+/** How many names a run's answer lists for people whose deductions pass their pay; the count is always whole. */
+export const NEGATIVE_NET_NAMES_MAX = 20;
+
 /** A void's audit row, with the voided payslip it records (T-507, D-030). */
 const VOID_SELECT = {
   reason: true,
@@ -52,7 +56,18 @@ const PAYSLIP_SELECT = {
   code: true,
   month: true,
   grossPaise: true,
+  deductionsPaise: true,
   createdAt: true,
+  deductions: {
+    select: {
+      name: true,
+      kind: true,
+      value: true,
+      capPaise: true,
+      amountPaise: true,
+    },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  },
   user: {
     select: {
       id: true,
@@ -98,6 +113,7 @@ function toResponse(
   return {
     ...fields,
     month: month.toISOString().slice(0, 7),
+    netPaise: fields.grossPaise - fields.deductionsPaise,
     createdAt: createdAt.toISOString(),
     employee: { ...user, joiningDate: fromDbDate(user.joiningDate) },
     replaces: replaces ? toVoidResponse(replaces) : null,
@@ -234,6 +250,9 @@ export class PayrollService {
    * people still missing, so it is safe to repeat (also when two runs race: duplicates are skipped).
    * A voided payslip doesn't count (T-507, D-030): the run writes the person's payslip again and
    * records it on the void's audit row as the replacement.
+   * Each active deduction component is worked out from the gross and copied onto the payslip as a
+   * line (T-505, D-077); a person whose deductions come to more than their gross gets no payslip
+   * and is named in the answer, the others are written.
    */
   async run(
     caller: Caller,
@@ -246,6 +265,19 @@ export class PayrollService {
       );
     }
     const { first, last } = monthBounds(month);
+    const components = await this.prisma.deductionComponent.findMany({
+      where: { archivedAt: null, active: true },
+      select: {
+        id: true,
+        name: true,
+        kind: true,
+        value: true,
+        capPaise: true,
+        sortOrder: true,
+      },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      take: DEDUCTION_COMPONENTS_MAX,
+    });
     const people = await this.prisma.user.findMany({
       where: {
         archivedAt: null,
@@ -254,6 +286,7 @@ export class PayrollService {
       },
       select: {
         id: true,
+        name: true,
         salaryPaise: true,
         // The month's payslips, voided ones too; at most one is in force (partial unique index).
         payslips: {
@@ -279,7 +312,13 @@ export class PayrollService {
 
     let alreadyGenerated = 0;
     let missingSalary = 0;
+    const negativeNet: string[] = [];
     const data: Prisma.PayslipCreateManyInput[] = [];
+    /** Per person, the deduction lines of the payslip about to be written. */
+    const linesByPerson = new Map<
+      string,
+      ReturnType<typeof computeDeductions<(typeof components)[number]>>['lines']
+    >();
     /** Per person, the void of their month's payslip that nothing replaces yet. */
     const openVoids = new Map<string, string>();
     for (const person of people) {
@@ -291,19 +330,34 @@ export class PayrollService {
         missingSalary += 1;
         continue;
       }
+      const deductions = computeDeductions(components, person.salaryPaise);
+      if (deductions.exceedsGross) {
+        negativeNet.push(person.name);
+        continue;
+      }
       data.push({
         userId: person.id,
         month: first,
         grossPaise: person.salaryPaise,
+        deductionsPaise: deductions.totalPaise,
         generatedById: caller.id,
       });
+      linesByPerson.set(person.id, deductions.lines);
       const open = person.payslips.find(
         (slip) => slip.voided !== null && slip.voided.replacementId === null,
       )?.voided;
       if (open) openVoids.set(person.id, open.id);
     }
+    const negativeNetPeople = negativeNet.slice(0, NEGATIVE_NET_NAMES_MAX);
     if (data.length === 0) {
-      return { month, created: 0, alreadyGenerated, missingSalary };
+      return {
+        month,
+        created: 0,
+        alreadyGenerated,
+        missingSalary,
+        negativeNet: negativeNet.length,
+        negativeNetPeople,
+      };
     }
     const created = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.payslip.createManyAndReturn({
@@ -311,6 +365,22 @@ export class PayrollService {
         skipDuplicates: true,
         select: { id: true, userId: true },
       });
+      const lines = rows.flatMap((row) =>
+        (linesByPerson.get(row.userId) ?? []).map(
+          ({ component, amountPaise }) => ({
+            payslipId: row.id,
+            componentId: component.id,
+            name: component.name,
+            kind: component.kind,
+            value: component.value,
+            capPaise: component.capPaise,
+            amountPaise,
+            sortOrder: component.sortOrder,
+          }),
+        ),
+      );
+      if (lines.length > 0)
+        await tx.payslipDeduction.createMany({ data: lines });
       for (const row of rows) {
         const voidId = openVoids.get(row.userId);
         if (voidId) {
@@ -324,7 +394,14 @@ export class PayrollService {
     });
     // A payslip another run wrote in the meantime was skipped: it already exists.
     alreadyGenerated += data.length - created;
-    return { month, created, alreadyGenerated, missingSalary };
+    return {
+      month,
+      created,
+      alreadyGenerated,
+      missingSalary,
+      negativeNet: negativeNet.length,
+      negativeNetPeople,
+    };
   }
 
   /**

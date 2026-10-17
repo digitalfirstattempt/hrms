@@ -318,30 +318,6 @@
         ]
       }
     },
-    "/employees/salary-rule": {
-      "get": {
-        "operationId": "EmployeesController_salaryRule",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SalaryRuleResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner and Accounts."
-          }
-        },
-        "tags": [
-          "Employees"
-        ]
-      }
-    },
     "/employees/{id}": {
       "get": {
         "operationId": "EmployeesController_findOne",
@@ -786,82 +762,6 @@
         },
         "tags": [
           "EmployeeDocuments"
-        ]
-      }
-    },
-    "/settings/app": {
-      "get": {
-        "operationId": "AppSettingsController_getAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AppSettingResponse"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner reads the settings."
-          }
-        },
-        "tags": [
-          "AppSettings"
-        ]
-      }
-    },
-    "/settings/app/{key}": {
-      "put": {
-        "operationId": "AppSettingsController_set",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAppSettingDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppSettingResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The value does not fit this setting."
-          },
-          "403": {
-            "description": "Only the Owner changes the settings."
-          },
-          "404": {
-            "description": "No setting has this key."
-          }
-        },
-        "tags": [
-          "AppSettings"
         ]
       }
     },
@@ -3315,206 +3215,6 @@
         ]
       }
     },
-    "/my-payslips/status": {
-      "get": {
-        "operationId": "MyPayslipsController_status",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MyPayslipsStatusResponse"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "MyPayslips"
-        ]
-      }
-    },
-    "/my-payslips": {
-      "get": {
-        "operationId": "MyPayslipsController_list",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "month",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
-              "example": "2026-10",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayslipPage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Payslips are not open to staff."
-          }
-        },
-        "tags": [
-          "MyPayslips"
-        ]
-      }
-    },
-    "/my-payslips/{id}/pdf": {
-      "get": {
-        "operationId": "MyPayslipsController_pdf",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Your payslip as a PDF, as an attachment.",
-            "content": {
-              "application/pdf": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Payslips are not open to staff."
-          },
-          "404": {
-            "description": "This payslip was not found."
-          }
-        },
-        "tags": [
-          "MyPayslips"
-        ]
-      }
-    },
-    "/settings/app": {
-      "get": {
-        "operationId": "AppSettingsController_getAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AppSettingResponse"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner reads the settings."
-          }
-        },
-        "tags": [
-          "AppSettings"
-        ]
-      }
-    },
-    "/settings/app/{key}": {
-      "put": {
-        "operationId": "AppSettingsController_set",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAppSettingDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppSettingResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The value does not fit this setting."
-          },
-          "403": {
-            "description": "Only the Owner changes the settings."
-          },
-          "404": {
-            "description": "No setting has this key."
-          }
-        },
-        "tags": [
-          "AppSettings"
-        ]
-      }
-    },
     "/announcements": {
       "get": {
         "operationId": "AnnouncementsController_list",
@@ -4802,59 +4502,6 @@
         ]
       }
     },
-    "/leaves/balances": {
-      "get": {
-        "operationId": "LeavesController_balances",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveBalancePage"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Leaves"
-        ]
-      }
-    },
     "/leaves/{id}/approve": {
       "post": {
         "operationId": "LeavesController_approve",
@@ -5002,352 +4649,6 @@
         },
         "tags": [
           "Leaves"
-        ]
-      }
-    },
-    "/leave-policy/types": {
-      "get": {
-        "operationId": "LeavePolicyController_listTypes",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "active",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveTypePage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      },
-      "post": {
-        "operationId": "LeavePolicyController_createType",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateLeaveTypeDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveTypeResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid name or allowance."
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          },
-          "409": {
-            "description": "The name is taken."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/types/{id}": {
-      "patch": {
-        "operationId": "LeavePolicyController_updateType",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateLeaveTypeDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveTypeResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid name or allowance."
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          },
-          "404": {
-            "description": "No such leave type."
-          },
-          "409": {
-            "description": "The name is taken."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/holidays": {
-      "get": {
-        "operationId": "LeavePolicyController_listHolidays",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "year",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 2000,
-              "maximum": 2100,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HolidayPage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      },
-      "post": {
-        "operationId": "LeavePolicyController_createHoliday",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateHolidayDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HolidayResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid date or name."
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          },
-          "409": {
-            "description": "The date is already a holiday."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/holidays/{id}": {
-      "delete": {
-        "operationId": "LeavePolicyController_deleteHoliday",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          },
-          "404": {
-            "description": "No such holiday."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/weekly-offs": {
-      "get": {
-        "operationId": "LeavePolicyController_weeklyOffs",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WeeklyOffsResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      },
-      "put": {
-        "operationId": "LeavePolicyController_setWeeklyOffs",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetWeeklyOffsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WeeklyOffsResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid days."
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
         ]
       }
     },
@@ -5988,6 +5289,267 @@
         },
         "tags": [
           "CompanySettings"
+        ]
+      }
+    },
+    "/settings/app": {
+      "get": {
+        "operationId": "AppSettingsController_getAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppSettingResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the settings."
+          }
+        },
+        "tags": [
+          "AppSettings"
+        ]
+      }
+    },
+    "/settings/app/{key}": {
+      "put": {
+        "operationId": "AppSettingsController_set",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAppSettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The value does not fit this setting."
+          },
+          "403": {
+            "description": "Only the Owner changes the settings."
+          },
+          "404": {
+            "description": "No setting has this key."
+          }
+        },
+        "tags": [
+          "AppSettings"
+        ]
+      }
+    },
+    "/deduction-components": {
+      "get": {
+        "operationId": "DeductionComponentsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads them."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
+        ]
+      },
+      "post": {
+        "operationId": "DeductionComponentsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeductionComponentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "409": {
+            "description": "The name is already used."
+          },
+          "422": {
+            "description": "Too many deductions."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
+        ]
+      }
+    },
+    "/deduction-components/{id}": {
+      "patch": {
+        "operationId": "DeductionComponentsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeductionComponentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes them."
+          },
+          "404": {
+            "description": "This deduction was not found."
+          },
+          "409": {
+            "description": "The name is already used."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
+        ]
+      }
+    },
+    "/deduction-components/{id}/archive": {
+      "post": {
+        "operationId": "DeductionComponentsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This deduction was not found."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
         ]
       }
     },
@@ -7754,20 +7316,6 @@
               "example": "2026-10",
               "type": "string"
             }
-          },
-          {
-            "name": "role",
-            "required": false,
-            "in": "query",
-            "description": "TL ranks team leads separately; 403 unless the Owner turned that on.",
-            "schema": {
-              "default": "RECRUITER",
-              "type": "string",
-              "enum": [
-                "RECRUITER",
-                "TL"
-              ]
-            }
           }
         ],
         "responses": {
@@ -7783,9 +7331,6 @@
           },
           "400": {
             "description": "The month is not valid."
-          },
-          "403": {
-            "description": "Team leads asked for, but they are not ranked."
           }
         },
         "tags": [
@@ -7820,9 +7365,6 @@
           },
           "400": {
             "description": "The month is not valid."
-          },
-          "403": {
-            "description": "A team lead, while team leads have no targets or rank."
           }
         },
         "tags": [
@@ -8378,23 +7920,6 @@
           "reports"
         ]
       },
-      "SalaryRuleResponse": {
-        "type": "object",
-        "properties": {
-          "accountsMayTarget": {
-            "type": "string",
-            "enum": [
-              "all",
-              "belowManager",
-              "none"
-            ],
-            "description": "Whose salary Accounts may set: everyone, everyone except the Owner and Managers, or no one."
-          }
-        },
-        "required": [
-          "accountsMayTarget"
-        ]
-      },
       "EmployeeResponse": {
         "type": "object",
         "properties": {
@@ -8833,87 +8358,6 @@
           "total",
           "page",
           "pageSize"
-        ]
-      },
-      "AppSettingUpdatedBy": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "AppSettingResponse": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "example": "payslip.selfService"
-          },
-          "value": {
-            "description": "A boolean, a whole number or a string, by the key’s definition. The default when never set.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "updatedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AppSettingUpdatedBy"
-              }
-            ]
-          }
-        },
-        "required": [
-          "key",
-          "value",
-          "updatedAt",
-          "updatedBy"
-        ]
-      },
-      "UpdateAppSettingDto": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "description": "The new value: a boolean, a whole number or a string, by the key’s definition.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          }
-        },
-        "required": [
-          "value"
         ]
       },
       "Object": {
@@ -11240,6 +10684,38 @@
           "note"
         ]
       },
+      "PayslipDeductionResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value",
+          "capPaise",
+          "amountPaise"
+        ]
+      },
       "PayslipEmployee": {
         "type": "object",
         "properties": {
@@ -11353,6 +10829,18 @@
           "grossPaise": {
             "type": "number"
           },
+          "deductionsPaise": {
+            "type": "number"
+          },
+          "netPaise": {
+            "type": "number"
+          },
+          "deductions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayslipDeductionResponse"
+            }
+          },
           "employee": {
             "$ref": "#/components/schemas/PayslipEmployee"
           },
@@ -11378,6 +10866,9 @@
           "code",
           "month",
           "grossPaise",
+          "deductionsPaise",
+          "netPaise",
+          "deductions",
           "employee",
           "generatedBy",
           "createdAt",
@@ -11442,13 +10933,24 @@
           },
           "missingSalary": {
             "type": "number"
+          },
+          "negativeNet": {
+            "type": "number"
+          },
+          "negativeNetPeople": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "month",
           "created",
           "alreadyGenerated",
-          "missingSalary"
+          "missingSalary",
+          "negativeNet",
+          "negativeNetPeople"
         ]
       },
       "VoidPayslipDto": {
@@ -11462,98 +10964,6 @@
         },
         "required": [
           "reason"
-        ]
-      },
-      "MyPayslipsStatusResponse": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "enabled"
-        ]
-      },
-      "AppSettingUpdatedBy": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "AppSettingResponse": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "example": "payslip.selfService"
-          },
-          "value": {
-            "description": "A boolean, a whole number or a string, by the key’s definition. The default when never set.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "updatedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AppSettingUpdatedBy"
-              }
-            ]
-          }
-        },
-        "required": [
-          "key",
-          "value",
-          "updatedAt",
-          "updatedBy"
-        ]
-      },
-      "UpdateAppSettingDto": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "description": "The new value: a boolean, a whole number or a string, by the key’s definition.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          }
-        },
-        "required": [
-          "value"
         ]
       },
       "AnnouncementAuthor": {
@@ -12555,13 +11965,6 @@
           },
           "onLeave": {
             "type": "boolean"
-          },
-          "holiday": {
-            "type": "string",
-            "nullable": true
-          },
-          "weeklyOff": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -12573,9 +11976,7 @@
           "checkInAt",
           "checkOutAt",
           "workedMinutes",
-          "onLeave",
-          "holiday",
-          "weeklyOff"
+          "onLeave"
         ]
       },
       "AttendanceMonthSummary": {
@@ -12699,26 +12100,6 @@
           "pageSize"
         ]
       },
-      "LeaveTypeSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "paid": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "paid"
-        ]
-      },
       "LeaveStatusChangeResponse": {
         "type": "object",
         "properties": {
@@ -12787,9 +12168,6 @@
             "type": "string",
             "format": "date"
           },
-          "leaveType": {
-            "$ref": "#/components/schemas/LeaveTypeSummary"
-          },
           "days": {
             "type": "number"
           },
@@ -12828,7 +12206,6 @@
           "person",
           "startDate",
           "endDate",
-          "leaveType",
           "days",
           "reason",
           "status",
@@ -12864,69 +12241,9 @@
           "pageSize"
         ]
       },
-      "LeaveBalanceResponse": {
-        "type": "object",
-        "properties": {
-          "leaveType": {
-            "$ref": "#/components/schemas/LeaveTypeSummary"
-          },
-          "year": {
-            "type": "number"
-          },
-          "allowanceDays": {
-            "type": "number",
-            "nullable": true
-          },
-          "usedDays": {
-            "type": "number"
-          },
-          "remainingDays": {
-            "type": "number",
-            "nullable": true
-          }
-        },
-        "required": [
-          "leaveType",
-          "year",
-          "allowanceDays",
-          "usedDays",
-          "remainingDays"
-        ]
-      },
-      "LeaveBalancePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeaveBalanceResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
       "CreateLeaveDto": {
         "type": "object",
         "properties": {
-          "leaveTypeId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "A leave type in use (`GET /leaves/balances`)."
-          },
           "startDate": {
             "type": "string",
             "format": "date",
@@ -12943,7 +12260,6 @@
           }
         },
         "required": [
-          "leaveTypeId",
           "startDate",
           "endDate",
           "reason"
@@ -12968,219 +12284,6 @@
         },
         "required": [
           "note"
-        ]
-      },
-      "LeaveTypeResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "paid": {
-            "type": "boolean"
-          },
-          "yearlyAllowanceDays": {
-            "type": "number",
-            "nullable": true
-          },
-          "active": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "paid",
-          "yearlyAllowanceDays",
-          "active"
-        ]
-      },
-      "LeaveTypePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeaveTypeResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "CreateLeaveTypeDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Casual leave"
-          },
-          "paid": {
-            "type": "boolean"
-          },
-          "yearlyAllowanceDays": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 366,
-            "description": "Days per India calendar year; empty for no cap."
-          }
-        },
-        "required": [
-          "name",
-          "paid"
-        ]
-      },
-      "UpdateLeaveTypeDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "paid": {
-            "type": "boolean"
-          },
-          "yearlyAllowanceDays": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 366
-          },
-          "active": {
-            "type": "boolean",
-            "description": "Off keeps old requests and hides it from new ones."
-          }
-        }
-      },
-      "HolidayResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "date": {
-            "type": "string",
-            "format": "date"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "date",
-          "name"
-        ]
-      },
-      "HolidayPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HolidayResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "CreateHolidayDto": {
-        "type": "object",
-        "properties": {
-          "date": {
-            "type": "string",
-            "format": "date",
-            "example": "2026-10-20"
-          },
-          "name": {
-            "type": "string",
-            "example": "Diwali"
-          }
-        },
-        "required": [
-          "date",
-          "name"
-        ]
-      },
-      "WeeklyOffsResponse": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "updatedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PersonSummary"
-              }
-            ]
-          }
-        },
-        "required": [
-          "days",
-          "updatedAt",
-          "updatedBy"
-        ]
-      },
-      "SetWeeklyOffsDto": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "example": [
-              0
-            ],
-            "type": "array",
-            "items": {
-              "type": "number",
-              "maximum": 6,
-              "minimum": 0
-            }
-          }
-        },
-        "required": [
-          "days"
         ]
       },
       "DashboardPeriods": {
@@ -13801,6 +12904,240 @@
           "gstin",
           "state"
         ]
+      },
+      "AppSettingUpdatedBy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "AppSettingResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "payslip.selfService"
+          },
+          "value": {
+            "description": "A boolean, a whole number or a string, by the key’s definition. The default when never set.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppSettingUpdatedBy"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "updatedAt",
+          "updatedBy"
+        ]
+      },
+      "UpdateAppSettingDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "description": "The new value: a boolean, a whole number or a string, by the key’s definition.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "DeductionComponentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "value",
+          "capPaise",
+          "active",
+          "sortOrder",
+          "updatedAt"
+        ]
+      },
+      "DeductionComponentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeductionComponentResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateDeductionComponentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Provident fund"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1200
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value"
+        ]
+      },
+      "UpdateDeductionComponentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Provident fund"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1200
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          }
+        }
       },
       "InvoiceClient": {
         "type": "object",
@@ -15590,9 +14927,6 @@
           "month": {
             "type": "string",
             "example": "2026-10"
-          },
-          "teamLeadsRanked": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -15600,8 +14934,7 @@
           "total",
           "page",
           "pageSize",
-          "month",
-          "teamLeadsRanked"
+          "month"
         ]
       },
       "MyPerformanceResponse": {

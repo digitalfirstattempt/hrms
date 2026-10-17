@@ -148,22 +148,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/employees/salary-rule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["EmployeesController_salaryRule"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/employees/{id}": {
         parameters: {
             query?: never;
@@ -270,38 +254,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["EmployeeDocumentsController_archive"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AppSettingsController_getAll"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app/{key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["AppSettingsController_set"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -916,86 +868,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/my-payslips/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MyPayslipsController_status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/my-payslips": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MyPayslipsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/my-payslips/{id}/pdf": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MyPayslipsController_pdf"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AppSettingsController_getAll"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app/{key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["AppSettingsController_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/announcements": {
         parameters: {
             query?: never;
@@ -1364,22 +1236,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/leaves/balances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavesController_balances"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/leaves/{id}/approve": {
         parameters: {
             query?: never;
@@ -1422,86 +1278,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["LeavesController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leave-policy/types": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavePolicyController_listTypes"];
-        put?: never;
-        post: operations["LeavePolicyController_createType"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leave-policy/types/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["LeavePolicyController_updateType"];
-        trace?: never;
-    };
-    "/leave-policy/holidays": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavePolicyController_listHolidays"];
-        put?: never;
-        post: operations["LeavePolicyController_createHoliday"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leave-policy/holidays/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["LeavePolicyController_deleteHoliday"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leave-policy/weekly-offs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavePolicyController_weeklyOffs"];
-        put: operations["LeavePolicyController_setWeeklyOffs"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1630,6 +1406,86 @@ export interface paths {
         get: operations["CompanySettingsController_get"];
         put: operations["CompanySettingsController_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AppSettingsController_getAll"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/app/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AppSettingsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deduction-components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeductionComponentsController_list"];
+        put?: never;
+        post: operations["DeductionComponentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deduction-components/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DeductionComponentsController_update"];
+        trace?: never;
+    };
+    "/deduction-components/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeductionComponentsController_archive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2199,13 +2055,6 @@ export interface components {
             designation: string | null;
             reports: components["schemas"]["OrgNode"][];
         };
-        SalaryRuleResponse: {
-            /**
-             * @description Whose salary Accounts may set: everyone, everyone except the Owner and Managers, or no one.
-             * @enum {string}
-             */
-            accountsMayTarget: "all" | "belowManager" | "none";
-        };
         EmployeeResponse: {
             /** Format: uuid */
             id: string;
@@ -2333,24 +2182,6 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
-        };
-        AppSettingUpdatedBy: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        AppSettingResponse: {
-            /** @example payslip.selfService */
-            key: string;
-            /** @description A boolean, a whole number or a string, by the key’s definition. The default when never set. */
-            value: boolean | number | string;
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["AppSettingUpdatedBy"] | null;
-        };
-        UpdateAppSettingDto: {
-            /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
-            value: boolean | number | string;
         };
         Object: Record<string, never>;
         RequirementClientSummary: {
@@ -2999,6 +2830,14 @@ export interface components {
             /** @example No receipt attached. */
             note: string;
         };
+        PayslipDeductionResponse: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            amountPaise: number;
+        };
         PayslipEmployee: {
             /** Format: uuid */
             id: string;
@@ -3032,6 +2871,9 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             grossPaise: number;
+            deductionsPaise: number;
+            netPaise: number;
+            deductions: components["schemas"]["PayslipDeductionResponse"][];
             employee: components["schemas"]["PayslipEmployee"];
             generatedBy: components["schemas"]["PersonSummary"];
             /** Format: date-time */
@@ -3055,31 +2897,12 @@ export interface components {
             created: number;
             alreadyGenerated: number;
             missingSalary: number;
+            negativeNet: number;
+            negativeNetPeople: string[];
         };
         VoidPayslipDto: {
             /** @example Salary was raised before the run. */
             reason: string;
-        };
-        MyPayslipsStatusResponse: {
-            enabled: boolean;
-        };
-        AppSettingUpdatedBy: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        AppSettingResponse: {
-            /** @example payslip.selfService */
-            key: string;
-            /** @description A boolean, a whole number or a string, by the key’s definition. The default when never set. */
-            value: boolean | number | string;
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["AppSettingUpdatedBy"] | null;
-        };
-        UpdateAppSettingDto: {
-            /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
-            value: boolean | number | string;
         };
         AnnouncementAuthor: {
             /** Format: uuid */
@@ -3377,8 +3200,6 @@ export interface components {
             checkOutAt: string | null;
             workedMinutes: number | null;
             onLeave: boolean;
-            holiday: string | null;
-            weeklyOff: boolean;
         };
         AttendanceMonthSummary: {
             daysPresent: number;
@@ -3408,12 +3229,6 @@ export interface components {
             page: number;
             pageSize: number;
         };
-        LeaveTypeSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            paid: boolean;
-        };
         LeaveStatusChangeResponse: {
             /** Format: uuid */
             id: string;
@@ -3435,7 +3250,6 @@ export interface components {
             startDate: string;
             /** Format: date */
             endDate: string;
-            leaveType: components["schemas"]["LeaveTypeSummary"];
             days: number;
             reason: string;
             /** @enum {string} */
@@ -3452,25 +3266,7 @@ export interface components {
             page: number;
             pageSize: number;
         };
-        LeaveBalanceResponse: {
-            leaveType: components["schemas"]["LeaveTypeSummary"];
-            year: number;
-            allowanceDays: number | null;
-            usedDays: number;
-            remainingDays: number | null;
-        };
-        LeaveBalancePage: {
-            items: components["schemas"]["LeaveBalanceResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
         CreateLeaveDto: {
-            /**
-             * Format: uuid
-             * @description A leave type in use (`GET /leaves/balances`).
-             */
-            leaveTypeId: string;
             /**
              * Format: date
              * @example 2026-10-20
@@ -3490,70 +3286,6 @@ export interface components {
         RejectLeaveDto: {
             /** @example Two people on the team are already off that week. */
             note: string;
-        };
-        LeaveTypeResponse: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            paid: boolean;
-            yearlyAllowanceDays: number | null;
-            active: boolean;
-        };
-        LeaveTypePage: {
-            items: components["schemas"]["LeaveTypeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateLeaveTypeDto: {
-            /** @example Casual leave */
-            name: string;
-            paid: boolean;
-            /** @description Days per India calendar year; empty for no cap. */
-            yearlyAllowanceDays?: number | null;
-        };
-        UpdateLeaveTypeDto: {
-            name?: string;
-            paid?: boolean;
-            yearlyAllowanceDays?: number | null;
-            /** @description Off keeps old requests and hides it from new ones. */
-            active?: boolean;
-        };
-        HolidayResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date */
-            date: string;
-            name: string;
-        };
-        HolidayPage: {
-            items: components["schemas"]["HolidayResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateHolidayDto: {
-            /**
-             * Format: date
-             * @example 2026-10-20
-             */
-            date: string;
-            /** @example Diwali */
-            name: string;
-        };
-        WeeklyOffsResponse: {
-            days: number[];
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["PersonSummary"] | null;
-        };
-        SetWeeklyOffsDto: {
-            /**
-             * @example [
-             *       0
-             *     ]
-             */
-            days: number[];
         };
         DashboardPeriods: {
             /** Format: date */
@@ -3721,6 +3453,69 @@ export interface components {
             gstin: string;
             /** @example Maharashtra */
             state: string;
+        };
+        AppSettingUpdatedBy: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        AppSettingResponse: {
+            /** @example payslip.selfService */
+            key: string;
+            /** @description A boolean, a whole number or a string, by the key’s definition. The default when never set. */
+            value: boolean | number | string;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["AppSettingUpdatedBy"] | null;
+        };
+        UpdateAppSettingDto: {
+            /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
+            value: boolean | number | string;
+        };
+        DeductionComponentResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            active: boolean;
+            sortOrder: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DeductionComponentPage: {
+            items: components["schemas"]["DeductionComponentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateDeductionComponentDto: {
+            /** @example Provident fund */
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
+        };
+        UpdateDeductionComponentDto: {
+            /** @example Provident fund */
+            name?: string;
+            /** @enum {string} */
+            kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value?: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
         };
         InvoiceClient: {
             /** Format: uuid */
@@ -4205,7 +4000,6 @@ export interface components {
             pageSize: number;
             /** @example 2026-10 */
             month: string;
-            teamLeadsRanked: boolean;
         };
         MyPerformanceResponse: {
             /** @example 2026-10 */
@@ -4586,32 +4380,6 @@ export interface operations {
             };
         };
     };
-    EmployeesController_salaryRule: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SalaryRuleResponse"];
-                };
-            };
-            /** @description Only the Owner and Accounts. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     EmployeesController_findOne: {
         parameters: {
             query?: never;
@@ -4956,78 +4724,6 @@ export interface operations {
                 content?: never;
             };
             /** @description No such person or document, or already archived. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AppSettingsController_getAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppSettingResponse"][];
-                };
-            };
-            /** @description Only the Owner reads the settings. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AppSettingsController_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAppSettingDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppSettingResponse"];
-                };
-            };
-            /** @description The value does not fit this setting. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner changes the settings. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No setting has this key. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6720,165 +6416,6 @@ export interface operations {
             };
         };
     };
-    MyPayslipsController_status: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MyPayslipsStatusResponse"];
-                };
-            };
-        };
-    };
-    MyPayslipsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                month?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayslipPage"];
-                };
-            };
-            /** @description Payslips are not open to staff. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MyPayslipsController_pdf: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Your payslip as a PDF, as an attachment. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                };
-            };
-            /** @description Payslips are not open to staff. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description This payslip was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AppSettingsController_getAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppSettingResponse"][];
-                };
-            };
-            /** @description Only the Owner reads the settings. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AppSettingsController_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAppSettingDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppSettingResponse"];
-                };
-            };
-            /** @description The value does not fit this setting. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner changes the settings. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No setting has this key. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     AnnouncementsController_list: {
         parameters: {
             query?: {
@@ -7728,30 +7265,6 @@ export interface operations {
             };
         };
     };
-    LeavesController_balances: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveBalancePage"];
-                };
-            };
-        };
-    };
     LeavesController_approve: {
         parameters: {
             query?: never;
@@ -7890,307 +7403,6 @@ export interface operations {
             };
             /** @description Already decided, cancelled or started. */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_listTypes: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                active?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveTypePage"];
-                };
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_createType: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateLeaveTypeDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveTypeResponse"];
-                };
-            };
-            /** @description Invalid name or allowance. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The name is taken. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_updateType: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateLeaveTypeDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveTypeResponse"];
-                };
-            };
-            /** @description Invalid name or allowance. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such leave type. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The name is taken. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_listHolidays: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                year?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HolidayPage"];
-                };
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_createHoliday: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateHolidayDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HolidayResponse"];
-                };
-            };
-            /** @description Invalid date or name. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The date is already a holiday. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_deleteHoliday: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such holiday. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_weeklyOffs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WeeklyOffsResponse"];
-                };
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_setWeeklyOffs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetWeeklyOffsDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WeeklyOffsResponse"];
-                };
-            };
-            /** @description Invalid days. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8632,6 +7844,248 @@ export interface operations {
             };
             /** @description Only the Owner sets them. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppSettingsController_getAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingResponse"][];
+                };
+            };
+            /** @description Only the Owner reads the settings. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppSettingsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAppSettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingResponse"];
+                };
+            };
+            /** @description The value does not fit this setting. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes the settings. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No setting has this key. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentPage"];
+                };
+            };
+            /** @description Only the Owner reads them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeductionComponentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many deductions. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDeductionComponentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This deduction was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentResponse"];
+                };
+            };
+            /** @description Only the Owner archives them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This deduction was not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9793,8 +9247,6 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 month?: string;
-                /** @description TL ranks team leads separately; 403 unless the Owner turned that on. */
-                role?: "RECRUITER" | "TL";
             };
             header?: never;
             path?: never;
@@ -9812,13 +9264,6 @@ export interface operations {
             };
             /** @description The month is not valid. */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Team leads asked for, but they are not ranked. */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9847,13 +9292,6 @@ export interface operations {
             };
             /** @description The month is not valid. */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A team lead, while team leads have no targets or rank. */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
-import { Ban, Banknote, Download, Lock, Play, Search } from "lucide-react";
+import { Ban, Banknote, Download, Eye, Lock, Play, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -20,6 +20,7 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { payslipCode } from "./format";
 import { useDownloadPayslip, usePayslips, type Payslip } from "./queries";
+import { PayslipDetailDialog } from "./payslip-detail-dialog";
 import { RunPayrollDialog } from "./run-payroll-dialog";
 import { VoidPayslipDialog } from "./void-payslip-dialog";
 
@@ -48,6 +49,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
 
   const [running, setRunning] = useState(false);
   const [voiding, setVoiding] = useState<Payslip | null>(null);
+  const [viewing, setViewing] = useState<Payslip | null>(null);
   const download = useDownloadPayslip();
 
   const { data, isPending, error, isFetching } = usePayslips({ q: q || undefined, month: month || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
@@ -118,6 +120,8 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Employee</TableHead>
                   <TableHead className="text-overline uppercase">Month</TableHead>
                   <TableHead className="text-overline text-right uppercase">Gross pay</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Deductions</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Net pay</TableHead>
                   <TableHead className="text-overline text-right uppercase">Payslip</TableHead>
                 </TableRow>
               </TableHeader>
@@ -136,9 +140,19 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{formatMonth(payslip.month)}</TableCell>
-                    <TableCell className="tabular text-right font-medium whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">{payslip.deductionsPaise > 0 ? `− ${formatPaise(payslip.deductionsPaise)}` : "–"}</TableCell>
+                    <TableCell className="tabular text-right font-medium whitespace-nowrap">{formatPaise(payslip.netPaise)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setViewing(payslip)}
+                          aria-label={`View payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${formatMonth(payslip.month)}`}
+                        >
+                          <Eye /> View
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
@@ -168,6 +182,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
           </div>
         )}
       </div>
+      <PayslipDetailDialog payslip={viewing} onOpenChange={(open) => !open && setViewing(null)} />
       <VoidPayslipDialog payslip={voiding} onOpenChange={(open) => !open && setVoiding(null)} />
       <RunPayrollDialog open={running} onOpenChange={setRunning} onDone={(m) => setParams({ month: m, q: null, page: null })} />
     </>

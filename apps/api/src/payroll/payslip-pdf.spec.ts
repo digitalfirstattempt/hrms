@@ -6,6 +6,9 @@ const PAYSLIP: PayslipResponse = {
   code: 12,
   month: '2026-10',
   grossPaise: 3_512_345,
+  deductionsPaise: 0,
+  netPaise: 3_512_345,
+  deductions: [],
   createdAt: '2026-10-31T20:00:00.000Z',
   employee: {
     id: '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d',
@@ -49,5 +52,49 @@ describe('payslipPdf', () => {
     expect(text).toContain(
       '(Generated on 1 Nov 2026 by Deepa \\(Accounts\\).)',
     );
+  });
+});
+
+describe('payslipPdf with deductions', () => {
+  const WITH_DEDUCTIONS: PayslipResponse = {
+    ...PAYSLIP,
+    grossPaise: 3_500_000,
+    deductionsPaise: 462_000,
+    netPaise: 3_038_000,
+    deductions: [
+      {
+        name: 'Provident fund',
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        capPaise: null,
+        amountPaise: 420_000,
+      },
+      {
+        name: 'Professional tax',
+        kind: 'FLAT_PAISE',
+        value: 42_000,
+        capPaise: null,
+        amountPaise: 42_000,
+      },
+    ],
+  };
+
+  it('prints gross, each deduction, the total and net pay', () => {
+    const text = payslipPdf(WITH_DEDUCTIONS).toString('latin1');
+    expect(text).toContain('(INR 35,000.00)');
+    expect(text).toContain('(Provident fund)');
+    expect(text).toContain('(- INR 4,200.00)');
+    expect(text).toContain('(Professional tax)');
+    expect(text).toContain('(- INR 420.00)');
+    expect(text).toContain('(Total deductions)');
+    expect(text).toContain('(- INR 4,620.00)');
+    expect(text).toContain('(INR 30,380.00)');
+  });
+
+  it('without deductions still prints zero and net equal to gross', () => {
+    const text = payslipPdf(PAYSLIP).toString('latin1');
+    expect(text).toContain('(Deductions)');
+    expect(text).toContain('(INR 0.00)');
+    expect(text).not.toContain('(Total deductions)');
   });
 });

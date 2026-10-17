@@ -42,6 +42,11 @@ function summary(result: PayrollRun) {
   const parts = [result.created > 0 ? `Wrote ${created} for ${month}.` : `No new payslips for ${month}.`];
   if (result.alreadyGenerated > 0) parts.push(`${result.alreadyGenerated} already had one.`);
   if (result.missingSalary > 0) parts.push(`${result.missingSalary} without a salary were skipped.`);
+  if (result.negativeNet > 0) {
+    const names = result.negativeNetPeople.join(", ");
+    const more = result.negativeNet > result.negativeNetPeople.length ? " and others" : "";
+    parts.push(`${result.negativeNet} skipped because their deductions are more than their pay (${names}${more}). Lower a deduction in Settings or raise their salary, then run again.`);
+  }
   return parts.join(" ");
 }
 
