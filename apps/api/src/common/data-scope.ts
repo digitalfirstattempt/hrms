@@ -179,7 +179,7 @@ export function expenseScope(user: Caller): Prisma.ExpenseWhereInput {
 
 /**
  * Payslips (T-504, D-027) show salaries, so they follow the salary rule (D-014): the Owner and
- * Accounts see every payslip; everyone else none, their own included (no self-service yet).
+ * Accounts see every payslip; everyone else none here; their own come through `ownPayslipScope` while the `payslip.selfService` setting is on (T-508).
  */
 export function payslipScope(user: Caller): Prisma.PayslipWhereInput {
   switch (user.role) {
@@ -193,6 +193,14 @@ export function payslipScope(user: Caller): Prisma.PayslipWhereInput {
     default:
       return unknownRole(user.role);
   }
+}
+
+/**
+ * A caller's own payslips (T-508, D-027, D-072): the rows `payslipScope` hides from non-finance roles
+ * that the `payslip.selfService` setting opens to their owner. The caller's id comes from the session.
+ */
+export function ownPayslipScope(user: Caller): Prisma.PayslipWhereInput {
+  return { userId: user.id };
 }
 
 /**

@@ -3215,6 +3215,206 @@
         ]
       }
     },
+    "/my-payslips/status": {
+      "get": {
+        "operationId": "MyPayslipsController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPayslipsStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyPayslips"
+        ]
+      }
+    },
+    "/my-payslips": {
+      "get": {
+        "operationId": "MyPayslipsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayslipPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Payslips are not open to staff."
+          }
+        },
+        "tags": [
+          "MyPayslips"
+        ]
+      }
+    },
+    "/my-payslips/{id}/pdf": {
+      "get": {
+        "operationId": "MyPayslipsController_pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Your payslip as a PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Payslips are not open to staff."
+          },
+          "404": {
+            "description": "This payslip was not found."
+          }
+        },
+        "tags": [
+          "MyPayslips"
+        ]
+      }
+    },
+    "/settings/app": {
+      "get": {
+        "operationId": "AppSettingsController_getAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppSettingResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the settings."
+          }
+        },
+        "tags": [
+          "AppSettings"
+        ]
+      }
+    },
+    "/settings/app/{key}": {
+      "put": {
+        "operationId": "AppSettingsController_set",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAppSettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The value does not fit this setting."
+          },
+          "403": {
+            "description": "Only the Owner changes the settings."
+          },
+          "404": {
+            "description": "No setting has this key."
+          }
+        },
+        "tags": [
+          "AppSettings"
+        ]
+      }
+    },
     "/announcements": {
       "get": {
         "operationId": "AnnouncementsController_list",
@@ -5289,82 +5489,6 @@
         },
         "tags": [
           "CompanySettings"
-        ]
-      }
-    },
-    "/settings/app": {
-      "get": {
-        "operationId": "AppSettingsController_getAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AppSettingResponse"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner reads the settings."
-          }
-        },
-        "tags": [
-          "AppSettings"
-        ]
-      }
-    },
-    "/settings/app/{key}": {
-      "put": {
-        "operationId": "AppSettingsController_set",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAppSettingDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppSettingResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The value does not fit this setting."
-          },
-          "403": {
-            "description": "Only the Owner changes the settings."
-          },
-          "404": {
-            "description": "No setting has this key."
-          }
-        },
-        "tags": [
-          "AppSettings"
         ]
       }
     },
@@ -10723,6 +10847,98 @@
           "reason"
         ]
       },
+      "MyPayslipsStatusResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "AppSettingUpdatedBy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "AppSettingResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "payslip.selfService"
+          },
+          "value": {
+            "description": "A boolean, a whole number or a string, by the key’s definition. The default when never set.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppSettingUpdatedBy"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "updatedAt",
+          "updatedBy"
+        ]
+      },
+      "UpdateAppSettingDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "description": "The new value: a boolean, a whole number or a string, by the key’s definition.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
       "AnnouncementAuthor": {
         "type": "object",
         "properties": {
@@ -12660,87 +12876,6 @@
         "required": [
           "gstin",
           "state"
-        ]
-      },
-      "AppSettingUpdatedBy": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "AppSettingResponse": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "example": "payslip.selfService"
-          },
-          "value": {
-            "description": "A boolean, a whole number or a string, by the key’s definition. The default when never set.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "updatedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AppSettingUpdatedBy"
-              }
-            ]
-          }
-        },
-        "required": [
-          "key",
-          "value",
-          "updatedAt",
-          "updatedBy"
-        ]
-      },
-      "UpdateAppSettingDto": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "description": "The new value: a boolean, a whole number or a string, by the key’s definition.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          }
-        },
-        "required": [
-          "value"
         ]
       },
       "InvoiceClient": {

@@ -36,7 +36,14 @@ export type SettingDefinition = {
  * `AppSettingsService.get("payslip.selfService")`: the value's type follows the definition.
  * Never rename or reuse a key: stored values and audit rows are keyed by it.
  */
-export const APP_SETTINGS = {} as const satisfies Record<string, SettingDefinition>;
+export const APP_SETTINGS = {
+  "payslip.selfService": {
+    type: "boolean",
+    default: false,
+    label: "Staff can open their own payslips",
+    description: "When off, only the Owner and Accounts see payslips.",
+  },
+} as const satisfies Record<string, SettingDefinition>;
 
 /** `area.name`, camelCase: the shape every registered key has. */
 export const APP_SETTING_KEY_PATTERN = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
