@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope } from '../common/data-scope.js';
 import { indiaDay } from '../common/date-only.js';
@@ -34,6 +36,9 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
  */
 export const LEADERBOARD_MAX_PEOPLE = 1000;
 
+/** The Owner's setting that gives team leads targets, a rank and "my performance" (T-431, D-074). */
+const TEAM_LEAD_SETTING = 'performance.teamLeadTargets';
+
 /** This month in India, `YYYY-MM`. */
 export function currentMonth(now: Date): string {
   return indiaDay(now).slice(0, 7);
@@ -41,12 +46,17 @@ export function currentMonth(now: Date): string {
 
 @Injectable()
 export class PerformanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
 
   /**
    * One month's leaderboard of the recruiters the caller may see (`peopleScope`: Owner all, Manager
    * their chain, TL their team). Ranks are over that whole group; `q` and the page only choose which
-   * rows come back. Counts: `monthScores`.
+   * rows come back. Counts: `monthScores`. With `role: 'TL'` it ranks team leads instead, a separate
+   * list so recruiter ranks never change; that needs the `performance.teamLeadTargets` setting on
+   * (403 otherwise) and a caller who runs team leads (a TL reads their own month through `mine`).
    */
   async leaderboard(
     user: Caller,
@@ -54,10 +64,15 @@ export class PerformanceService {
     now = new Date(),
   ): Promise<LeaderboardPage> {
     const month = query.month ?? currentMonth(now);
+    const role = query.role ?? 'RECRUITER';
+    const teamLeadsRanked = await this.settings.get(TEAM_LEAD_SETTING);
+    if (role === 'TL' && (!teamLeadsRanked || user.role === 'TL')) {
+      throw new ForbiddenException('Team leads are not ranked.');
+    }
     return this.prisma.$transaction(async (db) => {
       const people = await db.user.findMany({
         where: {
-          AND: [peopleScope(user), { role: 'RECRUITER' }, { archivedAt: null }],
+          AND: [peopleScope(user), { role }, { archivedAt: null }],
         },
         select: {
           id: true,
@@ -69,7 +84,7 @@ export class PerformanceService {
       });
       if (people.length > LEADERBOARD_MAX_PEOPLE) {
         throw new BadRequestException(
-          `The leaderboard ranks up to ${LEADERBOARD_MAX_PEOPLE} recruiters.`,
+          `The leaderboard ranks up to ${LEADERBOARD_MAX_PEOPLE} people.`,
         );
       }
       const scores = await monthScores(
@@ -109,6 +124,7 @@ export class PerformanceService {
         page: query.page,
         pageSize: query.pageSize,
         month,
+        teamLeadsRanked,
       };
     }, READ_TRANSACTION);
   }
@@ -116,7 +132,8 @@ export class PerformanceService {
   /**
    * A recruiter's own month and rank among the recruiters who report to the same team lead
    * (just themselves when they report to no one). Only their rank and the group's size leave
-   * the API; colleagues' names and numbers do not.
+   * the API; colleagues' names and numbers do not. A team lead gets the same view, among the team
+   * leads of their manager, when the `performance.teamLeadTargets` setting is on (403 otherwise).
    */
   async mine(
     user: Caller,
@@ -124,13 +141,17 @@ export class PerformanceService {
     now = new Date(),
   ): Promise<MyPerformanceResponse> {
     const month = query.month ?? currentMonth(now);
+    if (user.role === 'TL' && !(await this.settings.get(TEAM_LEAD_SETTING))) {
+      throw new ForbiddenException('Team leads have no targets or rank.');
+    }
+    const role = user.role === 'TL' ? 'TL' : 'RECRUITER';
     return this.prisma.$transaction(async (db) => {
       const group =
         user.reportsToId === null
           ? [{ id: user.id, name: '' }]
           : await db.user.findMany({
               where: {
-                role: 'RECRUITER',
+                role,
                 archivedAt: null,
                 reportsToId: user.reportsToId,
               },
@@ -166,6 +187,8 @@ export class PerformanceService {
   /**
    * Sets a recruiter's targets for a month, for this month or a later one. The recruiter must be in
    * the caller's `peopleScope` (a TL's own reports, a Manager's chain, any for the Owner), else 404.
+   * With the `performance.teamLeadTargets` setting on, the Owner and a Manager may set a team lead's
+   * too; a TL never sets targets for a team lead or for themselves.
    * Setting it again replaces both numbers.
    */
   async setTarget(
@@ -178,18 +201,24 @@ export class PerformanceService {
         'Targets can be set for this month or a later one.',
       );
     }
+    const mayTargetTeamLeads =
+      user.role !== 'TL' && (await this.settings.get(TEAM_LEAD_SETTING));
     const person = await this.prisma.user.findFirst({
       where: {
         AND: [
           { id: dto.userId },
           peopleScope(user),
-          { role: 'RECRUITER' },
+          {
+            role: {
+              in: mayTargetTeamLeads ? ['RECRUITER', 'TL'] : ['RECRUITER'],
+            },
+          },
           { archivedAt: null },
         ],
       },
       select: { id: true },
     });
-    if (!person) throw new NotFoundException('This recruiter was not found.');
+    if (!person) throw new NotFoundException('This person was not found.');
     const month = monthDate(dto.month);
     const values = {
       submissionsTarget: dto.submissionsTarget,

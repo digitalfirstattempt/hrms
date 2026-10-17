@@ -43,6 +43,13 @@ export const APP_SETTINGS = {
     label: "Staff can open their own payslips",
     description: "When off, only the Owner and Accounts see payslips.",
   },
+  "performance.teamLeadTargets": {
+    type: "boolean",
+    default: false,
+    label: "Team leads get targets, a rank and My performance",
+    description:
+      "When off, only recruiters have monthly targets and a rank (D-055). When on, the Owner and Managers can set a Team Lead's targets, Team Leads are ranked in their own list (recruiter ranks do not change) and each Team Lead sees their own month.",
+  },
   "salary.accountsMayTarget": {
     type: "choice",
     default: "belowManager",

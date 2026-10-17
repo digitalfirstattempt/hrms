@@ -21,7 +21,12 @@ export function useLeaderboard(params: LeaderboardParams) {
   });
 }
 
-/** A recruiter's own month and rank (`GET /performance/me`). */
+/** Whether team leads have targets, a rank and "my performance" now: the flag every leaderboard page carries (T-431). */
+export function useTeamLeadsRanked() {
+  return useLeaderboard({ page: 1, pageSize: 1 }).data?.teamLeadsRanked ?? false;
+}
+
+/** A recruiter's (or team lead's) own month and rank (`GET /performance/me`). */
 export function useMyPerformance(month: string) {
   return useQuery({
     queryKey: [PERFORMANCE, "me", month],

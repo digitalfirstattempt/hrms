@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { PerformanceController } from './performance.controller.js';
 import { PerformanceService } from './performance.service.js';
 import { RewardsService } from './rewards.service.js';
@@ -8,6 +9,7 @@ import { RewardsService } from './rewards.service.js';
  * table: it is counted from submissions and their stage log.
  */
 @Module({
+  imports: [AppSettingsModule],
   controllers: [PerformanceController],
   providers: [PerformanceService, RewardsService],
 })

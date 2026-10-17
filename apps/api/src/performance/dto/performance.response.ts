@@ -57,6 +57,10 @@ export class LeaderboardPage implements Page<LeaderboardRow> {
   /** The month the numbers are for, `YYYY-MM`. */
   @ApiProperty({ type: String, example: '2026-10' })
   month: string;
+
+  /** Whether team leads have targets, a rank and "my performance" now (the Owner's setting, T-431). */
+  @ApiProperty()
+  teamLeadsRanked: boolean;
 }
 
 /** A recruiter's own month and where they stand among the recruiters of their team lead. */

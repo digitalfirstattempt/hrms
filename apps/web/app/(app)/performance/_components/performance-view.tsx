@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { currentMonthInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
+import { useTeamLeadsRanked } from "./queries";
 import { Leaderboard } from "./leaderboard";
 import { MonthSwitch } from "./month-switch";
 import { MyPerformance } from "./my-performance";
@@ -29,6 +30,7 @@ function useViewParams() {
     tab: TABS.find((t) => t === searchParams.get("tab")) ?? "leaderboard",
     page,
     q: get("q"),
+    searchParams,
     setParams,
   };
 }
@@ -56,7 +58,7 @@ function MyView({ title }: { title: string }) {
       <PageHeader title={title} description="Your month against your targets, your rank in your team and the rewards you have earned." />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
         <MonthSwitch month={month} onChange={onMonth} />
-        <MyPerformance month={month} />
+        <MyPerformance month={month} role="RECRUITER" />
         <section aria-label="Your rewards" className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <h2 className="text-base font-semibold">Your rewards</h2>
           <RewardsList
@@ -74,8 +76,12 @@ function MyView({ title }: { title: string }) {
 
 function TeamView({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const { month, thisMonth, tab, page, q, setParams } = useViewParams();
+  const { month, thisMonth, tab, page, q, setParams, searchParams } = useViewParams();
   const [giving, setGiving] = useState(false);
+  const teamLeadsRanked = useTeamLeadsRanked();
+  // The Owner and Managers rank team leads in their own list; a team lead sees their own month (T-431, D-074).
+  const isTl = me.role === "TL";
+  const group = !isTl && teamLeadsRanked && searchParams.get("group") === "tl" ? "TL" : "RECRUITER";
   const mayGrant = canGrantRewards(me.role);
   const onMonth = (value: string) => setParams({ month: value === thisMonth ? null : value, page: null });
 
@@ -93,6 +99,12 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {isTl && teamLeadsRanked && (
+          <section aria-label="Your performance" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+            <h2 className="text-base font-semibold">Your performance</h2>
+            <MyPerformance month={month} role="TL" />
+          </section>
+        )}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Tabs value={tab} onValueChange={(value) => setParams({ tab: value === "leaderboard" ? null : value, page: null, q: null })}>
             <TabsList>
@@ -102,8 +114,18 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
           </Tabs>
           <MonthSwitch month={month} onChange={onMonth} />
         </div>
+        {tab === "leaderboard" && !isTl && teamLeadsRanked && (
+          <Tabs value={group} onValueChange={(value) => setParams({ group: value === "TL" ? "tl" : null, page: null, q: null })}>
+            <TabsList>
+              <TabsTrigger value="RECRUITER">Recruiters</TabsTrigger>
+              <TabsTrigger value="TL">Team leads</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
         {tab === "leaderboard" ? (
           <Leaderboard
+            key={group}
+            role={group}
             month={month}
             q={q}
             page={page}
