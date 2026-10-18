@@ -4,6 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import type { LeaveStatus, Role } from '@fa/shared';
+import type { ListLeavesQuery } from './dto/list-leaves.query.js';
 import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -13,6 +14,7 @@ import {
   calendarDays,
   overBalanceMessage,
   leaveDecidedMessage,
+  leaveCancelledMessage,
   LeavesService,
 } from './leaves.service.js';
 
@@ -241,5 +243,479 @@ describe('LeavesService', () => {
     await expect(leaves.cancel(as('TL'), LEAVE, null)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+});
+
+describe('leaveCancelledMessage (T-423)', () => {
+  it('names the person and the range', () => {
+    expect(leaveCancelledMessage('Deepa', '2026-10-20', '2026-10-20')).toBe(
+      'Deepa cancelled their leave: 20 Oct 2026',
+    );
+    expect(leaveCancelledMessage('Deepa', '2026-10-20', '2026-10-22')).toBe(
+      'Deepa cancelled their leave: 20 Oct 2026 to 22 Oct 2026',
+    );
+  });
+});
+
+describe('LeavesService flows', () => {
+  const NOW = new Date('2026-10-12T05:00:00Z');
+  const MANAGER = '11111111-1111-4111-8111-111111111111';
+  const leaveType = {
+    id: TYPE,
+    name: 'Casual',
+    paid: true,
+    yearlyAllowanceDays: 12 as number | null,
+  };
+  const row = (
+    status: LeaveStatus,
+    over: { userId?: string; reportsToId?: string | null } = {},
+  ) => ({
+    id: LEAVE,
+    code: 7,
+    startDate: new Date('2026-10-20T00:00:00.000Z'),
+    endDate: new Date('2026-10-21T00:00:00.000Z'),
+    reason: 'Family function',
+    days: 2,
+    leaveType,
+    status,
+    createdAt: new Date('2026-10-10T04:00:00.000Z'),
+    user: {
+      id: over.userId ?? OTHER,
+      name: 'Deepa',
+      role: 'RECRUITER',
+      reportsToId: over.reportsToId === undefined ? ME : over.reportsToId,
+    },
+    statusChanges: [
+      {
+        id: 's1',
+        fromStatus: null,
+        toStatus: 'PENDING',
+        note: null,
+        createdAt: new Date('2026-10-10T04:00:00.000Z'),
+        changedBy: { id: OTHER, name: 'Deepa', role: 'RECRUITER' },
+      },
+    ],
+  });
+
+  function build(found: ReturnType<typeof row> | null) {
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      leaveType: { findFirst: vi.fn().mockResolvedValue(leaveType) },
+      leaveRequest: {
+        aggregate: vi.fn().mockResolvedValue({ _sum: { days: 0 } }),
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: LEAVE }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      user: {
+        findUniqueOrThrow: vi
+          .fn()
+          .mockResolvedValue({ reportsTo: { id: MANAGER, archivedAt: null } }),
+      },
+      leaveStatusChange: { create: vi.fn() },
+      notification: { create: vi.fn() },
+    };
+    const prisma = {
+      leaveRequest: {
+        findFirst: vi.fn().mockResolvedValue(found),
+        findMany: vi.fn().mockReturnValue('rows-query'),
+        count: vi.fn().mockReturnValue('count-query'),
+        groupBy: vi.fn(),
+      },
+      leaveType: {
+        findMany: vi.fn().mockReturnValue('types-query'),
+        count: vi.fn().mockReturnValue('types-count'),
+      },
+      user: { findUnique: vi.fn() },
+      $transaction: vi.fn(),
+    };
+    prisma.$transaction.mockImplementation((arg: unknown) =>
+      typeof arg === 'function'
+        ? (arg as (c: typeof tx) => Promise<unknown>)(tx)
+        : Promise.resolve([]),
+    );
+    const policy = {
+      rules: vi.fn().mockResolvedValue({
+        weeklyOffs: [0],
+        holidays: new Map<string, string>(),
+      }),
+    };
+    return {
+      tx,
+      prisma,
+      policy,
+      leaves: new LeavesService(
+        prisma as unknown as PrismaService,
+        policy as unknown as LeavePolicyService,
+      ),
+    };
+  }
+
+  const ask = {
+    leaveTypeId: TYPE,
+    startDate: '2026-10-20',
+    endDate: '2026-10-21',
+    reason: 'Family function',
+  };
+
+  describe('balances', () => {
+    it('reports the allowance, approved days used and what is left, null without a cap', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce([
+        [
+          { id: 'a', name: 'Casual', paid: true, yearlyAllowanceDays: 12 },
+          { id: 'b', name: 'Unpaid', paid: false, yearlyAllowanceDays: 5 },
+          { id: 'c', name: 'Over', paid: true, yearlyAllowanceDays: 3 },
+          { id: 'd', name: 'Free', paid: true, yearlyAllowanceDays: null },
+        ],
+        4,
+      ]);
+      prisma.leaveRequest.groupBy.mockResolvedValue([
+        { leaveTypeId: 'a', _sum: { days: 4 } },
+        { leaveTypeId: 'c', _sum: { days: 5 } },
+        { leaveTypeId: 'd', _sum: { days: null } },
+      ]);
+      const res = await leaves.balances(
+        as('RECRUITER'),
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(res.items.map((i) => i.year)).toEqual([2026, 2026, 2026, 2026]);
+      expect(
+        res.items.map((i) => [i.allowanceDays, i.usedDays, i.remainingDays]),
+      ).toEqual([
+        [12, 4, 8],
+        [null, 0, null],
+        [3, 5, 0],
+        [null, 0, null],
+      ]);
+      expect(res).toMatchObject({ total: 4, page: 1, pageSize: 20 });
+      expect(prisma.leaveRequest.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            userId: ME,
+            status: 'APPROVED',
+          }) as unknown,
+        }),
+      );
+    });
+  });
+
+  describe('list', () => {
+    const query = (over: Partial<ListLeavesQuery> = {}) =>
+      Object.assign({ page: 1, pageSize: 10 }, over) as ListLeavesQuery;
+
+    it('maps rows with the decide and cancel flags and pages them', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce([
+        [row('PENDING'), row('PENDING', { userId: ME, reportsToId: OTHER })],
+        2,
+      ]);
+      const res = await leaves.list(as('TL'), query(), NOW);
+      expect(res.total).toBe(2);
+      expect(res.items[0]).toMatchObject({
+        id: LEAVE,
+        startDate: '2026-10-20',
+        endDate: '2026-10-21',
+        person: { id: OTHER, name: 'Deepa', role: 'RECRUITER' },
+        canDecide: true,
+        canCancel: false,
+        history: [{ id: 's1', createdAt: '2026-10-10T04:00:00.000Z' }],
+      });
+      // my own pending leave: I may cancel it, I may not decide it
+      expect(res.items[1]).toMatchObject({ canDecide: false, canCancel: true });
+    });
+
+    it('filters to the pending leave a non-Owner decides, plus status, person and search', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce([[], 0]);
+      await leaves.list(
+        as('MANAGER'),
+        query({ toDecide: true, status: 'PENDING', userId: OTHER, q: 'fam' }),
+        NOW,
+      );
+      const args = prisma.leaveRequest.findMany.mock.calls[0]?.[0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND).toEqual(
+        expect.arrayContaining([
+          { status: 'PENDING' },
+          { userId: OTHER },
+          { user: { reportsToId: ME } },
+          {
+            OR: [
+              { reason: { contains: 'fam', mode: 'insensitive' } },
+              { user: { name: { contains: 'fam', mode: 'insensitive' } } },
+            ],
+          },
+        ]),
+      );
+    });
+
+    it('does not narrow toDecide to direct reports for the Owner', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce([[], 0]);
+      await leaves.list(as('BOSS'), query({ toDecide: true }), NOW);
+      const args = prisma.leaveRequest.findMany.mock.calls[0]?.[0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND).not.toContainEqual({
+        user: { reportsToId: ME },
+      });
+    });
+  });
+
+  describe('create', () => {
+    it('stores the days it uses, writes the first audit row and tells the manager', async () => {
+      const { tx, leaves, prisma } = build(row('PENDING', { userId: ME }));
+      const res = await leaves.create(as('RECRUITER'), ask, NOW);
+      expect(res.id).toBe(LEAVE);
+      expect(tx.leaveRequest.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: ME,
+          days: 2,
+          leaveTypeId: TYPE,
+          statusChanges: {
+            create: { fromStatus: null, toStatus: 'PENDING', changedById: ME },
+          },
+        }) as unknown,
+        select: { id: true },
+      });
+      expect(tx.notification.create).toHaveBeenCalledWith({
+        data: {
+          userId: MANAGER,
+          kind: 'LEAVE_ASKED',
+          message: 'Deepa asked for leave: 20 Oct 2026 to 21 Oct 2026 (2 days)',
+        },
+      });
+      expect(prisma.leaveRequest.findFirst).toHaveBeenCalled();
+    });
+
+    it('tells nobody when the manager is archived or there is none', async () => {
+      const first = build(row('PENDING', { userId: ME }));
+      first.tx.user.findUniqueOrThrow.mockResolvedValue({
+        reportsTo: { id: MANAGER, archivedAt: new Date() },
+      });
+      await first.leaves.create(as('RECRUITER'), ask, NOW);
+      expect(first.tx.notification.create).not.toHaveBeenCalled();
+      const second = build(row('PENDING', { userId: ME }));
+      second.tx.user.findUniqueOrThrow.mockResolvedValue({ reportsTo: null });
+      await second.leaves.create(as('BOSS'), ask, NOW);
+      expect(second.tx.notification.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses leave across New Year (400)', async () => {
+      const { leaves, prisma } = build(null);
+      await expect(
+        leaves.create(
+          as('RECRUITER'),
+          { ...ask, startDate: '2026-12-30', endDate: '2027-01-02' },
+          NOW,
+        ),
+      ).rejects.toThrow('across New Year');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses an unknown or retired leave type (400)', async () => {
+      const { tx, leaves } = build(null);
+      tx.leaveType.findFirst.mockResolvedValue(null);
+      await expect(
+        leaves.create(as('RECRUITER'), ask, NOW),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses days that are all weekly offs or holidays (400), one day and a range', async () => {
+      const { tx, leaves } = build(null);
+      // 2026-10-25 is a Sunday, the weekly off in the mock
+      await expect(
+        leaves.create(
+          as('RECRUITER'),
+          { ...ask, startDate: '2026-10-25', endDate: '2026-10-25' },
+          NOW,
+        ),
+      ).rejects.toThrow('is a weekly off or a holiday');
+      const other = build(null);
+      other.policy.rules.mockResolvedValue({
+        weeklyOffs: [0],
+        holidays: new Map([['2026-10-26', 'Holiday']]),
+      });
+      await expect(
+        other.leaves.create(
+          as('RECRUITER'),
+          { ...ask, startDate: '2026-10-25', endDate: '2026-10-26' },
+          NOW,
+        ),
+      ).rejects.toThrow('are all weekly offs or holidays');
+      expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+      expect(other.tx.leaveRequest.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a request over the yearly allowance (400)', async () => {
+      const { tx, leaves } = build(null);
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { days: 11 } });
+      await expect(leaves.create(as('RECRUITER'), ask, NOW)).rejects.toThrow(
+        'You have 1 of 12 days of Casual left for 2026, and this leave needs 2.',
+      );
+      expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses overlap with own pending or approved leave (409)', async () => {
+      const { tx, leaves } = build(null);
+      tx.leaveRequest.findFirst.mockResolvedValue({ id: 'x' });
+      await expect(
+        leaves.create(as('RECRUITER'), ask, NOW),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('decide', () => {
+    it('is a 404 for leave outside the scope', async () => {
+      const { leaves, prisma } = build(null);
+      await expect(
+        leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
+      ).rejects.toThrow('This leave request was not found.');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses a non-manager who can see it (403 with the manager sentence)', async () => {
+      const { leaves } = build(row('PENDING', { reportsToId: OTHER }));
+      await expect(
+        leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
+      ).rejects.toThrow('Only their manager or the Owner');
+    });
+
+    it('approves: checks the balance, moves the status, audits and notifies the person', async () => {
+      const { tx, leaves } = build(row('PENDING'));
+      await leaves.decide(as('TL'), LEAVE, 'APPROVED', 'Enjoy', NOW);
+      expect(tx.$queryRaw).toHaveBeenCalled();
+      expect(tx.leaveRequest.aggregate).toHaveBeenCalled();
+      expect(tx.leaveRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: LEAVE, status: 'PENDING' },
+        data: { status: 'APPROVED' },
+      });
+      expect(tx.leaveStatusChange.create).toHaveBeenCalledWith({
+        data: {
+          leaveRequestId: LEAVE,
+          fromStatus: 'PENDING',
+          toStatus: 'APPROVED',
+          changedById: ME,
+          note: 'Enjoy',
+        },
+      });
+      expect(tx.notification.create).toHaveBeenCalledWith({
+        data: {
+          userId: OTHER,
+          kind: 'LEAVE_DECIDED',
+          message:
+            'Deepa approved your leave: 20 Oct 2026 to 21 Oct 2026. Enjoy',
+        },
+      });
+    });
+
+    it('refuses approval that takes the person over the allowance (409) and writes nothing', async () => {
+      const { tx, leaves } = build(row('PENDING'));
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { days: 11 } });
+      await expect(
+        leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.leaveRequest.updateMany).not.toHaveBeenCalled();
+      expect(tx.notification.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects without a balance check', async () => {
+      const { tx, leaves } = build(row('PENDING'));
+      await leaves.decide(as('TL'), LEAVE, 'REJECTED', null, NOW);
+      expect(tx.leaveRequest.aggregate).not.toHaveBeenCalled();
+      expect(tx.leaveStatusChange.create).toHaveBeenCalled();
+    });
+
+    it('lets the Owner decide their own leave and tells nobody', async () => {
+      const { tx, leaves } = build(
+        row('PENDING', { userId: ME, reportsToId: null }),
+      );
+      await leaves.decide(as('BOSS'), LEAVE, 'REJECTED', null, NOW);
+      expect(tx.notification.create).not.toHaveBeenCalled();
+    });
+
+    it('is a 409 when two people decide at once', async () => {
+      const { tx, leaves } = build(row('PENDING'));
+      tx.leaveRequest.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        leaves.decide(as('TL'), LEAVE, 'REJECTED', null, NOW),
+      ).rejects.toThrow('Someone else just changed this leave');
+      expect(tx.leaveStatusChange.create).not.toHaveBeenCalled();
+    });
+
+    it('gives the own-leave sentence to someone deciding their own', async () => {
+      const { leaves } = build(
+        row('PENDING', { userId: ME, reportsToId: OTHER }),
+      );
+      await expect(
+        leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
+      ).rejects.toThrow("You can't approve or reject your own leave");
+    });
+  });
+
+  describe('cancel', () => {
+    it('cancels own pending leave and tells the direct manager', async () => {
+      const { tx, leaves, prisma } = build(
+        row('PENDING', { userId: ME, reportsToId: MANAGER }),
+      );
+      prisma.user.findUnique.mockResolvedValue({
+        id: MANAGER,
+        archivedAt: null,
+      });
+      await leaves.cancel(as('RECRUITER'), LEAVE, 'Plans changed', NOW);
+      expect(tx.leaveStatusChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          toStatus: 'CANCELLED',
+          note: 'Plans changed',
+        }) as unknown,
+      });
+      expect(tx.notification.create).toHaveBeenCalledWith({
+        data: {
+          userId: MANAGER,
+          kind: 'LEAVE_CANCELLED',
+          message: 'Deepa cancelled their leave: 20 Oct 2026 to 21 Oct 2026',
+        },
+      });
+    });
+
+    it('tells nobody when the manager is archived or the person has none', async () => {
+      const archived = build(
+        row('PENDING', { userId: ME, reportsToId: MANAGER }),
+      );
+      archived.prisma.user.findUnique.mockResolvedValue({
+        id: MANAGER,
+        archivedAt: new Date(),
+      });
+      await archived.leaves.cancel(as('RECRUITER'), LEAVE, null, NOW);
+      expect(archived.tx.notification.create).not.toHaveBeenCalled();
+      const none = build(row('PENDING', { userId: ME, reportsToId: null }));
+      await none.leaves.cancel(as('BOSS'), LEAVE, null, NOW);
+      expect(none.prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(none.tx.notification.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses approved leave that has started (409)', async () => {
+      const { leaves } = build(row('APPROVED', { userId: ME }));
+      await expect(
+        leaves.cancel(
+          as('RECRUITER'),
+          LEAVE,
+          null,
+          new Date('2026-10-20T05:00:00Z'),
+        ),
+      ).rejects.toThrow('already started');
+    });
+
+    it('refuses leave that is already rejected (409)', async () => {
+      const { leaves } = build(row('REJECTED', { userId: ME }));
+      await expect(
+        leaves.cancel(as('RECRUITER'), LEAVE, null, NOW),
+      ).rejects.toThrow('already rejected');
+    });
   });
 });

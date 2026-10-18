@@ -1,4 +1,9 @@
-import { NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { ListRewardsQuery } from './dto/performance.query.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { RewardsService, rewardGivenMessage } from './rewards.service.js';
 
@@ -77,5 +82,277 @@ describe('RewardsService.grant', () => {
       NotFoundException,
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+const rewardRow = {
+  id: REWARD,
+  month: new Date('2026-09-01T00:00:00Z'),
+  title: 'Top recruiter',
+  note: 'Great month',
+  recipient: { id: ANN, name: 'Deepa', role: 'RECRUITER' },
+  grantedBy: { id: ME, name: 'Deepa' },
+  createdAt: new Date('2026-10-02T04:30:00Z'),
+};
+
+function page(over: Partial<ListRewardsQuery> = {}): ListRewardsQuery {
+  return Object.assign({ page: 2, pageSize: 10 }, over) as ListRewardsQuery;
+}
+
+describe('RewardsService.grant (refusals)', () => {
+  const NOW = new Date('2026-10-09T04:30:00Z');
+  const manager = {
+    id: ME,
+    name: 'Deepa',
+    role: 'MANAGER' as const,
+    reportsToId: null,
+  };
+
+  it('refuses a month in the future (400) before reading anything', async () => {
+    const prisma = { user: { findFirst: vi.fn() }, $transaction: vi.fn() };
+    const service = new RewardsService(prisma as unknown as PrismaService);
+    await expect(
+      service.grant(
+        manager,
+        { recipientId: ANN, month: '2026-11', title: 'x' },
+        NOW,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('excludes the caller, archived people and other roles from the recipient lookup', async () => {
+    const tx = {
+      performanceReward: { create: vi.fn().mockResolvedValue(rewardRow) },
+      notification: { create: vi.fn() },
+    };
+    const prisma = {
+      user: { findFirst: vi.fn().mockResolvedValue({ id: ANN }) },
+      $transaction: vi.fn((fn: (c: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    const service = new RewardsService(prisma as unknown as PrismaService);
+    await service.grant(
+      manager,
+      { recipientId: ANN, month: '2026-09', title: 'Top recruiter', note: 'n' },
+      NOW,
+    );
+    const where = prisma.user.findFirst.mock.calls[0]?.[0] as {
+      where: { AND: unknown[] };
+    };
+    expect(where.where.AND).toEqual(
+      expect.arrayContaining([
+        { id: ANN },
+        { role: { in: ['TL', 'RECRUITER'] } },
+        { archivedAt: null },
+        { id: { not: ME } },
+      ]),
+    );
+    expect(tx.performanceReward.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ note: 'n', grantedById: ME }),
+      }),
+    );
+  });
+});
+
+describe('RewardsService.list', () => {
+  const boss = {
+    id: ME,
+    name: 'Deepa',
+    role: 'BOSS' as const,
+    reportsToId: null,
+  };
+
+  function setup() {
+    const prisma = {
+      performanceReward: {
+        findMany: vi.fn().mockReturnValue('rows-query'),
+        count: vi.fn().mockReturnValue('count-query'),
+      },
+      $transaction: vi.fn().mockResolvedValue([[rewardRow], 11]),
+    };
+    return {
+      prisma,
+      service: new RewardsService(prisma as unknown as PrismaService),
+    };
+  }
+
+  it('pages, maps the month to YYYY-MM and uses one where for rows and count', async () => {
+    const { prisma, service } = setup();
+    const res = await service.list(boss, page());
+    expect(res).toEqual({
+      items: [
+        {
+          ...rewardRow,
+          month: '2026-09',
+          createdAt: '2026-10-02T04:30:00.000Z',
+        },
+      ],
+      total: 11,
+      page: 2,
+      pageSize: 10,
+    });
+    const find = prisma.performanceReward.findMany.mock.calls[0]?.[0] as {
+      where: unknown;
+      skip: number;
+      take: number;
+    };
+    expect(find).toMatchObject({ skip: 10, take: 10 });
+    expect(prisma.performanceReward.count).toHaveBeenCalledWith({
+      where: find.where,
+    });
+    expect(find.where).toEqual({ AND: [{}, { archivedAt: null }] });
+  });
+
+  it('adds the month, recipient and search filters', async () => {
+    const { prisma, service } = setup();
+    await service.list(
+      boss,
+      page({ month: '2026-09', recipientId: ANN, q: 'top' }),
+    );
+    const find = prisma.performanceReward.findMany.mock.calls[0]?.[0] as {
+      where: { AND: unknown[] };
+    };
+    expect(find.where.AND).toEqual([
+      {},
+      { archivedAt: null },
+      { month: new Date('2026-09-01T00:00:00Z') },
+      { recipientId: ANN },
+      {
+        OR: [
+          { title: { contains: 'top', mode: 'insensitive' } },
+          { recipient: { name: { contains: 'top', mode: 'insensitive' } } },
+        ],
+      },
+    ]);
+  });
+
+  it('shows a Recruiter only rewards given to them', async () => {
+    const { prisma, service } = setup();
+    await service.list({ ...boss, role: 'RECRUITER' }, page());
+    const find = prisma.performanceReward.findMany.mock.calls[0]?.[0] as {
+      where: { AND: unknown[] };
+    };
+    expect(find.where.AND[0]).toEqual({ recipientId: ME });
+  });
+});
+
+describe('RewardsService.recipients', () => {
+  it('lists TLs and recruiters in scope, never the caller, with a name search', async () => {
+    const prisma = {
+      user: {
+        findMany: vi.fn().mockReturnValue('rows-query'),
+        count: vi.fn().mockReturnValue('count-query'),
+      },
+      $transaction: vi
+        .fn()
+        .mockResolvedValue([[{ id: ANN, name: 'Deepa', role: 'TL' }], 1]),
+    };
+    const service = new RewardsService(prisma as unknown as PrismaService);
+    const res = await service.recipients(
+      { id: ME, name: 'Deepa', role: 'BOSS', reportsToId: null },
+      page({ page: 1, q: 'dee' }),
+    );
+    expect(res).toEqual({
+      items: [{ id: ANN, name: 'Deepa', role: 'TL' }],
+      total: 1,
+      page: 1,
+      pageSize: 10,
+    });
+    const args = prisma.user.findMany.mock.calls[0]?.[0] as {
+      where: { AND: unknown[] };
+      orderBy: unknown;
+    };
+    expect(args.where.AND).toEqual(
+      expect.arrayContaining([
+        { role: { in: ['TL', 'RECRUITER'] } },
+        { archivedAt: null },
+        { id: { not: ME } },
+        { name: { contains: 'dee', mode: 'insensitive' } },
+      ]),
+    );
+    expect(prisma.user.count).toHaveBeenCalledWith({ where: args.where });
+  });
+
+  it('adds no name filter without a search', async () => {
+    const prisma = {
+      user: { findMany: vi.fn(), count: vi.fn() },
+      $transaction: vi.fn().mockResolvedValue([[], 0]),
+    };
+    const service = new RewardsService(prisma as unknown as PrismaService);
+    await service.recipients(
+      { id: ME, name: 'Deepa', role: 'BOSS', reportsToId: null },
+      page({ page: 1 }),
+    );
+    const args = prisma.user.findMany.mock.calls[0]?.[0] as {
+      where: { AND: unknown[] };
+    };
+    expect(args.where.AND).toContainEqual({});
+  });
+});
+
+describe('RewardsService.withdraw', () => {
+  function setup(found: { id: string } | null, count = 1) {
+    const prisma = {
+      performanceReward: {
+        findFirst: vi.fn().mockResolvedValue(found),
+        updateMany: vi.fn().mockResolvedValue({ count }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(rewardRow),
+      },
+    };
+    return {
+      prisma,
+      service: new RewardsService(prisma as unknown as PrismaService),
+    };
+  }
+  const manager = {
+    id: ME,
+    name: 'Deepa',
+    role: 'MANAGER' as const,
+    reportsToId: null,
+  };
+
+  it('lets the Owner withdraw any live reward and returns it', async () => {
+    const { prisma, service } = setup({ id: REWARD });
+    const res = await service.withdraw({ ...manager, role: 'BOSS' }, REWARD);
+    expect(res.month).toBe('2026-09');
+    const where = prisma.performanceReward.findFirst.mock.calls[0]?.[0] as {
+      where: { AND: unknown[] };
+    };
+    expect(where.where.AND).toEqual([
+      { id: REWARD },
+      {},
+      { archivedAt: null },
+      {},
+    ]);
+    expect(prisma.performanceReward.updateMany).toHaveBeenCalledWith({
+      where: { id: REWARD, archivedAt: null },
+      data: { archivedAt: expect.any(Date) as Date },
+    });
+  });
+
+  it('limits a Manager to the rewards they gave', async () => {
+    const { prisma, service } = setup({ id: REWARD });
+    await service.withdraw(manager, REWARD);
+    const where = prisma.performanceReward.findFirst.mock.calls[0]?.[0] as {
+      where: { AND: unknown[] };
+    };
+    expect(where.where.AND[3]).toEqual({ grantedById: ME });
+  });
+
+  it('is a 404 outside the scope or when already archived, and writes nothing', async () => {
+    const { prisma, service } = setup(null);
+    await expect(service.withdraw(manager, REWARD)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.performanceReward.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is a 409 when a racing withdrawal archived it first', async () => {
+    const { prisma, service } = setup({ id: REWARD }, 0);
+    await expect(service.withdraw(manager, REWARD)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(prisma.performanceReward.findUniqueOrThrow).not.toHaveBeenCalled();
   });
 });

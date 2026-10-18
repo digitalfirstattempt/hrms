@@ -1,4 +1,9 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { ListLeadsQuery } from './dto/list-leads.query.js';
 import type { CandidatesService } from '../candidates/candidates.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -8,8 +13,10 @@ import {
   ASSIGNED_FROM_LEAD,
   candidateFromLead,
   LEAD_PHONE_TAKEN,
+  LEAD_IMPORT_NO_FILE,
   leadSearch,
   LeadsService,
+  sourceFromCell,
 } from './leads.service.js';
 
 const id = '00000000-0000-4000-8000-000000000030';
@@ -306,5 +313,424 @@ describe('LeadsService', () => {
         service.create(caller, { ...lead, source: 'NAUKRI' }),
       ).rejects.toThrow(new ConflictException(LEAD_PHONE_TAKEN));
     });
+  });
+});
+
+describe('sourceFromCell', () => {
+  it('takes the value or the label, ignoring case and spaces', () => {
+    expect(sourceFromCell('NAUKRI')).toBe('NAUKRI');
+    expect(sourceFromCell('  linkedin ')).toBe('LINKEDIN');
+    expect(sourceFromCell('Walk-in')).toBe('WALK_IN');
+    expect(sourceFromCell('work_india')).toBe('WORK_INDIA');
+  });
+
+  it('is null for anything else', () => {
+    expect(sourceFromCell('')).toBeNull();
+    expect(sourceFromCell('Newspaper')).toBeNull();
+  });
+});
+
+describe('LeadsService reads and edits', () => {
+  const OTHER = '00000000-0000-4000-8000-000000000099';
+  const row = {
+    id,
+    ...lead,
+    source: 'NAUKRI',
+    owner: { id: caller.id, name: 'Deepa', role: 'TL' },
+    candidate: null,
+    convertedAt: null,
+    convertedBy: null,
+    createdAt: new Date('2026-10-09T10:00:00Z'),
+    archivedAt: null,
+  };
+  const query = (over: Partial<ListLeadsQuery> = {}) =>
+    Object.assign({ page: 2, pageSize: 5 }, over) as ListLeadsQuery;
+
+  function setup() {
+    const prisma = {
+      lead: {
+        findMany: vi.fn().mockReturnValue('rows-query'),
+        count: vi.fn().mockReturnValue('count-query'),
+        findFirst: vi.fn().mockResolvedValue({ candidateId: null }),
+        create: vi.fn().mockResolvedValue(row),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(row),
+      },
+      $transaction: vi.fn().mockResolvedValue([[row], 8]),
+    };
+    return {
+      prisma,
+      service: new LeadsService(
+        prisma as unknown as PrismaService,
+        {} as unknown as CandidatesService,
+        {} as unknown as SubmissionsService,
+      ),
+    };
+  }
+
+  describe('list', () => {
+    it('pages the active leads in scope with ISO dates', async () => {
+      const { prisma, service } = setup();
+      const res = await service.list(caller, query());
+      expect(res).toEqual({
+        items: [
+          {
+            ...row,
+            convertedAt: null,
+            createdAt: '2026-10-09T10:00:00.000Z',
+            archivedAt: null,
+          },
+        ],
+        total: 8,
+        page: 2,
+        pageSize: 5,
+      });
+      const args = prisma.lead.findMany.mock.calls[0]?.[0] as {
+        where: { AND: unknown[] };
+        skip: number;
+        take: number;
+      };
+      expect(args.where.AND).toContainEqual({ archivedAt: null });
+      expect(args).toMatchObject({ skip: 5, take: 5 });
+      expect(prisma.lead.count).toHaveBeenCalledWith({ where: args.where });
+    });
+
+    it('filters by source, open or converted, and search', async () => {
+      const { prisma, service } = setup();
+      await service.list(
+        caller,
+        query({ source: 'NAUKRI', status: 'OPEN', q: 'pune' }),
+      );
+      const open = prisma.lead.findMany.mock.calls[0]?.[0] as {
+        where: { AND: unknown[] };
+      };
+      expect(open.where.AND).toEqual(
+        expect.arrayContaining([
+          { source: 'NAUKRI' },
+          { candidateId: null },
+          leadSearch('pune'),
+        ]),
+      );
+      await service.list(caller, query({ status: 'CONVERTED' }));
+      const converted = prisma.lead.findMany.mock.calls[1]?.[0] as {
+        where: { AND: unknown[] };
+      };
+      expect(converted.where.AND).toContainEqual({
+        candidateId: { not: null },
+      });
+    });
+  });
+
+  describe('findOne', () => {
+    it('returns a lead in scope, archived or not', async () => {
+      const { prisma, service } = setup();
+      prisma.lead.findFirst.mockResolvedValue({
+        ...row,
+        archivedAt: new Date('2026-10-11T00:00:00Z'),
+      });
+      const res = await service.findOne(caller, id);
+      expect(res.archivedAt).toBe('2026-10-11T00:00:00.000Z');
+    });
+
+    it('is a 404 outside the scope', async () => {
+      const { prisma, service } = setup();
+      prisma.lead.findFirst.mockResolvedValue(null);
+      await expect(service.findOne(caller, id)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('create', () => {
+    it('owns the new lead by the caller, never by the body', async () => {
+      const { prisma, service } = setup();
+      prisma.lead.findFirst.mockResolvedValue(null);
+      await service.create(caller, { ...lead, source: 'NAUKRI' });
+      expect(prisma.lead.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { ...lead, source: 'NAUKRI', ownerId: caller.id },
+        }),
+      );
+    });
+
+    it('rethrows an error that is not a unique violation', async () => {
+      const { prisma, service } = setup();
+      prisma.lead.findFirst.mockResolvedValue(null);
+      const boom = new Error('db down');
+      prisma.lead.create.mockRejectedValue(boom);
+      await expect(
+        service.create(caller, { ...lead, source: 'NAUKRI' }),
+      ).rejects.toBe(boom);
+    });
+  });
+
+  describe('update', () => {
+    it('edits an open lead and returns it re-read', async () => {
+      const { prisma, service } = setup();
+      prisma.lead.findFirst
+        .mockResolvedValueOnce({ candidateId: null }) // in scope
+        .mockResolvedValueOnce(row); // re-read (no phone in the body, so no phone check)
+      const res = await service.update(caller, id, { location: 'Mumbai' });
+      expect(res.id).toBe(id);
+      expect(prisma.lead.updateMany).toHaveBeenCalledWith({
+        where: { id, candidateId: null, archivedAt: null },
+        data: { location: 'Mumbai' },
+      });
+    });
+
+    it('lets a lead keep its own phone and refuses another lead’s (409)', async () => {
+      const { prisma, service } = setup();
+      prisma.lead.findFirst
+        .mockResolvedValueOnce({ candidateId: null })
+        .mockResolvedValueOnce({ id: OTHER });
+      await expect(
+        service.update(caller, id, { phone: lead.phone }),
+      ).rejects.toThrow(new ConflictException(LEAD_PHONE_TAKEN));
+      const phoneCheck = prisma.lead.findFirst.mock.calls[1]?.[0] as {
+        where: unknown;
+      };
+      expect(phoneCheck.where).toEqual({
+        phone: lead.phone,
+        id: { not: id },
+      });
+      expect(prisma.lead.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('gives a unique-index race the same sentence', async () => {
+      const { prisma, service } = setup();
+      prisma.lead.findFirst
+        .mockResolvedValueOnce({ candidateId: null })
+        .mockResolvedValueOnce(null);
+      prisma.lead.updateMany.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(
+        service.update(caller, id, { phone: '9123456780' }),
+      ).rejects.toThrow(new ConflictException(LEAD_PHONE_TAKEN));
+    });
+
+    it('rethrows any other write error', async () => {
+      const { prisma, service } = setup();
+      const boom = new Error('db down');
+      prisma.lead.updateMany.mockRejectedValue(boom);
+      await expect(service.update(caller, id, { location: 'x' })).rejects.toBe(
+        boom,
+      );
+    });
+
+    it('is a 404 for a lead outside the scope or archived', async () => {
+      const { prisma, service } = setup();
+      prisma.lead.findFirst.mockResolvedValue(null);
+      await expect(
+        service.update(caller, id, { location: 'x' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+});
+
+describe('LeadsService.importCsv', () => {
+  const csv = (text: string) => ({
+    originalname: 'leads.csv',
+    size: text.length,
+    buffer: Buffer.from(text),
+  });
+  const HEADER = 'name,phone,source,email,experience_months\n';
+
+  function setup() {
+    const tx = {
+      lead: {
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+        findMany: vi.fn(),
+      },
+    };
+    const prisma = {
+      lead: { findMany: vi.fn().mockResolvedValue([]) },
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    };
+    // by default every row `createMany` was given is read back as saved
+    tx.lead.createMany.mockImplementation(
+      (args: { data: { id: string }[] }) => {
+        tx.lead.findMany.mockResolvedValue(
+          args.data.map((d) => ({ id: d.id })),
+        );
+        return Promise.resolve({ count: args.data.length });
+      },
+    );
+    return {
+      tx,
+      prisma,
+      service: new LeadsService(
+        prisma as unknown as PrismaService,
+        {} as unknown as CandidatesService,
+        {} as unknown as SubmissionsService,
+      ),
+    };
+  }
+
+  it('refuses a missing file (400)', async () => {
+    const { service } = setup();
+    await expect(service.importCsv(caller, undefined)).rejects.toThrow(
+      LEAD_IMPORT_NO_FILE,
+    );
+  });
+
+  it('refuses a file that is not CSV text, or has no leads (400)', async () => {
+    const { service, prisma } = setup();
+    await expect(
+      service.importCsv(caller, {
+        originalname: 'x.csv',
+        size: 3,
+        buffer: Buffer.from([0x50, 0x4b, 0x00]),
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.importCsv(caller, csv(''))).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('imports the good rows owned by the caller, with the label or the value as source', async () => {
+    const { tx, service } = setup();
+    const res = await service.importCsv(
+      caller,
+      csv(
+        `${HEADER}Deepa One,+91 98765 43210,Naukri,Deepa@Example.test,12\n` +
+          'Deepa Two,9123456780,walk-in,,\n',
+      ),
+    );
+    expect(res).toEqual({ imported: 2, rejected: [] });
+    const call = tx.lead.createMany.mock.calls[0]?.[0] as {
+      data: Record<string, unknown>[];
+    };
+    const data = call.data;
+    expect(data[0]).toMatchObject({
+      name: 'Deepa One',
+      phone: '9876543210',
+      source: 'NAUKRI',
+      email: 'deepa@example.test',
+      experienceMonths: 12,
+      ownerId: caller.id,
+    });
+    expect(data[1]).toMatchObject({ phone: '9123456780', source: 'WALK_IN' });
+    expect(tx.lead.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skipDuplicates: true }),
+    );
+  });
+
+  it('reports bad rows with their line and a reason, in file order, and imports the rest', async () => {
+    const { tx, service } = setup();
+    const res = await service.importCsv(
+      caller,
+      csv(
+        `${HEADER}` +
+          'Deepa A,9876543210,Naukri,,\n' + // line 2: fine
+          'Deepa B,12345,Naukri,,\n' + // line 3: bad phone
+          'Deepa C,9123456780,Newspaper,,\n' + // line 4: unknown source
+          'Deepa D,9123456781,,,\n' + // line 5: empty source
+          'Deepa E,9123456782,Naukri,not-an-email,\n' + // line 6: bad email
+          'Deepa F,9123456783,Naukri,,1.5\n' + // line 7: not whole months
+          ',9123456784,Naukri,,\n', // line 8: no name
+      ),
+    );
+    expect(res.imported).toBe(1);
+    expect(res.rejected.map((r) => r.row)).toEqual([3, 4, 5, 6, 7, 8]);
+    expect(res.rejected[0]).toMatchObject({
+      name: 'Deepa B',
+      phone: '12345',
+      code: 'INVALID_PHONE',
+    });
+    expect(res.rejected[1]?.reason).toContain(
+      '"Newspaper" is not a known source',
+    );
+    expect(res.rejected[2]?.reason).toContain('The source is empty');
+    expect(res.rejected[3]?.reason).toBe('Enter a valid email address.');
+    expect(res.rejected[4]?.reason).toBe(
+      'Enter the experience in whole months.',
+    );
+    expect(res.rejected[5]?.reason).toBe('Enter the full name.');
+    expect(res.rejected[1]?.code).toBeUndefined();
+    const call = tx.lead.createMany.mock.calls[0]?.[0] as {
+      data: unknown[];
+    };
+    expect(call.data).toHaveLength(1);
+  });
+
+  it('refuses a phone an earlier row of the same file has, naming that row', async () => {
+    const { service } = setup();
+    const res = await service.importCsv(
+      caller,
+      csv(
+        `${HEADER}Deepa A,9876543210,Naukri,,\nDeepa B,+91 98765 43210,Naukri,,\n`,
+      ),
+    );
+    expect(res.imported).toBe(1);
+    expect(res.rejected).toEqual([
+      {
+        row: 3,
+        name: 'Deepa B',
+        phone: '+91 98765 43210',
+        reason: 'This phone number is already on row 2 of this file.',
+        code: 'PHONE_TAKEN',
+      },
+    ]);
+  });
+
+  it('refuses a phone another lead already has, archived ones included', async () => {
+    const { prisma, service } = setup();
+    prisma.lead.findMany.mockResolvedValue([{ phone: '9876543210' }]);
+    const res = await service.importCsv(
+      caller,
+      csv(
+        `${HEADER}Deepa A,9876543210,Naukri,,\nDeepa B,9123456780,Naukri,,\n`,
+      ),
+    );
+    expect(res.imported).toBe(1);
+    expect(res.rejected).toEqual([
+      expect.objectContaining({
+        row: 2,
+        reason: LEAD_PHONE_TAKEN,
+        code: 'PHONE_TAKEN',
+      }),
+    ]);
+    const lookup = prisma.lead.findMany.mock.calls[0]?.[0] as {
+      where: { phone: { in: string[] } };
+    };
+    expect(lookup.where).toEqual({
+      phone: { in: ['9876543210', '9123456780'] },
+    });
+  });
+
+  it('reports a row a racing request saved first as taken, not as imported', async () => {
+    const { tx, service } = setup();
+    tx.lead.createMany.mockImplementation(
+      (args: { data: { id: string }[] }) => {
+        // the first row was skipped as a duplicate: only the second is read back
+        tx.lead.findMany.mockResolvedValue([{ id: args.data[1]?.id }]);
+        return Promise.resolve({ count: 1 });
+      },
+    );
+    const res = await service.importCsv(
+      caller,
+      csv(
+        `${HEADER}Deepa A,9876543210,Naukri,,\nDeepa B,9123456780,Naukri,,\n`,
+      ),
+    );
+    expect(res.imported).toBe(1);
+    expect(res.rejected).toEqual([
+      expect.objectContaining({ row: 2, code: 'PHONE_TAKEN' }),
+    ]);
+  });
+
+  it('writes nothing when every row is refused', async () => {
+    const { prisma, service } = setup();
+    const res = await service.importCsv(
+      caller,
+      csv(`${HEADER}Deepa A,12345,Naukri,,\n`),
+    );
+    expect(res.imported).toBe(0);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
