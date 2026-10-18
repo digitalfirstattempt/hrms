@@ -616,6 +616,54 @@ describe('EmployeesService rules', () => {
   });
 });
 
+describe('EmployeesService.list archived filter (T-451)', () => {
+  const run = async (
+    caller: { id: string; role: Role },
+    archived?: boolean,
+  ) => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const prisma = {
+      user: { findMany, count: vi.fn().mockResolvedValue(0) },
+      $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
+    } as unknown as PrismaService;
+    const service = new EmployeesService(prisma, {
+      get: vi.fn(),
+    } as unknown as AppSettingsService);
+    await service.list(caller, { page: 1, pageSize: 10, archived });
+    const [args] = findMany.mock.calls[0] as [{ where: { AND: unknown[] } }];
+    return args.where.AND;
+  };
+
+  it('lists only active people by default', async () => {
+    expect(await run({ id: id(1), role: 'BOSS' })).toEqual([
+      { archivedAt: null },
+    ]);
+    expect(await run({ id: id(1), role: 'BOSS' }, false)).toEqual([
+      { archivedAt: null },
+    ]);
+  });
+
+  it("lists archived people inside the caller's edit scope with archived=true", async () => {
+    expect(await run({ id: id(1), role: 'BOSS' }, true)).toEqual([
+      { archivedAt: { not: null } },
+      {},
+    ]);
+    const manager = await run({ id: id(2), role: 'MANAGER' }, true);
+    expect(manager[0]).toEqual({ archivedAt: { not: null } });
+    expect(manager[1]).toEqual(
+      expect.objectContaining({
+        OR: [{ reportsToId: id(2) }, { reportsTo: { reportsToId: id(2) } }],
+      }),
+    );
+  });
+
+  it('gives a role with no edit scope a filter that matches nobody', async () => {
+    const tl = await run({ id: id(3), role: 'TL' }, true);
+    expect(tl[0]).toEqual({ archivedAt: { not: null } });
+    expect(tl[1]).toEqual({ id: { in: [] } });
+  });
+});
+
 describe('employeeSelect (T-406)', () => {
   it.each(ROLES)(
     'selects salaryPaise only for the Owner and Accounts: %s',

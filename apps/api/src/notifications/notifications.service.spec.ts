@@ -13,6 +13,7 @@ const row = (readAt: Date | null = null) => ({
   message: 'Deepa gave you a task: Send the CVs',
   taskId: id(30),
   meetingId: null,
+  month: null,
   readAt,
   createdAt: new Date('2026-10-08T10:00:00Z'),
 });
@@ -81,6 +82,19 @@ describe('NotificationsService', () => {
       expect(notification.count).toHaveBeenLastCalledWith({
         where: { userId: ME.id, readAt: { not: null } },
       });
+    });
+
+    it('carries the month of a reward notice, and selects the column (T-436)', async () => {
+      notification.findMany.mockResolvedValueOnce([
+        { ...row(), kind: 'REWARD_GIVEN', month: '2026-08' },
+      ]);
+      const page = await service.list(ME, { page: 1, pageSize: 10 });
+      expect(page.items[0]).toMatchObject({ month: '2026-08' });
+      expect(notification.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({ month: true }),
+        }),
+      );
     });
 
     it('shows a read time as ISO', async () => {

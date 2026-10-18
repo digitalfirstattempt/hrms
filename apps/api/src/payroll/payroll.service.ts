@@ -244,11 +244,38 @@ export class PayrollService {
   }
 
   /**
+   * Yearly ceilings are worked out before the write, so two runs for different months of one year
+   * could both see room left. Under an advisory lock the write re-reads the sums and refuses with
+   * 409 when they moved since (D-079); running again is safe, it only adds what is missing.
+   */
+  private async assertYearlyTotalsUnchanged(
+    tx: Prisma.TransactionClient,
+    components: readonly { id: string; yearlyCapPaise: number | null }[],
+    userIds: readonly string[],
+    month: string,
+    before: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  ): Promise<void> {
+    if (!components.some((c) => c.yearlyCapPaise !== null)) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('payroll_yearly_caps'))`;
+    const now = await this.paidThisYear(tx, components, userIds, month);
+    const key = (m: ReadonlyMap<string, ReadonlyMap<string, number>>) =>
+      JSON.stringify(
+        userIds.map((id) => [...(m.get(id) ?? new Map()).entries()].sort()),
+      );
+    if (key(now) !== key(before)) {
+      throw new ConflictException(
+        'Another payroll run changed this year’s deductions. Run payroll again.',
+      );
+    }
+  }
+
+  /**
    * For the components with a yearly ceiling (D-079): per person, per component, what their other
    * payslips of this financial year already took. A voided payslip doesn't count; the month being
    * written has no payslip in force, so it is left out too. One grouped query, bounded by the run.
    */
   private async paidThisYear(
+    db: Pick<Prisma.TransactionClient, '$queryRaw'>,
     components: readonly { id: string; yearlyCapPaise: number | null }[],
     userIds: readonly string[],
     month: string,
@@ -259,7 +286,7 @@ export class PayrollService {
     const byPerson = new Map<string, Map<string, number>>();
     if (capped.length === 0 || userIds.length === 0) return byPerson;
     const year = financialYearOf(month);
-    const rows = await this.prisma.$queryRaw<
+    const rows = await db.$queryRaw<
       { userId: string; componentId: string; paid: number }[]
     >`
       SELECT p."userId", d."componentId", SUM(d."amountPaise")::int AS paid
@@ -348,6 +375,7 @@ export class PayrollService {
     }
 
     const paidThisYear = await this.paidThisYear(
+      this.prisma,
       components,
       people.map((p) => p.id),
       month,
@@ -407,6 +435,13 @@ export class PayrollService {
       };
     }
     const created = await this.prisma.$transaction(async (tx) => {
+      await this.assertYearlyTotalsUnchanged(
+        tx,
+        components,
+        data.map((d) => d.userId),
+        month,
+        paidThisYear,
+      );
       const rows = await tx.payslip.createManyAndReturn({
         data,
         skipDuplicates: true,

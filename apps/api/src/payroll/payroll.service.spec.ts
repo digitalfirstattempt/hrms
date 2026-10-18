@@ -108,6 +108,7 @@ describe('PayrollService', () => {
     deductionComponent: { findMany: ReturnType<typeof vi.fn> };
     payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
+    $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
   let selfService: ReturnType<typeof vi.fn>;
@@ -135,6 +136,7 @@ describe('PayrollService', () => {
       deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
       $queryRaw: vi.fn().mockResolvedValue([]),
+      $executeRaw: vi.fn(),
       // An array of queries, or an interactive transaction run against the same mocks.
       $transaction: vi.fn((arg: unknown) =>
         typeof arg === 'function'
@@ -523,6 +525,33 @@ describe('PayrollService', () => {
             }),
           ],
         });
+      });
+
+      it('refuses with 409 and writes nothing when another run moved the yearly totals meanwhile', async () => {
+        const PT = { ...FLAT, yearlyCapPaise: 250_000 };
+        prisma.deductionComponent.findMany.mockResolvedValue([PT]);
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.$queryRaw
+          .mockResolvedValueOnce([
+            { userId: 'a', componentId: 'c-flat', paid: 100_000 },
+          ])
+          // Under the lock, another run's payslip is in.
+          .mockResolvedValueOnce([
+            { userId: 'a', componentId: 'c-flat', paid: 120_000 },
+          ]);
+        await expect(
+          service.run(as('BOSS'), '2026-10', NOW),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+      });
+
+      it('takes no lock when no component has a yearly ceiling', async () => {
+        prisma.deductionComponent.findMany.mockResolvedValue([PF, FLAT]);
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.$executeRaw).not.toHaveBeenCalled();
       });
 
       it('does not read the year at all when no component has a yearly ceiling', async () => {
