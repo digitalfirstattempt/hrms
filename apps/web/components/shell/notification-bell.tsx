@@ -17,8 +17,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
+import { notificationHref } from "@/lib/notification-href";
 import {
-  NOTIFICATION_HREF,
   useLatestNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
@@ -39,7 +39,7 @@ export function NotificationBell() {
 
   const onOpen = (notification: AppNotification) => {
     if (!notification.readAt) markRead.mutate(notification.id, { onError: (e) => toast.error(errorMessage(e)) });
-    router.push(NOTIFICATION_HREF[notification.kind]);
+    router.push(notificationHref(notification));
   };
 
   return (

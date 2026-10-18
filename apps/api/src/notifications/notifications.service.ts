@@ -18,6 +18,7 @@ const NOTIFICATION_SELECT = {
   message: true,
   taskId: true,
   meetingId: true,
+  month: true,
   readAt: true,
   createdAt: true,
 } satisfies Prisma.NotificationSelect;

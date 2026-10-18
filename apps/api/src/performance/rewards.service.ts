@@ -158,6 +158,7 @@ export class RewardsService {
         data: {
           userId: recipient.id,
           kind: 'REWARD_GIVEN',
+          month: dto.month,
           message: rewardGivenMessage(user.name, row.title, dto.month),
         },
       });

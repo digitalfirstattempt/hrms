@@ -1,4 +1,3 @@
-import type { NotificationKind } from "@fa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -14,19 +13,6 @@ const POLL_MS = 60_000;
 
 /** Latest notifications shown in the bell. */
 const BELL_PAGE_SIZE = 10;
-
-/** The page a notification opens. */
-export const NOTIFICATION_HREF: Record<NotificationKind, string> = {
-  TASK_ASSIGNED: "/tasks",
-  FOLLOW_UP_ASSIGNED: "/follow-ups",
-  MEETING_INVITED: "/tasks?view=meetings",
-  MEETING_RESCHEDULED: "/tasks?view=meetings",
-  MEETING_CANCELLED: "/tasks?view=meetings",
-  LEAVE_ASKED: "/attendance?tab=leave&view=decide",
-  LEAVE_DECIDED: "/attendance?tab=leave",
-  LEAVE_CANCELLED: "/attendance?tab=leave",
-  REWARD_GIVEN: "/performance?tab=rewards",
-};
 
 /** Unread count for the bell badge (`GET /notifications/unread-count`), polled while the tab is visible. */
 export function useUnreadCount() {
