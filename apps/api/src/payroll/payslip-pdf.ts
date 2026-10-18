@@ -89,7 +89,28 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
   y -= 20;
   texts.push({ x: left, y, size: 10, text: 'Gross salary' });
   texts.push({ x: amountX, y, size: 10, text: formatInr(payslip.grossPaise) });
-  y -= 20;
+  y -= 18;
+  if (payslip.earnings.length > 0) {
+    for (const line of payslip.earnings) {
+      texts.push({ x: left, y, size: 10, text: line.name });
+      texts.push({
+        x: amountX,
+        y,
+        size: 10,
+        text: `+ ${formatInr(line.amountPaise)}`,
+      });
+      y -= 18;
+    }
+    texts.push({ x: left, y, size: 10, text: 'Total earnings' });
+    texts.push({
+      x: amountX,
+      y,
+      size: 10,
+      text: formatInr(payslip.totalEarningsPaise),
+    });
+    y -= 18;
+  }
+  y -= 2;
   if (payslip.deductions.length > 0) {
     y -= 8;
     texts.push({ x: left, y, size: 10, text: 'Deductions', bold: true });

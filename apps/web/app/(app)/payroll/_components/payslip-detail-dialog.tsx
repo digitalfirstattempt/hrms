@@ -9,8 +9,8 @@ import { payslipCode } from "./format";
 import type { Payslip } from "./queries";
 
 /**
- * One payslip's pay: gross, each deduction as it stood when the payslip was written (T-505, D-077),
- * and net pay. The amounts are the API's; nothing is worked out here.
+ * One payslip's pay: gross, each earning and deduction as it stood when the payslip was written
+ * (T-750, D-083; T-505, D-077), and net pay (earnings - deductions). The amounts are the API's; nothing is worked out here.
  */
 export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Payslip | null; onOpenChange: (open: boolean) => void }) {
   return (
@@ -26,6 +26,14 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
             </DialogHeader>
             <dl className="grid gap-2 text-sm">
               <Row label="Gross pay" amount={formatPaiseFixed(payslip.grossPaise)} />
+              {payslip.earnings.length > 0 && (
+                <>
+                  {payslip.earnings.map((line) => (
+                    <Row key={line.name} label={line.name} hint={describeRate(line)} amount={`+ ${formatPaiseFixed(line.amountPaise)}`} />
+                  ))}
+                  <Row label="Total earnings" amount={formatPaiseFixed(payslip.totalEarningsPaise)} muted />
+                </>
+              )}
               {payslip.deductions.length === 0 ? (
                 <Row label="Deductions" amount={formatPaiseFixed(0)} muted />
               ) : (

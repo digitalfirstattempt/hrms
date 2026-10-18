@@ -26,6 +26,11 @@ const DED_MONTH = '2001-05';
 const DED_MONTH_DATE = new Date('2001-05-01T00:00:00.000Z');
 const NEG_MONTH = '2001-06';
 const NEG_MONTH_DATE = new Date('2001-06-01T00:00:00.000Z');
+/** The earning tests (T-750, D-083) run payroll for their own months. */
+const EARN_MONTH = '2001-07';
+const EARN_MONTH_DATE = new Date('2001-07-01T00:00:00.000Z');
+const EARN_NEG_MONTH = '2001-08';
+const EARN_NEG_MONTH_DATE = new Date('2001-08-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -42,11 +47,19 @@ describe('Payroll (e2e)', () => {
     // Payslips the run wrote for other spec files' people go at once, so their cleanup isn't blocked.
     const others = {
       month: {
-        in: [MONTH_DATE, VOID_MONTH_DATE, DED_MONTH_DATE, NEG_MONTH_DATE],
+        in: [
+          MONTH_DATE,
+          VOID_MONTH_DATE,
+          DED_MONTH_DATE,
+          NEG_MONTH_DATE,
+          EARN_MONTH_DATE,
+          EARN_NEG_MONTH_DATE,
+        ],
       },
       userId: { notIn: userIds },
     };
     await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
+    await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
     await prisma.payslip.deleteMany({ where: others });
     return res;
   }
@@ -100,11 +113,18 @@ describe('Payroll (e2e)', () => {
       OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
     };
     await prisma.payslipDeduction.deleteMany({ where: { payslip: mine } });
+    await prisma.payslipEarning.deleteMany({ where: { payslip: mine } });
     await prisma.payslip.deleteMany({ where: mine });
     await prisma.deductionComponentChange.deleteMany({
       where: { changedById: { in: userIds } },
     });
     await prisma.deductionComponent.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.earningComponentChange.deleteMany({
+      where: { changedById: { in: userIds } },
+    });
+    await prisma.earningComponent.deleteMany({
       where: { createdById: { in: userIds } },
     });
     for (const role of [...ROLES].reverse()) {
@@ -726,6 +746,222 @@ describe('Payroll (e2e)', () => {
         deductionsPaise: 0,
         netPaise: 3_512_345,
         deductions: [],
+      });
+    });
+  });
+  describe('earnings (T-750, D-083)', () => {
+    const asJson = async (user: TestUser) => ({
+      Cookie: await sessionFor(user),
+      'X-Requested-With': 'fetch',
+    });
+    const components = async (
+      user: TestUser,
+      method: 'get' | 'post' | 'patch',
+      path = '',
+      body?: object,
+    ) => {
+      const req = http()[method](`/api/v1/earning-components${path}`);
+      req.set(await asJson(user));
+      return body ? req.send(body) : req;
+    };
+    const CONVEYANCE = {
+      name: 'Conveyance allowance',
+      kind: 'FLAT_PAISE',
+      value: 160_000,
+      sortOrder: 0,
+    };
+    const INCENTIVE = {
+      name: 'Incentive',
+      kind: 'PERCENT_OF_GROSS',
+      value: 500,
+      capPaise: 30_000,
+      sortOrder: 1,
+    };
+
+    // Components are global, so each test archives its own before the next payroll run anywhere.
+    afterEach(async () => {
+      await prisma.earningComponent.updateMany({
+        where: { createdById: { in: userIds }, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+      await prisma.deductionComponent.updateMany({
+        where: { createdById: { in: userIds }, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+    });
+
+    it.each<[string, () => TestUser]>([
+      ['Manager', () => manager],
+      ['Accounts', () => accounts],
+      ['Recruiter', () => recruiter],
+    ])('refuses a %s on every route (403)', async (_, who) => {
+      const id = randomUUID();
+      expect((await components(who(), 'get')).status).toBe(403);
+      expect((await components(who(), 'get', '/changes')).status).toBe(403);
+      expect((await components(who(), 'post', '', CONVEYANCE)).status).toBe(
+        403,
+      );
+      expect(
+        (await components(who(), 'patch', `/${id}`, { value: 5 })).status,
+      ).toBe(403);
+      expect((await components(who(), 'post', `/${id}/archive`)).status).toBe(
+        403,
+      );
+    });
+
+    it('the Owner adds, edits and archives, each leaving one audit row, and reads the log', async () => {
+      const created = await components(boss, 'post', '', INCENTIVE);
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body).toMatchObject({ ...INCENTIVE, active: true });
+      const id = created.body.id as string;
+      expect(
+        (await components(boss, 'patch', `/${id}`, { value: 500 })).status,
+      ).toBe(200);
+      const edited = await components(boss, 'patch', `/${id}`, {
+        value: 600,
+        capPaise: null,
+      });
+      expect(edited.body).toMatchObject({ value: 600, capPaise: null });
+      expect((await components(boss, 'post', `/${id}/archive`)).status).toBe(
+        200,
+      );
+      expect((await components(boss, 'post', `/${id}/archive`)).status).toBe(
+        404,
+      );
+      const log = await prisma.earningComponentChange.findMany({
+        where: { componentId: id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(log.map((c) => c.action)).toEqual([
+        'CREATED',
+        'UPDATED',
+        'ARCHIVED',
+      ]);
+      const changes = await components(boss, 'get', '/changes');
+      expect(changes.status).toBe(200);
+      expect(changes.body.items[0]).toMatchObject({ action: 'ARCHIVED' });
+    });
+
+    it('validates: 400 for a bad kind, value, cap on a flat amount, 409 for a repeated name', async () => {
+      const bad = (over: object) =>
+        components(boss, 'post', '', { ...INCENTIVE, ...over });
+      expect((await bad({ kind: 'OTHER' })).status).toBe(400);
+      expect((await bad({ value: 0 })).status).toBe(400);
+      expect((await bad({ value: 10_001 })).status).toBe(400);
+      expect((await bad({ kind: 'FLAT_PAISE', value: 100 })).status).toBe(400);
+      expect((await bad({ yearlyCapPaise: 5 })).status).toBe(400);
+      expect((await bad({})).status).toBe(201);
+      expect((await bad({})).status).toBe(409);
+    });
+
+    it('a payslip shows each earning, the total and net = earnings - deductions, and a later edit leaves it unchanged', async () => {
+      const deepa = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 3_500_000,
+        joiningDate: toDbDate('2000-06-01'),
+      });
+      const conv = await components(boss, 'post', '', CONVEYANCE);
+      expect(conv.status).toBe(201);
+      expect((await components(boss, 'post', '', INCENTIVE)).status).toBe(201);
+      await http()
+        .post('/api/v1/deduction-components')
+        .set(await asJson(boss))
+        .send({
+          name: 'Professional tax',
+          kind: 'FLAT_PAISE',
+          value: 20_000,
+        })
+        .expect(201);
+
+      const ran = await run(accounts, { month: EARN_MONTH });
+      expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+      const cookie = await sessionFor(accounts);
+      const issued = await http()
+        .get('/api/v1/payslips')
+        .query({ month: EARN_MONTH, q: deepa.email.slice(6, 42) })
+        .set('Cookie', cookie)
+        .expect(200);
+      const slip = issued.body.items[0];
+      // 5% of 35,000.00 = 1,750.00, held to the 300.00 cap; plus 1,600.00 flat = 1,900.00.
+      expect(slip).toMatchObject({
+        grossPaise: 3_500_000,
+        earningsPaise: 190_000,
+        totalEarningsPaise: 3_690_000,
+        deductionsPaise: 20_000,
+        netPaise: 3_670_000,
+      });
+      expect(slip.earnings).toEqual([
+        {
+          name: 'Conveyance allowance',
+          kind: 'FLAT_PAISE',
+          value: 160_000,
+          capPaise: null,
+          amountPaise: 160_000,
+        },
+        {
+          name: 'Incentive',
+          kind: 'PERCENT_OF_GROSS',
+          value: 500,
+          capPaise: 30_000,
+          amountPaise: 30_000,
+        },
+      ]);
+
+      await components(boss, 'patch', `/${conv.body.id}`, {
+        name: 'Conveyance (new rate)',
+        value: 5,
+      }).then((r) => expect(r.status).toBe(200));
+      const again = await http()
+        .get(`/api/v1/payslips/${slip.id}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(again.body).toEqual(slip);
+
+      const pdf = await http()
+        .get(`/api/v1/payslips/${slip.id}/pdf`)
+        .set('Cookie', cookie)
+        .responseType('blob')
+        .expect(200);
+      const text = (pdf.body as Buffer).toString('latin1');
+      expect(text).toContain('(Conveyance allowance)');
+      expect(text).toContain('(+ INR 1,600.00)');
+      expect(text).toContain('(Total earnings)');
+      expect(text).toContain('(INR 36,900.00)');
+      expect(text).toContain('(INR 36,700.00)');
+      expect(text).not.toContain('new rate');
+    });
+
+    it('earnings can cover deductions that pass gross, but not deductions that pass both', async () => {
+      const low = await createDeepa('RECRUITER', manager.id, {
+        name: 'Deepa Lowearn',
+        salaryPaise: 10_000,
+        joiningDate: toDbDate('2000-06-01'),
+      });
+      await http()
+        .post('/api/v1/deduction-components')
+        .set(await asJson(boss))
+        .send({ name: 'Professional tax', kind: 'FLAT_PAISE', value: 20_000 })
+        .expect(201);
+
+      const refused = await run(accounts, { month: EARN_NEG_MONTH });
+      expect(refused.body.negativeNetPeople).toContain('Deepa Lowearn');
+      expect(
+        await prisma.payslip.count({
+          where: { userId: low.id, month: EARN_NEG_MONTH_DATE },
+        }),
+      ).toBe(0);
+
+      await components(boss, 'post', '', CONVEYANCE).then((r) =>
+        expect(r.status).toBe(201),
+      );
+      const paid = await run(accounts, { month: EARN_NEG_MONTH });
+      expect(paid.status, JSON.stringify(paid.body)).toBe(200);
+      const slip = await prisma.payslip.findFirstOrThrow({
+        where: { userId: low.id, month: EARN_NEG_MONTH_DATE },
+      });
+      expect(slip).toMatchObject({
+        grossPaise: 10_000,
+        earningsPaise: 160_000,
+        deductionsPaise: 20_000,
       });
     });
   });

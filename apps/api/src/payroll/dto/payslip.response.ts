@@ -1,9 +1,11 @@
 import {
   DEDUCTION_KINDS,
+  EARNING_KINDS,
   EMPLOYEE_TYPES,
   PAYMENT_FREQUENCIES,
   ROLES,
   type DeductionKind,
+  type EarningKind,
   type EmployeeType,
   type Page,
   type PaymentFrequency,
@@ -95,6 +97,30 @@ export class PayslipDeductionResponse {
   amountPaise: number;
 }
 
+/**
+ * One earning (incentive, allowance) on a payslip (T-750, D-083): the component's name, kind, rate and cap as they
+ * were when the payslip was written, and the amount worked out then. A later edit does not change it.
+ */
+export class PayslipEarningResponse {
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: EARNING_KINDS })
+  kind: EarningKind;
+
+  /** Basis points for PERCENT_OF_GROSS (1250 = 12.5%), paise for FLAT_PAISE. */
+  @ApiProperty()
+  value: number;
+
+  /** Monthly ceiling in paise on a percentage, or null for none. */
+  @ApiProperty({ type: Number, nullable: true })
+  capPaise: number | null;
+
+  /** What was added to gross, integer paise, more than 0. */
+  @ApiProperty()
+  amountPaise: number;
+}
+
 /** A payslip in the list, and the body of `GET /payslips/:id`. */
 export class PayslipResponse {
   @ApiProperty({ format: 'uuid' })
@@ -108,15 +134,27 @@ export class PayslipResponse {
   @ApiProperty({ example: '2026-10' })
   month: string;
 
-  /** Gross pay for the month, integer paise. */
+  /** Gross pay (the salary) for the month, integer paise. */
   @ApiProperty()
   grossPaise: number;
+
+  /** Sum of `earnings`, integer paise, added to gross; 0 when there are none (D-083). */
+  @ApiProperty()
+  earningsPaise: number;
+
+  /** One line per earning, in payslip order. Empty when none applied. */
+  @ApiProperty({ type: [PayslipEarningResponse] })
+  earnings: PayslipEarningResponse[];
+
+  /** All earnings: `grossPaise + earningsPaise`, integer paise. */
+  @ApiProperty()
+  totalEarningsPaise: number;
 
   /** Sum of `deductions`, integer paise; 0 when there are none. */
   @ApiProperty()
   deductionsPaise: number;
 
-  /** Pay after deductions: `grossPaise - deductionsPaise`, never negative. */
+  /** Pay after deductions: `totalEarningsPaise - deductionsPaise`, never negative. */
   @ApiProperty()
   netPaise: number;
 

@@ -166,6 +166,8 @@ model User {
   joiningChanges         JoiningChange[]               @relation("JoiningChangeBy")
   deductionComponentsCreated DeductionComponent[] @relation("DeductionComponentCreatedBy")
   deductionComponentChanges DeductionComponentChange[] @relation("DeductionComponentChangeBy")
+  earningComponentsCreated EarningComponent[] @relation("EarningComponentCreatedBy")
+  earningComponentChanges EarningComponentChange[] @relation("EarningComponentChangeBy")
   salaryChanges          SalaryChange[]                @relation("SalaryChangeUser")
   salaryChangesMade      SalaryChange[]                @relation("SalaryChangeBy")
   userChanges            UserChange[]                  @relation("UserChangeUser")
@@ -984,7 +986,9 @@ model Payslip {
   month         DateTime  @db.Date
   /// Gross pay for the month, integer paise, always > 0. Net pay = gross - `deductionsPaise` (D-077).
   grossPaise    Int
-  /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise` (CHECK).
+  /// Sum of the payslip's `earnings` lines (incentives, allowances) added to gross, integer paise, 0 when none (D-083).
+  earningsPaise Int       @default(0)
+  /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise` (CHECK).
   deductionsPaise Int     @default(0)
   /// Who ran the payroll that wrote it (Owner or Accounts).
   generatedById String
@@ -1001,6 +1005,8 @@ model Payslip {
   replaces    PayslipVoid? @relation("PayslipReplacement")
   /// What was taken off gross, one line per deduction component as it stood when the payslip was written (D-077).
   deductions  PayslipDeduction[]
+  /// What was added to gross, one line per earning component as it stood when the payslip was written (D-083).
+  earnings    PayslipEarning[]
 
   @@unique([userId, month], where: raw("\"archivedAt\" IS NULL"))
   @@index([month])
@@ -1093,6 +1099,89 @@ model PayslipDeduction {
   @@index([payslipId])
   @@index([componentId])
   @@map("payslip_deductions")
+}
+
+/// How an earning is worked out (T-750, D-083). Matches `EARNING_KINDS` in @fa/shared.
+enum EarningKind {
+  PERCENT_OF_GROSS
+  FLAT_PAISE
+}
+
+/// A payroll earning on top of gross pay the Owner defines in Settings (T-750, D-083), e.g. a conveyance allowance. Same
+/// shape as `DeductionComponent`: `value` is basis points for PERCENT_OF_GROSS and paise for FLAT_PAISE; `capPaise` is an
+/// optional monthly ceiling on a percentage. No rows ship. Archived, never deleted.
+model EarningComponent {
+  id          String      @id @default(uuid())
+  name        String
+  kind        EarningKind
+  value       Int
+  capPaise    Int?
+  active      Boolean     @default(true)
+  /// Order on the payslip, lowest first.
+  sortOrder   Int         @default(0)
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  createdBy User                     @relation("EarningComponentCreatedBy", fields: [createdById], references: [id])
+  changes   EarningComponentChange[]
+  lines     PayslipEarning[]
+
+  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@index([createdById])
+  @@map("earning_components")
+}
+
+/// What an earning component audit row records.
+enum EarningComponentAction {
+  CREATED
+  UPDATED
+  ARCHIVED
+}
+
+/// Audit of `earning_components` (T-750, D-083): one row per Owner create, edit that changed something, or archive.
+/// Same fields-as-JSON shape as `DeductionComponentChange`. Never updated or deleted.
+model EarningComponentChange {
+  id          String                 @id @default(uuid())
+  componentId String
+  action      EarningComponentAction
+  fromValue   Json?
+  toValue     Json
+  changedById String
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  component EarningComponent @relation(fields: [componentId], references: [id])
+  changedBy User             @relation("EarningComponentChangeBy", fields: [changedById], references: [id])
+
+  @@index([componentId, createdAt])
+  @@index([changedById])
+  @@map("earning_component_changes")
+}
+
+/// One earning on one payslip (T-750, D-083): a snapshot of the component's name, kind, rate and cap on the day the
+/// payslip was written, plus the amount worked out then. `amountPaise` is always > 0.
+model PayslipEarning {
+  id          String      @id @default(uuid())
+  payslipId   String
+  componentId String
+  name        String
+  kind        EarningKind
+  /// Basis points for PERCENT_OF_GROSS, paise for FLAT_PAISE, as of the payslip.
+  value       Int
+  capPaise    Int?
+  amountPaise Int
+  sortOrder   Int
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  payslip   Payslip          @relation(fields: [payslipId], references: [id])
+  component EarningComponent @relation(fields: [componentId], references: [id])
+
+  @@index([payslipId])
+  @@index([componentId])
+  @@map("payslip_earnings")
 }
 
 /// Audit log: one row per voided payslip (T-507, D-030). Who voided it, when (`createdAt`) and why;

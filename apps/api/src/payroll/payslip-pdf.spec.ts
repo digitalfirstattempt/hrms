@@ -6,6 +6,9 @@ const PAYSLIP: PayslipResponse = {
   code: 12,
   month: '2026-10',
   grossPaise: 3_512_345,
+  earningsPaise: 0,
+  earnings: [],
+  totalEarningsPaise: 3_512_345,
   deductionsPaise: 0,
   netPaise: 3_512_345,
   deductions: [],
@@ -96,5 +99,58 @@ describe('payslipPdf with deductions', () => {
     expect(text).toContain('(Deductions)');
     expect(text).toContain('(INR 0.00)');
     expect(text).not.toContain('(Total deductions)');
+  });
+});
+
+describe('payslipPdf with earnings', () => {
+  const WITH_EARNINGS: PayslipResponse = {
+    ...PAYSLIP,
+    grossPaise: 3_500_000,
+    earningsPaise: 190_000,
+    totalEarningsPaise: 3_690_000,
+    deductionsPaise: 20_000,
+    netPaise: 3_670_000,
+    earnings: [
+      {
+        name: 'Conveyance allowance',
+        kind: 'FLAT_PAISE',
+        value: 160_000,
+        capPaise: null,
+        amountPaise: 160_000,
+      },
+      {
+        name: 'Incentive',
+        kind: 'PERCENT_OF_GROSS',
+        value: 500,
+        capPaise: 30_000,
+        amountPaise: 30_000,
+      },
+    ],
+    deductions: [
+      {
+        name: 'Professional tax',
+        kind: 'FLAT_PAISE',
+        value: 20_000,
+        capPaise: null,
+        amountPaise: 20_000,
+      },
+    ],
+  };
+
+  it('prints each earning, total earnings and net = earnings - deductions', () => {
+    const text = payslipPdf(WITH_EARNINGS).toString('latin1');
+    expect(text).toContain('(Conveyance allowance)');
+    expect(text).toContain('(+ INR 1,600.00)');
+    expect(text).toContain('(Incentive)');
+    expect(text).toContain('(+ INR 300.00)');
+    expect(text).toContain('(Total earnings)');
+    expect(text).toContain('(INR 36,900.00)');
+    expect(text).toContain('(INR 36,700.00)');
+  });
+
+  it('without earnings prints no total earnings row', () => {
+    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
+      '(Total earnings)',
+    );
   });
 });

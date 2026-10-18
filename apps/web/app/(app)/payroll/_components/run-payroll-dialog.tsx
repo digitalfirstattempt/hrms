@@ -45,7 +45,7 @@ function summary(result: PayrollRun) {
   if (result.negativeNet > 0) {
     const names = result.negativeNetPeople.join(", ");
     const more = result.negativeNet > result.negativeNetPeople.length ? " and others" : "";
-    parts.push(`${result.negativeNet} skipped because their deductions are more than their pay (${names}${more}). Lower a deduction in Settings or raise their salary, then run again.`);
+    parts.push(`${result.negativeNet} skipped because their deductions are more than their pay and earnings (${names}${more}). Lower a deduction in Settings or raise their salary, then run again.`);
   }
   return parts.join(" ");
 }

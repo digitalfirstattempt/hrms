@@ -11,13 +11,13 @@ export interface DeductionRule {
 }
 
 /**
- * One deduction's amount in paise (D-077). The only place a percentage is turned into money: gross x
+ * One deduction's (or, since D-083, one earning's) amount in paise (D-077). The only place a percentage is turned into money: gross x
  * basis points / 10000, rounded half-up to a whole paisa (all integer math, so no float error), then
  * held to the cap when there is one. A flat amount is its value. Gross is at most about 2.1 billion
  * paise (Int) and basis points at most 10000, so the product stays far below 2^53.
  */
 export function deductionAmount(
-  rule: DeductionRule,
+  rule: Pick<DeductionRule, 'kind' | 'value' | 'capPaise'>,
   grossPaise: number,
 ): number {
   const amount =
