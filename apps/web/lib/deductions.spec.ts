@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basisPointsToPercentText, describeRate, percentTextToBasisPoints } from "./deductions";
+import { basisPointsToPercentText, describeChanges, describeRate, percentTextToBasisPoints } from "./deductions";
 
 describe("basisPointsToPercentText", () => {
   it.each([
@@ -36,10 +36,35 @@ describe("percentTextToBasisPoints", () => {
   });
 });
 
+const terms = { kind: "PERCENT_OF_GROSS" as const, value: 1200, capPaise: null, yearlyCapPaise: null };
+
 describe("describeRate", () => {
-  it("says a flat amount a month, and a percentage with its cap", () => {
-    expect(describeRate("FLAT_PAISE", 20_000, null)).toBe("₹200 a month");
-    expect(describeRate("PERCENT_OF_GROSS", 1200, null)).toBe("12% of gross pay");
-    expect(describeRate("PERCENT_OF_GROSS", 1200, 180_000)).toBe("12% of gross pay, at most ₹1,800");
+  it("says a flat amount a month, and a percentage with its caps", () => {
+    expect(describeRate({ ...terms, kind: "FLAT_PAISE", value: 20_000 })).toBe("₹200 a month");
+    expect(describeRate(terms)).toBe("12% of gross pay");
+    expect(describeRate({ ...terms, capPaise: 180_000 })).toBe("12% of gross pay, at most ₹1,800 a month");
+  });
+
+  it("adds the yearly ceiling to either kind", () => {
+    expect(describeRate({ ...terms, kind: "FLAT_PAISE", value: 20_000, yearlyCapPaise: 250_000 })).toBe("₹200 a month, at most ₹2,500 a year");
+    expect(describeRate({ ...terms, capPaise: 180_000, yearlyCapPaise: 1_000_000 })).toBe(
+      "12% of gross pay, at most ₹1,800 a month, at most ₹10,000 a year",
+    );
+  });
+});
+
+describe("describeChanges", () => {
+  const base = { ...terms, name: "Provident fund", active: true, sortOrder: 0 };
+
+  it("lists only what moved", () => {
+    expect(describeChanges(base, { ...base, value: 1250, yearlyCapPaise: 250_000 })).toEqual([
+      "Rate: 12% of gross pay → 12.5% of gross pay, at most ₹2,500 a year",
+    ]);
+    expect(describeChanges(base, { ...base, name: "PF", active: false, sortOrder: 2 })).toEqual(["Name: Provident fund → PF", "Paused", "Order: 0 → 2"]);
+    expect(describeChanges(base, { ...base, active: true })).toEqual([]);
+  });
+
+  it("says resumed when a paused one comes back", () => {
+    expect(describeChanges({ ...base, active: false }, base)).toEqual(["Resumed"]);
   });
 });

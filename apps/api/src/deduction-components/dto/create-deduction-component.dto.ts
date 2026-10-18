@@ -53,6 +53,18 @@ export class CreateDeductionComponentDto {
   @Max(INT_MAX, { message: 'The cap is too large.' })
   capPaise?: number | null;
 
+  /**
+   * Yearly ceiling in paise per person (financial year, 1 April to 31 March), for statutory caps.
+   * Leave out or null for none. Allowed on both kinds (T-753, D-079).
+   */
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 1 })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsInt({ message: 'The yearly cap must be a whole number of paise.' })
+  @Min(1, { message: 'The yearly cap must be more than 0.' })
+  @Max(INT_MAX, { message: 'The yearly cap is too large.' })
+  yearlyCapPaise?: number | null;
+
   @ApiPropertyOptional({ default: true })
   @IsOptional()
   @IsBoolean({ message: 'Active must be true or false.' })

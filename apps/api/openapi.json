@@ -6021,6 +6021,62 @@
         ]
       }
     },
+    "/deduction-components/changes": {
+      "get": {
+        "operationId": "DeductionComponentsController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionComponentChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the log."
+          }
+        },
+        "tags": [
+          "DeductionComponents"
+        ]
+      }
+    },
     "/deduction-components/{id}": {
       "patch": {
         "operationId": "DeductionComponentsController_update",
@@ -13927,6 +13983,10 @@
             "type": "number",
             "nullable": true
           },
+          "yearlyCapPaise": {
+            "type": "number",
+            "nullable": true
+          },
           "active": {
             "type": "boolean"
           },
@@ -13944,6 +14004,7 @@
           "kind",
           "value",
           "capPaise",
+          "yearlyCapPaise",
           "active",
           "sortOrder",
           "updatedAt"
@@ -13956,6 +14017,133 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DeductionComponentResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "DeductionFieldsResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "yearlyCapPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value",
+          "capPaise",
+          "yearlyCapPaise",
+          "active",
+          "sortOrder"
+        ]
+      },
+      "DeductionChangeActor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "DeductionComponentChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "UPDATED",
+              "ARCHIVED"
+            ]
+          },
+          "from": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeductionFieldsResponse"
+              }
+            ]
+          },
+          "to": {
+            "$ref": "#/components/schemas/DeductionFieldsResponse"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/DeductionChangeActor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "from",
+          "to",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "DeductionComponentChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeductionComponentChangeResponse"
             }
           },
           "total": {
@@ -14001,6 +14189,11 @@
             "nullable": true,
             "minimum": 1
           },
+          "yearlyCapPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
           "active": {
             "type": "boolean",
             "default": true
@@ -14040,6 +14233,11 @@
             "example": 1200
           },
           "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "yearlyCapPaise": {
             "type": "number",
             "nullable": true,
             "minimum": 1

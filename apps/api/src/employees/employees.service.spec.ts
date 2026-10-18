@@ -224,10 +224,9 @@ describe('EmployeesService rules', () => {
       user: { findFirst, create, update },
       $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
     } as unknown as PrismaService;
-    service = new EmployeesService(
-      prisma,
-      { get: vi.fn() } as unknown as AppSettingsService,
-    );
+    service = new EmployeesService(prisma, {
+      get: vi.fn(),
+    } as unknown as AppSettingsService);
   });
 
   it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
@@ -667,7 +666,9 @@ describe('EmployeesService.setSalary (T-406)', () => {
   });
 
   it('sets the salary and logs who changed it, from and to', async () => {
-    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_000_000, role: 'RECRUITER' }]);
+    lockRow.mockResolvedValueOnce([
+      { salaryPaise: 3_000_000, role: 'RECRUITER' },
+    ]);
     const res = await service.setSalary(ACCOUNTS, id(5), {
       salaryPaise: 3_500_000,
     });
@@ -686,7 +687,9 @@ describe('EmployeesService.setSalary (T-406)', () => {
   });
 
   it('logs nothing when the amount is unchanged', async () => {
-    lockRow.mockResolvedValueOnce([{ salaryPaise: 3_500_000, role: 'RECRUITER' }]);
+    lockRow.mockResolvedValueOnce([
+      { salaryPaise: 3_500_000, role: 'RECRUITER' },
+    ]);
     await service.setSalary(BOSS, id(5), { salaryPaise: 3_500_000 });
     expect(logChange).not.toHaveBeenCalled();
   });
@@ -761,10 +764,9 @@ describe('EmployeesService.orgTree limit', () => {
     const prisma = {
       user: { findMany: vi.fn().mockResolvedValue(rows) },
     } as unknown as PrismaService;
-    const service = new EmployeesService(
-      prisma,
-      { get: vi.fn() } as unknown as AppSettingsService,
-    );
+    const service = new EmployeesService(prisma, {
+      get: vi.fn(),
+    } as unknown as AppSettingsService);
 
     await expect(service.orgTree()).rejects.toThrow(
       new UnprocessableEntityException(

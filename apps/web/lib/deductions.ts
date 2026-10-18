@@ -22,9 +22,31 @@ export function percentTextToBasisPoints(text: string): number | null {
   return basisPoints >= 1 && basisPoints <= BASIS_POINTS_MAX ? basisPoints : null;
 }
 
-/** How a deduction is worked out, in words: "12% of gross pay, at most ₹1,800" or "₹200 a month". */
-export function describeRate(kind: DeductionKind, value: number, capPaise: number | null): string {
-  if (kind === "FLAT_PAISE") return `${formatPaise(value)} a month`;
-  const rate = `${basisPointsToPercentText(value)}% of gross pay`;
-  return capPaise === null ? rate : `${rate}, at most ${formatPaise(capPaise)}`;
+/** The fields that decide a deduction (a component, or an audit row's before or after). */
+type DeductionTerms = { kind: DeductionKind; value: number; capPaise: number | null; yearlyCapPaise: number | null };
+
+/** How a deduction is worked out, in words: "12% of gross pay, at most ₹1,800" or "₹200 a month, at most ₹2,500 a year". */
+export function describeRate({ kind, value, capPaise, yearlyCapPaise }: DeductionTerms): string {
+  let text: string;
+  if (kind === "FLAT_PAISE") text = `${formatPaise(value)} a month`;
+  else {
+    text = `${basisPointsToPercentText(value)}% of gross pay`;
+    if (capPaise !== null) text += `, at most ${formatPaise(capPaise)} a month`;
+  }
+  return yearlyCapPaise === null ? text : `${text}, at most ${formatPaise(yearlyCapPaise)} a year`;
+}
+
+type Fields = DeductionTerms & { name: string; active: boolean; sortOrder: number };
+
+/**
+ * What one edit changed, as short phrases for the change log: the rate (with both ceilings) as "from → to", the
+ * name, paused or resumed, and the payslip order. Empty when nothing a person would care about moved.
+ */
+export function describeChanges(from: Fields, to: Fields): string[] {
+  const parts: string[] = [];
+  if (from.name !== to.name) parts.push(`Name: ${from.name} → ${to.name}`);
+  if (describeRate(from) !== describeRate(to)) parts.push(`Rate: ${describeRate(from)} → ${describeRate(to)}`);
+  if (from.active !== to.active) parts.push(to.active ? "Resumed" : "Paused");
+  if (from.sortOrder !== to.sortOrder) parts.push(`Order: ${from.sortOrder} → ${to.sortOrder}`);
+  return parts;
 }

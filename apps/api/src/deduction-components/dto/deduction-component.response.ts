@@ -20,6 +20,10 @@ export class DeductionComponentResponse {
   @ApiProperty({ type: Number, nullable: true })
   capPaise: number | null;
 
+  /** Yearly ceiling in paise per person (1 April to 31 March), or null for none (T-753, D-079). */
+  @ApiProperty({ type: Number, nullable: true })
+  yearlyCapPaise: number | null;
+
   /** Only active components are taken off the next payslips. */
   @ApiProperty()
   active: boolean;

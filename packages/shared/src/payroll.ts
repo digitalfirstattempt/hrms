@@ -16,6 +16,16 @@ export const DEDUCTION_KIND_LABEL: Record<DeductionKind, string> = {
   FLAT_PAISE: "Flat amount",
 };
 
+/** What a deduction component's change-log row records (T-753, D-079). Mirrors the Prisma enum. */
+export const DEDUCTION_COMPONENT_ACTIONS = ["CREATED", "UPDATED", "ARCHIVED"] as const;
+export type DeductionComponentAction = (typeof DEDUCTION_COMPONENT_ACTIONS)[number];
+
+export const DEDUCTION_COMPONENT_ACTION_LABEL: Record<DeductionComponentAction, string> = {
+  CREATED: "Added",
+  UPDATED: "Changed",
+  ARCHIVED: "Archived",
+};
+
 /** A percentage is stored in basis points (1% = 100), so 12.5% is 1250. 100% is the most. */
 export const BASIS_POINTS_MAX = 10_000;
 
