@@ -65,6 +65,7 @@ describe('RewardsService.grant', () => {
       data: {
         userId: ANN,
         kind: 'REWARD_GIVEN',
+        month: '2026-10',
         message: 'Deepa gave you a reward for October 2026: Top recruiter',
       },
     });

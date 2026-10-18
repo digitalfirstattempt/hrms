@@ -3318,6 +3318,8 @@ export interface components {
             taskId: string | null;
             /** Format: uuid */
             meetingId: string | null;
+            /** @description YYYY-MM of a reward notice */
+            month: string | null;
             /** Format: date-time */
             readAt: string | null;
             /** Format: date-time */

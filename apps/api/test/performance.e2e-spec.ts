@@ -883,6 +883,7 @@ describe('Performance (e2e, T-405)', () => {
         message: `Deepa ${run} manager gave you a reward for ${monthLabel(lastMonth)}: Star of the month`,
         taskId: null,
         meetingId: null,
+        month: lastMonth,
       });
       expect(await kinds(eve)).toEqual(['REWARD_GIVEN']);
       expect(await kinds(fx.manager)).not.toContain('REWARD_GIVEN');

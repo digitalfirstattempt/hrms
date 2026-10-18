@@ -12392,6 +12392,11 @@
             "format": "uuid",
             "nullable": true
           },
+          "month": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM of a reward notice"
+          },
           "readAt": {
             "type": "string",
             "format": "date-time",
@@ -12408,6 +12413,7 @@
           "message",
           "taskId",
           "meetingId",
+          "month",
           "readAt",
           "createdAt"
         ]

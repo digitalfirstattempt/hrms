@@ -955,6 +955,8 @@ model Notification {
   message   String
   taskId    String?
   meetingId String?
+  /// `YYYY-MM` a reward notice is about, so it opens that month (T-436).
+  month     String?
   readAt    DateTime?
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
