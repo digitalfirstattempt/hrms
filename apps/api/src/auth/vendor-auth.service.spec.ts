@@ -1,4 +1,8 @@
-import { UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -7,8 +11,14 @@ import {
   MAX_FAILURES_PER_EMAIL,
   TooManyLoginAttemptsException,
 } from './login-throttle.js';
-import { hashPassword } from './password.js';
-import { VendorAuthService } from './vendor-auth.service.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { hashPassword, verifyPassword } from './password.js';
+import {
+  PASSWORD_CHANGED_ELSEWHERE,
+  SAME_PASSWORD,
+  VendorAuthService,
+  WRONG_CURRENT_PASSWORD,
+} from './vendor-auth.service.js';
 
 const UPDATED = new Date('2026-10-10T12:30:00.000Z');
 
@@ -31,13 +41,19 @@ describe('VendorAuthService', () => {
     signOptions: { expiresIn: 60 },
   });
   let findFirst: ReturnType<typeof vi.fn>;
+  let findUnique: ReturnType<typeof vi.fn>;
+  let update: ReturnType<typeof vi.fn>;
   let throttle: LoginThrottle;
   let service: VendorAuthService;
   const IP = '203.0.113.9';
 
   beforeEach(() => {
     findFirst = vi.fn();
-    const prisma = { vendorUser: { findFirst } } as unknown as PrismaService;
+    findUnique = vi.fn();
+    update = vi.fn();
+    const prisma = {
+      vendorUser: { findFirst, findUnique, update },
+    } as unknown as PrismaService;
     throttle = new LoginThrottle(new Clock());
     service = new VendorAuthService(prisma, jwt, throttle);
   });
@@ -215,6 +231,81 @@ describe('VendorAuthService', () => {
           },
         }),
       );
+    });
+  });
+
+  describe('changePassword (T-706)', () => {
+    const vendor = { ...row.vendor, email: row.email };
+    const LATER = new Date(UPDATED.getTime() + 5000);
+
+    it('hashes the new password, guards on the old hash and returns a token for the new version', async () => {
+      const oldHash = await hashPassword('old-password');
+      findUnique.mockResolvedValue({ id: row.id, passwordHash: oldHash });
+      update.mockResolvedValue({ id: row.id, updatedAt: LATER });
+      const token = await service.changePassword(
+        vendor,
+        'old-password',
+        'new-password-1',
+        IP,
+      );
+      const payload = await jwt.verifyAsync<Record<string, unknown>>(token);
+      expect(payload).toMatchObject({
+        sub: row.id,
+        typ: 'vendor',
+        ver: LATER.getTime(),
+      });
+      const call = update.mock.calls[0][0] as {
+        where: { id: string; passwordHash: string };
+        data: { passwordHash: string };
+      };
+      expect(call.where).toEqual({ id: row.id, passwordHash: oldHash });
+      expect(call.data.passwordHash).not.toContain('new-password-1');
+      await expect(
+        verifyPassword(call.data.passwordHash, 'new-password-1'),
+      ).resolves.toBe(true);
+    });
+
+    it('refuses a wrong current password and counts it against the throttle', async () => {
+      findUnique.mockResolvedValue({
+        id: row.id,
+        passwordHash: await hashPassword('old-password'),
+      });
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i += 1) {
+        await expect(
+          service.changePassword(vendor, 'wrong', 'new-password-1', IP),
+        ).rejects.toThrow(WRONG_CURRENT_PASSWORD);
+      }
+      await expect(
+        service.changePassword(vendor, 'old-password', 'new-password-1', IP),
+      ).rejects.toThrow(TooManyLoginAttemptsException);
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a new password equal to the current one', async () => {
+      findUnique.mockResolvedValue({
+        id: row.id,
+        passwordHash: await hashPassword('old-password'),
+      });
+      await expect(
+        service.changePassword(vendor, 'old-password', 'old-password', IP),
+      ).rejects.toThrow(new BadRequestException(SAME_PASSWORD));
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 when the password changed between the check and the write', async () => {
+      findUnique.mockResolvedValue({
+        id: row.id,
+        passwordHash: await hashPassword('old-password'),
+      });
+      update.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('gone', {
+          code: 'P2025',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(
+        service.changePassword(vendor, 'old-password', 'new-password-1', IP),
+      ).rejects.toThrow(new ConflictException(PASSWORD_CHANGED_ELSEWHERE));
     });
   });
 });

@@ -356,6 +356,81 @@ describe('Vendor portal (e2e)', () => {
     });
   });
 
+  describe('POST /vendor-portal/auth/password (T-706)', () => {
+    const NEW_PASSWORD = 'a-brand-new-vendor-password';
+
+    function change(cookie: string, body: object) {
+      return http()
+        .post('/api/v1/vendor-portal/auth/password')
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body);
+    }
+
+    it('changes the password, ends every other session and keeps the caller signed in', async () => {
+      const boss = await createDeepa('BOSS');
+      const vendor = await createVendor(boss);
+      const phone = await vendorSession(vendor);
+      const laptop = await vendorSession(vendor);
+
+      const res = await change(phone, {
+        currentPassword: VENDOR_PASSWORD,
+        newPassword: NEW_PASSWORD,
+      }).expect(204);
+      const cookies = res.headers['set-cookie'] as unknown as string[];
+      const fresh = cookies
+        .find((c) => c.startsWith('fa_vendor_session='))!
+        .split(';')[0];
+
+      // The other open session and the old cookie of the caller end.
+      expect((await vget(laptop, '/auth/me')).status).toBe(401);
+      expect((await vget(phone, '/auth/me')).status).toBe(401);
+      // The cookie set by the change works.
+      await vget(fresh, '/auth/me').expect(200);
+      // Only the new password signs in.
+      expect((await vendorLogin(vendor.email)).status).toBe(401);
+      expect((await vendorLogin(vendor.email, NEW_PASSWORD)).status).toBe(200);
+    });
+
+    it('refuses a wrong current password, an unchanged one and a short one, and changes nothing', async () => {
+      const boss = await createDeepa('BOSS');
+      const vendor = await createVendor(boss);
+      const cookie = await vendorSession(vendor);
+
+      const wrong = await change(cookie, {
+        currentPassword: 'not-the-password',
+        newPassword: NEW_PASSWORD,
+      });
+      expect(wrong.status).toBe(400);
+      expect(wrong.body.message).toBe('Your current password is incorrect.');
+      const same = await change(cookie, {
+        currentPassword: VENDOR_PASSWORD,
+        newPassword: VENDOR_PASSWORD,
+      });
+      expect(same.status).toBe(400);
+      const short = await change(cookie, {
+        currentPassword: VENDOR_PASSWORD,
+        newPassword: 'short',
+      });
+      expect(short.status).toBe(400);
+      expect(short.body.fields.newPassword).toBeDefined();
+
+      await vget(cookie, '/auth/me').expect(200);
+      expect((await vendorLogin(vendor.email)).status).toBe(200);
+    });
+
+    // The throttle itself is covered in the unit spec: five more failures here would pass the
+    // per-IP limit the whole file shares.
+    it('needs a vendor session', async () => {
+      const body = { currentPassword: PASSWORD, newPassword: NEW_PASSWORD };
+      expect((await change('', body)).status).toBe(401);
+      expect(
+        (await change(await sessionFor(await createDeepa('BOSS')), body))
+          .status,
+      ).toBe(401);
+    });
+  });
+
   describe('principals never cross (staff vs vendor)', () => {
     const STAFF_ROUTES = [
       '/auth/me',

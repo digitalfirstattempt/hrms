@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { normalizeEmail } from './email.js';
 import { LoginThrottle } from './login-throttle.js';
@@ -26,6 +32,11 @@ const VENDOR_LOGIN_SELECT = {
 } as const;
 
 const BAD_LOGIN = 'Email or password is incorrect.';
+export const WRONG_CURRENT_PASSWORD = 'Your current password is incorrect.';
+export const SAME_PASSWORD =
+  'Choose a password different from your current one.';
+export const PASSWORD_CHANGED_ELSEWHERE =
+  'Your password was just changed. Please sign in again.';
 
 /** `typ` marks the token as a vendor one; `ver` is the login's `updatedAt`, so a password reset ends it. */
 type VendorJwtPayload = { sub: string; typ: string; ver: number };
@@ -90,6 +101,61 @@ export class VendorAuthService {
         vendor: toSession(row),
         token: await this.jwt.signAsync(payload),
       };
+    } finally {
+      attempt.release();
+    }
+  }
+
+  /**
+   * A vendor changes its own password (T-706, D-080). The current password is checked first and
+   * counts against the sign-in throttle, so a stolen session cannot guess it. The write changes
+   * the login's `updatedAt`, which ends every open session (`vendorFromToken`), this one too; the
+   * caller gets a fresh token so the vendor who changed it stays signed in.
+   */
+  async changePassword(
+    vendor: VendorSession,
+    currentPassword: string,
+    newPassword: string,
+    ip: string,
+  ): Promise<string> {
+    const attempt = this.throttle.reserve(`vendor:${vendor.email}`, ip);
+    try {
+      const login = await this.prisma.vendorUser.findUnique({
+        where: { email: vendor.email },
+        select: { id: true, passwordHash: true },
+      });
+      if (!login) throw new UnauthorizedException('Please sign in.');
+      if (!(await verifyPassword(login.passwordHash, currentPassword))) {
+        attempt.fail();
+        throw new BadRequestException(WRONG_CURRENT_PASSWORD);
+      }
+      attempt.succeed();
+      if (currentPassword === newPassword) {
+        throw new BadRequestException(SAME_PASSWORD);
+      }
+      let updated: { id: string; updatedAt: Date };
+      try {
+        // Guarded by the hash just verified: a change made in between is a 409, never overwritten.
+        updated = await this.prisma.vendorUser.update({
+          where: { id: login.id, passwordHash: login.passwordHash },
+          data: { passwordHash: await hashPassword(newPassword) },
+          select: { id: true, updatedAt: true },
+        });
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2025'
+        ) {
+          throw new ConflictException(PASSWORD_CHANGED_ELSEWHERE);
+        }
+        throw error;
+      }
+      const payload: VendorJwtPayload = {
+        sub: updated.id,
+        typ: VENDOR_TOKEN_TYPE,
+        ver: updated.updatedAt.getTime(),
+      };
+      return await this.jwt.signAsync(payload);
     } finally {
       attempt.release();
     }

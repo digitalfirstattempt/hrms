@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiTooManyRequestsResponse,
@@ -17,6 +19,7 @@ import {
 import type { Request, Response } from 'express';
 import { VendorPortal } from './audience.decorator.js';
 import { CurrentVendor } from './current-vendor.decorator.js';
+import { ChangeVendorPasswordDto } from './dto/change-vendor-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { VendorSessionResponse } from './dto/vendor-session.response.js';
 import { TooManyLoginAttemptsException } from './login-throttle.js';
@@ -70,15 +73,56 @@ export class VendorAuthController {
       }
       throw err;
     }
-    res.cookie(
-      sessionCookieName(this.config, VENDOR_SESSION_COOKIE),
-      session.token,
-      {
-        ...sessionCookieOptions(this.config),
-        maxAge: sessionTtlSeconds(this.config) * 1000,
-      },
-    );
+    this.setCookie(res, session.token);
     return toResponse(session.vendor);
+  }
+
+  private setCookie(res: Response, token: string): void {
+    res.cookie(sessionCookieName(this.config, VENDOR_SESSION_COOKIE), token, {
+      ...sessionCookieOptions(this.config),
+      maxAge: sessionTtlSeconds(this.config) * 1000,
+    });
+  }
+
+  /**
+   * The vendor changes its own password (T-706). Every open session ends, including other
+   * devices; this response sets a fresh cookie so the caller stays signed in.
+   */
+  @Post('password')
+  @HttpCode(204)
+  @ApiNoContentResponse({
+    description: 'Password changed; other sessions ended.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Wrong current password, or the new one is invalid or unchanged.',
+  })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiConflictResponse({ description: 'The password was changed meanwhile.' })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Too many wrong current passwords. `Retry-After` gives the wait in seconds.',
+  })
+  async changePassword(
+    @CurrentVendor() vendor: VendorSession,
+    @Body() body: ChangeVendorPasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    try {
+      const token = await this.auth.changePassword(
+        vendor,
+        body.currentPassword,
+        body.newPassword,
+        req.ip ?? '',
+      );
+      this.setCookie(res, token);
+    } catch (err) {
+      if (err instanceof TooManyLoginAttemptsException) {
+        res.setHeader('Retry-After', String(err.retryAfterSeconds));
+      }
+      throw err;
+    }
   }
 
   /** Clears the vendor session cookie. Public, so an expired session can still sign out. */
