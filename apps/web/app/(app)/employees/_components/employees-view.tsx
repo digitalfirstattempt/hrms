@@ -32,6 +32,7 @@ export function EmployeesView() {
   const { searchParams, page, setParams } = useListParams();
   const view: View = VIEWS.find((v) => v === searchParams.get("view")) ?? "directory";
   const q = searchParams.get("q") ?? "";
+  const archived = searchParams.get("archived") === "1";
 
   const orgTree = useOrgTree();
   const tree = useMemo(() => orgTree.data ?? [], [orgTree.data]);
@@ -71,10 +72,13 @@ export function EmployeesView() {
         <TabsContent value="directory" className="mt-2 min-w-0">
           <EmployeeDirectory
             q={q}
+            archived={archived}
             page={page}
             pageSize={DEFAULT_PAGE_SIZE}
             onSearch={(value) => setParams({ q: value, page: null })}
             onPage={(value) => setParams({ page: value > 1 ? String(value) : null })}
+            // Only people who may edit others have archived people in reach (`userEditScope`, T-451).
+            onArchived={mayManage ? (value) => setParams({ archived: value ? "1" : null, page: null }) : undefined}
             onView={setViewing}
             canEdit={(employee) => editable.has(employee.id)}
             onEdit={(employee) => setSheet({ open: true, employee })}
@@ -107,8 +111,8 @@ export function EmployeesView() {
       )}
       <EmployeeDetailSheet
         employee={viewing}
-        // The history is read by whoever may edit the person (`userEditScope`, D-069).
-        canSeeHistory={viewing !== null && editable.has(viewing.id)}
+        // The history is read by whoever may edit the person (`userEditScope`, D-069); the archived list only has those people.
+        canSeeHistory={viewing !== null && (editable.has(viewing.id) || (mayManage && viewing.archivedAt !== null))}
         onOpenChange={(open) => !open && setViewing(null)}
       />
       {salaryRole && <SalaryDialog employee={salaryFor} onOpenChange={(open) => !open && setSalaryFor(null)} />}

@@ -239,9 +239,15 @@ export class EmployeesService {
     private readonly settings: AppSettingsService,
   ) {}
 
-  /** The directory: active people, everyone can read it. */
+  /**
+   * The directory: active people, everyone can read it. `archived` swaps it for the archived
+   * people the caller may edit (`userEditScope`: the Owner all, a Manager their chain, others
+   * none), so their History can be opened (T-451).
+   */
   async list(caller: Caller, query: ListEmployeesQuery): Promise<EmployeePage> {
-    const filters: Prisma.UserWhereInput[] = [{ archivedAt: null }];
+    const filters: Prisma.UserWhereInput[] = query.archived
+      ? [{ archivedAt: { not: null } }, userEditScope(caller)]
+      : [{ archivedAt: null }];
     if (query.role) filters.push({ role: query.role });
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;

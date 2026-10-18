@@ -310,6 +310,38 @@ describe('Employees (e2e)', () => {
         .send({ email: recA.email, password: PASSWORD })
         .expect(401);
     });
+
+    it('lists archived people only with archived=true, within the caller\'s edit scope (T-451)', async () => {
+      const one = await branch();
+      const other = await branch();
+      for (const person of [one.recA, other.recA]) {
+        await prisma.user.update({
+          where: { id: person.id },
+          data: { archivedAt: new Date() },
+        });
+      }
+      const list = async (user: TestUser, archived: boolean) => {
+        const res = await http()
+          .get(`/api/v1/employees?archived=${archived}&pageSize=100`)
+          .set('Cookie', await sessionFor(user))
+          .expect(200);
+        return (res.body.items as { id: string }[]).map((e) => e.id);
+      };
+
+      // A Manager sees their own archived recruiter, not the other branch's; the active list hides it.
+      const managerArchived = await list(one.manager, true);
+      expect(managerArchived).toContain(one.recA.id);
+      expect(managerArchived).not.toContain(other.recA.id);
+      expect(await list(one.manager, false)).not.toContain(one.recA.id);
+      // The Owner sees every archived person in their reach; a TL and a Recruiter none.
+      expect(await list(one.boss, true)).toContain(one.recA.id);
+      expect(await list(one.tlA, true)).toEqual([]);
+      expect(await list(one.recB, true)).toEqual([]);
+      await http()
+        .get('/api/v1/employees?archived=maybe')
+        .set('Cookie', await sessionFor(one.boss))
+        .expect(400);
+    });
   });
 
   describe('owners of active clients and vendors (T-711)', () => {

@@ -237,6 +237,15 @@
                 "ACCOUNTS"
               ]
             }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "true lists archived people in the caller's edit scope instead of active ones.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
