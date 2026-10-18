@@ -1,7 +1,7 @@
 "use client";
 
 import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL, isRecruiter } from "@fa/shared";
-import { ArrowRightLeft, IndianRupee, MoreVertical, Pencil, Search, Users } from "lucide-react";
+import { Archive, ArrowRightLeft, IndianRupee, MoreVertical, Pencil, Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
@@ -23,12 +23,17 @@ function formatShift(employee: Employee) {
   return employee.shiftStart && employee.shiftEnd ? `${employee.shiftStart}–${employee.shiftEnd}` : "—";
 }
 
-/** Server-paginated directory: search box, table and pager. Page and search live in the URL. */
+/**
+ * Server-paginated directory: search box, table and pager. Page, search and the archived view live in the URL.
+ * `archived` lists the archived people the caller may edit, read-only: click a name to open their History (T-451).
+ */
 export function EmployeeDirectory({
   q,
+  archived,
   page,
   pageSize,
   onSearch,
+  onArchived,
   onPage,
   onView,
   canEdit,
@@ -39,9 +44,12 @@ export function EmployeeDirectory({
   onSetSalary,
 }: {
   q: string;
+  archived: boolean;
   page: number;
   pageSize: number;
   onSearch: (q: string) => void;
+  /** Shown for people who may edit others; `undefined` hides the switch. */
+  onArchived?: (archived: boolean) => void;
   onPage: (page: number) => void;
   /** Opens the employee's detail sheet (profile and, where the role may, documents). */
   onView: (employee: Employee) => void;
@@ -53,7 +61,7 @@ export function EmployeeDirectory({
   canSetSalary: (employee: Employee) => boolean;
   onSetSalary: (employee: Employee) => void;
 }) {
-  const { data, isPending, error, isFetching } = useEmployees({ q: q || undefined, page, pageSize });
+  const { data, isPending, error, isFetching } = useEmployees({ q: q || undefined, archived: archived || undefined, page, pageSize });
   useClampPage(data, onPage);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -63,10 +71,17 @@ export function EmployeeDirectory({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <form role="search" onSubmit={onSubmit} className="relative max-w-sm">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input key={q} name="q" defaultValue={q} placeholder="Search name, email, designation" aria-label="Search employees" className="pl-8" />
-      </form>
+      <div className="flex flex-wrap items-center gap-2">
+        <form role="search" onSubmit={onSubmit} className="relative w-full max-w-sm">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input key={q} name="q" defaultValue={q} placeholder="Search name, email, designation" aria-label="Search employees" className="pl-8" />
+        </form>
+        {onArchived && (
+          <Button type="button" variant={archived ? "secondary" : "outline"} aria-pressed={archived} onClick={() => onArchived(!archived)}>
+            <Archive /> {archived ? "Show active people" : "Show archived"}
+          </Button>
+        )}
+      </div>
 
       {error ? (
         <LoadError error={error} />
@@ -79,8 +94,8 @@ export function EmployeeDirectory({
       ) : data.items.length === 0 ? (
         <EmptyState
           icon={Users}
-          title={q ? "No one matches your search" : "No employees yet"}
-          hint={q ? "Try a different name or email." : "Add the first employee to build your team."}
+          title={q ? "No one matches your search" : archived ? "No archived people" : "No employees yet"}
+          hint={q ? "Try a different name or email." : archived ? "People you archive, and who report to you, show up here." : "Add the first employee to build your team."}
         />
       ) : (
         <div className="rounded-xl border bg-card">
@@ -103,8 +118,8 @@ export function EmployeeDirectory({
             </TableHeader>
             <TableBody>
               {data.items.map((employee) => {
-                const editable = canEdit(employee);
-                const salaryEditable = canSetSalary(employee);
+                const editable = !archived && canEdit(employee);
+                const salaryEditable = !archived && canSetSalary(employee);
                 return (
                   <TableRow key={employee.id}>
                     <TableCell>

@@ -4564,6 +4564,8 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 role?: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+                /** @description true lists archived people in the caller's edit scope instead of active ones. */
+                archived?: boolean;
             };
             header?: never;
             path?: never;
