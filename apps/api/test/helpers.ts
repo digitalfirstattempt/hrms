@@ -174,15 +174,15 @@ export async function changeBehindLock(
 }
 
 /**
- * The `leaveTypeId` and `days` a leave row needs when a spec writes one straight to the database
+ * The `leaveTypeId` and `halfDays` a leave row needs when a spec writes one straight to the database
  * (T-419): the seeded 'General' type (made here if a test database lacks it), and the calendar
- * days from `startDate` to `endDate` (`YYYY-MM-DD`), which is how rows predating T-419 count.
+ * days from `startDate` to `endDate` (`YYYY-MM-DD`) in half days (T-760), which is how rows predating T-419 count.
  */
 export async function leaveFields(
   prisma: PrismaService,
   startDate: string,
   endDate: string,
-): Promise<{ leaveTypeId: string; days: number }> {
+): Promise<{ leaveTypeId: string; halfDays: number }> {
   const type =
     (await prisma.leaveType.findFirst({
       where: { name: 'General' },
@@ -198,5 +198,5 @@ export async function leaveFields(
         Date.parse(`${startDate}T00:00:00Z`)) /
         86_400_000,
     ) + 1;
-  return { leaveTypeId: type.id, days };
+  return { leaveTypeId: type.id, halfDays: days * 2 };
 }

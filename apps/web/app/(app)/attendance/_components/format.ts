@@ -41,10 +41,23 @@ export function mondayOffset(month: string) {
  * A calendar day's status in words. A day with no check-in is "No check-in", not "absent": there is no
  * weekly-off or holiday model yet (T-419, D-035). Days after today are "Upcoming".
  */
-export function dayStatusLabel(day: { status: AttendanceStatus; future: boolean }) {
+export function dayStatusLabel(day: { status: AttendanceStatus; future: boolean; leaveHalf?: boolean }) {
   if (day.status === "NOT_CHECKED_IN") return day.future ? "Upcoming" : "No check-in";
   if (day.status === "CHECKED_OUT") return "Present";
-  return day.status === "CHECKED_IN" ? "Checked in" : "On leave";
+  if (day.status === "CHECKED_IN") return "Checked in";
+  return day.leaveHalf ? "Half-day leave" : "On leave";
+}
+
+/** Leave days with their unit: "1 day", "0.5 day", "2.5 days" (half days are exact, T-760, D-078). */
+export function formatLeaveDays(days: number) {
+  return `${days} ${days > 1 ? "days" : "day"}`;
+}
+
+/** Which end of a leave is only a half day, for the line after its day count; "" for whole days. */
+export function halfNote(leave: { startDate: string; endDate: string; startHalf: boolean; endHalf: boolean }) {
+  if (leave.startHalf && leave.endHalf) return " (first and last day half)";
+  if (leave.startHalf) return leave.startDate === leave.endDate ? " (half day)" : " (first day half)";
+  return leave.endHalf ? " (last day half)" : "";
 }
 
 /** What is left of a leave type for the year, in the leave form: "6 of 10 days left in 2026", or that it has no limit. */
@@ -52,5 +65,5 @@ export function balanceLabel(balance: { year: number; allowanceDays: number | nu
   if (balance.allowanceDays === null || balance.remainingDays === null) {
     return balance.leaveType.paid ? "No yearly limit." : "Unpaid leave, no yearly limit.";
   }
-  return `${balance.remainingDays} of ${balance.allowanceDays} ${balance.allowanceDays === 1 ? "day" : "days"} left in ${balance.year}.`;
+  return `${balance.remainingDays} of ${formatLeaveDays(balance.allowanceDays)} left in ${balance.year}.`;
 }

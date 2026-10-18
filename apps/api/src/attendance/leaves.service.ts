@@ -23,7 +23,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
-import { countLeaveDays } from '../leave-policy/working-days.js';
+import { countLeaveHalfDays } from '../leave-policy/working-days.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateLeaveDto } from './dto/create-leave.dto.js';
 import type {
@@ -38,6 +38,9 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 /** The person acting, whose name goes in a notification sentence. */
 type Actor = Caller & Pick<SessionUser, 'name'>;
 
+/** Days from a count of half days: 3 half days = 1.5 days (exact, T-760, D-078). */
+const halvesToDays = (halves: number) => halves / 2;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The fields of `LeaveResponse`, plus the person's line for `canDecideLeave`. */
@@ -47,7 +50,9 @@ const LEAVE_SELECT = {
   startDate: true,
   endDate: true,
   reason: true,
-  days: true,
+  halfDays: true,
+  startHalf: true,
+  endHalf: true,
   status: true,
   createdAt: true,
   leaveType: {
@@ -147,7 +152,7 @@ export function leaveAskedMessage(
   end: string,
   days: number,
 ): string {
-  return `${by} asked for leave: ${leaveRange(start, end)} (${days} ${days === 1 ? 'day' : 'days'})`;
+  return `${by} asked for leave: ${leaveRange(start, end)} (${days} ${days > 1 ? 'days' : 'day'})`;
 }
 
 /** The sentence for the person when their leave is approved or rejected (T-418, D-019). */
@@ -176,10 +181,11 @@ function toResponse(
   row: LeaveRow,
   today: string,
 ): LeaveResponse {
-  const { user, statusChanges, leaveType, ...fields } = row;
+  const { user, statusChanges, leaveType, halfDays, ...fields } = row;
   const startDate = row.startDate.toISOString().slice(0, 10);
   return {
     ...fields,
+    days: halvesToDays(halfDays),
     person: { id: user.id, name: user.name, role: user.role },
     startDate,
     endDate: row.endDate.toISOString().slice(0, 10),
@@ -238,9 +244,11 @@ export class LeavesService {
         leaveTypeId: { in: types.map((t) => t.id) },
         ...yearOf(year),
       },
-      _sum: { days: true },
+      _sum: { halfDays: true },
     });
-    const usedBy = new Map(used.map((u) => [u.leaveTypeId, u._sum.days ?? 0]));
+    const usedBy = new Map(
+      used.map((u) => [u.leaveTypeId, halvesToDays(u._sum.halfDays ?? 0)]),
+    );
     return {
       items: types.map((type) => {
         const usedDays = usedBy.get(type.id) ?? 0;
@@ -304,7 +312,8 @@ export class LeavesService {
    * more than `MAX_LEAVE_DAYS`, across New Year, an unknown or retired leave type, days that are
    * all weekly offs or holidays, or more days than the type's yearly allowance leaves; 409 when
    * it overlaps the caller's own pending or approved leave. The days it uses skip weekly offs and
-   * holidays (D-078) and are stored. The caller's row is locked first so two requests at once
+   * holidays (D-078), count the first and/or last day as half when asked (T-760), and are stored
+   * as half days. The caller's row is locked first so two requests at once
    * can't both pass the checks.
    */
   async create(
@@ -329,6 +338,12 @@ export class LeavesService {
         'Leave can not run across New Year. Ask for each year as its own request.',
       );
     }
+    // A single day is half once: stored on the first day, never on both ends.
+    const single = dto.startDate === dto.endDate;
+    const startHalf = single
+      ? Boolean(dto.startHalf || dto.endHalf)
+      : Boolean(dto.startHalf);
+    const endHalf = !single && Boolean(dto.endHalf);
     const id = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE.
       await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${caller.id} FOR UPDATE`;
@@ -339,11 +354,13 @@ export class LeavesService {
       if (!type) {
         throw new BadRequestException('Choose a leave type that is in use.');
       }
-      const days = countLeaveDays(
+      const halfDays = countLeaveHalfDays(
         dto.startDate,
         dto.endDate,
         await this.policy.rules(dto.startDate, dto.endDate, tx),
+        { startHalf, endHalf },
       );
+      const days = halvesToDays(halfDays);
       if (days === 0) {
         throw new BadRequestException(
           `${leaveRange(dto.startDate, dto.endDate)} ${dto.startDate === dto.endDate ? 'is a weekly off or a holiday' : 'are all weekly offs or holidays'}, so there is no leave to ask for.`,
@@ -382,7 +399,9 @@ export class LeavesService {
           endDate: end,
           reason: dto.reason,
           leaveTypeId: type.id,
-          days,
+          halfDays,
+          startHalf,
+          endHalf,
           statusChanges: {
             create: {
               fromStatus: null,
@@ -585,9 +604,9 @@ export class LeavesService {
   ): Promise<number> {
     const { _sum } = await tx.leaveRequest.aggregate({
       where: { userId, leaveTypeId, status: 'APPROVED', ...yearOf(year) },
-      _sum: { days: true },
+      _sum: { halfDays: true },
     });
-    return _sum.days ?? 0;
+    return halvesToDays(_sum.halfDays ?? 0);
   }
 
   /**
@@ -604,7 +623,7 @@ export class LeavesService {
     const over = overBalanceMessage(
       leave.leaveType,
       await this.approvedDays(tx, leave.user.id, leave.leaveType.id, year),
-      leave.days,
+      halvesToDays(leave.halfDays),
       year,
     );
     if (over) throw new ConflictException(over);

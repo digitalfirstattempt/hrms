@@ -385,7 +385,12 @@ export class AttendanceService {
           startDate: { lte: last },
           endDate: { gte: first },
         },
-        select: { startDate: true, endDate: true },
+        select: {
+          startDate: true,
+          endDate: true,
+          startHalf: true,
+          endHalf: true,
+        },
         take: 40,
       }),
     ]);
