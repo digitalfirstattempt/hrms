@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AnnouncementsModule } from './announcements/announcements.module.js';
 import { DeductionComponentsModule } from './deduction-components/deduction-components.module.js';
+import { ShiftsModule } from './shifts/shifts.module.js';
 import { AppSettingsModule } from './app-settings/app-settings.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -62,6 +63,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     LeavePolicyModule,
     AppSettingsModule,
     DeductionComponentsModule,
+    ShiftsModule,
     InvoicesModule,
     PaymentsModule,
     VendorsModule,

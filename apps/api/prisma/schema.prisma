@@ -1686,3 +1686,20 @@ model VendorRequirement {
   @@index([assignedById])
   @@map("vendor_requirements")
 }
+
+/// A named shift template (T-422, F-059, D-082): a label for a start and end that the Owner stamps onto people.
+/// Assigning COPIES the times onto `users.shiftStartMinute` / `shiftEndMinute` (D-028 stays the one source
+/// every check uses), so editing or archiving a template never moves anyone. Minutes after midnight,
+/// Asia/Kolkata; end before start = overnight. Archived, never deleted.
+model Shift {
+  id          String    @id @default(uuid())
+  name        String
+  startMinute Int
+  endMinute   Int
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@map("shifts")
+}

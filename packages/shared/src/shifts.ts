@@ -15,3 +15,18 @@ export function isShiftExempt(role: Role): boolean {
  * (D-028). The web app shows the body's `message` on a full screen instead of the app.
  */
 export const OUTSIDE_SHIFT = "OUTSIDE_SHIFT";
+
+/** Who reads, defines and assigns named shifts (T-422, D-082): the Owner only, like every other shift setting (D-028). */
+export const SHIFT_TEMPLATE_ROLES = ["BOSS"] as const satisfies readonly Role[];
+
+export function canManageShiftTemplates(role: Role): boolean {
+  return SHIFT_TEMPLATE_ROLES.some((r) => r === role);
+}
+
+export const SHIFT_NAME_MAX = 60;
+
+/** Most named shifts that may exist at once (archived ones don't count). */
+export const SHIFT_TEMPLATES_MAX = 50;
+
+/** Most people one bulk assignment may name; the Owner repeats it for more. */
+export const SHIFT_ASSIGN_MAX = 200;
