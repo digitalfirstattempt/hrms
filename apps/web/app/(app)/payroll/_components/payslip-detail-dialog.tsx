@@ -31,7 +31,7 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
               ) : (
                 <>
                   {payslip.deductions.map((line) => (
-                    <Row key={line.name} label={line.name} hint={describeRate(line.kind, line.value, line.capPaise)} amount={`− ${formatPaiseFixed(line.amountPaise)}`} />
+                    <Row key={line.name} label={line.name} hint={describeRate({ ...line, yearlyCapPaise: null })} amount={`− ${formatPaiseFixed(line.amountPaise)}`} />
                   ))}
                   <Row label="Total deductions" amount={`− ${formatPaiseFixed(payslip.deductionsPaise)}`} muted />
                 </>

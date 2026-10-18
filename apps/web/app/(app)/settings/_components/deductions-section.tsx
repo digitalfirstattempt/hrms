@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { describeRate } from "@/lib/deductions";
+import { DeductionChangeLog } from "./deduction-change-log";
 import { DeductionDialog } from "./deduction-dialog";
 import { useArchiveDeduction, useDeductionComponents, type DeductionComponent } from "./deduction-queries";
 
@@ -47,7 +48,7 @@ export function DeductionsSection() {
             Payroll deductions
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            What is taken off gross pay on each payslip, such as provident fund or professional tax. You enter the rates; none are built in. A change applies to payslips written after it and is logged.
+            What is taken off gross pay on each payslip, such as provident fund or professional tax. You enter the rates; none are built in. A change applies to payslips written after it and is logged below. A yearly limit (April to March) stops a deduction once a person has paid that much in the year.
           </p>
         </div>
         <Button onClick={() => setEditing({ component: null })} disabled={full} title={full ? `At most ${DEDUCTION_COMPONENTS_MAX} deductions` : undefined}>
@@ -74,7 +75,7 @@ export function DeductionsSection() {
                     {!component.active && <Badge variant="secondary">Paused</Badge>}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {DEDUCTION_KIND_LABEL[component.kind]}: {describeRate(component.kind, component.value, component.capPaise)}
+                    {DEDUCTION_KIND_LABEL[component.kind]}: {describeRate(component)}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -93,6 +94,7 @@ export function DeductionsSection() {
           </div>
         </div>
       )}
+      <DeductionChangeLog />
       <DeductionDialog open={editing !== null} component={editing?.component ?? null} onOpenChange={(open) => !open && setEditing(null)} />
       <ArchiveDialog
         open={archiving !== null}

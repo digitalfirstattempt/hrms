@@ -33,6 +33,7 @@ function DeductionForm({ component, onDone }: { component: DeductionComponent | 
   const [kind, setKind] = useState<DeductionKind>(component?.kind ?? "PERCENT_OF_GROSS");
   const [value, setValue] = useState(component ? (component.kind === "FLAT_PAISE" ? paiseToRupeeInput(component.value) : basisPointsToPercentText(component.value)) : "");
   const [cap, setCap] = useState(component?.capPaise != null ? paiseToRupeeInput(component.capPaise) : "");
+  const [yearlyCap, setYearlyCap] = useState(component?.yearlyCapPaise != null ? paiseToRupeeInput(component.yearlyCapPaise) : "");
   const [order, setOrder] = useState(String(component?.sortOrder ?? 0));
   const [active, setActive] = useState(component ? component.active : true);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -49,12 +50,14 @@ function DeductionForm({ component, onDone }: { component: DeductionComponent | 
     }
     const capPaise = percent ? rupeeInputToPaise(cap) : null;
     if (capPaise === undefined || capPaise === 0) found.capPaise = "Enter an amount in rupees above 0, or leave it empty for no cap.";
+    const yearlyCapPaise = rupeeInputToPaise(yearlyCap);
+    if (yearlyCapPaise === undefined || yearlyCapPaise === 0) found.yearlyCapPaise = "Enter an amount in rupees above 0, or leave it empty for no yearly limit.";
     const sortOrder = Number(order);
     if (order.trim() === "" || !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 1000) found.sortOrder = "Enter a whole number from 0 to 1000.";
     setErrors(found);
-    if (Object.keys(found).length > 0 || !amount || capPaise === undefined) return;
+    if (Object.keys(found).length > 0 || !amount || capPaise === undefined || yearlyCapPaise === undefined) return;
 
-    const body = { name: name.trim(), kind, value: amount, capPaise, active, sortOrder };
+    const body = { name: name.trim(), kind, value: amount, capPaise, yearlyCapPaise, active, sortOrder };
     const done = () => {
       toast.success(component ? "Deduction saved." : "Deduction added.");
       onDone();
@@ -96,6 +99,9 @@ function DeductionForm({ component, onDone }: { component: DeductionComponent | 
           <Input id="capPaise" inputMode="decimal" value={cap} onChange={(event) => setCap(event.target.value)} placeholder="1800" />
         </Field>
       )}
+      <Field id="yearlyCapPaise" label="Most per financial year (₹)" error={errors.yearlyCapPaise} hint="Optional. For a yearly limit by law: it stops once a person has paid this much from 1 April to 31 March.">
+        <Input id="yearlyCapPaise" inputMode="decimal" value={yearlyCap} onChange={(event) => setYearlyCap(event.target.value)} placeholder="2500" />
+      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="sortOrder" label="Order on the payslip" error={errors.sortOrder} hint="Lowest first.">
           <Input id="sortOrder" type="number" inputMode="numeric" min={0} max={1000} step={1} value={order} onChange={(event) => setOrder(event.target.value)} />

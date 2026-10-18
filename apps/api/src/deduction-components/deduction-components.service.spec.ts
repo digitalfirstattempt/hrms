@@ -21,6 +21,7 @@ const row = {
   kind: 'PERCENT_OF_GROSS' as const,
   value: 1200,
   capPaise: 180_000,
+  yearlyCapPaise: null,
   active: true,
   sortOrder: 0,
   updatedAt: UPDATED,
@@ -30,6 +31,7 @@ const FIELDS = {
   kind: 'PERCENT_OF_GROSS',
   value: 1200,
   capPaise: 180_000,
+  yearlyCapPaise: null,
   active: true,
   sortOrder: 0,
 };
@@ -40,7 +42,10 @@ describe('DeductionComponentsService', () => {
       'findMany' | 'count' | 'findFirst' | 'create' | 'update',
       ReturnType<typeof vi.fn>
     >;
-    deductionComponentChange: { create: ReturnType<typeof vi.fn> };
+    deductionComponentChange: Record<
+      'create' | 'findMany' | 'count',
+      ReturnType<typeof vi.fn>
+    >;
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -55,7 +60,11 @@ describe('DeductionComponentsService', () => {
         create: vi.fn().mockResolvedValue(row),
         update: vi.fn().mockResolvedValue(row),
       },
-      deductionComponentChange: { create: vi.fn() },
+      deductionComponentChange: {
+        create: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
       $executeRaw: vi.fn(),
       $transaction: vi.fn((arg: unknown) =>
         typeof arg === 'function'
@@ -215,6 +224,47 @@ describe('DeductionComponentsService', () => {
       await expect(service.archive(caller, ID)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('changes (T-753)', () => {
+    it('pages the log newest first and reads rows from before the yearly ceiling as having none', async () => {
+      const { yearlyCapPaise: _omit, ...oldFields } = FIELDS;
+      prisma.deductionComponentChange.findMany.mockResolvedValue([
+        {
+          id: 'ch-2',
+          action: 'UPDATED',
+          fromValue: oldFields,
+          toValue: { ...FIELDS, yearlyCapPaise: 250_000 },
+          changedBy: { id: ME, name: 'Deepa' },
+          createdAt: UPDATED,
+        },
+        {
+          id: 'ch-1',
+          action: 'CREATED',
+          fromValue: null,
+          toValue: oldFields,
+          changedBy: { id: ME, name: 'Deepa' },
+          createdAt: UPDATED,
+        },
+      ]);
+      prisma.deductionComponentChange.count.mockResolvedValue(2);
+      const page = await service.changes({ page: 1, pageSize: 10 });
+      expect(prisma.deductionComponentChange.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: 0,
+          take: 10,
+        }),
+      );
+      expect(page.total).toBe(2);
+      expect(page.items[0]).toMatchObject({
+        id: 'ch-2',
+        from: { yearlyCapPaise: null },
+        to: { yearlyCapPaise: 250_000 },
+        createdAt: UPDATED.toISOString(),
+      });
+      expect(page.items[1]).toMatchObject({ action: 'CREATED', from: null });
     });
   });
 });

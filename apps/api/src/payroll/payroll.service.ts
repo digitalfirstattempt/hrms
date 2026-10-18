@@ -21,7 +21,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { computeDeductions } from './deductions.js';
+import { computeDeductions, financialYearOf } from './deductions.js';
 import type { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import type {
   PayrollRunResponse,
@@ -244,6 +244,42 @@ export class PayrollService {
   }
 
   /**
+   * For the components with a yearly ceiling (D-079): per person, per component, what their other
+   * payslips of this financial year already took. A voided payslip doesn't count; the month being
+   * written has no payslip in force, so it is left out too. One grouped query, bounded by the run.
+   */
+  private async paidThisYear(
+    components: readonly { id: string; yearlyCapPaise: number | null }[],
+    userIds: readonly string[],
+    month: string,
+  ): Promise<Map<string, Map<string, number>>> {
+    const capped = components
+      .filter((c) => c.yearlyCapPaise !== null)
+      .map((c) => c.id);
+    const byPerson = new Map<string, Map<string, number>>();
+    if (capped.length === 0 || userIds.length === 0) return byPerson;
+    const year = financialYearOf(month);
+    const rows = await this.prisma.$queryRaw<
+      { userId: string; componentId: string; paid: number }[]
+    >`
+      SELECT p."userId", d."componentId", SUM(d."amountPaise")::int AS paid
+      FROM payslip_deductions d
+      JOIN payslips p ON p."id" = d."payslipId"
+      WHERE p."archivedAt" IS NULL
+        AND p."month" >= ${year.start}::date AND p."month" < ${year.end}::date
+        AND p."month" <> ${`${month}-01`}::date
+        AND d."componentId" = ANY(${capped}::text[])
+        AND p."userId" = ANY(${[...userIds]}::text[])
+      GROUP BY p."userId", d."componentId"`;
+    for (const row of rows) {
+      const own = byPerson.get(row.userId) ?? new Map<string, number>();
+      own.set(row.componentId, row.paid);
+      byPerson.set(row.userId, own);
+    }
+    return byPerson;
+  }
+
+  /**
    * Writes the month's payslips (D-027): one for every active person paid monthly who joined by the
    * month's last day (or has no joining date) and has a salary above zero, unless they already
    * have one for that month. The amount is their salary now. Running it again only adds the
@@ -273,6 +309,7 @@ export class PayrollService {
         kind: true,
         value: true,
         capPaise: true,
+        yearlyCapPaise: true,
         sortOrder: true,
       },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -310,6 +347,12 @@ export class PayrollService {
       );
     }
 
+    const paidThisYear = await this.paidThisYear(
+      components,
+      people.map((p) => p.id),
+      month,
+    );
+
     let alreadyGenerated = 0;
     let missingSalary = 0;
     const negativeNet: string[] = [];
@@ -330,7 +373,11 @@ export class PayrollService {
         missingSalary += 1;
         continue;
       }
-      const deductions = computeDeductions(components, person.salaryPaise);
+      const deductions = computeDeductions(
+        components,
+        person.salaryPaise,
+        paidThisYear.get(person.id),
+      );
       if (deductions.exceedsGross) {
         negativeNet.push(person.name);
         continue;

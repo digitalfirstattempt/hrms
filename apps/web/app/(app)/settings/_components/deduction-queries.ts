@@ -5,6 +5,7 @@ import type { components } from "@/lib/api/schema";
 
 export type DeductionComponent = components["schemas"]["DeductionComponentResponse"];
 export type DeductionInput = components["schemas"]["CreateDeductionComponentDto"];
+export type DeductionChange = components["schemas"]["DeductionComponentChangeResponse"];
 export type DeductionPatch = components["schemas"]["UpdateDeductionComponentDto"];
 
 /** Every key starts with the slug, so one invalidation refreshes the list. */
@@ -15,6 +16,15 @@ export function useDeductionComponents(page: number, pageSize: number) {
   return useQuery({
     queryKey: [DEDUCTIONS, "list", page, pageSize],
     queryFn: () => unwrap(api.GET("/deduction-components", { params: { query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the change log (`GET /deduction-components/changes`, Owner only), newest first. */
+export function useDeductionChanges(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [DEDUCTIONS, "changes", page, pageSize],
+    queryFn: () => unwrap(api.GET("/deduction-components/changes", { params: { query: { page, pageSize } } })),
     placeholderData: keepPreviousData,
   });
 }

@@ -107,6 +107,7 @@ describe('PayrollService', () => {
     user: { findMany: ReturnType<typeof vi.fn> };
     deductionComponent: { findMany: ReturnType<typeof vi.fn> };
     payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
+    $queryRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
   let selfService: ReturnType<typeof vi.fn>;
@@ -133,6 +134,7 @@ describe('PayrollService', () => {
       user: { findMany: vi.fn().mockResolvedValue([]) },
       deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
+      $queryRaw: vi.fn().mockResolvedValue([]),
       // An array of queries, or an interactive transaction run against the same mocks.
       $transaction: vi.fn((arg: unknown) =>
         typeof arg === 'function'
@@ -424,6 +426,7 @@ describe('PayrollService', () => {
         kind: 'PERCENT_OF_GROSS',
         value: 1200,
         capPaise: 180_000,
+        yearlyCapPaise: null,
         sortOrder: 0,
       };
       const FLAT = {
@@ -432,6 +435,7 @@ describe('PayrollService', () => {
         kind: 'FLAT_PAISE',
         value: 20_000,
         capPaise: null,
+        yearlyCapPaise: null,
         sortOrder: 1,
       };
 
@@ -486,6 +490,47 @@ describe('PayrollService', () => {
             },
           ],
         });
+      });
+
+      it('holds a component to what is left of its yearly ceiling (T-753, D-079)', async () => {
+        // Professional tax 200.00 a month, at most 2,500.00 a year; 2,400.00 already taken this year.
+        const PT = { ...FLAT, yearlyCapPaise: 250_000 };
+        prisma.deductionComponent.findMany.mockResolvedValue([PT]);
+        prisma.user.findMany.mockResolvedValue([
+          person('a', 1_000_000),
+          person('b', 1_000_000),
+        ]);
+        prisma.$queryRaw.mockResolvedValue([
+          { userId: 'a', componentId: 'c-flat', paid: 240_000 },
+          { userId: 'b', componentId: 'c-flat', paid: 250_000 },
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a', 'b'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({ userId: 'a', deductionsPaise: 10_000 }),
+              expect.objectContaining({ userId: 'b', deductionsPaise: 0 }),
+            ],
+          }),
+        );
+        // Person b's ceiling is used up: no line for them at all.
+        expect(prisma.payslipDeduction.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({
+              payslipId: 'slip-a',
+              amountPaise: 10_000,
+            }),
+          ],
+        });
+      });
+
+      it('does not read the year at all when no component has a yearly ceiling', async () => {
+        prisma.deductionComponent.findMany.mockResolvedValue([PF, FLAT]);
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
       });
 
       it('holds a percentage to its cap', async () => {

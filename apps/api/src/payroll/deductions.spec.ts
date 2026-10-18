@@ -1,21 +1,30 @@
 import {
   computeDeductions,
   deductionAmount,
+  financialYearOf,
+  heldToYearlyCap,
   type DeductionRule,
 } from './deductions.js';
 
 const percent = (
   value: number,
   capPaise: number | null = null,
-): DeductionRule => ({
+): DeductionRule & { id: string } => ({
+  id: 'c',
   kind: 'PERCENT_OF_GROSS',
   value,
   capPaise,
+  yearlyCapPaise: null,
 });
-const flat = (value: number): DeductionRule => ({
+const flat = (
+  value: number,
+  yearlyCapPaise: number | null = null,
+): DeductionRule & { id: string } => ({
+  id: 'c',
   kind: 'FLAT_PAISE',
   value,
   capPaise: null,
+  yearlyCapPaise,
 });
 
 describe('deductionAmount', () => {
@@ -89,5 +98,59 @@ describe('computeDeductions', () => {
       computeDeductions([percent(6_000), percent(5_000)], 1_000_000)
         .exceedsGross,
     ).toBe(true);
+  });
+});
+
+describe('heldToYearlyCap (T-753, D-079)', () => {
+  it('leaves the amount alone with no yearly ceiling', () => {
+    expect(heldToYearlyCap(20_000, null, 999_999)).toBe(20_000);
+  });
+
+  it('takes the whole amount while the ceiling has room, then only what is left', () => {
+    expect(heldToYearlyCap(20_000, 250_000, 0)).toBe(20_000);
+    expect(heldToYearlyCap(20_000, 250_000, 240_000)).toBe(10_000);
+  });
+
+  it('takes nothing once the ceiling is reached or passed', () => {
+    expect(heldToYearlyCap(20_000, 250_000, 250_000)).toBe(0);
+    expect(heldToYearlyCap(20_000, 250_000, 300_000)).toBe(0);
+  });
+
+  it('applies to computeDeductions per component, and drops a line that reaches 0', () => {
+    const pt = { ...flat(20_000, 250_000), id: 'pt' };
+    const pf = { ...percent(1200), id: 'pf' };
+    const paid = new Map([['pt', 240_000]]);
+    const result = computeDeductions([pt, pf], 1_000_000, paid);
+    expect(result.lines.map((l) => [l.component.id, l.amountPaise])).toEqual([
+      ['pt', 10_000],
+      ['pf', 120_000],
+    ]);
+    const full = computeDeductions(
+      [pt, pf],
+      1_000_000,
+      new Map([['pt', 250_000]]),
+    );
+    expect(full.lines.map((l) => l.component.id)).toEqual(['pf']);
+  });
+});
+
+describe('financialYearOf (D-079)', () => {
+  it('runs 1 April to 31 March', () => {
+    expect(financialYearOf('2026-04')).toEqual({
+      start: '2026-04-01',
+      end: '2027-04-01',
+    });
+    expect(financialYearOf('2027-03')).toEqual({
+      start: '2026-04-01',
+      end: '2027-04-01',
+    });
+    expect(financialYearOf('2026-12')).toEqual({
+      start: '2026-04-01',
+      end: '2027-04-01',
+    });
+    expect(financialYearOf('2027-01')).toEqual({
+      start: '2026-04-01',
+      end: '2027-04-01',
+    });
   });
 });

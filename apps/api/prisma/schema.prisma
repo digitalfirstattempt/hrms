@@ -1021,6 +1021,8 @@ model DeductionComponent {
   kind        DeductionKind
   value       Int
   capPaise    Int?
+  /// Most this component may take from one person in a financial year (1 April to 31 March), paise; null = none (D-079).
+  yearlyCapPaise Int?
   active      Boolean       @default(true)
   /// Order on the payslip, lowest first.
   sortOrder   Int           @default(0)

@@ -1620,6 +1620,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deduction-components/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeductionComponentsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deduction-components/{id}": {
         parameters: {
             query?: never;
@@ -3741,6 +3757,7 @@ export interface components {
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             value: number;
             capPaise: number | null;
+            yearlyCapPaise: number | null;
             active: boolean;
             sortOrder: number;
             /** Format: date-time */
@@ -3748,6 +3765,38 @@ export interface components {
         };
         DeductionComponentPage: {
             items: components["schemas"]["DeductionComponentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        DeductionFieldsResponse: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            yearlyCapPaise: number | null;
+            active: boolean;
+            sortOrder: number;
+        };
+        DeductionChangeActor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        DeductionComponentChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "CREATED" | "UPDATED" | "ARCHIVED";
+            from: components["schemas"]["DeductionFieldsResponse"] | null;
+            to: components["schemas"]["DeductionFieldsResponse"];
+            changedBy: components["schemas"]["DeductionChangeActor"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DeductionComponentChangePage: {
+            items: components["schemas"]["DeductionComponentChangeResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -3760,6 +3809,7 @@ export interface components {
             /** @example 1200 */
             value: number;
             capPaise?: number | null;
+            yearlyCapPaise?: number | null;
             /** @default true */
             active: boolean;
             /** @default 0 */
@@ -3773,6 +3823,7 @@ export interface components {
             /** @example 1200 */
             value?: number;
             capPaise?: number | null;
+            yearlyCapPaise?: number | null;
             /** @default true */
             active: boolean;
             /** @default 0 */
@@ -8698,6 +8749,37 @@ export interface operations {
             };
             /** @description Too many deductions. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionComponentsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionComponentChangePage"];
+                };
+            };
+            /** @description Only the Owner reads the log. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

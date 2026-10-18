@@ -634,6 +634,88 @@ describe('Payroll (e2e)', () => {
       ).toBe(1);
     });
 
+    it('stops a component at its yearly ceiling within the financial year and starts over on 1 April (T-753, D-079)', async () => {
+      const deepa = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 3_500_000,
+        joiningDate: toDbDate('2000-06-01'),
+      });
+      // 200.00 a month, at most 300.00 a year.
+      const tax = await components(boss, 'post', '', {
+        ...PT,
+        yearlyCapPaise: 30_000,
+      });
+      expect(tax.status, JSON.stringify(tax.body)).toBe(201);
+      expect(tax.body.yearlyCapPaise).toBe(30_000);
+      const deducted = async (month: string) => {
+        const ran = await run(accounts, { month });
+        expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+        const slip = await prisma.payslip.findFirstOrThrow({
+          where: { userId: deepa.id, month: new Date(`${month}-01T00:00:00Z`) },
+        });
+        return slip.deductionsPaise;
+      };
+      // FY 2002-03: April takes 200.00, May the 100.00 left, June nothing; the next April starts a new year.
+      expect(await deducted('2002-04')).toBe(20_000);
+      expect(await deducted('2002-05')).toBe(10_000);
+      expect(await deducted('2002-06')).toBe(0);
+      expect(await deducted('2003-04')).toBe(20_000);
+
+      // A bad ceiling is a 400, and removing it is allowed.
+      expect(
+        (
+          await components(boss, 'post', '', {
+            ...PT,
+            name: 'X',
+            yearlyCapPaise: 0,
+          })
+        ).status,
+      ).toBe(400);
+      const cleared = await components(boss, 'patch', `/${tax.body.id}`, {
+        yearlyCapPaise: null,
+      });
+      expect(cleared.body.yearlyCapPaise).toBeNull();
+    });
+
+    it('the Owner reads the change log, newest first, with the fields before and after (T-753)', async () => {
+      const created = await components(boss, 'post', '', PF);
+      const id = created.body.id as string;
+      await components(boss, 'patch', `/${id}`, { yearlyCapPaise: 250_000 });
+      await components(boss, 'post', `/${id}/archive`);
+
+      const log = await components(boss, 'get', '/changes?pageSize=100');
+      expect(log.status, JSON.stringify(log.body)).toBe(200);
+      const mine = (
+        log.body.items as {
+          action: string;
+          from: unknown;
+          to: { name: string; yearlyCapPaise: number | null };
+          changedBy: { id: string };
+        }[]
+      ).filter((c) => c.to.name === PF.name && c.changedBy.id === boss.id);
+      expect(mine.slice(0, 3).map((c) => c.action)).toEqual([
+        'ARCHIVED',
+        'UPDATED',
+        'CREATED',
+      ]);
+      expect(mine[1]).toMatchObject({
+        from: { yearlyCapPaise: null },
+        to: { yearlyCapPaise: 250_000 },
+      });
+      expect(mine[2]?.from).toBeNull();
+      expect(log.body).toMatchObject({ page: 1 });
+      expect((await components(boss, 'get', '/changes?page=0')).status).toBe(
+        400,
+      );
+    });
+
+    it.each<[string, () => TestUser]>([
+      ['Manager', () => manager],
+      ['Accounts', () => accounts],
+      ['Recruiter', () => recruiter],
+    ])('refuses a %s on the change log (403)', async (_, who) => {
+      expect((await components(who(), 'get', '/changes')).status).toBe(403);
+    });
+
     it('with no components, payslips are as before: no lines, net equals gross', async () => {
       const res = await http()
         .get(`/api/v1/payslips/${payslipId}`)

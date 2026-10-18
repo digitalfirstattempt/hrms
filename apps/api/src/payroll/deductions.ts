@@ -6,6 +6,8 @@ export interface DeductionRule {
   /** Basis points for PERCENT_OF_GROSS, paise for FLAT_PAISE. */
   value: number;
   capPaise: number | null;
+  /** Most that may be taken in one financial year (April to March), or null for none (T-753, D-079). */
+  yearlyCapPaise: number | null;
 }
 
 /**
@@ -27,6 +29,19 @@ export function deductionAmount(
   return rule.capPaise === null ? amount : Math.min(amount, rule.capPaise);
 }
 
+/**
+ * What may still be taken this financial year (D-079): the month's amount held to what is left of
+ * the yearly ceiling after what earlier payslips of the year already took. Never below 0.
+ */
+export function heldToYearlyCap(
+  amountPaise: number,
+  yearlyCapPaise: number | null,
+  paidThisYearPaise: number,
+): number {
+  if (yearlyCapPaise === null) return amountPaise;
+  return Math.min(amountPaise, Math.max(0, yearlyCapPaise - paidThisYearPaise));
+}
+
 export interface ComputedDeduction<C> {
   component: C;
   amountPaise: number;
@@ -40,17 +55,36 @@ export interface DeductionResult<C> {
   exceedsGross: boolean;
 }
 
-/** Works out every component for one gross pay. A component that comes to 0 writes no line. */
-export function computeDeductions<C extends DeductionRule>(
+/**
+ * Works out every component for one gross pay. `paidThisYear` is what each component (by id) already
+ * took from this person in the financial year, for the yearly ceiling; none given means nothing yet.
+ * A component that comes to 0 writes no line.
+ */
+export function computeDeductions<C extends DeductionRule & { id: string }>(
   components: readonly C[],
   grossPaise: number,
+  paidThisYear: ReadonlyMap<string, number> = new Map(),
 ): DeductionResult<C> {
   const lines = components
     .map((component) => ({
       component,
-      amountPaise: deductionAmount(component, grossPaise),
+      amountPaise: heldToYearlyCap(
+        deductionAmount(component, grossPaise),
+        component.yearlyCapPaise,
+        paidThisYear.get(component.id) ?? 0,
+      ),
     }))
     .filter((line) => line.amountPaise > 0);
   const totalPaise = lines.reduce((sum, line) => sum + line.amountPaise, 0);
   return { lines, totalPaise, exceedsGross: totalPaise > grossPaise };
+}
+
+/**
+ * The financial year (1 April to 31 March, India) a payroll month falls in, as `YYYY-MM-DD` first
+ * day and the first day of the next year, for the yearly ceiling (T-753, D-079). `month` is `YYYY-MM`.
+ */
+export function financialYearOf(month: string): { start: string; end: string } {
+  const year = Number(month.slice(0, 4));
+  const startYear = Number(month.slice(5, 7)) >= 4 ? year : year - 1;
+  return { start: `${startYear}-04-01`, end: `${startYear + 1}-04-01` };
 }

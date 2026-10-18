@@ -20,6 +20,10 @@ import type {
   DeductionComponentPage,
   DeductionComponentResponse,
 } from './dto/deduction-component.response.js';
+import type {
+  DeductionComponentChangePage,
+  DeductionFieldsResponse,
+} from './dto/deduction-component-change.response.js';
 import type { UpdateDeductionComponentDto } from './dto/update-deduction-component.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
@@ -30,6 +34,7 @@ const SELECT = {
   kind: true,
   value: true,
   capPaise: true,
+  yearlyCapPaise: true,
   active: true,
   sortOrder: true,
   updatedAt: true,
@@ -43,6 +48,7 @@ type Fields = {
   kind: DeductionKind;
   value: number;
   capPaise: number | null;
+  yearlyCapPaise: number | null;
   active: boolean;
   sortOrder: number;
 };
@@ -56,6 +62,7 @@ function fieldsOf(row: Fields): Fields {
     kind: row.kind,
     value: row.value,
     capPaise: row.capPaise,
+    yearlyCapPaise: row.yearlyCapPaise,
     active: row.active,
     sortOrder: row.sortOrder,
   };
@@ -63,6 +70,20 @@ function fieldsOf(row: Fields): Fields {
 
 function toResponse(row: Row): DeductionComponentResponse {
   return { ...row, updatedAt: row.updatedAt.toISOString() };
+}
+
+/** An audit row's JSON back into fields; rows written before the yearly ceiling have no such key (D-079). */
+function parseFields(json: Prisma.JsonValue): DeductionFieldsResponse {
+  const raw = json as Partial<Fields>;
+  return {
+    name: raw.name ?? '',
+    kind: raw.kind ?? 'FLAT_PAISE',
+    value: raw.value ?? 0,
+    capPaise: raw.capPaise ?? null,
+    yearlyCapPaise: raw.yearlyCapPaise ?? null,
+    active: raw.active ?? true,
+    sortOrder: raw.sortOrder ?? 0,
+  };
 }
 
 /** The sentence for a combination of fields that can't work, or null. */
@@ -107,6 +128,38 @@ export class DeductionComponentsService {
     };
   }
 
+  /** Every create, edit and archive, newest first, paginated (T-753, D-079). */
+  async changes(query: PaginationQuery): Promise<DeductionComponentChangePage> {
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.deductionComponentChange.findMany({
+        select: {
+          id: true,
+          action: true,
+          fromValue: true,
+          toValue: true,
+          changedBy: { select: { id: true, name: true } },
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.deductionComponentChange.count(),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        action: row.action,
+        from: row.fromValue === null ? null : parseFields(row.fromValue),
+        to: parseFields(row.toValue),
+        changedBy: row.changedBy,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
   async create(
     caller: Caller,
     dto: CreateDeductionComponentDto,
@@ -116,6 +169,7 @@ export class DeductionComponentsService {
       kind: dto.kind,
       value: dto.value,
       capPaise: dto.capPaise ?? null,
+      yearlyCapPaise: dto.yearlyCapPaise ?? null,
       active: dto.active ?? true,
       sortOrder: dto.sortOrder ?? 0,
     };
@@ -173,6 +227,10 @@ export class DeductionComponentsService {
           kind: dto.kind ?? from.kind,
           value: dto.value ?? from.value,
           capPaise: dto.capPaise === undefined ? from.capPaise : dto.capPaise,
+          yearlyCapPaise:
+            dto.yearlyCapPaise === undefined
+              ? from.yearlyCapPaise
+              : dto.yearlyCapPaise,
           active: dto.active ?? from.active,
           sortOrder: dto.sortOrder ?? from.sortOrder,
         };

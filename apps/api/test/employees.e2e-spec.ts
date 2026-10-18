@@ -986,7 +986,7 @@ describe('Employees (e2e)', () => {
         expect(rows).toEqual([{ salaryPaise: null }, { salaryPaise: null }]);
       });
 
-      it("the Owner changing the rule changes the outcome and writes one change row", async () => {
+      it('the Owner changing the rule changes the outcome and writes one change row', async () => {
         const { boss, manager } = await branch();
         const cookie = await sessionFor(await createDeepa('ACCOUNTS', boss.id));
         await setSalary(cookie, manager.id, { salaryPaise: 100 }).expect(403);

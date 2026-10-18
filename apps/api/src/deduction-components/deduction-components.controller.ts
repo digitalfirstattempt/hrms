@@ -25,6 +25,7 @@ import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { DeductionComponentsService } from './deduction-components.service.js';
 import { CreateDeductionComponentDto } from './dto/create-deduction-component.dto.js';
+import { DeductionComponentChangePage } from './dto/deduction-component-change.response.js';
 import {
   DeductionComponentPage,
   DeductionComponentResponse,
@@ -45,6 +46,15 @@ export class DeductionComponentsController {
   @ApiForbiddenResponse({ description: 'Only the Owner reads them.' })
   list(@Query() query: PaginationQuery): Promise<DeductionComponentPage> {
     return this.components.list(query);
+  }
+
+  @Get('changes')
+  @ApiOkResponse({ type: DeductionComponentChangePage })
+  @ApiForbiddenResponse({ description: 'Only the Owner reads the log.' })
+  changes(
+    @Query() query: PaginationQuery,
+  ): Promise<DeductionComponentChangePage> {
+    return this.components.changes(query);
   }
 
   @Post()
