@@ -6,6 +6,7 @@ import {
   EXPENSE_STATUSES,
   INTERVIEW_STATUSES,
   DEDUCTION_COMPONENT_ACTIONS,
+  SHIFT_CHANGE_ACTIONS,
   DEDUCTION_KINDS,
   INVOICE_STATUSES,
   LEAD_SOURCES,
@@ -31,6 +32,7 @@ import {
   ExpenseStatus,
   InterviewStatus,
   DeductionComponentAction,
+  ShiftChangeAction,
   DeductionKind,
   InvoiceStatus,
   LeadSource,
@@ -75,6 +77,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['NotificationKind', NotificationKind, NOTIFICATION_KINDS],
     ['LeadSource', LeadSource, LEAD_SOURCES],
     ['DeductionKind', DeductionKind, DEDUCTION_KINDS],
+    ['ShiftChangeAction', ShiftChangeAction, SHIFT_CHANGE_ACTIONS],
     [
       'DeductionComponentAction',
       DeductionComponentAction,

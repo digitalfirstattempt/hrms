@@ -9,7 +9,8 @@ import { SHIFT_TEMPLATES_MAX } from '@fa/shared';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AssignShiftDto } from './dto/assign-shift.dto.js';
 import type { CreateShiftDto } from './dto/create-shift.dto.js';
@@ -24,6 +25,17 @@ const SELECT = {
 } satisfies Prisma.ShiftSelect;
 
 type Row = Prisma.ShiftGetPayload<{ select: typeof SELECT }>;
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+/** What an audit row keeps of a template. */
+function fieldsOf(row: Row) {
+  return {
+    name: row.name,
+    startMinute: row.startMinute,
+    endMinute: row.endMinute,
+  };
+}
 
 const NOT_FOUND = 'This shift was not found.';
 const DUPLICATE = 'A shift with this name already exists.';
@@ -49,7 +61,9 @@ function assertDistinct(start: number, end: number): void {
  * Named shifts (T-422, D-082). A shift is a template: assigning it copies its times onto
  * `users.shiftStartMinute` / `shiftEndMinute`, which stay the one source the login window (D-028)
  * and attendance (D-033) read. So editing or archiving a template never changes anyone's shift.
- * Owner only (the controller's roles).
+ * Owner only (the controller's roles). Every create, change, archive and assignment writes
+ * `shift_changes` rows in the same transaction (who, when, from, to), under one advisory lock so
+ * the count limit and the from/to chain hold.
  */
 @Injectable()
 export class ShiftsService {
@@ -74,24 +88,32 @@ export class ShiftsService {
     };
   }
 
-  async create(dto: CreateShiftDto): Promise<ShiftResponse> {
+  async create(caller: Caller, dto: CreateShiftDto): Promise<ShiftResponse> {
     const startMinute = parseShiftTime(dto.shiftStart);
     const endMinute = parseShiftTime(dto.shiftEnd);
     assertDistinct(startMinute, endMinute);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        // One lock so two adds at once can't pass the count limit together.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('shifts'))`;
+        await this.lock(tx);
         const count = await tx.shift.count({ where: { archivedAt: null } });
         if (count >= SHIFT_TEMPLATES_MAX) {
           throw new UnprocessableEntityException(
             `You can have at most ${SHIFT_TEMPLATES_MAX} shifts. Archive one you no longer use first.`,
           );
         }
-        return tx.shift.create({
+        const created = await tx.shift.create({
           data: { name: dto.name, startMinute, endMinute },
           select: SELECT,
         });
+        await tx.shiftChange.create({
+          data: {
+            shiftId: created.id,
+            action: 'CREATED',
+            toValue: fieldsOf(created),
+            changedById: caller.id,
+          },
+        });
+        return created;
       });
       return toResponse(row);
     } catch (error) {
@@ -100,26 +122,49 @@ export class ShiftsService {
     }
   }
 
-  async update(id: string, dto: UpdateShiftDto): Promise<ShiftResponse> {
-    const current = await this.prisma.shift.findFirst({
-      where: { id, archivedAt: null },
-      select: SELECT,
-    });
-    if (!current) throw new NotFoundException(NOT_FOUND);
-    const startMinute =
-      dto.shiftStart === undefined
-        ? current.startMinute
-        : parseShiftTime(dto.shiftStart);
-    const endMinute =
-      dto.shiftEnd === undefined
-        ? current.endMinute
-        : parseShiftTime(dto.shiftEnd);
-    assertDistinct(startMinute, endMinute);
+  /** Changes the fields given. An edit that changes nothing writes nothing. */
+  async update(
+    caller: Caller,
+    id: string,
+    dto: UpdateShiftDto,
+  ): Promise<ShiftResponse> {
     try {
-      const row = await this.prisma.shift.update({
-        where: { id },
-        data: { name: dto.name ?? current.name, startMinute, endMinute },
-        select: SELECT,
+      const row = await this.prisma.$transaction(async (tx) => {
+        await this.lock(tx);
+        const current = await tx.shift.findFirst({
+          where: { id, archivedAt: null },
+          select: SELECT,
+        });
+        if (!current) throw new NotFoundException(NOT_FOUND);
+        const next = {
+          name: dto.name ?? current.name,
+          startMinute:
+            dto.shiftStart === undefined
+              ? current.startMinute
+              : parseShiftTime(dto.shiftStart),
+          endMinute:
+            dto.shiftEnd === undefined
+              ? current.endMinute
+              : parseShiftTime(dto.shiftEnd),
+        };
+        assertDistinct(next.startMinute, next.endMinute);
+        const from = fieldsOf(current);
+        if (JSON.stringify(next) === JSON.stringify(from)) return current;
+        const saved = await tx.shift.update({
+          where: { id },
+          data: next,
+          select: SELECT,
+        });
+        await tx.shiftChange.create({
+          data: {
+            shiftId: id,
+            action: 'UPDATED',
+            fromValue: from,
+            toValue: next,
+            changedById: caller.id,
+          },
+        });
+        return saved;
       });
       return toResponse(row);
     } catch (error) {
@@ -129,44 +174,98 @@ export class ShiftsService {
   }
 
   /** Archives a shift. People who were given its times keep them. 404 when it is gone or already archived. */
-  async archive(id: string): Promise<ShiftResponse> {
-    const current = await this.prisma.shift.findFirst({
-      where: { id, archivedAt: null },
-      select: SELECT,
+  async archive(caller: Caller, id: string): Promise<ShiftResponse> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      await this.lock(tx);
+      const current = await tx.shift.findFirst({
+        where: { id, archivedAt: null },
+        select: SELECT,
+      });
+      if (!current) throw new NotFoundException(NOT_FOUND);
+      await tx.shift.update({
+        where: { id },
+        data: { archivedAt: new Date() },
+      });
+      await tx.shiftChange.create({
+        data: {
+          shiftId: id,
+          action: 'ARCHIVED',
+          fromValue: fieldsOf(current),
+          toValue: fieldsOf(current),
+          changedById: caller.id,
+        },
+      });
+      return current;
     });
-    if (!current) throw new NotFoundException(NOT_FOUND);
-    await this.prisma.shift.update({
-      where: { id },
-      data: { archivedAt: new Date() },
-    });
-    return toResponse(current);
+    return toResponse(row);
   }
 
   /**
-   * Copies the shift's times onto every named person, all or none. Only active people count; one
+   * Copies the shift's times onto every named person, all or none, and writes one ASSIGNED row per
+   * person whose shift really changes (their shift before and after). Only active people count; one
    * who is missing or archived fails the whole request (404) so the Owner sees the list was stale.
-   * The Owner may assign themselves: the shift is stored but never enforced on them (D-028).
+   * The people's rows are locked first, so a shift edit through `PATCH /employees` can't slip in
+   * between the read of the old times and the write. The Owner may assign themselves: the shift is
+   * stored but never enforced on them (D-028).
    */
-  async assign(id: string, dto: AssignShiftDto): Promise<{ assigned: number }> {
+  async assign(
+    caller: Caller,
+    id: string,
+    dto: AssignShiftDto,
+  ): Promise<{ assigned: number }> {
     return this.prisma.$transaction(async (tx) => {
       const shift = await tx.shift.findFirst({
         where: { id, archivedAt: null },
         select: SELECT,
       });
       if (!shift) throw new NotFoundException(NOT_FOUND);
-      const { count } = await tx.user.updateMany({
+      await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" IN (${Prisma.join(dto.userIds)}) AND "archivedAt" IS NULL ORDER BY "id" FOR UPDATE`;
+      const people = await tx.user.findMany({
         where: { id: { in: dto.userIds }, archivedAt: null },
+        select: { id: true, shiftStartMinute: true, shiftEndMinute: true },
+      });
+      if (people.length !== dto.userIds.length) {
+        throw new NotFoundException(
+          'Some of these people were not found. Reload the list and try again.',
+        );
+      }
+      const toValue = {
+        startMinute: shift.startMinute,
+        endMinute: shift.endMinute,
+      };
+      const changed = people.filter(
+        (p) =>
+          p.shiftStartMinute !== shift.startMinute ||
+          p.shiftEndMinute !== shift.endMinute,
+      );
+      await tx.user.updateMany({
+        where: { id: { in: changed.map((p) => p.id) } },
         data: {
           shiftStartMinute: shift.startMinute,
           shiftEndMinute: shift.endMinute,
         },
       });
-      if (count !== dto.userIds.length) {
-        throw new NotFoundException(
-          'Some of these people were not found. Reload the list and try again.',
-        );
-      }
-      return { assigned: count };
+      await tx.shiftChange.createMany({
+        data: changed.map((p) => ({
+          shiftId: id,
+          action: 'ASSIGNED' as const,
+          userId: p.id,
+          fromValue:
+            p.shiftStartMinute === null || p.shiftEndMinute === null
+              ? undefined
+              : {
+                  startMinute: p.shiftStartMinute,
+                  endMinute: p.shiftEndMinute,
+                },
+          toValue,
+          changedById: caller.id,
+        })),
+      });
+      return { assigned: people.length };
     });
+  }
+
+  private lock(tx: Prisma.TransactionClient) {
+    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('shifts'))`;
   }
 }

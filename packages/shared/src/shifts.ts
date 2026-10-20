@@ -30,3 +30,7 @@ export const SHIFT_TEMPLATES_MAX = 50;
 
 /** Most people one bulk assignment may name; the Owner repeats it for more. */
 export const SHIFT_ASSIGN_MAX = 200;
+
+/** What a named-shift change-log row records (T-422, D-082). Mirrors the Prisma enum. */
+export const SHIFT_CHANGE_ACTIONS = ["CREATED", "UPDATED", "ARCHIVED", "ASSIGNED"] as const;
+export type ShiftChangeAction = (typeof SHIFT_CHANGE_ACTIONS)[number];

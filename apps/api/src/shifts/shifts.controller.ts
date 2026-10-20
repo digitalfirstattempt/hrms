@@ -19,6 +19,8 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { SHIFT_TEMPLATE_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { AssignShiftDto } from './dto/assign-shift.dto.js';
@@ -53,8 +55,11 @@ export class ShiftsController {
   @ApiForbiddenResponse({ description: 'Only the Owner adds them.' })
   @ApiConflictResponse({ description: 'The name is already used.' })
   @ApiUnprocessableEntityResponse({ description: 'Too many shifts.' })
-  create(@Body() body: CreateShiftDto): Promise<ShiftResponse> {
-    return this.shifts.create(body);
+  create(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateShiftDto,
+  ): Promise<ShiftResponse> {
+    return this.shifts.create(user, body);
   }
 
   @Patch(':id')
@@ -64,10 +69,11 @@ export class ShiftsController {
   @ApiNotFoundResponse({ description: 'This shift was not found.' })
   @ApiConflictResponse({ description: 'The name is already used.' })
   update(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateShiftDto,
   ): Promise<ShiftResponse> {
-    return this.shifts.update(id, body);
+    return this.shifts.update(user, id, body);
   }
 
   @Post(':id/archive')
@@ -75,8 +81,11 @@ export class ShiftsController {
   @ApiOkResponse({ type: ShiftResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner archives them.' })
   @ApiNotFoundResponse({ description: 'This shift was not found.' })
-  archive(@Param('id', ParseUUIDPipe) id: string): Promise<ShiftResponse> {
-    return this.shifts.archive(id);
+  archive(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ShiftResponse> {
+    return this.shifts.archive(user, id);
   }
 
   @Post(':id/assign')
@@ -88,9 +97,10 @@ export class ShiftsController {
     description: 'This shift, or one of the people, was not found.',
   })
   assign(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: AssignShiftDto,
   ): Promise<AssignShiftResponse> {
-    return this.shifts.assign(id, body);
+    return this.shifts.assign(user, id, body);
   }
 }

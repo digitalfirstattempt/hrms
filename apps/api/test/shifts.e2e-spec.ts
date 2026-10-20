@@ -48,6 +48,7 @@ describe('Named shifts and bulk allocation (e2e, T-422)', () => {
   });
 
   afterAll(async () => {
+    await prisma.shiftChange.deleteMany({ where: { shiftId: { in: made } } });
     await prisma.shift.deleteMany({ where: { id: { in: made } } });
     await prisma.attendanceDay.deleteMany({
       where: { userId: { in: userIds } },
@@ -177,8 +178,38 @@ describe('Named shifts and bulk allocation (e2e, T-422)', () => {
         .expect(200);
     }
 
+    // One ASSIGNED row per person, with who gave it and their shift before and after.
+    const first = await prisma.shiftChange.findMany({
+      where: { shiftId: covering.id, action: 'ASSIGNED' },
+    });
+    expect(first.map((r) => r.userId).sort()).toEqual(
+      [a.id, b.id, c.id].sort(),
+    );
+    for (const r of first) {
+      expect(r.changedById).toBe(owner.id);
+      expect(r.fromValue).toBeNull();
+      expect(r.toValue).toEqual({
+        startMinute: rows[0].shiftStartMinute,
+        endMinute: rows[0].shiftEndMinute,
+      });
+    }
+
     // Re-assigning a shift that is not now locks them out: the new times apply at once.
     await assign(cookie, notNow.id, [a.id, b.id]).expect(200);
+    const second = await prisma.shiftChange.findMany({
+      where: { shiftId: notNow.id, action: 'ASSIGNED' },
+    });
+    expect(second).toHaveLength(2);
+    for (const r of second) {
+      expect(r.fromValue).toEqual(first[0].toValue);
+    }
+    // Giving someone the times they already have writes nothing more.
+    await assign(cookie, notNow.id, [a.id]).expect(200);
+    expect(
+      await prisma.shiftChange.count({
+        where: { shiftId: notNow.id, action: 'ASSIGNED' },
+      }),
+    ).toBe(2);
     const refused = await http()
       .post('/api/v1/auth/login')
       .set('X-Requested-With', 'fetch')
@@ -246,6 +277,19 @@ describe('Named shifts and bulk allocation (e2e, T-422)', () => {
       select: { shiftStartMinute: true, shiftEndMinute: true },
     });
     expect(row).toEqual({ shiftStartMinute: 480, shiftEndMinute: 960 });
+    const log = await prisma.shiftChange.findMany({
+      where: { shiftId: shift.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(log.map((r) => r.action)).toEqual([
+      'CREATED',
+      'ASSIGNED',
+      'UPDATED',
+      'ARCHIVED',
+    ]);
+    expect(log[2].fromValue).toMatchObject({ startMinute: 480 });
+    expect(log[2].toValue).toMatchObject({ startMinute: 420 });
+    expect(log.every((r) => r.changedById !== null)).toBe(true);
     // An archived shift can no longer be assigned or edited.
     await assign(cookie, shift.id, [person.id]).expect(404);
     await http()
