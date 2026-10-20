@@ -415,7 +415,7 @@ describe('Leave policy (e2e, T-419)', () => {
         leaveTypeId: type.id,
         startDate: '2040-07-02',
         endDate: '2040-07-02',
-        endHalf: true,
+        startHalf: true,
         reason: 'Dentist',
       }).expect(201);
       // A single half day is stored on the first day only.
@@ -471,6 +471,40 @@ describe('Leave policy (e2e, T-419)', () => {
         leaveHalf: true,
       });
       expect(month.body.summary.daysOnLeave).toBe(2);
+      // Half-day leave is not "on leave" for the status (the person is expected the other half),
+      // on the month view and on the team board; the half is flagged.
+      expect(byDay.get('2040-07-02')).toMatchObject({
+        status: 'NOT_CHECKED_IN',
+      });
+      expect(byDay.get('2040-07-03')).toMatchObject({ status: 'ON_LEAVE' });
+      const board = async (date: string) => {
+        const res = await get(
+          cookie,
+          `/attendance/team?date=${date}&pageSize=100`,
+        ).expect(200);
+        return res.body.items.find(
+          (r: { person: { id: string } }) => r.person.id === recruiter.id,
+        );
+      };
+      expect(await board('2040-07-02')).toMatchObject({
+        status: 'NOT_CHECKED_IN',
+        leaveHalf: true,
+      });
+      expect(await board('2040-07-03')).toMatchObject({
+        status: 'ON_LEAVE',
+        leaveHalf: false,
+      });
+      // The last day cannot be the only half of a single day: say so (400).
+      const single = await send('post', recruiterCookie, '/leaves', {
+        leaveTypeId: type.id,
+        startDate: '2040-07-30',
+        endDate: '2040-07-30',
+        endHalf: true,
+        reason: 'Dentist',
+      }).expect(400);
+      expect(single.body.message).toBe(
+        'For one day, ask for a half day with "Half day only". The last day can be a half day only on leave of two or more days.',
+      );
       // Half ends still count against the balance: 4 days with both ends half is 3, which fits;
       // 4 whole days do not.
       await send('post', recruiterCookie, '/leaves', {

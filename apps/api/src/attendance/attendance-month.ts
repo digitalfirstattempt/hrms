@@ -65,8 +65,9 @@ export interface MonthSummary {
  * Folds a month's rows into one entry per calendar day plus totals (T-421, D-035). The summary
  * is computed from the same `days` it returns, so the totals always match the rows:
  * - present = a day with a check-in; a leave day with a check-in counts here once (not as leave);
- * - on leave = approved leave and no check-in (`status` ON_LEAVE); `onLeave` is true on both; a half-day
- *   leave marks `leaveHalf` and counts 0.5 in `daysOnLeave` (T-760, D-078);
+ * - on leave = approved whole-day leave and no check-in (`status` ON_LEAVE); `onLeave` is true on both; a
+ *   half-day leave (T-760, D-078) is never ON_LEAVE (the person is expected the other half): it marks
+ *   `leaveHalf` and counts 0.5 in `daysOnLeave`, check-in or not;
  * - late = present with `isLate`; open = checked in, no check-out yet;
  * - hours = sum of `workedMinutes` over days with a check-out (no break deduction).
  * A day with nothing is NOT_CHECKED_IN, never counted as absent. Holidays and weekly offs (T-419,
@@ -97,7 +98,7 @@ export function foldMonth(
         (day === span.end && span.endHalf));
     return {
       day,
-      status: attendanceStatus(record, onLeave),
+      status: attendanceStatus(record, onLeave && !leaveHalf),
       future: day > today,
       late: record ? isLate(record.lateMinutes) : false,
       lateMinutes: record?.lateMinutes ?? null,
@@ -118,9 +119,10 @@ export function foldMonth(
     summary: {
       daysPresent: present.length,
       daysLate: present.filter((d) => d.late).length,
-      daysOnLeave: days
-        .filter((d) => d.status === 'ON_LEAVE')
-        .reduce((sum, d) => sum + (d.leaveHalf ? 0.5 : 1), 0),
+      daysOnLeave: days.reduce(
+        (sum, d) => sum + (d.leaveHalf ? 0.5 : d.status === 'ON_LEAVE' ? 1 : 0),
+        0,
+      ),
       openDays: present.filter((d) => d.checkOutAt === null).length,
       workedMinutes: days.reduce((sum, d) => sum + (d.workedMinutes ?? 0), 0),
     },

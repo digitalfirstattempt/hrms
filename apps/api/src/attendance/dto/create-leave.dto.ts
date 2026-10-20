@@ -51,7 +51,7 @@ export class CreateLeaveDto {
   @ApiProperty({
     required: false,
     description:
-      'The last day is only a half day. Only for a range of two or more days.',
+      'The last day is only a half day. Only for leave of two or more days: 400 on a single day (use `startHalf`).',
   })
   @IsOptional()
   @IsBoolean({ message: 'Half day must be true or false.' })

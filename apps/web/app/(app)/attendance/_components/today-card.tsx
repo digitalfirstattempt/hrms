@@ -3,7 +3,7 @@
 import { LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { LoadError } from "@/components/patterns/load-error";
-import { AttendanceStatusBadge } from "@/components/patterns/status-badge";
+import { AttendanceStatusBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
@@ -43,6 +43,7 @@ export function TodayCard() {
               {formatBusinessDay(data.day)}
             </h2>
             <AttendanceStatusBadge status={data.status} />
+            {data.leaveHalf && <StatusBadge tone="warning">Half-day leave</StatusBadge>}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">Shift {shiftLabel(data.shiftStart, data.shiftEnd)}</p>
         </div>

@@ -12584,6 +12584,9 @@
               "ON_LEAVE"
             ]
           },
+          "leaveHalf": {
+            "type": "boolean"
+          },
           "record": {
             "nullable": true,
             "type": "object",
@@ -12599,6 +12602,7 @@
           "shiftStart",
           "shiftEnd",
           "status",
+          "leaveHalf",
           "record"
         ]
       },
@@ -12817,6 +12821,9 @@
               "ON_LEAVE"
             ]
           },
+          "leaveHalf": {
+            "type": "boolean"
+          },
           "record": {
             "nullable": true,
             "type": "object",
@@ -12832,6 +12839,7 @@
           "shiftStart",
           "shiftEnd",
           "status",
+          "leaveHalf",
           "record"
         ]
       },
@@ -13116,7 +13124,7 @@
           },
           "endHalf": {
             "type": "boolean",
-            "description": "The last day is only a half day. Only for a range of two or more days."
+            "description": "The last day is only a half day. Only for leave of two or more days: 400 on a single day (use `startHalf`)."
           },
           "reason": {
             "type": "string",

@@ -67,6 +67,10 @@ export class TodayAttendanceResponse {
   @ApiProperty({ enum: ATTENDANCE_STATUSES })
   status: AttendanceStatus;
 
+  /** Approved leave covers only half of this day (T-760, D-078): `status` is then never ON_LEAVE. */
+  @ApiProperty()
+  leaveHalf: boolean;
+
   @ApiProperty({ type: AttendanceRecord, nullable: true })
   record: AttendanceRecord | null;
 }
@@ -85,6 +89,10 @@ export class TeamAttendanceRow {
 
   @ApiProperty({ enum: ATTENDANCE_STATUSES })
   status: AttendanceStatus;
+
+  /** Approved leave covers only half of this day (T-760, D-078): `status` is then never ON_LEAVE. */
+  @ApiProperty()
+  leaveHalf: boolean;
 
   @ApiProperty({ type: AttendanceRecord, nullable: true })
   record: AttendanceRecord | null;

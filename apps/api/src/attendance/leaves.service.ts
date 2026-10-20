@@ -338,12 +338,13 @@ export class LeavesService {
         'Leave can not run across New Year. Ask for each year as its own request.',
       );
     }
-    // A single day is half once: stored on the first day, never on both ends.
-    const single = dto.startDate === dto.endDate;
-    const startHalf = single
-      ? Boolean(dto.startHalf || dto.endHalf)
-      : Boolean(dto.startHalf);
-    const endHalf = !single && Boolean(dto.endHalf);
+    if (dto.startDate === dto.endDate && dto.endHalf) {
+      throw new BadRequestException(
+        'For one day, ask for a half day with "Half day only". The last day can be a half day only on leave of two or more days.',
+      );
+    }
+    const startHalf = Boolean(dto.startHalf);
+    const endHalf = Boolean(dto.endHalf);
     const id = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE.
       await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${caller.id} FOR UPDATE`;

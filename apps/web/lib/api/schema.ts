@@ -3371,6 +3371,7 @@ export interface components {
             shiftEnd: string | null;
             /** @enum {string} */
             status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
+            leaveHalf: boolean;
             record: components["schemas"]["AttendanceRecord"] | null;
         };
         AttendanceResponse: {
@@ -3431,6 +3432,7 @@ export interface components {
             shiftEnd: string | null;
             /** @enum {string} */
             status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
+            leaveHalf: boolean;
             record: components["schemas"]["AttendanceRecord"] | null;
         };
         TeamAttendancePage: {
@@ -3519,7 +3521,7 @@ export interface components {
             endDate: string;
             /** @description The first day is only a half day. A single half day sets this one. */
             startHalf?: boolean;
-            /** @description The last day is only a half day. Only for a range of two or more days. */
+            /** @description The last day is only a half day. Only for leave of two or more days: 400 on a single day (use `startHalf`). */
             endHalf?: boolean;
             /** @example Family function in Jaipur */
             reason: string;

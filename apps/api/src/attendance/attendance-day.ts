@@ -67,6 +67,31 @@ export function attendanceStatus(
   return onLeave ? 'ON_LEAVE' : 'NOT_CHECKED_IN';
 }
 
+/** An approved leave that covers a day, with which ends are only half (T-760, D-078). */
+export interface CoveringLeave {
+  startDate: Date;
+  endDate: Date;
+  startHalf: boolean;
+  endHalf: boolean;
+}
+
+/** Whether `leave`, which covers `day`, covers only half of it: its half first or last day. */
+export function isHalfOn(leave: CoveringLeave, day: Date): boolean {
+  return (
+    (leave.startHalf && leave.startDate.getTime() === day.getTime()) ||
+    (leave.endHalf && leave.endDate.getTime() === day.getTime())
+  );
+}
+
+/**
+ * Whether approved leave takes the whole of `day` (T-760, D-078): the person is expected on a day
+ * of half-day leave, so it is not "on leave" for `attendanceStatus`, the directory or the team
+ * board; those read `isHalfOn` to mark the half.
+ */
+export function onFullLeave(leave: CoveringLeave | null, day: Date): boolean {
+  return leave !== null && !isHalfOn(leave, day);
+}
+
 /** The one definition of a late arrival (D-035): any minute after the shift start, no grace. */
 export function isLate(lateMinutes: number | null): boolean {
   return lateMinutes !== null && lateMinutes > 0;
