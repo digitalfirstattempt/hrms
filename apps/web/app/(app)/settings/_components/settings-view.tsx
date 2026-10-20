@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { useCurrentUser } from "@/lib/session";
 import { ConfigurationSection } from "./configuration-section";
 import { DeductionsSection } from "./deductions-section";
+import { EarningsSection } from "./earnings-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ShiftsSection } from "./shifts-section";
 
@@ -19,6 +20,7 @@ export function SettingsView() {
       <ConfigurationSection />
       <LeavePolicySection />
       <ShiftsSection />
+      <EarningsSection />
       <DeductionsSection />
     </div>
   );

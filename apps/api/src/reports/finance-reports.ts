@@ -108,7 +108,8 @@ const clientBilling: RunnableReport = {
     { key: 'tds', label: 'TDS', format: 'MONEY' },
     { key: 'outstanding', label: 'Outstanding', format: 'MONEY' },
   ],
-  count: (db, user, f) => db.client.count({ where: billedClientsWhere(user, f) }),
+  count: (db, user, f) =>
+    db.client.count({ where: billedClientsWhere(user, f) }),
   async run(db, user, f, page): Promise<ReportBody> {
     const where = billedClientsWhere(user, f);
     const [clients, total] = await Promise.all([

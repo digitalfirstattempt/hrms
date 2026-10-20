@@ -42,6 +42,8 @@ describe('PayrollService', () => {
     code: 3,
     month: new Date('2026-10-01T00:00:00.000Z'),
     grossPaise: 3_500_000,
+    earningsPaise: 0,
+    earnings: [],
     deductionsPaise: 0,
     deductions: [],
     createdAt: CREATED,
@@ -63,6 +65,9 @@ describe('PayrollService', () => {
     code: 3,
     month: '2026-10',
     grossPaise: 3_500_000,
+    earningsPaise: 0,
+    earnings: [],
+    totalEarningsPaise: 3_500_000,
     deductionsPaise: 0,
     netPaise: 3_500_000,
     deductions: [],
@@ -106,6 +111,8 @@ describe('PayrollService', () => {
     >;
     user: { findMany: ReturnType<typeof vi.fn> };
     deductionComponent: { findMany: ReturnType<typeof vi.fn> };
+    earningComponent: { findMany: ReturnType<typeof vi.fn> };
+    payslipEarning: { createMany: ReturnType<typeof vi.fn> };
     payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     $executeRaw: ReturnType<typeof vi.fn>;
@@ -135,6 +142,8 @@ describe('PayrollService', () => {
       user: { findMany: vi.fn().mockResolvedValue([]) },
       deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
+      earningComponent: { findMany: vi.fn().mockResolvedValue([]) },
+      payslipEarning: { createMany: vi.fn() },
       $queryRaw: vi.fn().mockResolvedValue([]),
       $executeRaw: vi.fn(),
       // An array of queries, or an interactive transaction run against the same mocks.
@@ -360,6 +369,7 @@ describe('PayrollService', () => {
             userId: 'a',
             month: new Date('2026-10-01T00:00:00.000Z'),
             grossPaise: 3_500_000,
+            earningsPaise: 0,
             deductionsPaise: 0,
             generatedById: ME,
           },
@@ -615,6 +625,117 @@ describe('PayrollService', () => {
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         const result = await service.run(as('BOSS'), '2026-10', NOW);
         expect(result).toMatchObject({ created: 1, negativeNet: 0 });
+      });
+    });
+
+    describe('earnings (T-750, D-083)', () => {
+      const CONVEYANCE = {
+        id: 'e-conv',
+        name: 'Conveyance allowance',
+        kind: 'FLAT_PAISE',
+        value: 160_000,
+        capPaise: null,
+        sortOrder: 0,
+      };
+      const INCENTIVE = {
+        id: 'e-inc',
+        name: 'Incentive',
+        kind: 'PERCENT_OF_GROSS',
+        value: 500,
+        capPaise: 30_000,
+        sortOrder: 1,
+      };
+      const FLAT_DEDUCTION = {
+        id: 'c-flat',
+        name: 'Professional tax',
+        kind: 'FLAT_PAISE',
+        value: 20_000,
+        capPaise: null,
+        yearlyCapPaise: null,
+        sortOrder: 0,
+      };
+
+      it('reads only active, unarchived earning components in payslip order', async () => {
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.earningComponent.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { archivedAt: null, active: true },
+            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+          }),
+        );
+      });
+
+      it('copies each earning as a line, with the total on the payslip', async () => {
+        prisma.earningComponent.findMany.mockResolvedValue([
+          CONVEYANCE,
+          INCENTIVE,
+        ]);
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        // 5% of 10,000.00 is 500.00, held to the 300.00 cap; plus 1,600.00 flat.
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                grossPaise: 1_000_000,
+                earningsPaise: 190_000,
+                deductionsPaise: 0,
+              }),
+            ],
+          }),
+        );
+        expect(prisma.payslipEarning.createMany).toHaveBeenCalledWith({
+          data: [
+            {
+              payslipId: 'slip-a',
+              componentId: 'e-conv',
+              name: 'Conveyance allowance',
+              kind: 'FLAT_PAISE',
+              value: 160_000,
+              capPaise: null,
+              amountPaise: 160_000,
+              sortOrder: 0,
+            },
+            {
+              payslipId: 'slip-a',
+              componentId: 'e-inc',
+              name: 'Incentive',
+              kind: 'PERCENT_OF_GROSS',
+              value: 500,
+              capPaise: 30_000,
+              amountPaise: 30_000,
+              sortOrder: 1,
+            },
+          ],
+        });
+      });
+
+      it('writes no earning lines when there are no components', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslipEarning.createMany).not.toHaveBeenCalled();
+      });
+
+      it('lets earnings cover deductions that pass the gross', async () => {
+        prisma.earningComponent.findMany.mockResolvedValue([CONVEYANCE]);
+        prisma.deductionComponent.findMany.mockResolvedValue([FLAT_DEDUCTION]);
+        // Gross 150.00 < deduction 200.00, but 1,600.00 of earnings are added.
+        prisma.user.findMany.mockResolvedValue([person('a', 15_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(result).toMatchObject({ created: 1, negativeNet: 0 });
+      });
+
+      it('still refuses a payslip whose deductions pass gross plus earnings', async () => {
+        prisma.earningComponent.findMany.mockResolvedValue([
+          { ...CONVEYANCE, value: 1_000 },
+        ]);
+        prisma.deductionComponent.findMany.mockResolvedValue([FLAT_DEDUCTION]);
+        prisma.user.findMany.mockResolvedValue([person('a', 15_000)]);
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(result).toMatchObject({ created: 0, negativeNet: 1 });
       });
     });
 

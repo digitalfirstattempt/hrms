@@ -1748,6 +1748,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/earning-components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EarningComponentsController_list"];
+        put?: never;
+        post: operations["EarningComponentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/earning-components/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EarningComponentsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/earning-components/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EarningComponentsController_update"];
+        trace?: never;
+    };
+    "/earning-components/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EarningComponentsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoices": {
         parameters: {
             query?: never;
@@ -3117,6 +3181,14 @@ export interface components {
             /** @example No receipt attached. */
             note: string;
         };
+        PayslipEarningResponse: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            amountPaise: number;
+        };
         PayslipDeductionResponse: {
             name: string;
             /** @enum {string} */
@@ -3158,6 +3230,9 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             grossPaise: number;
+            earningsPaise: number;
+            earnings: components["schemas"]["PayslipEarningResponse"][];
+            totalEarningsPaise: number;
             deductionsPaise: number;
             netPaise: number;
             deductions: components["schemas"]["PayslipDeductionResponse"][];
@@ -3858,11 +3933,11 @@ export interface components {
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             value: number;
             capPaise: number | null;
-            yearlyCapPaise: number | null;
             active: boolean;
             sortOrder: number;
             /** Format: date-time */
             updatedAt: string;
+            yearlyCapPaise: number | null;
         };
         DeductionComponentPage: {
             items: components["schemas"]["DeductionComponentResponse"][];
@@ -3876,9 +3951,9 @@ export interface components {
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             value: number;
             capPaise: number | null;
-            yearlyCapPaise: number | null;
             active: boolean;
             sortOrder: number;
+            yearlyCapPaise: number | null;
         };
         DeductionChangeActor: {
             /** Format: uuid */
@@ -3903,32 +3978,30 @@ export interface components {
             pageSize: number;
         };
         CreateDeductionComponentDto: {
-            /** @example Provident fund */
             name: string;
             /** @enum {string} */
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             /** @example 1200 */
             value: number;
             capPaise?: number | null;
-            yearlyCapPaise?: number | null;
             /** @default true */
             active: boolean;
             /** @default 0 */
             sortOrder: number;
+            yearlyCapPaise?: number | null;
         };
         UpdateDeductionComponentDto: {
-            /** @example Provident fund */
             name?: string;
             /** @enum {string} */
             kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             /** @example 1200 */
             value?: number;
             capPaise?: number | null;
-            yearlyCapPaise?: number | null;
             /** @default true */
             active: boolean;
             /** @default 0 */
             sortOrder: number;
+            yearlyCapPaise?: number | null;
         };
         ShiftResponse: {
             /** Format: uuid */
@@ -3966,6 +4039,80 @@ export interface components {
         };
         AssignShiftResponse: {
             assigned: number;
+        };
+        EarningComponentResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            active: boolean;
+            sortOrder: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EarningComponentPage: {
+            items: components["schemas"]["EarningComponentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        EarningFieldsResponse: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            active: boolean;
+            sortOrder: number;
+        };
+        EarningChangeActor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        EarningComponentChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "CREATED" | "UPDATED" | "ARCHIVED";
+            from: components["schemas"]["EarningFieldsResponse"] | null;
+            to: components["schemas"]["EarningFieldsResponse"];
+            changedBy: components["schemas"]["EarningChangeActor"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EarningComponentChangePage: {
+            items: components["schemas"]["EarningComponentChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateEarningComponentDto: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
+        };
+        UpdateEarningComponentDto: {
+            name?: string;
+            /** @enum {string} */
+            kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value?: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
         };
         InvoiceClient: {
             /** Format: uuid */
@@ -9273,6 +9420,207 @@ export interface operations {
                 content?: never;
             };
             /** @description This shift, or one of the people, was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EarningComponentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningComponentPage"];
+                };
+            };
+            /** @description Only the Owner reads them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EarningComponentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEarningComponentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many earnings. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EarningComponentsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningComponentChangePage"];
+                };
+            };
+            /** @description Only the Owner reads the log. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EarningComponentsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEarningComponentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This earning was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EarningComponentsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningComponentResponse"];
+                };
+            };
+            /** @description Only the Owner archives them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This earning was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

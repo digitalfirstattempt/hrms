@@ -1,44 +1,22 @@
 import {
   DEDUCTION_COMPONENT_ACTIONS,
-  DEDUCTION_KINDS,
   type DeductionComponentAction,
-  type DeductionKind,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  PayComponentChangeActor,
+  PayComponentFieldsResponse,
+} from '../../common/pay-component/pay-component.response.js';
 
 /** A component's fields as an audit row kept them (T-753, D-079). */
-export class DeductionFieldsResponse {
-  @ApiProperty()
-  name: string;
-
-  @ApiProperty({ enum: DEDUCTION_KINDS })
-  kind: DeductionKind;
-
-  @ApiProperty()
-  value: number;
-
-  @ApiProperty({ type: Number, nullable: true })
-  capPaise: number | null;
-
+export class DeductionFieldsResponse extends PayComponentFieldsResponse {
   /** Null on rows written before the yearly ceiling existed. */
   @ApiProperty({ type: Number, nullable: true })
   yearlyCapPaise: number | null;
-
-  @ApiProperty()
-  active: boolean;
-
-  @ApiProperty()
-  sortOrder: number;
 }
 
-export class DeductionChangeActor {
-  @ApiProperty({ format: 'uuid' })
-  id: string;
-
-  @ApiProperty()
-  name: string;
-}
+export class DeductionChangeActor extends PayComponentChangeActor {}
 
 /**
  * One row of the deduction components' change log, newest first (T-753, D-079). `from` is null on

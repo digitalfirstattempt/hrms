@@ -22,7 +22,11 @@ export class NotificationResponse {
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   meetingId: string | null;
 
-  @ApiProperty({ type: String, nullable: true, description: 'YYYY-MM of a reward notice' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'YYYY-MM of a reward notice',
+  })
   month: string | null;
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })

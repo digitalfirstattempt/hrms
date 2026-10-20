@@ -120,6 +120,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Employee</TableHead>
                   <TableHead className="text-overline uppercase">Month</TableHead>
                   <TableHead className="text-overline text-right uppercase">Gross pay</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Earnings</TableHead>
                   <TableHead className="text-overline text-right uppercase">Deductions</TableHead>
                   <TableHead className="text-overline text-right uppercase">Net pay</TableHead>
                   <TableHead className="text-overline text-right uppercase">Payslip</TableHead>
@@ -141,6 +142,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{formatMonth(payslip.month)}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">{payslip.earningsPaise > 0 ? `+ ${formatPaise(payslip.earningsPaise)}` : "–"}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{payslip.deductionsPaise > 0 ? `− ${formatPaise(payslip.deductionsPaise)}` : "–"}</TableCell>
                     <TableCell className="tabular text-right font-medium whitespace-nowrap">{formatPaise(payslip.netPaise)}</TableCell>
                     <TableCell className="text-right">

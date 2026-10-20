@@ -22,8 +22,8 @@ export function percentTextToBasisPoints(text: string): number | null {
   return basisPoints >= 1 && basisPoints <= BASIS_POINTS_MAX ? basisPoints : null;
 }
 
-/** The fields that decide a deduction (a component, or an audit row's before or after). */
-type DeductionTerms = { kind: DeductionKind; value: number; capPaise: number | null; yearlyCapPaise: number | null };
+/** The fields that decide a deduction or an earning (a component, or an audit row's before or after); an earning has no yearly ceiling. */
+type DeductionTerms = { kind: DeductionKind; value: number; capPaise: number | null; yearlyCapPaise?: number | null };
 
 /** How a deduction is worked out, in words: "12% of gross pay, at most ₹1,800" or "₹200 a month, at most ₹2,500 a year". */
 export function describeRate({ kind, value, capPaise, yearlyCapPaise }: DeductionTerms): string {
@@ -33,7 +33,7 @@ export function describeRate({ kind, value, capPaise, yearlyCapPaise }: Deductio
     text = `${basisPointsToPercentText(value)}% of gross pay`;
     if (capPaise !== null) text += `, at most ${formatPaise(capPaise)} a month`;
   }
-  return yearlyCapPaise === null ? text : `${text}, at most ${formatPaise(yearlyCapPaise)} a year`;
+  return yearlyCapPaise == null ? text : `${text}, at most ${formatPaise(yearlyCapPaise)} a year`;
 }
 
 type Fields = DeductionTerms & { name: string; active: boolean; sortOrder: number };

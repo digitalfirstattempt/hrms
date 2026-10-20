@@ -64,7 +64,7 @@ describe('computeDeductions', () => {
     expect(computeDeductions([], 1_000_000)).toEqual({
       lines: [],
       totalPaise: 0,
-      exceedsGross: false,
+      exceedsPay: false,
     });
   });
 
@@ -77,7 +77,7 @@ describe('computeDeductions', () => {
       ['pt', 20_000],
     ]);
     expect(result.totalPaise).toBe(140_000);
-    expect(result.exceedsGross).toBe(false);
+    expect(result.exceedsPay).toBe(false);
   });
 
   it('drops a component that comes to nothing', () => {
@@ -88,16 +88,33 @@ describe('computeDeductions', () => {
   });
 
   it('flags deductions above gross, but not equal to it', () => {
-    expect(computeDeductions([flat(1_000_001)], 1_000_000).exceedsGross).toBe(
+    expect(computeDeductions([flat(1_000_001)], 1_000_000).exceedsPay).toBe(
       true,
     );
-    expect(computeDeductions([flat(1_000_000)], 1_000_000).exceedsGross).toBe(
+    expect(computeDeductions([flat(1_000_000)], 1_000_000).exceedsPay).toBe(
       false,
     );
     expect(
-      computeDeductions([percent(6_000), percent(5_000)], 1_000_000)
-        .exceedsGross,
+      computeDeductions([percent(6_000), percent(5_000)], 1_000_000).exceedsPay,
     ).toBe(true);
+  });
+
+  it('counts earnings as pay for that test only, percentages stay of gross (D-083)', () => {
+    const covered = computeDeductions(
+      [flat(1_500_000)],
+      1_000_000,
+      new Map(),
+      600_000,
+    );
+    expect(covered.exceedsPay).toBe(false);
+    expect(
+      computeDeductions([flat(1_700_000)], 1_000_000, new Map(), 600_000)
+        .exceedsPay,
+    ).toBe(true);
+    expect(
+      computeDeductions([percent(1_000)], 1_000_000, new Map(), 600_000)
+        .totalPaise,
+    ).toBe(100_000);
   });
 });
 

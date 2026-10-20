@@ -1,6 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AnnouncementsModule } from './announcements/announcements.module.js';
+import { EarningComponentsModule } from './earning-components/earning-components.module.js';
 import { DeductionComponentsModule } from './deduction-components/deduction-components.module.js';
 import { ShiftsModule } from './shifts/shifts.module.js';
 import { AppSettingsModule } from './app-settings/app-settings.module.js';
@@ -64,6 +65,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     AppSettingsModule,
     DeductionComponentsModule,
     ShiftsModule,
+    EarningComponentsModule,
     InvoicesModule,
     PaymentsModule,
     VendorsModule,
