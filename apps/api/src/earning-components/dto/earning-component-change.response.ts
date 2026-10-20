@@ -1,40 +1,18 @@
 import {
   EARNING_COMPONENT_ACTIONS,
-  EARNING_KINDS,
   type EarningComponentAction,
-  type EarningKind,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  PayComponentChangeActor,
+  PayComponentFieldsResponse,
+} from '../../common/pay-component/pay-component.response.js';
 
 /** A component's fields as an audit row kept them (D-083). */
-export class EarningFieldsResponse {
-  @ApiProperty()
-  name: string;
+export class EarningFieldsResponse extends PayComponentFieldsResponse {}
 
-  @ApiProperty({ enum: EARNING_KINDS })
-  kind: EarningKind;
-
-  @ApiProperty()
-  value: number;
-
-  @ApiProperty({ type: Number, nullable: true })
-  capPaise: number | null;
-
-  @ApiProperty()
-  active: boolean;
-
-  @ApiProperty()
-  sortOrder: number;
-}
-
-export class EarningChangeActor {
-  @ApiProperty({ format: 'uuid' })
-  id: string;
-
-  @ApiProperty()
-  name: string;
-}
+export class EarningChangeActor extends PayComponentChangeActor {}
 
 /**
  * One row of the earning components' change log, newest first (D-083). `from` is null on

@@ -51,19 +51,21 @@ export interface DeductionResult<C> {
   /** The components that come to more than nothing, in the order given. */
   lines: ComputedDeduction<C>[];
   totalPaise: number;
-  /** True when the deductions are more than gross pay: no payslip may be written (net would be negative). */
-  exceedsGross: boolean;
+  /** True when the deductions are more than gross plus earnings: no payslip may be written (net would be negative, D-083). */
+  exceedsPay: boolean;
 }
 
 /**
  * Works out every component for one gross pay. `paidThisYear` is what each component (by id) already
  * took from this person in the financial year, for the yearly ceiling; none given means nothing yet.
+ * `earningsPaise` (D-083) is added to gross only for the negative-net test; every percentage stays of gross.
  * A component that comes to 0 writes no line.
  */
 export function computeDeductions<C extends DeductionRule & { id: string }>(
   components: readonly C[],
   grossPaise: number,
   paidThisYear: ReadonlyMap<string, number> = new Map(),
+  earningsPaise = 0,
 ): DeductionResult<C> {
   const lines = components
     .map((component) => ({
@@ -76,7 +78,11 @@ export function computeDeductions<C extends DeductionRule & { id: string }>(
     }))
     .filter((line) => line.amountPaise > 0);
   const totalPaise = lines.reduce((sum, line) => sum + line.amountPaise, 0);
-  return { lines, totalPaise, exceedsGross: totalPaise > grossPaise };
+  return {
+    lines,
+    totalPaise,
+    exceedsPay: totalPaise > grossPaise + earningsPaise,
+  };
 }
 
 /**

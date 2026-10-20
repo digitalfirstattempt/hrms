@@ -14271,10 +14271,6 @@
             "type": "number",
             "nullable": true
           },
-          "yearlyCapPaise": {
-            "type": "number",
-            "nullable": true
-          },
           "active": {
             "type": "boolean"
           },
@@ -14284,6 +14280,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "yearlyCapPaise": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
@@ -14292,10 +14292,10 @@
           "kind",
           "value",
           "capPaise",
-          "yearlyCapPaise",
           "active",
           "sortOrder",
-          "updatedAt"
+          "updatedAt",
+          "yearlyCapPaise"
         ]
       },
       "DeductionComponentPage": {
@@ -14344,15 +14344,15 @@
             "type": "number",
             "nullable": true
           },
-          "yearlyCapPaise": {
-            "type": "number",
-            "nullable": true
-          },
           "active": {
             "type": "boolean"
           },
           "sortOrder": {
             "type": "number"
+          },
+          "yearlyCapPaise": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
@@ -14360,9 +14360,9 @@
           "kind",
           "value",
           "capPaise",
-          "yearlyCapPaise",
           "active",
-          "sortOrder"
+          "sortOrder",
+          "yearlyCapPaise"
         ]
       },
       "DeductionChangeActor": {
@@ -14456,8 +14456,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 60,
-            "example": "Provident fund"
+            "maxLength": 60
           },
           "kind": {
             "type": "string",
@@ -14477,11 +14476,6 @@
             "nullable": true,
             "minimum": 1
           },
-          "yearlyCapPaise": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1
-          },
           "active": {
             "type": "boolean",
             "default": true
@@ -14491,6 +14485,11 @@
             "minimum": 0,
             "maximum": 1000,
             "default": 0
+          },
+          "yearlyCapPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
           }
         },
         "required": [
@@ -14504,8 +14503,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 60,
-            "example": "Provident fund"
+            "maxLength": 60
           },
           "kind": {
             "type": "string",
@@ -14525,11 +14523,6 @@
             "nullable": true,
             "minimum": 1
           },
-          "yearlyCapPaise": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1
-          },
           "active": {
             "type": "boolean",
             "default": true
@@ -14539,6 +14532,11 @@
             "minimum": 0,
             "maximum": 1000,
             "default": 0
+          },
+          "yearlyCapPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
           }
         }
       },
@@ -14741,8 +14739,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 60,
-            "example": "Conveyance allowance"
+            "maxLength": 60
           },
           "kind": {
             "type": "string",
@@ -14784,8 +14781,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 60,
-            "example": "Conveyance allowance"
+            "maxLength": 60
           },
           "kind": {
             "type": "string",

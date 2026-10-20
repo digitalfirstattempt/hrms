@@ -445,8 +445,9 @@ export class PayrollService {
         components,
         person.salaryPaise,
         paidThisYear.get(person.id),
+        earnings.totalPaise,
       );
-      if (deductions.totalPaise > person.salaryPaise + earnings.totalPaise) {
+      if (deductions.exceedsPay) {
         negativeNet.push(person.name);
         continue;
       }

@@ -141,7 +141,7 @@ describe('EarningComponentsService', () => {
         }),
       );
       await expect(create()).rejects.toThrow(
-        new ConflictException('A earning with this name already exists.'),
+        new ConflictException('An earning with this name already exists.'),
       );
     });
   });

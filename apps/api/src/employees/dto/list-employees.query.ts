@@ -16,7 +16,7 @@ export class ListEmployeesQuery extends PaginationQuery {
 
   @ApiPropertyOptional({
     description:
-      'true lists archived people in the caller\'s edit scope instead of active ones.',
+      "true lists archived people in the caller's edit scope instead of active ones.",
   })
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>

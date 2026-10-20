@@ -59,7 +59,9 @@ export class FeedbackController {
   @Roles('BOSS', 'MANAGER', 'TL')
   @HttpCode(200)
   @ApiOkResponse({ type: FeedbackResponse })
-  @ApiNotFoundResponse({ description: 'Not found, outside your scope, or your own.' })
+  @ApiNotFoundResponse({
+    description: 'Not found, outside your scope, or your own.',
+  })
   @ApiConflictResponse({ description: 'Already reviewed.' })
   review(
     @CurrentUser() user: SessionUser,

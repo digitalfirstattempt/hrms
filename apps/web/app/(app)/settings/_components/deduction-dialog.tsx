@@ -1,132 +1,22 @@
 "use client";
 
-import { DEDUCTION_KINDS, DEDUCTION_KIND_LABEL, DEDUCTION_NAME_MAX, type DeductionKind } from "@fa/shared";
-import { useState } from "react";
-import { toast } from "sonner";
-import { Field } from "@/components/patterns/field";
-import { Form, FormErrorNote } from "@/components/patterns/form";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deductions";
-import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
-import { useCreateDeduction, useUpdateDeduction, type DeductionComponent } from "./deduction-queries";
+import { PayComponentDialog } from "./pay-component-dialog";
+import type { PayComponent } from "./pay-component-types";
+import { useCreateDeduction, useUpdateDeduction } from "./deduction-queries";
 
 /** Add or edit a deduction (T-505, D-077). `component` null with `open` = add. */
-export function DeductionDialog({ open, component, onOpenChange }: { open: boolean; component: DeductionComponent | null; onOpenChange: (open: boolean) => void }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        {open && <DeductionForm key={component?.id ?? "new"} component={component} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function DeductionForm({ component, onDone }: { component: DeductionComponent | null; onDone: () => void }) {
+export function DeductionDialog(props: { open: boolean; component: PayComponent | null; onOpenChange: (open: boolean) => void }) {
   const create = useCreateDeduction();
   const update = useUpdateDeduction();
-  const mutation = component ? update : create;
-
-  const [name, setName] = useState(component?.name ?? "");
-  const [kind, setKind] = useState<DeductionKind>(component?.kind ?? "PERCENT_OF_GROSS");
-  const [value, setValue] = useState(component ? (component.kind === "FLAT_PAISE" ? paiseToRupeeInput(component.value) : basisPointsToPercentText(component.value)) : "");
-  const [cap, setCap] = useState(component?.capPaise != null ? paiseToRupeeInput(component.capPaise) : "");
-  const [yearlyCap, setYearlyCap] = useState(component?.yearlyCapPaise != null ? paiseToRupeeInput(component.yearlyCapPaise) : "");
-  const [order, setOrder] = useState(String(component?.sortOrder ?? 0));
-  const [active, setActive] = useState(component ? component.active : true);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const percent = kind === "PERCENT_OF_GROSS";
-
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const found: Record<string, string> = {};
-    if (!name.trim()) found.name = "Enter a name.";
-    const amount = percent ? percentTextToBasisPoints(value) : rupeeInputToPaise(value);
-    if (amount === null || amount === undefined || amount <= 0) {
-      found.value = percent ? "Enter a percentage above 0, up to 100, with at most two decimals." : "Enter an amount in rupees above 0.";
-    }
-    const capPaise = percent ? rupeeInputToPaise(cap) : null;
-    if (capPaise === undefined || capPaise === 0) found.capPaise = "Enter an amount in rupees above 0, or leave it empty for no cap.";
-    const yearlyCapPaise = rupeeInputToPaise(yearlyCap);
-    if (yearlyCapPaise === undefined || yearlyCapPaise === 0) found.yearlyCapPaise = "Enter an amount in rupees above 0, or leave it empty for no yearly limit.";
-    const sortOrder = Number(order);
-    if (order.trim() === "" || !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 1000) found.sortOrder = "Enter a whole number from 0 to 1000.";
-    setErrors(found);
-    if (Object.keys(found).length > 0 || !amount || capPaise === undefined || yearlyCapPaise === undefined) return;
-
-    const body = { name: name.trim(), kind, value: amount, capPaise, yearlyCapPaise, active, sortOrder };
-    const done = () => {
-      toast.success(component ? "Deduction saved." : "Deduction added.");
-      onDone();
-    };
-    if (component) update.mutate({ id: component.id, body }, { onSuccess: done });
-    else create.mutate(body, { onSuccess: done });
-  };
-
   return (
-    <Form error={mutation.error} className="grid gap-4" onSubmit={onSubmit}>
-      <DialogHeader>
-        <DialogTitle>{component ? "Edit deduction" : "Add deduction"}</DialogTitle>
-        <DialogDescription>
-          Taken off gross pay on every payslip written from now on. Payslips already issued keep the amounts they have.
-        </DialogDescription>
-      </DialogHeader>
-      <Field id="name" label="Name" required error={errors.name} hint="As printed on the payslip.">
-        <Input id="name" value={name} maxLength={DEDUCTION_NAME_MAX} onChange={(event) => setName(event.target.value)} />
-      </Field>
-      <Field id="kind" label="How it is worked out" required>
-        <Select value={kind} onValueChange={(next) => setKind(next as DeductionKind)}>
-          <SelectTrigger id="kind" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DEDUCTION_KINDS.map((option) => (
-              <SelectItem key={option} value={option}>
-                {DEDUCTION_KIND_LABEL[option]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      <Field id="value" label={percent ? "Percentage of gross pay" : "Amount each month (₹)"} required error={errors.value}>
-        <Input id="value" inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} placeholder={percent ? "12" : "200"} />
-      </Field>
-      {percent && (
-        <Field id="capPaise" label="Most per month (₹)" error={errors.capPaise} hint="Optional. Leave empty for no limit.">
-          <Input id="capPaise" inputMode="decimal" value={cap} onChange={(event) => setCap(event.target.value)} placeholder="1800" />
-        </Field>
-      )}
-      <Field id="yearlyCapPaise" label="Most per financial year (₹)" error={errors.yearlyCapPaise} hint="Optional. For a yearly limit by law: it stops once a person has paid this much from 1 April to 31 March.">
-        <Input id="yearlyCapPaise" inputMode="decimal" value={yearlyCap} onChange={(event) => setYearlyCap(event.target.value)} placeholder="2500" />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="sortOrder" label="Order on the payslip" error={errors.sortOrder} hint="Lowest first.">
-          <Input id="sortOrder" type="number" inputMode="numeric" min={0} max={1000} step={1} value={order} onChange={(event) => setOrder(event.target.value)} />
-        </Field>
-        <Field id="active" label="Taken off new payslips">
-          <Select value={active ? "yes" : "no"} onValueChange={(next) => setActive(next === "yes")}>
-            <SelectTrigger id="active" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="yes">Yes</SelectItem>
-              <SelectItem value="no">No, paused</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-      </div>
-      <FormErrorNote />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Saving…" : "Save"}
-        </Button>
-      </DialogFooter>
-    </Form>
+    <PayComponentDialog
+      {...props}
+      noun="deduction"
+      action="Taken off"
+      yearlyLimit
+      placeholders={{ percent: "12", flat: "200", cap: "1800", yearlyCap: "2500" }}
+      create={create}
+      update={update}
+    />
   );
 }

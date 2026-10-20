@@ -5,13 +5,15 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import {
-  BASIS_POINTS_MAX,
-  DEDUCTION_COMPONENTS_MAX,
-  type DeductionKind,
-} from '@fa/shared';
+import { DEDUCTION_COMPONENTS_MAX } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import {
+  lockPayComponents,
+  parsePayComponentFields,
+  payComponentFieldsError,
+  type PayComponentFields,
+} from '../common/pay-component/pay-component.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -43,15 +45,7 @@ const SELECT = {
 type Row = Prisma.DeductionComponentGetPayload<{ select: typeof SELECT }>;
 
 /** The fields an audit row keeps, `from` and `to` alike. */
-type Fields = {
-  name: string;
-  kind: DeductionKind;
-  value: number;
-  capPaise: number | null;
-  yearlyCapPaise: number | null;
-  active: boolean;
-  sortOrder: number;
-};
+type Fields = PayComponentFields & { yearlyCapPaise: number | null };
 
 const NOT_FOUND = 'This deduction was not found.';
 const DUPLICATE = 'A deduction with this name already exists.';
@@ -76,25 +70,9 @@ function toResponse(row: Row): DeductionComponentResponse {
 function parseFields(json: Prisma.JsonValue): DeductionFieldsResponse {
   const raw = json as Partial<Fields>;
   return {
-    name: raw.name ?? '',
-    kind: raw.kind ?? 'FLAT_PAISE',
-    value: raw.value ?? 0,
-    capPaise: raw.capPaise ?? null,
+    ...parsePayComponentFields(json),
     yearlyCapPaise: raw.yearlyCapPaise ?? null,
-    active: raw.active ?? true,
-    sortOrder: raw.sortOrder ?? 0,
   };
-}
-
-/** The sentence for a combination of fields that can't work, or null. */
-function fieldsError(fields: Fields): string | null {
-  if (fields.kind === 'PERCENT_OF_GROSS' && fields.value > BASIS_POINTS_MAX) {
-    return 'A percentage can be at most 100%.';
-  }
-  if (fields.kind === 'FLAT_PAISE' && fields.capPaise !== null) {
-    return 'A cap only applies to a percentage.';
-  }
-  return null;
 }
 
 /**
@@ -173,7 +151,7 @@ export class DeductionComponentsService {
       active: dto.active ?? true,
       sortOrder: dto.sortOrder ?? 0,
     };
-    const message = fieldsError(fields);
+    const message = payComponentFieldsError(fields);
     if (message) throw new BadRequestException(message);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
@@ -234,7 +212,7 @@ export class DeductionComponentsService {
           active: dto.active ?? from.active,
           sortOrder: dto.sortOrder ?? from.sortOrder,
         };
-        const message = fieldsError(next);
+        const message = payComponentFieldsError(next);
         if (message) throw new BadRequestException(message);
         if (JSON.stringify(next) === JSON.stringify(from)) return current;
         const saved = await tx.deductionComponent.update({
@@ -291,6 +269,6 @@ export class DeductionComponentsService {
   }
 
   private lock(tx: Prisma.TransactionClient) {
-    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('deduction_components'))`;
+    return lockPayComponents(tx, 'deduction_components');
   }
 }

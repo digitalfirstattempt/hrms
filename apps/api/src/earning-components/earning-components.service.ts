@@ -5,13 +5,15 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import {
-  BASIS_POINTS_MAX,
-  EARNING_COMPONENTS_MAX,
-  type EarningKind,
-} from '@fa/shared';
+import { EARNING_COMPONENTS_MAX } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import {
+  lockPayComponents,
+  parsePayComponentFields,
+  payComponentFieldsError,
+  type PayComponentFields,
+} from '../common/pay-component/pay-component.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -42,17 +44,10 @@ const SELECT = {
 type Row = Prisma.EarningComponentGetPayload<{ select: typeof SELECT }>;
 
 /** The fields an audit row keeps, `from` and `to` alike. */
-type Fields = {
-  name: string;
-  kind: EarningKind;
-  value: number;
-  capPaise: number | null;
-  active: boolean;
-  sortOrder: number;
-};
+type Fields = PayComponentFields;
 
 const NOT_FOUND = 'This earning was not found.';
-const DUPLICATE = 'A earning with this name already exists.';
+const DUPLICATE = 'An earning with this name already exists.';
 
 function fieldsOf(row: Fields): Fields {
   return {
@@ -69,29 +64,7 @@ function toResponse(row: Row): EarningComponentResponse {
   return { ...row, updatedAt: row.updatedAt.toISOString() };
 }
 
-/** An audit row's JSON back into fields. */
-function parseFields(json: Prisma.JsonValue): EarningFieldsResponse {
-  const raw = json as Partial<Fields>;
-  return {
-    name: raw.name ?? '',
-    kind: raw.kind ?? 'FLAT_PAISE',
-    value: raw.value ?? 0,
-    capPaise: raw.capPaise ?? null,
-    active: raw.active ?? true,
-    sortOrder: raw.sortOrder ?? 0,
-  };
-}
-
-/** The sentence for a combination of fields that can't work, or null. */
-function fieldsError(fields: Fields): string | null {
-  if (fields.kind === 'PERCENT_OF_GROSS' && fields.value > BASIS_POINTS_MAX) {
-    return 'A percentage can be at most 100%.';
-  }
-  if (fields.kind === 'FLAT_PAISE' && fields.capPaise !== null) {
-    return 'A cap only applies to a percentage.';
-  }
-  return null;
-}
+const parseFields = parsePayComponentFields;
 
 /**
  * The payroll earning components the Owner defines (T-750, D-083). Owner only (the controller's
@@ -168,7 +141,7 @@ export class EarningComponentsService {
       active: dto.active ?? true,
       sortOrder: dto.sortOrder ?? 0,
     };
-    const message = fieldsError(fields);
+    const message = payComponentFieldsError(fields);
     if (message) throw new BadRequestException(message);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
@@ -225,7 +198,7 @@ export class EarningComponentsService {
           active: dto.active ?? from.active,
           sortOrder: dto.sortOrder ?? from.sortOrder,
         };
-        const message = fieldsError(next);
+        const message = payComponentFieldsError(next);
         if (message) throw new BadRequestException(message);
         if (JSON.stringify(next) === JSON.stringify(from)) return current;
         const saved = await tx.earningComponent.update({
@@ -279,6 +252,6 @@ export class EarningComponentsService {
   }
 
   private lock(tx: Prisma.TransactionClient) {
-    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('earning_components'))`;
+    return lockPayComponents(tx, 'earning_components');
   }
 }

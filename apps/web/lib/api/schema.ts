@@ -3834,11 +3834,11 @@ export interface components {
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             value: number;
             capPaise: number | null;
-            yearlyCapPaise: number | null;
             active: boolean;
             sortOrder: number;
             /** Format: date-time */
             updatedAt: string;
+            yearlyCapPaise: number | null;
         };
         DeductionComponentPage: {
             items: components["schemas"]["DeductionComponentResponse"][];
@@ -3852,9 +3852,9 @@ export interface components {
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             value: number;
             capPaise: number | null;
-            yearlyCapPaise: number | null;
             active: boolean;
             sortOrder: number;
+            yearlyCapPaise: number | null;
         };
         DeductionChangeActor: {
             /** Format: uuid */
@@ -3879,32 +3879,30 @@ export interface components {
             pageSize: number;
         };
         CreateDeductionComponentDto: {
-            /** @example Provident fund */
             name: string;
             /** @enum {string} */
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             /** @example 1200 */
             value: number;
             capPaise?: number | null;
-            yearlyCapPaise?: number | null;
             /** @default true */
             active: boolean;
             /** @default 0 */
             sortOrder: number;
+            yearlyCapPaise?: number | null;
         };
         UpdateDeductionComponentDto: {
-            /** @example Provident fund */
             name?: string;
             /** @enum {string} */
             kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             /** @example 1200 */
             value?: number;
             capPaise?: number | null;
-            yearlyCapPaise?: number | null;
             /** @default true */
             active: boolean;
             /** @default 0 */
             sortOrder: number;
+            yearlyCapPaise?: number | null;
         };
         EarningComponentResponse: {
             /** Format: uuid */
@@ -3957,7 +3955,6 @@ export interface components {
             pageSize: number;
         };
         CreateEarningComponentDto: {
-            /** @example Conveyance allowance */
             name: string;
             /** @enum {string} */
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
@@ -3970,7 +3967,6 @@ export interface components {
             sortOrder: number;
         };
         UpdateEarningComponentDto: {
-            /** @example Conveyance allowance */
             name?: string;
             /** @enum {string} */
             kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
