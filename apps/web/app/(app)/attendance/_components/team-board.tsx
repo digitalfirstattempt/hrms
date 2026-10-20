@@ -5,7 +5,7 @@ import { Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
-import { AttendanceStatusBadge } from "@/components/patterns/status-badge";
+import { AttendanceStatusBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -77,7 +77,10 @@ export function TeamBoard() {
                     <span className="block text-xs text-muted-foreground">{ROLE_LABEL[row.person.role]}</span>
                   </TableCell>
                   <TableCell>
-                    <AttendanceStatusBadge status={row.status} />
+                    <div className="flex flex-wrap items-center gap-1">
+                      <AttendanceStatusBadge status={row.status} />
+                      {row.leaveHalf && <StatusBadge tone="warning">Half-day leave</StatusBadge>}
+                    </div>
                   </TableCell>
                   <TableCell className="tabular whitespace-nowrap">{row.record ? formatTime(row.record.checkInAt) : "—"}</TableCell>
                   <TableCell className="tabular whitespace-nowrap">{row.record?.checkOutAt ? formatTime(row.record.checkOutAt) : "—"}</TableCell>

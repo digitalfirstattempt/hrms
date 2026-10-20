@@ -18,19 +18,31 @@ export function isOffDay(day: string, rules: DayRules): boolean {
   return rules.weeklyOffs.includes(weekdayOf(day)) || rules.holidays.has(day);
 }
 
+/** Which ends of a leave request are only a half day (T-760, D-078). */
+export interface HalfEnds {
+  startHalf: boolean;
+  endHalf: boolean;
+}
+
 /**
- * Leave days in `start` to `end`, both included, `YYYY-MM-DD`: every calendar day that is not a
- * weekly off and not a holiday. Zero when the whole range is off. The caller bounds the range
+ * Leave in HALF days (2 = one day) in `start` to `end`, both included, `YYYY-MM-DD`: every calendar
+ * day that is not a weekly off and not a holiday counts 2, or 1 when it is the first day and
+ * `startHalf`, or the last day and `endHalf` (a single day is half when either is set). A half
+ * day on an off day counts nothing. Zero when the whole range is off. The caller bounds the range
  * (`MAX_LEAVE_DAYS`) before counting.
  */
-export function countLeaveDays(
+export function countLeaveHalfDays(
   start: string,
   end: string,
   rules: DayRules,
+  half: HalfEnds = { startHalf: false, endHalf: false },
 ): number {
   let count = 0;
   for (let day = start; day <= end; day = addDays(day, 1)) {
-    if (!isOffDay(day, rules)) count += 1;
+    if (isOffDay(day, rules)) continue;
+    const isHalf =
+      (day === start && half.startHalf) || (day === end && half.endHalf);
+    count += isHalf ? 1 : 2;
   }
   return count;
 }

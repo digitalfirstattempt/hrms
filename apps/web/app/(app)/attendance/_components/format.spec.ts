@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayStatusLabel, formatMinutes, lateLabel, leaveCode, mondayOffset, shiftLabel } from "./format";
+import { dayStatusLabel, formatLeaveDays, formatMinutes, halfNote, lateLabel, leaveCode, mondayOffset, shiftLabel } from "./format";
 
 describe("attendance format", () => {
   it("writes minutes as hours and minutes", () => {
@@ -32,5 +32,15 @@ describe("attendance format", () => {
     expect(dayStatusLabel({ status: "CHECKED_OUT", future: false })).toBe("Present");
     expect(dayStatusLabel({ status: "CHECKED_IN", future: false })).toBe("Checked in");
     expect(dayStatusLabel({ status: "ON_LEAVE", future: false })).toBe("On leave");
+  });
+
+  it("words half days exactly", () => {
+    expect(formatLeaveDays(0.5)).toBe("0.5 day");
+    expect(formatLeaveDays(1)).toBe("1 day");
+    expect(formatLeaveDays(2.5)).toBe("2.5 days");
+    expect(halfNote({ startDate: "2026-10-20", endDate: "2026-10-20", startHalf: true, endHalf: false })).toBe(" (half day)");
+    expect(halfNote({ startDate: "2026-10-20", endDate: "2026-10-22", startHalf: false, endHalf: true })).toBe(" (last day half)");
+    expect(halfNote({ startDate: "2026-10-20", endDate: "2026-10-22", startHalf: false, endHalf: false })).toBe("");
+    expect(dayStatusLabel({ status: "ON_LEAVE", future: false, leaveHalf: true })).toBe("Half-day leave");
   });
 });

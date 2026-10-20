@@ -67,6 +67,10 @@ export class TodayAttendanceResponse {
   @ApiProperty({ enum: ATTENDANCE_STATUSES })
   status: AttendanceStatus;
 
+  /** Approved leave covers only half of this day (T-760, D-078): `status` is then never ON_LEAVE. */
+  @ApiProperty()
+  leaveHalf: boolean;
+
   @ApiProperty({ type: AttendanceRecord, nullable: true })
   record: AttendanceRecord | null;
 }
@@ -85,6 +89,10 @@ export class TeamAttendanceRow {
 
   @ApiProperty({ enum: ATTENDANCE_STATUSES })
   status: AttendanceStatus;
+
+  /** Approved leave covers only half of this day (T-760, D-078): `status` is then never ON_LEAVE. */
+  @ApiProperty()
+  leaveHalf: boolean;
 
   @ApiProperty({ type: AttendanceRecord, nullable: true })
   record: AttendanceRecord | null;
@@ -124,6 +132,10 @@ export class AttendanceMonthDay {
   @ApiProperty()
   onLeave: boolean;
 
+  /** The approved leave covers only half of this day (T-760). */
+  @ApiProperty()
+  leaveHalf: boolean;
+
   /** The holiday's name when the day is a company holiday, else null. Marks the day only; no status or total changes. */
   @ApiProperty({ type: String, nullable: true })
   holiday: string | null;
@@ -143,8 +155,8 @@ export class AttendanceMonthSummary {
   @ApiProperty()
   daysLate: number;
 
-  /** Approved-leave days with no check-in. */
-  @ApiProperty()
+  /** Approved-leave days with no check-in; a half day counts 0.5. */
+  @ApiProperty({ example: 1.5 })
   daysOnLeave: number;
 
   /** Days checked in with no check-out. */

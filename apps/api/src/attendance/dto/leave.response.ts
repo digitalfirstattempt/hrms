@@ -59,9 +59,17 @@ export class LeaveResponse {
   @ApiProperty({ type: LeaveTypeSummary })
   leaveType: LeaveTypeSummary;
 
-  /** Leave days it uses: first to last, both included, minus weekly offs and holidays, counted when it was asked. */
-  @ApiProperty()
+  /** Leave days it uses: first to last, both included, minus weekly offs and holidays, a half day counting 0.5; counted when it was asked. */
+  @ApiProperty({ example: 1.5 })
   days: number;
+
+  /** The first day is only a half day (a single half day sets this one). */
+  @ApiProperty()
+  startHalf: boolean;
+
+  /** The last day is only a half day. */
+  @ApiProperty()
+  endHalf: boolean;
 
   @ApiProperty()
   reason: string;
@@ -108,16 +116,16 @@ export class LeaveBalanceResponse {
   @ApiProperty()
   year: number;
 
-  /** Days allowed per year; null = no cap (always null on an unpaid type). */
+  /** Days allowed per year (whole); null = no cap (always null on an unpaid type). */
   @ApiProperty({ type: Number, nullable: true })
   allowanceDays: number | null;
 
-  /** Approved days that start this year. */
-  @ApiProperty()
+  /** Approved days that start this year; a half day counts 0.5. */
+  @ApiProperty({ example: 2.5 })
   usedDays: number;
 
-  /** Allowance minus used, never below 0; null without a cap. */
-  @ApiProperty({ type: Number, nullable: true })
+  /** Allowance minus used, never below 0; null without a cap. Can end in .5. */
+  @ApiProperty({ type: Number, nullable: true, example: 7.5 })
   remainingDays: number | null;
 }
 

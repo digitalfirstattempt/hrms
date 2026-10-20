@@ -31,6 +31,7 @@ import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import {
   attendanceDay,
   attendanceStatus,
+  isHalfOn,
 } from '../attendance/attendance-day.js';
 import { attendancePeopleScope, userEditScope } from '../common/data-scope.js';
 import {
@@ -325,7 +326,12 @@ export class EmployeesService {
             startDate: { lte: toDbDate(today) },
             endDate: { gte: toDbDate(yesterday) },
           },
-          select: { startDate: true, endDate: true },
+          select: {
+            startDate: true,
+            endDate: true,
+            startHalf: true,
+            endHalf: true,
+          },
         },
       },
     });
@@ -339,8 +345,9 @@ export class EmployeesService {
       const record = person.attendanceDays.find(
         (d) => d.day.getTime() === day.getTime(),
       );
+      // Half-day leave is not "on leave": the person is expected the other half (T-760, D-078).
       const onLeave = person.leaveRequests.some(
-        (l) => l.startDate <= day && l.endDate >= day,
+        (l) => l.startDate <= day && l.endDate >= day && !isHalfOn(l, day),
       );
       result.set(person.id, attendanceStatus(record ?? null, onLeave));
     }

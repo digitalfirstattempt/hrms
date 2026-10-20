@@ -22,7 +22,7 @@ export function LeaveFormSheet({ open, onOpenChange, onDone }: { open: boolean; 
       <SheetContent className="overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle>Ask for leave</SheetTitle>
-          <SheetDescription>Whole days, first and last included, up to {MAX_LEAVE_DAYS} at a time. Weekly offs and holidays are not counted. Your manager approves it.</SheetDescription>
+          <SheetDescription>First and last day included, up to {MAX_LEAVE_DAYS} at a time; the first or last day can be a half day. Weekly offs and holidays are not counted. Your manager approves it.</SheetDescription>
         </SheetHeader>
         {open && (
           <LeaveForm
@@ -47,6 +47,8 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
   const chosen = types.find((b) => b.leaveType.id === (typeId ?? (types.length === 1 ? types[0].leaveType.id : ""))) ?? null;
   const [start, setStart] = useState(todayInIndia());
   const [end, setEnd] = useState(start);
+  const [startHalf, setStartHalf] = useState(false);
+  const [endHalf, setEndHalf] = useState(false);
   const [endError, setEndError] = useState<string | null>(null);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -57,7 +59,7 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
     setEndError(badEnd ? "The last day must be on or after the first day." : null);
     if (badEnd || !chosen) return;
     create.mutate(
-      { leaveTypeId: chosen.leaveType.id, startDate: start, endDate: end, reason },
+      { leaveTypeId: chosen.leaveType.id, startDate: start, endDate: end, startHalf, endHalf: end !== start && endHalf, reason },
       {
         onSuccess: (leave) => {
           toast.success(`Leave ${leaveCode(leave.code)} sent for approval.`);
@@ -122,6 +124,18 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
               {...invalidProps("endDate", endError)}
             />
           </Field>
+        </div>
+        <div className="flex flex-col gap-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" name="startHalf" className="size-4 accent-primary" checked={startHalf} onChange={(e) => setStartHalf(e.target.checked)} />
+            {end === start ? "Half day only (0.5 day)" : "First day is a half day"}
+          </label>
+          {end !== start && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" name="endHalf" className="size-4 accent-primary" checked={endHalf} onChange={(e) => setEndHalf(e.target.checked)} />
+              Last day is a half day
+            </label>
+          )}
         </div>
         <Field id="reason" label="Reason" required>
           <Textarea id="reason" name="reason" required maxLength={500} placeholder="Family function, doctor's appointment" />

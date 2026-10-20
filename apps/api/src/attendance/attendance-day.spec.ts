@@ -2,7 +2,9 @@ import {
   attendanceDay,
   attendanceStatus,
   canCheckInNow,
+  isHalfOn,
   lateMinutes,
+  onFullLeave,
   workedMinutes,
 } from './attendance-day.js';
 
@@ -146,5 +148,28 @@ describe('attendanceStatus', () => {
     expect(attendanceStatus({ checkOutAt: new Date() }, false)).toBe(
       'CHECKED_OUT',
     );
+  });
+});
+
+describe('half-day leave (T-760, D-078)', () => {
+  const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
+  const leave = {
+    startDate: d('2026-10-20'),
+    endDate: d('2026-10-22'),
+    startHalf: true,
+    endHalf: false,
+  };
+
+  it('is half only on a half first or last day', () => {
+    expect(isHalfOn(leave, d('2026-10-20'))).toBe(true);
+    expect(isHalfOn(leave, d('2026-10-21'))).toBe(false);
+    expect(isHalfOn(leave, d('2026-10-22'))).toBe(false);
+    expect(isHalfOn({ ...leave, endHalf: true }, d('2026-10-22'))).toBe(true);
+  });
+
+  it('takes the whole day only when the day is not half', () => {
+    expect(onFullLeave(null, d('2026-10-20'))).toBe(false);
+    expect(onFullLeave(leave, d('2026-10-20'))).toBe(false);
+    expect(onFullLeave(leave, d('2026-10-21'))).toBe(true);
   });
 });

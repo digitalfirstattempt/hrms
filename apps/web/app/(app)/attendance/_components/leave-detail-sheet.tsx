@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
-import { LEAVE_TONE, leaveCode } from "./format";
+import { formatLeaveDays, halfNote, LEAVE_TONE, leaveCode } from "./format";
 import { useChangeLeave, type Leave } from "./queries";
 
 /** One leave request: dates, reason, the status log, and approve / reject / cancel when the API allows it. */
@@ -58,7 +58,7 @@ function LeaveDetail({ leave, onDone }: { leave: Leave; onDone: () => void }) {
           {leave.endDate !== leave.startDate && ` – ${formatBusinessDay(leave.endDate)}`}
         </SheetTitle>
         <SheetDescription>
-          {leave.person.name} · {ROLE_LABEL[leave.person.role]} · {leave.leaveType.name}{leave.leaveType.paid ? "" : " (unpaid)"} · {leave.days} {leave.days === 1 ? "day" : "days"}
+          {leave.person.name} · {ROLE_LABEL[leave.person.role]} · {leave.leaveType.name}{leave.leaveType.paid ? "" : " (unpaid)"} · {formatLeaveDays(leave.days)}{halfNote(leave)}
         </SheetDescription>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">

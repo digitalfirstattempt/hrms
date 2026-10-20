@@ -408,6 +408,119 @@ describe('Leave policy (e2e, T-419)', () => {
       );
     });
 
+    it('counts a half day as 0.5 of the balance and marks it on the month view (acceptance)', async () => {
+      const type = await makeType('Halves', true, 5);
+      // Mon 2 July 2040: a half day, then Tue 3 to Wed 4 July with a half last day.
+      const half = await send('post', recruiterCookie, '/leaves', {
+        leaveTypeId: type.id,
+        startDate: '2040-07-02',
+        endDate: '2040-07-02',
+        startHalf: true,
+        reason: 'Dentist',
+      }).expect(201);
+      // A single half day is stored on the first day only.
+      expect(half.body).toMatchObject({
+        days: 0.5,
+        startHalf: true,
+        endHalf: false,
+      });
+      const range = await send('post', recruiterCookie, '/leaves', {
+        leaveTypeId: type.id,
+        startDate: '2040-07-03',
+        endDate: '2040-07-04',
+        endHalf: true,
+        reason: 'Family function',
+      }).expect(201);
+      expect(range.body).toMatchObject({
+        days: 1.5,
+        startHalf: false,
+        endHalf: true,
+      });
+      const cookie = await sessionFor(await managerOf(recruiter));
+      for (const leave of [half, range]) {
+        await send(
+          'post',
+          cookie,
+          `/leaves/${leave.body.id}/approve`,
+          {},
+        ).expect(200);
+      }
+      const month = await get(
+        recruiterCookie,
+        '/attendance/month?month=2040-07',
+      ).expect(200);
+      const byDay = new Map(
+        (
+          month.body.days as {
+            day: string;
+            leaveHalf: boolean;
+            onLeave: boolean;
+          }[]
+        ).map((d) => [d.day, d]),
+      );
+      expect(byDay.get('2040-07-02')).toMatchObject({
+        onLeave: true,
+        leaveHalf: true,
+      });
+      expect(byDay.get('2040-07-03')).toMatchObject({
+        onLeave: true,
+        leaveHalf: false,
+      });
+      expect(byDay.get('2040-07-04')).toMatchObject({
+        onLeave: true,
+        leaveHalf: true,
+      });
+      expect(month.body.summary.daysOnLeave).toBe(2);
+      // Half-day leave is not "on leave" for the status (the person is expected the other half),
+      // on the month view and on the team board; the half is flagged.
+      expect(byDay.get('2040-07-02')).toMatchObject({
+        status: 'NOT_CHECKED_IN',
+      });
+      expect(byDay.get('2040-07-03')).toMatchObject({ status: 'ON_LEAVE' });
+      const board = async (date: string) => {
+        const res = await get(
+          cookie,
+          `/attendance/team?date=${date}&pageSize=100`,
+        ).expect(200);
+        return res.body.items.find(
+          (r: { person: { id: string } }) => r.person.id === recruiter.id,
+        );
+      };
+      expect(await board('2040-07-02')).toMatchObject({
+        status: 'NOT_CHECKED_IN',
+        leaveHalf: true,
+      });
+      expect(await board('2040-07-03')).toMatchObject({
+        status: 'ON_LEAVE',
+        leaveHalf: false,
+      });
+      // The last day cannot be the only half of a single day: say so (400).
+      const single = await send('post', recruiterCookie, '/leaves', {
+        leaveTypeId: type.id,
+        startDate: '2040-07-30',
+        endDate: '2040-07-30',
+        endHalf: true,
+        reason: 'Dentist',
+      }).expect(400);
+      expect(single.body.message).toBe(
+        'For one day, ask for a half day with "Half day only". The last day can be a half day only on leave of two or more days.',
+      );
+      // Half ends still count against the balance: 4 days with both ends half is 3, which fits;
+      // 4 whole days do not.
+      await send('post', recruiterCookie, '/leaves', {
+        leaveTypeId: type.id,
+        startDate: '2040-07-16',
+        endDate: '2040-07-19',
+        startHalf: true,
+        endHalf: true,
+        reason: 'Trip',
+      }).expect(201);
+      const over = await ask(type.id, '2040-07-23', '2040-07-26').expect(400);
+      expect(over.body.message).toBe(
+        `You have 3 of 5 days of ${type.name} left for 2040, and this leave needs 4.`,
+      );
+    });
+
     it('has no cap on an unpaid type', async () => {
       const type = await makeType('Unpaid', false);
       const res = await ask(type.id, '2040-05-01', '2040-05-31').expect(201);
@@ -454,7 +567,8 @@ describe('Leave policy (e2e, T-419)', () => {
           leaveTypeId: type.id,
           startDate: toDbDate(`${year}-02-02`),
           endDate: toDbDate(`${year}-02-04`),
-          days: 3,
+          halfDays: 7,
+          endHalf: true,
           reason: 'Deepa leave',
           status: 'APPROVED',
         },
@@ -469,8 +583,8 @@ describe('Leave policy (e2e, T-419)', () => {
       expect(mine).toMatchObject({
         year,
         allowanceDays: 10,
-        usedDays: 3,
-        remainingDays: 7,
+        usedDays: 3.5,
+        remainingDays: 6.5,
       });
       expect(
         res.body.items.some(

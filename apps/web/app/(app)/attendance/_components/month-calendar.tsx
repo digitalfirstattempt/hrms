@@ -39,7 +39,7 @@ function dayDescription(day: AttendanceMonthDay) {
   const parts = [formatBusinessDay(day.day), dayStatusLabel(day)];
   if (day.late) parts.push(lateLabel(day.lateMinutes) ?? "Late");
   if (day.workedMinutes !== null) parts.push(`worked ${formatMinutes(day.workedMinutes)}`);
-  if (day.onLeave && day.status !== "ON_LEAVE") parts.push("on leave");
+  if (day.onLeave && day.status !== "ON_LEAVE") parts.push(day.leaveHalf ? "half-day leave" : "on leave");
   if (day.holiday) parts.push(`holiday, ${day.holiday}`);
   else if (day.weeklyOff) parts.push("weekly off");
   return parts.join(", ");
@@ -137,7 +137,7 @@ export function MonthCalendar({ userId }: { userId: string }) {
                         {day.status !== "NOT_CHECKED_IN" && <span className="truncate">{dayStatusLabel(day)}</span>}
                         {day.workedMinutes !== null && <span className="tabular text-muted-foreground">{formatMinutes(day.workedMinutes)}</span>}
                         {day.late && <span className="truncate text-warning">Late</span>}
-                        {day.onLeave && day.status !== "ON_LEAVE" && <span className="truncate text-warning">Leave</span>}
+                        {day.onLeave && day.status !== "ON_LEAVE" && <span className="truncate text-warning">{day.leaveHalf ? "Half leave" : "Leave"}</span>}
                         {day.holiday ? <span className="truncate text-muted-foreground">{day.holiday}</span> : day.weeklyOff && <span className="truncate text-muted-foreground">Off</span>}
                       </span>
                     </button>
@@ -188,7 +188,7 @@ function DayDetail({ day }: { day: AttendanceMonthDay }) {
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="text-sm font-semibold">{formatBusinessDay(day.day)}</h4>
         <StatusBadge tone={ATTENDANCE_TONE[day.status]}>{dayStatusLabel(day)}</StatusBadge>
-        {day.onLeave && day.status !== "ON_LEAVE" && <StatusBadge tone="warning">On leave</StatusBadge>}
+        {day.onLeave && day.status !== "ON_LEAVE" && <StatusBadge tone="warning">{day.leaveHalf ? "Half-day leave" : "On leave"}</StatusBadge>}
         {day.late && <StatusBadge tone="warning">{lateLabel(day.lateMinutes)}</StatusBadge>}
         {day.holiday ? <StatusBadge tone="neutral">Holiday: {day.holiday}</StatusBadge> : day.weeklyOff && <StatusBadge tone="neutral">Weekly off</StatusBadge>}
       </div>

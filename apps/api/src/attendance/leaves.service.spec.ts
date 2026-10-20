@@ -175,7 +175,9 @@ describe('LeavesService', () => {
     startDate: new Date('2026-10-20T00:00:00.000Z'),
     endDate: new Date('2026-10-21T00:00:00.000Z'),
     reason: 'Family function',
-    days: 2,
+    halfDays: 4,
+    startHalf: false,
+    endHalf: false,
     leaveType: {
       id: 'type-1',
       name: 'General',
@@ -275,7 +277,9 @@ describe('LeavesService flows', () => {
     startDate: new Date('2026-10-20T00:00:00.000Z'),
     endDate: new Date('2026-10-21T00:00:00.000Z'),
     reason: 'Family function',
-    days: 2,
+    halfDays: 4,
+    startHalf: false,
+    endHalf: false,
     leaveType,
     status,
     createdAt: new Date('2026-10-10T04:00:00.000Z'),
@@ -302,7 +306,7 @@ describe('LeavesService flows', () => {
       $queryRaw: vi.fn().mockResolvedValue([]),
       leaveType: { findFirst: vi.fn().mockResolvedValue(leaveType) },
       leaveRequest: {
-        aggregate: vi.fn().mockResolvedValue({ _sum: { days: 0 } }),
+        aggregate: vi.fn().mockResolvedValue({ _sum: { halfDays: 0 } }),
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: LEAVE }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -371,9 +375,9 @@ describe('LeavesService flows', () => {
         4,
       ]);
       prisma.leaveRequest.groupBy.mockResolvedValue([
-        { leaveTypeId: 'a', _sum: { days: 4 } },
-        { leaveTypeId: 'c', _sum: { days: 5 } },
-        { leaveTypeId: 'd', _sum: { days: null } },
+        { leaveTypeId: 'a', _sum: { halfDays: 8 } },
+        { leaveTypeId: 'c', _sum: { halfDays: 10 } },
+        { leaveTypeId: 'd', _sum: { halfDays: null } },
       ]);
       const res = await leaves.balances(
         as('RECRUITER'),
@@ -473,7 +477,9 @@ describe('LeavesService flows', () => {
       expect(tx.leaveRequest.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           userId: ME,
-          days: 2,
+          halfDays: 4,
+          startHalf: false,
+          endHalf: false,
           leaveTypeId: TYPE,
           statusChanges: {
             create: { fromStatus: null, toStatus: 'PENDING', changedById: ME },
@@ -553,7 +559,7 @@ describe('LeavesService flows', () => {
 
     it('refuses a request over the yearly allowance (400)', async () => {
       const { tx, leaves } = build(null);
-      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { days: 11 } });
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { halfDays: 22 } });
       await expect(leaves.create(as('RECRUITER'), ask, NOW)).rejects.toThrow(
         'You have 1 of 12 days of Casual left for 2026, and this leave needs 2.',
       );
@@ -616,7 +622,7 @@ describe('LeavesService flows', () => {
 
     it('refuses approval that takes the person over the allowance (409) and writes nothing', async () => {
       const { tx, leaves } = build(row('PENDING'));
-      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { days: 11 } });
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { halfDays: 22 } });
       await expect(
         leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
       ).rejects.toBeInstanceOf(ConflictException);

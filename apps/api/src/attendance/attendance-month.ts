@@ -30,6 +30,8 @@ export interface MonthRecord {
 export interface MonthLeave {
   startDate: Date;
   endDate: Date;
+  startHalf: boolean;
+  endHalf: boolean;
 }
 
 export interface MonthDay {
@@ -42,6 +44,8 @@ export interface MonthDay {
   checkOutAt: string | null;
   workedMinutes: number | null;
   onLeave: boolean;
+  /** The day is on approved leave as only a half day (T-760, D-078). `onLeave` is true too. */
+  leaveHalf: boolean;
   /** The holiday's name when the day is a company holiday (T-419), else null. */
   holiday: string | null;
   /** The day of the week is a weekly off for everyone (T-419). */
@@ -51,6 +55,7 @@ export interface MonthDay {
 export interface MonthSummary {
   daysPresent: number;
   daysLate: number;
+  /** Leave days, a half-day leave counting 0.5. */
   daysOnLeave: number;
   openDays: number;
   workedMinutes: number;
@@ -60,7 +65,9 @@ export interface MonthSummary {
  * Folds a month's rows into one entry per calendar day plus totals (T-421, D-035). The summary
  * is computed from the same `days` it returns, so the totals always match the rows:
  * - present = a day with a check-in; a leave day with a check-in counts here once (not as leave);
- * - on leave = approved leave and no check-in (`status` ON_LEAVE); `onLeave` is true on both;
+ * - on leave = approved whole-day leave and no check-in (`status` ON_LEAVE); `onLeave` is true on both; a
+ *   half-day leave (T-760, D-078) is never ON_LEAVE (the person is expected the other half): it marks
+ *   `leaveHalf` and counts 0.5 in `daysOnLeave`, check-in or not;
  * - late = present with `isLate`; open = checked in, no check-out yet;
  * - hours = sum of `workedMinutes` over days with a check-out (no break deduction).
  * A day with nothing is NOT_CHECKED_IN, never counted as absent. Holidays and weekly offs (T-419,
@@ -75,16 +82,23 @@ export function foldMonth(
   rules: DayRules = { weeklyOffs: [], holidays: new Map() },
 ): { days: MonthDay[]; summary: MonthSummary } {
   const byDay = new Map(records.map((r) => [fromDbDate(r.day), r]));
-  const spans = leaves.map((l) => [
-    fromDbDate(l.startDate),
-    fromDbDate(l.endDate),
-  ]);
+  const spans = leaves.map((l) => ({
+    start: fromDbDate(l.startDate),
+    end: fromDbDate(l.endDate),
+    startHalf: l.startHalf,
+    endHalf: l.endHalf,
+  }));
   const days = range.days.map((day): MonthDay => {
     const record = byDay.get(day) ?? null;
-    const onLeave = spans.some(([start, end]) => start <= day && day <= end);
+    const span = spans.find((l) => l.start <= day && day <= l.end);
+    const onLeave = span !== undefined;
+    const leaveHalf =
+      span !== undefined &&
+      ((day === span.start && span.startHalf) ||
+        (day === span.end && span.endHalf));
     return {
       day,
-      status: attendanceStatus(record, onLeave),
+      status: attendanceStatus(record, onLeave && !leaveHalf),
       future: day > today,
       late: record ? isLate(record.lateMinutes) : false,
       lateMinutes: record?.lateMinutes ?? null,
@@ -94,6 +108,7 @@ export function foldMonth(
         ? workedMinutes(record.checkInAt, record.checkOutAt)
         : null,
       onLeave,
+      leaveHalf,
       holiday: rules.holidays.get(day) ?? null,
       weeklyOff: rules.weeklyOffs.includes(weekdayOf(day)),
     };
@@ -104,7 +119,10 @@ export function foldMonth(
     summary: {
       daysPresent: present.length,
       daysLate: present.filter((d) => d.late).length,
-      daysOnLeave: days.filter((d) => d.status === 'ON_LEAVE').length,
+      daysOnLeave: days.reduce(
+        (sum, d) => sum + (d.leaveHalf ? 0.5 : d.status === 'ON_LEAVE' ? 1 : 0),
+        0,
+      ),
       openDays: present.filter((d) => d.checkOutAt === null).length,
       workedMinutes: days.reduce((sum, d) => sum + (d.workedMinutes ?? 0), 0),
     },

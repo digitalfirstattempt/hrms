@@ -107,7 +107,14 @@ describe('foldMonth', () => {
     const fromSeptember = foldMonth(
       range,
       [],
-      [{ startDate: d('2026-09-28'), endDate: d('2026-10-02') }],
+      [
+        {
+          startDate: d('2026-09-28'),
+          endDate: d('2026-10-02'),
+          startHalf: false,
+          endHalf: false,
+        },
+      ],
       today,
     );
     expect(
@@ -118,7 +125,14 @@ describe('foldMonth', () => {
     const intoNovember = foldMonth(
       range,
       [],
-      [{ startDate: d('2026-10-30'), endDate: d('2026-11-03') }],
+      [
+        {
+          startDate: d('2026-10-30'),
+          endDate: d('2026-11-03'),
+          startHalf: false,
+          endHalf: false,
+        },
+      ],
       today,
     );
     expect(intoNovember.summary.daysOnLeave).toBe(2);
@@ -136,7 +150,14 @@ describe('foldMonth', () => {
           lateMinutes: 0,
         },
       ],
-      [{ startDate: d('2026-10-07'), endDate: d('2026-10-08') }],
+      [
+        {
+          startDate: d('2026-10-07'),
+          endDate: d('2026-10-08'),
+          startHalf: false,
+          endHalf: false,
+        },
+      ],
       today,
     );
     expect(days[7]).toMatchObject({ status: 'CHECKED_OUT', onLeave: true });
@@ -179,7 +200,14 @@ describe('foldMonth', () => {
           lateMinutes: 5,
         },
       ],
-      [{ startDate: d('2026-10-01'), endDate: d('2026-10-03') }],
+      [
+        {
+          startDate: d('2026-10-01'),
+          endDate: d('2026-10-03'),
+          startHalf: false,
+          endHalf: false,
+        },
+      ],
       today,
     );
     expect(summary.daysPresent + summary.daysOnLeave).toBe(3);
@@ -204,5 +232,30 @@ describe('foldMonth', () => {
       plain.days.map((d) => d.status),
     );
     expect(marked.summary).toEqual(plain.summary);
+  });
+
+  it('marks a half-day first or last day and counts it 0.5', () => {
+    const range = monthRange('2026-10');
+    const { days, summary } = foldMonth(
+      range,
+      [],
+      [
+        {
+          startDate: d('2026-10-05'),
+          endDate: d('2026-10-07'),
+          startHalf: true,
+          endHalf: true,
+        },
+      ],
+      '2026-10-31',
+    );
+    expect(
+      days.filter((x) => x.onLeave).map((x) => [x.day, x.leaveHalf]),
+    ).toEqual([
+      ['2026-10-05', true],
+      ['2026-10-06', false],
+      ['2026-10-07', true],
+    ]);
+    expect(summary.daysOnLeave).toBe(2);
   });
 });

@@ -24,7 +24,9 @@ import {
   attendanceDay,
   attendanceStatus,
   canCheckInNow,
+  isHalfOn,
   lateMinutes,
+  onFullLeave,
   workedMinutes,
 } from './attendance-day.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
@@ -125,6 +127,14 @@ function approvedLeaveOn(day: Date): Prisma.LeaveRequestWhereInput {
   };
 }
 
+/** What a leave must tell about the day it covers (T-760, D-078). */
+const LEAVE_COVER_SELECT = {
+  startDate: true,
+  endDate: true,
+  startHalf: true,
+  endHalf: true,
+} satisfies Prisma.LeaveRequestSelect;
+
 /**
  * Attendance (T-402, D-033). A check-in is an explicit action (`POST /attendance/check-in`);
  * signing in never writes one. One row per person per business day.
@@ -172,12 +182,14 @@ export class AttendanceService {
   ): Promise<TodayAttendanceResponse> {
     const leave = await this.prisma.leaveRequest.findFirst({
       where: { AND: [{ userId: caller.id }, approvedLeaveOn(toDbDate(day))] },
-      select: { id: true },
+      select: LEAVE_COVER_SELECT,
     });
+    const date = toDbDate(day);
     return {
       day,
       ...shiftTimes(shift),
-      status: attendanceStatus(record, leave !== null),
+      status: attendanceStatus(record, onFullLeave(leave, date)),
+      leaveHalf: leave !== null && isHalfOn(leave, date),
       record: record ? toRecord(record) : null,
     };
   }
@@ -318,7 +330,7 @@ export class AttendanceService {
           attendanceDays: { where: { day: date }, select: RECORD_SELECT },
           leaveRequests: {
             where: approvedLeaveOn(date),
-            select: { id: true },
+            select: LEAVE_COVER_SELECT,
             take: 1,
           },
         },
@@ -330,10 +342,12 @@ export class AttendanceService {
     return {
       items: people.map((person) => {
         const record = person.attendanceDays[0] ?? null;
+        const leave = person.leaveRequests[0] ?? null;
         return {
           person: { id: person.id, name: person.name, role: person.role },
           ...shiftTimes(person),
-          status: attendanceStatus(record, person.leaveRequests.length > 0),
+          status: attendanceStatus(record, onFullLeave(leave, date)),
+          leaveHalf: leave !== null && isHalfOn(leave, date),
           record: record ? toRecord(record) : null,
         };
       }),
@@ -385,7 +399,12 @@ export class AttendanceService {
           startDate: { lte: last },
           endDate: { gte: first },
         },
-        select: { startDate: true, endDate: true },
+        select: {
+          startDate: true,
+          endDate: true,
+          startHalf: true,
+          endHalf: true,
+        },
         take: 40,
       }),
     ]);

@@ -90,7 +90,10 @@ export function LeaveList({ lead }: { lead: boolean }) {
                     {leave.leaveType.name}
                     {!leave.leaveType.paid && <span className="block text-xs text-muted-foreground">Unpaid</span>}
                   </TableCell>
-                  <TableCell className="tabular text-right">{leave.days}</TableCell>
+                  <TableCell className="tabular text-right">
+                    {leave.days}
+                    {(leave.startHalf || leave.endHalf) && <span className="block text-xs text-muted-foreground">Half day</span>}
+                  </TableCell>
                   <TableCell className="max-w-xs truncate">{leave.reason}</TableCell>
                   <TableCell>
                     <StatusBadge tone={LEAVE_TONE[leave.status]}>{LEAVE_STATUS_LABEL[leave.status]}</StatusBadge>

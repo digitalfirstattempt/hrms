@@ -12872,6 +12872,9 @@
               "ON_LEAVE"
             ]
           },
+          "leaveHalf": {
+            "type": "boolean"
+          },
           "record": {
             "nullable": true,
             "type": "object",
@@ -12887,6 +12890,7 @@
           "shiftStart",
           "shiftEnd",
           "status",
+          "leaveHalf",
           "record"
         ]
       },
@@ -13001,6 +13005,9 @@
           "onLeave": {
             "type": "boolean"
           },
+          "leaveHalf": {
+            "type": "boolean"
+          },
           "holiday": {
             "type": "string",
             "nullable": true
@@ -13019,6 +13026,7 @@
           "checkOutAt",
           "workedMinutes",
           "onLeave",
+          "leaveHalf",
           "holiday",
           "weeklyOff"
         ]
@@ -13033,7 +13041,8 @@
             "type": "number"
           },
           "daysOnLeave": {
-            "type": "number"
+            "type": "number",
+            "example": 1.5
           },
           "openDays": {
             "type": "number"
@@ -13100,6 +13109,9 @@
               "ON_LEAVE"
             ]
           },
+          "leaveHalf": {
+            "type": "boolean"
+          },
           "record": {
             "nullable": true,
             "type": "object",
@@ -13115,6 +13127,7 @@
           "shiftStart",
           "shiftEnd",
           "status",
+          "leaveHalf",
           "record"
         ]
       },
@@ -13236,7 +13249,14 @@
             "$ref": "#/components/schemas/LeaveTypeSummary"
           },
           "days": {
-            "type": "number"
+            "type": "number",
+            "example": 1.5
+          },
+          "startHalf": {
+            "type": "boolean"
+          },
+          "endHalf": {
+            "type": "boolean"
           },
           "reason": {
             "type": "string"
@@ -13275,6 +13295,8 @@
           "endDate",
           "leaveType",
           "days",
+          "startHalf",
+          "endHalf",
           "reason",
           "status",
           "createdAt",
@@ -13323,11 +13345,13 @@
             "nullable": true
           },
           "usedDays": {
-            "type": "number"
+            "type": "number",
+            "example": 2.5
           },
           "remainingDays": {
             "type": "number",
-            "nullable": true
+            "nullable": true,
+            "example": 7.5
           }
         },
         "required": [
@@ -13381,6 +13405,14 @@
             "type": "string",
             "format": "date",
             "example": "2026-10-21"
+          },
+          "startHalf": {
+            "type": "boolean",
+            "description": "The first day is only a half day. A single half day sets this one."
+          },
+          "endHalf": {
+            "type": "boolean",
+            "description": "The last day is only a half day. Only for leave of two or more days: 400 on a single day (use `startHalf`)."
           },
           "reason": {
             "type": "string",
