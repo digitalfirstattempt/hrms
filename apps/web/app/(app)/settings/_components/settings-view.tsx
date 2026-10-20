@@ -7,6 +7,7 @@ import { useCurrentUser } from "@/lib/session";
 import { ConfigurationSection } from "./configuration-section";
 import { DeductionsSection } from "./deductions-section";
 import { LeavePolicySection } from "./leave-policy-section";
+import { ShiftsSection } from "./shifts-section";
 
 /** The Settings page. Only the Owner has anything on it yet (Configuration); everyone else sees the module's placeholder. */
 export function SettingsView() {
@@ -17,6 +18,7 @@ export function SettingsView() {
       <PageHeader title="Settings" description="Choose how the agency's rules work. A change applies at once and is logged." />
       <ConfigurationSection />
       <LeavePolicySection />
+      <ShiftsSection />
       <DeductionsSection />
     </div>
   );

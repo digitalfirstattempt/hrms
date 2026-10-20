@@ -172,6 +172,8 @@ model User {
   userChangesMade        UserChange[]                  @relation("UserChangeBy")
   userChangesFromLine    UserChange[]                  @relation("UserChangeFromLine")
   userChangesToLine      UserChange[]                  @relation("UserChangeToLine")
+  shiftChangesAbout      ShiftChange[]                 @relation("ShiftChangeUser")
+  shiftChangesMade       ShiftChange[]                 @relation("ShiftChangeBy")
   employeeDocuments      EmployeeDocument[]            @relation("EmployeeDocumentOwner")
   documentsUploaded      EmployeeDocument[]            @relation("EmployeeDocumentUploadedBy")
   documentsArchived      EmployeeDocument[]            @relation("EmployeeDocumentArchivedBy")
@@ -1685,4 +1687,55 @@ model VendorRequirement {
   @@index([requirementId])
   @@index([assignedById])
   @@map("vendor_requirements")
+}
+
+/// A named shift template (T-422, F-059, D-082): a label for a start and end that the Owner stamps onto people.
+/// Assigning COPIES the times onto `users.shiftStartMinute` / `shiftEndMinute` (D-028 stays the one source
+/// every check uses), so editing or archiving a template never moves anyone. Minutes after midnight,
+/// Asia/Kolkata; end before start = overnight. Archived, never deleted.
+model Shift {
+  id          String    @id @default(uuid())
+  name        String
+  startMinute Int
+  endMinute   Int
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  changes ShiftChange[]
+
+  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@map("shifts")
+}
+
+/// What a shift audit row records. Mirrors `SHIFT_CHANGE_ACTIONS` in `@fa/shared`.
+enum ShiftChangeAction {
+  CREATED
+  UPDATED
+  ARCHIVED
+  ASSIGNED
+}
+
+/// Audit log for named shifts (T-422, D-082), written in the same transaction as the change. CREATED / UPDATED / ARCHIVED
+/// rows are about the template (`userId` null; `fromValue` / `toValue` = `{ name, startMinute, endMinute }`). An ASSIGNED row
+/// is about one person (`userId`): `fromValue` is their shift before (`{ startMinute, endMinute }`, null = none), `toValue` after.
+model ShiftChange {
+  id          String            @id @default(uuid())
+  shiftId     String
+  action      ShiftChangeAction
+  userId      String?
+  fromValue   Json?
+  toValue     Json
+  changedById String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  shift     Shift @relation(fields: [shiftId], references: [id])
+  user      User? @relation("ShiftChangeUser", fields: [userId], references: [id])
+  changedBy User  @relation("ShiftChangeBy", fields: [changedById], references: [id])
+
+  @@index([shiftId, createdAt])
+  @@index([userId, createdAt])
+  @@index([changedById])
+  @@map("shift_changes")
 }

@@ -6201,6 +6201,240 @@
         ]
       }
     },
+    "/shifts": {
+      "get": {
+        "operationId": "ShiftsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads them."
+          }
+        },
+        "tags": [
+          "Shifts"
+        ]
+      },
+      "post": {
+        "operationId": "ShiftsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShiftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "409": {
+            "description": "The name is already used."
+          },
+          "422": {
+            "description": "Too many shifts."
+          }
+        },
+        "tags": [
+          "Shifts"
+        ]
+      }
+    },
+    "/shifts/{id}": {
+      "patch": {
+        "operationId": "ShiftsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateShiftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes them."
+          },
+          "404": {
+            "description": "This shift was not found."
+          },
+          "409": {
+            "description": "The name is already used."
+          }
+        },
+        "tags": [
+          "Shifts"
+        ]
+      }
+    },
+    "/shifts/{id}/archive": {
+      "post": {
+        "operationId": "ShiftsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This shift was not found."
+          }
+        },
+        "tags": [
+          "Shifts"
+        ]
+      }
+    },
+    "/shifts/{id}/assign": {
+      "post": {
+        "operationId": "ShiftsController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignShiftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignShiftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner assigns shifts."
+          },
+          "404": {
+            "description": "This shift, or one of the people, was not found."
+          }
+        },
+        "tags": [
+          "Shifts"
+        ]
+      }
+    },
     "/invoices": {
       "get": {
         "operationId": "InvoicesController_list",
@@ -14307,6 +14541,127 @@
             "default": 0
           }
         }
+      },
+      "ShiftResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "shiftStart": {
+            "type": "string",
+            "example": "09:30"
+          },
+          "shiftEnd": {
+            "type": "string",
+            "example": "18:30"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "shiftStart",
+          "shiftEnd"
+        ]
+      },
+      "ShiftPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateShiftDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Morning"
+          },
+          "shiftStart": {
+            "type": "string",
+            "example": "09:30"
+          },
+          "shiftEnd": {
+            "type": "string",
+            "example": "18:30"
+          }
+        },
+        "required": [
+          "name",
+          "shiftStart",
+          "shiftEnd"
+        ]
+      },
+      "UpdateShiftDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "Morning"
+          },
+          "shiftStart": {
+            "type": "string",
+            "example": "09:30"
+          },
+          "shiftEnd": {
+            "type": "string",
+            "example": "18:30"
+          }
+        }
+      },
+      "AssignShiftDto": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "userIds"
+        ]
+      },
+      "AssignShiftResponse": {
+        "type": "object",
+        "properties": {
+          "assigned": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "assigned"
+        ]
       },
       "InvoiceClient": {
         "type": "object",
