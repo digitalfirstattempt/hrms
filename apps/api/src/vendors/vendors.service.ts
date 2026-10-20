@@ -7,6 +7,10 @@ import {
 } from '@nestjs/common';
 import { isOwner, MANAGEMENT_ROLES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import {
+  VENDOR_LOGIN_IS_STAFF_EMAIL,
+  isStaffEmail,
+} from '../auth/login-identity.js';
 import { hashPassword } from '../auth/password.js';
 import { vendorScope, vendorScopeSql } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -35,8 +39,6 @@ const NOT_FOUND = 'This vendor was not found.';
 const CHANGED =
   'This vendor was changed by someone else. Reload and try again.';
 export const LOGIN_EXISTS = 'This vendor already has a portal login.';
-export const LOGIN_EMAIL_STAFF =
-  'This email belongs to a staff member. Use the agency’s own email for its portal login.';
 export const NO_LOGIN = 'This vendor has no portal login yet.';
 export const LOGIN_EMAIL_TAKEN =
   'Another vendor already signs in with this email.';
@@ -338,12 +340,10 @@ export class VendorsService {
     dto: CreateVendorLoginDto,
   ): Promise<VendorResponse> {
     await this.editable(caller, id);
-    // One login, one principal: a staff email never doubles as a vendor login (T-706, D-080).
-    const staff = await this.prisma.user.findFirst({
-      where: { email: dto.email },
-      select: { id: true },
-    });
-    if (staff) throw new ConflictException(LOGIN_EMAIL_STAFF);
+    // One login, one principal (T-706, D-080).
+    if (await isStaffEmail(this.prisma, dto.email)) {
+      throw new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL);
+    }
     const existing = await this.prisma.vendorUser.findFirst({
       where: { OR: [{ vendorId: id }, { email: dto.email }] },
       select: { vendorId: true },
