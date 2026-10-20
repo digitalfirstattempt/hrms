@@ -503,7 +503,7 @@ describe('Vendors (e2e)', () => {
     });
 
     it('refuses an email another vendor already uses, a short password and a reset with no login', async () => {
-      const { managerCookie } = await org();
+      const { managerCookie, manager } = await org();
       const first = await addVendor(managerCookie);
       const second = await addVendor(managerCookie);
       const email = `deepa+${randomUUID()}@agency.test`;
@@ -519,6 +519,13 @@ describe('Vendors (e2e)', () => {
       expect(taken.body.message).toBe(
         'Another vendor already signs in with this email.',
       );
+      // A staff email is never a vendor login (T-706): no login shared between the two principals.
+      const staff = await post(managerCookie, `/vendors/${second.id}/login`, {
+        email: manager.email.toUpperCase(),
+        password: 'second-password',
+      });
+      expect(staff.status).toBe(409);
+      expect(staff.body.message).toContain('belongs to a staff member');
       const short = await post(managerCookie, `/vendors/${second.id}/login`, {
         email: `deepa+${randomUUID()}@agency.test`,
         password: 'short',

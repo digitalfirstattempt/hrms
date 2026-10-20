@@ -175,6 +175,7 @@ describe('EmployeesService rules', () => {
   const BOSS = { id: id(1), role: 'BOSS' as const };
   const MANAGER = { id: id(2), role: 'MANAGER' as const };
   let findFirst: ReturnType<typeof vi.fn>;
+  let vendorLoginFind: ReturnType<typeof vi.fn>;
   let create: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
   let count: ReturnType<typeof vi.fn>;
@@ -197,6 +198,7 @@ describe('EmployeesService rules', () => {
 
   beforeEach(() => {
     findFirst = vi.fn();
+    vendorLoginFind = vi.fn().mockResolvedValue(null);
     create = vi.fn().mockResolvedValue({
       id: id(10),
       joiningDate: null,
@@ -222,6 +224,7 @@ describe('EmployeesService rules', () => {
     };
     const prisma = {
       user: { findFirst, create, update },
+      vendorUser: { findUnique: vendorLoginFind },
       $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
     } as unknown as PrismaService;
     service = new EmployeesService(prisma, {
@@ -244,6 +247,33 @@ describe('EmployeesService rules', () => {
     await expect(service.create(BOSS, newRecruiter)).rejects.toThrow(
       ConflictException,
     );
+  });
+
+  it('rejects an email that is a vendor portal login, on create and on edit (T-706)', async () => {
+    const sentence = new ConflictException(
+      'This email is already a vendor portal login. Use a different email for the staff member.',
+    );
+    findFirst.mockResolvedValueOnce(null);
+    vendorLoginFind.mockResolvedValueOnce({ id: id(8) });
+    await expect(service.create(BOSS, newRecruiter)).rejects.toThrow(sentence);
+    expect(vendorLoginFind).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { email: newRecruiter.email } }),
+    );
+    expect(create).not.toHaveBeenCalled();
+
+    findFirst
+      .mockResolvedValueOnce({
+        id: id(5),
+        role: 'RECRUITER',
+        reportsToId: id(3),
+        _count: { reports: 0, managedClients: 0, ownedVendors: 0 },
+      })
+      .mockResolvedValueOnce(null);
+    vendorLoginFind.mockResolvedValueOnce({ id: id(8) });
+    await expect(
+      service.update(BOSS, id(5), { email: 'agency@example.test' }),
+    ).rejects.toThrow(sentence);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("looks up a Manager's chosen manager inside their own chain", async () => {

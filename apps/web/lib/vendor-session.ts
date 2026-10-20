@@ -6,6 +6,7 @@ import { errorMessage, unwrap } from "@/lib/api/errors";
 
 export type VendorSession = components["schemas"]["VendorSessionResponse"];
 type LoginBody = components["schemas"]["LoginDto"];
+type ChangePasswordBody = components["schemas"]["ChangeVendorPasswordDto"];
 
 /** Every query key of the vendor portal starts with this slug, apart from the staff app's keys (T-701, D-041). */
 export const VENDOR_PORTAL = "vendor-portal";
@@ -44,4 +45,12 @@ export function useVendorLogout() {
     onSuccess: () => window.location.replace("/vendor/login"),
     onError: (error) => toast.error(errorMessage(error)),
   });
+}
+
+/**
+ * `POST /vendor-portal/auth/password` (T-706). The API ends every open session and answers with a
+ * fresh cookie, so this device stays signed in; any other device is sent to the sign-in on its next request.
+ */
+export function useChangeVendorPassword() {
+  return useMutation({ mutationFn: (body: ChangePasswordBody) => unwrap(api.POST("/vendor-portal/auth/password", { body })) });
 }

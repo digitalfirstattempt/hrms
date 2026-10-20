@@ -1,6 +1,8 @@
 "use client";
 
-import { ChevronsUpDown, LogOut } from "lucide-react";
+import { ChevronsUpDown, KeyRound, LogOut } from "lucide-react";
+import { useState } from "react";
+import { ChangeVendorPasswordDialog } from "@/components/shell/change-vendor-password-dialog";
 import { Logo } from "@/components/shell/logo";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -14,6 +16,7 @@ import { useCurrentVendor, useVendorLogout } from "@/lib/vendor-session";
 export function VendorShell({ children }: { children: React.ReactNode }) {
   const vendor = useCurrentVendor();
   const logout = useVendorLogout();
+  const [changingPassword, setChangingPassword] = useState(false);
   return (
     <div className="min-h-svh bg-background">
       <header className="bg-sidebar text-sidebar-foreground">
@@ -40,10 +43,14 @@ export function VendorShell({ children }: { children: React.ReactNode }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel className="grid font-normal">
+                <span className="text-xs text-muted-foreground">Signed in as</span>
                 <span className="truncate font-medium">{vendor.name}</span>
                 <span className="truncate text-xs text-muted-foreground">{vendor.email}</span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setChangingPassword(true)}>
+                <KeyRound /> Change password
+              </DropdownMenuItem>
               <DropdownMenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
                 <LogOut /> Sign out
               </DropdownMenuItem>
@@ -52,6 +59,7 @@ export function VendorShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl p-4 md:p-6">{children}</main>
+      <ChangeVendorPasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
     </div>
   );
 }

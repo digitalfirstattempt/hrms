@@ -119,6 +119,42 @@
         ]
       }
     },
+    "/vendor-portal/auth/password": {
+      "post": {
+        "operationId": "VendorAuthController_changePassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeVendorPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed; other sessions ended."
+          },
+          "400": {
+            "description": "Wrong current password, or the new one is invalid or unchanged."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "409": {
+            "description": "The password was changed meanwhile."
+          },
+          "429": {
+            "description": "Too many wrong current passwords. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorAuth"
+        ]
+      }
+    },
     "/vendor-portal/auth/logout": {
       "post": {
         "operationId": "VendorAuthController_logout",
@@ -8328,6 +8364,24 @@
           "name",
           "contactName",
           "email"
+        ]
+      },
+      "ChangeVendorPasswordDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password"
+          },
+          "newPassword": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
         ]
       },
       "HealthResponse": {

@@ -7,6 +7,10 @@ import {
 } from '@nestjs/common';
 import { isOwner, MANAGEMENT_ROLES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import {
+  VENDOR_LOGIN_IS_STAFF_EMAIL,
+  isStaffEmail,
+} from '../auth/login-identity.js';
 import { hashPassword } from '../auth/password.js';
 import { vendorScope, vendorScopeSql } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -336,6 +340,10 @@ export class VendorsService {
     dto: CreateVendorLoginDto,
   ): Promise<VendorResponse> {
     await this.editable(caller, id);
+    // One login, one principal (T-706, D-080).
+    if (await isStaffEmail(this.prisma, dto.email)) {
+      throw new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL);
+    }
     const existing = await this.prisma.vendorUser.findFirst({
       where: { OR: [{ vendorId: id }, { email: dto.email }] },
       select: { vendorId: true },

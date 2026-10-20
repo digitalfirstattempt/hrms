@@ -22,6 +22,10 @@ import {
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import {
+  STAFF_EMAIL_IS_VENDOR_LOGIN,
+  isVendorLoginEmail,
+} from '../auth/login-identity.js';
 import { hashPassword } from '../auth/password.js';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import {
@@ -705,6 +709,9 @@ export class EmployeesService {
       select: { id: true },
     });
     if (taken) throw new ConflictException(EMAIL_TAKEN);
+    if (await isVendorLoginEmail(this.prisma, email)) {
+      throw new ConflictException(STAFF_EMAIL_IS_VENDOR_LOGIN);
+    }
   }
 
   /**

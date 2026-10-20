@@ -13,7 +13,7 @@ import { useCreateVendorLogin, useResetVendorLogin, type Vendor } from "./querie
 
 /**
  * The vendor's portal login (T-701, D-041), in the vendor's detail sheet. Staff give the login
- * (an email and a first password) and reset the password; there is no self-service reset yet.
+ * (an email and a first password) and reset the password; the vendor can also change it in the portal (T-706).
  * The password is shown only here, while it is typed or generated: it is stored as a hash, and
  * staff pass it on to the vendor themselves. Owner and Managers only (`canWrite`).
  */

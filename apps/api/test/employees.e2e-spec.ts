@@ -13,6 +13,7 @@ import {
   sessionFor,
   userIds,
   leaveFields,
+  testPasswordHash,
 } from './helpers.js';
 
 describe('Employees (e2e)', () => {
@@ -56,6 +57,9 @@ describe('Employees (e2e)', () => {
       where: { clientId: { in: clientIds } },
     });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
+    await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
     await prisma.leaveRequest.deleteMany({
       where: { userId: { in: userIds } },
@@ -218,6 +222,62 @@ describe('Employees (e2e)', () => {
     });
   });
 
+  describe('an email already a vendor portal login (T-706)', () => {
+    /** A vendor under `ownerId` whose portal login uses `email`. */
+    async function vendorLoginWith(ownerId: string, email: string) {
+      const vendor = await prisma.vendor.create({
+        data: {
+          name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
+          city: 'Pune',
+          contactName: 'Deepa',
+          contactPhone: '9876500000',
+          ownerId,
+          createdById: ownerId,
+          login: {
+            create: {
+              email,
+              passwordHash: await testPasswordHash(),
+              createdById: ownerId,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      vendorIds.push(vendor.id);
+    }
+
+    it('create and edit are 409 for that email, in any letter case', async () => {
+      const { boss, manager, recA } = await branch();
+      const cookie = await sessionFor(boss);
+      const email = `vendor+${randomUUID()}@agency.test`;
+      await vendorLoginWith(manager.id, email);
+
+      const body = {
+        ...newEmployee('TL', manager.id),
+        email: email.toUpperCase(),
+      };
+      const created = await http()
+        .post('/api/v1/employees')
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body);
+      expect(created.status).toBe(409);
+      expect(created.body.message).toContain('vendor portal login');
+
+      const edited = await http()
+        .patch(`/api/v1/employees/${recA.id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ email: email.toUpperCase() });
+      expect(edited.status).toBe(409);
+      const stored = await prisma.user.findUniqueOrThrow({
+        where: { id: recA.id },
+        select: { email: true },
+      });
+      expect(stored.email).toBe(recA.email);
+    });
+  });
+
   describe('PATCH /employees/:id', () => {
     it('a Manager moves a recruiter between two of their TLs (200)', async () => {
       const { manager, tlB, recA } = await branch();
@@ -311,7 +371,7 @@ describe('Employees (e2e)', () => {
         .expect(401);
     });
 
-    it('lists archived people only with archived=true, within the caller\'s edit scope (T-451)', async () => {
+    it("lists archived people only with archived=true, within the caller's edit scope (T-451)", async () => {
       const one = await branch();
       const other = await branch();
       for (const person of [one.recA, other.recA]) {
