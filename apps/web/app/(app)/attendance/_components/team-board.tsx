@@ -1,12 +1,13 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL } from "@fa/shared";
-import { Search, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { AttendanceStatusBadge, StatusBadge } from "@/components/patterns/status-badge";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/patterns/search-box";
+import { DateFilter } from "@/components/patterns/date-filter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTime, todayInIndia } from "@/lib/datetime";
@@ -26,25 +27,11 @@ export function TeamBoard() {
   const { data, isPending, error, isFetching } = useTeamAttendance({ date, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input key={q} name="q" defaultValue={q} placeholder="Search name" aria-label="Search people" className="pl-8" />
-        </form>
-        <Input
-          type="date"
-          value={date}
-          onChange={(event) => setParams({ date: event.target.value === todayInIndia() ? null : event.target.value, page: null })}
-          aria-label="Day"
-          className="w-full sm:w-44"
-        />
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name" label="Search people" />
+        <DateFilter label="Day" ariaLabel="Day" type="date" value={date} onChange={(value) => setParams({ date: value === todayInIndia() ? null : value, page: null })} />
       </div>
       {error ? (
         <LoadError error={error} compact />

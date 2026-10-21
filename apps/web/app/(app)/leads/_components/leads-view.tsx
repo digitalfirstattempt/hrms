@@ -1,14 +1,14 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, LEAD_SOURCE_LABEL, LEAD_SOURCES, LEAD_STATUS_LABEL, LEAD_STATUSES, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { Briefcase, Lock, Magnet, Plus, Search, Upload } from "lucide-react";
+import { Briefcase, Lock, Magnet, Plus, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -71,11 +71,6 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   const toggle = (lead: Lead) =>
     setSelected((current) => {
       const next = { ...current };
@@ -124,10 +119,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input key={q} name="q" defaultValue={q} placeholder="Search name, skill, place or phone" aria-label="Search leads" className="pl-8" />
-          </form>
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name, skill, place or phone" label="Search leads" />
           <Select value={source ?? ALL} onValueChange={(v) => setParams({ source: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-40" aria-label="Filter by source">
               <SelectValue />

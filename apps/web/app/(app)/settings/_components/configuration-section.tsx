@@ -31,7 +31,7 @@ export function ConfigurationSection() {
   return (
     <section aria-labelledby="configuration-heading" className="grid gap-4">
       <div>
-        <h2 id="configuration-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="configuration-heading" className="text-xl font-semibold tracking-tight">
           Configuration
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Only the Owner sees and changes these.</p>

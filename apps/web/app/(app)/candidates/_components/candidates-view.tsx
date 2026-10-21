@@ -1,12 +1,13 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isRecruiter } from "@fa/shared";
-import { Lock, Plus, Search, Users } from "lucide-react";
+import { Lock, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchInput } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -101,10 +102,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
       <PageHeader title={title} description={purpose} actions={actions} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <form role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <div className="relative sm:max-w-xs sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input key={q} name="q" defaultValue={q} placeholder="Search name, phone, email, company or code" aria-label="Search candidates" className="pl-8" />
-          </div>
+          <SearchInput value={q} placeholder="Search name, phone, email, company or code" label="Search candidates" />
           <Input
             key={location}
             name="location"

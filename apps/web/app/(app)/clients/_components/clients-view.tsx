@@ -1,14 +1,14 @@
 "use client";
 
 import { CLIENT_FEE_MODEL_LABEL, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner } from "@fa/shared";
-import { Building2, Lock, Plus, Search } from "lucide-react";
+import { Building2, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -57,11 +57,6 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   const filtered = Boolean(q || status || managerId);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
@@ -74,10 +69,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
       <PageHeader title={title} description={purpose} actions={addButton} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input key={q} name="q" defaultValue={q} placeholder="Search name, code, city or GSTIN" aria-label="Search clients" className="pl-8" />
-          </form>
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name, code, city or GSTIN" label="Search clients" />
           <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
               <SelectValue />

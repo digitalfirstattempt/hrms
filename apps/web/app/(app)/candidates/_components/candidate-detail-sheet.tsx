@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { StageBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
@@ -48,9 +49,7 @@ function PipelineSection({ candidateId }: { candidateId: string }) {
         Pipeline
       </h3>
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-          {errorMessage(error)}
-        </p>
+        <ErrorNote>{errorMessage(error)}</ErrorNote>
       ) : !data ? (
         <Skeleton className="h-12" />
       ) : data.total === 0 ? (

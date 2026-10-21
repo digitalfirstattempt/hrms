@@ -9,14 +9,15 @@ import {
   canAccess,
   findNavItem,
 } from "@fa/shared";
-import { Lock, Plus, Receipt, Search } from "lucide-react";
+import { Lock, Plus, Receipt } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
+import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -69,11 +70,6 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   // The sheet shows the row from the current list data, so it is never a stale copy.
   const open: Expense | null = data?.items.find((e) => e.id === openId) ?? null;
   const filtered = Boolean(q || status || range);
@@ -91,10 +87,7 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input key={q} name="q" defaultValue={q} placeholder="Search title or notes" aria-label="Search expenses" className="pl-8" />
-          </form>
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search title or notes" label="Search expenses" />
           <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
               <SelectValue />
@@ -108,13 +101,7 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          <Input
-            type="month"
-            value={month}
-            onChange={(event) => setParams({ month: event.target.value, page: null })}
-            aria-label="Filter by month spent"
-            className="w-full sm:w-44"
-          />
+          <DateFilter label="Spent" ariaLabel="Filter by month spent" type="month" value={month} onChange={(value) => setParams({ month: value, page: null })} />
         </div>
 
         {error ? (

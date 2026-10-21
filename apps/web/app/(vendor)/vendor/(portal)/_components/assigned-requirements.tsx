@@ -1,14 +1,14 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { Briefcase, Download, MapPin, Search } from "lucide-react";
+import { Briefcase, Download, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { pageParam, useListParams } from "@/lib/list-params";
@@ -31,11 +31,6 @@ export function AssignedRequirements() {
 
   useClampPage(data, (p) => setParams({ rpage: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ rq: String(new FormData(event.currentTarget).get("rq") ?? "").trim(), rpage: null });
-  };
-
   return (
     <Card>
       <CardHeader>
@@ -43,10 +38,7 @@ export function AssignedRequirements() {
         <CardDescription>Open jobs First Attempt has shared with you. Download the job description to share it with your candidates.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input key={q} name="rq" defaultValue={q} placeholder="Search job title or location" aria-label="Search requirements" className="pl-8" />
-        </form>
+        <SearchBox value={q} onSearch={(value) => setParams({ rq: value, rpage: null })} placeholder="Search job title or location" label="Search requirements" />
         {error ? (
           <LoadError error={error} compact />
         ) : isPending ? (

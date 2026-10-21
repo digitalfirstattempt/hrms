@@ -1,14 +1,14 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, FEEDBACK_STATUSES, ROLE_LABEL, canAccess, findNavItem, isRecruiter, type FeedbackStatus } from "@fa/shared";
-import { Lock, MessageSquareText, Search, Send } from "lucide-react";
+import { Lock, MessageSquareText, Send } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { todayInIndia } from "@/lib/datetime";
@@ -78,11 +78,6 @@ function TeamFeedback({ title }: { title: string }) {
   const { page, q, status = "PENDING", setParams } = useFeedbackParams();
   const [reviewing, setReviewing] = useState<Feedback | null>(null);
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   return (
     <>
       <PageHeader title={title} description="End-of-day updates from the recruiters below you. Review each one and reply if needed." />
@@ -93,10 +88,7 @@ function TeamFeedback({ title }: { title: string }) {
             <TabsTrigger value="REVIEWED">Reviewed</TabsTrigger>
           </TabsList>
         </Tabs>
-        <form role="search" onSubmit={onSearch} className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input key={q} name="q" defaultValue={q} placeholder="Search name or update" aria-label="Search feedback" className="pl-8" />
-        </form>
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name or update" label="Search feedback" className="w-full" />
       </div>
       <FeedbackList
         params={{ page, pageSize: DEFAULT_PAGE_SIZE, status, q: q || undefined }}

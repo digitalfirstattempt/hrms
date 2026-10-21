@@ -13,7 +13,7 @@ export function LeavePolicySection() {
   return (
     <section aria-labelledby="leave-policy-heading" className="grid gap-4">
       <div>
-        <h2 id="leave-policy-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="leave-policy-heading" className="text-xl font-semibold tracking-tight">
           Leave policy
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">

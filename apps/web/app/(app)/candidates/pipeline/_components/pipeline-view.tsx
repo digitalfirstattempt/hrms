@@ -1,12 +1,12 @@
 "use client";
 
 import { ROLE_LABEL, STAGES, canAccess, findNavItem, type Stage } from "@fa/shared";
-import { Lock, Plus, Search, X } from "lucide-react";
+import { Lock, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { useCandidate } from "../../_components/queries";
@@ -63,11 +63,6 @@ function PipelineBoard() {
 
   const clearCandidate = () => setParams({ candidate: null });
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim() });
-  };
-
   const dropOn = (to: Stage) => {
     const submission = dragged.current;
     dragged.current = null;
@@ -89,10 +84,7 @@ function PipelineBoard() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input key={q} name="q" defaultValue={q} placeholder="Search candidate, requirement or client" aria-label="Search the pipeline" className="pl-8" />
-        </form>
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value })} placeholder="Search candidate, requirement or client" label="Search the pipeline" />
         {candidateId && <CandidateFilter candidateId={candidateId} onClear={clearCandidate} />}
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6" aria-label="Pipeline board">
           {STAGES.map((stage) => (
