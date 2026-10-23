@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   canSeeInvoiceTiles,
   canWriteInvoices,
+  canReadCompanySettings,
+  canEditCompanySettings,
+  COMPANY_SETTINGS_READ_ROLES,
+  COMPANY_SETTINGS_WRITE_ROLES,
   GST_RATE_PERCENT,
   INVOICE_DUE_DAYS,
   INVOICE_STANDING_LABEL,
@@ -70,5 +74,23 @@ describe("invoice lists and limits", () => {
   it("caps an invoice at one Postgres integer of paise and 100 lines", () => {
     expect(MAX_INVOICE_PAISE).toBe(2 ** 31 - 1);
     expect(MAX_INVOICE_LINES).toBe(100);
+  });
+});
+
+describe("company settings permissions", () => {
+  it("allows only BOSS and ACCOUNTS to read company settings", () => {
+    expect(canReadCompanySettings("BOSS")).toBe(true);
+    expect(canReadCompanySettings("ACCOUNTS")).toBe(true);
+    expect(canReadCompanySettings("MANAGER")).toBe(false);
+    expect(canReadCompanySettings("TL")).toBe(false);
+    expect(canReadCompanySettings("RECRUITER")).toBe(false);
+  });
+
+  it("allows only BOSS to edit company settings", () => {
+    expect(canEditCompanySettings("BOSS")).toBe(true);
+    expect(canEditCompanySettings("ACCOUNTS")).toBe(false);
+    expect(canEditCompanySettings("MANAGER")).toBe(false);
+    expect(canEditCompanySettings("TL")).toBe(false);
+    expect(canEditCompanySettings("RECRUITER")).toBe(false);
   });
 });

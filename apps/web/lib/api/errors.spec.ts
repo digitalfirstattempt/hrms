@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, errorMessage, fieldMessage, isForbidden, unplacedMessages, unwrap } from "./errors";
+import { ApiError, errorMessage, fieldMessage, isForbidden, isOutsideShift, unplacedMessages, unwrap } from "./errors";
 
 const FALLBACK = "Something went wrong. Try again.";
 const NETWORK = "Can't reach the server. Check your connection and try again.";
@@ -128,11 +128,24 @@ describe("validation fields", () => {
   });
 });
 
-describe("isForbidden", () => {
+describe("isForbidden and isOutsideShift", () => {
   it("is true for a 403 and false for the shift rule or other statuses", () => {
     expect(isForbidden(new ApiError(403, ["No."]))).toBe(true);
     expect(isForbidden(new ApiError(403, ["Outside your shift."], "OUTSIDE_SHIFT"))).toBe(false);
     expect(isForbidden(new ApiError(404, ["No."]))).toBe(false);
     expect(isForbidden(new Error("x"))).toBe(false);
+  });
+
+  it("checks isOutsideShift accurately", () => {
+    expect(isOutsideShift(new ApiError(403, ["Outside your shift."], "OUTSIDE_SHIFT"))).toBe(true);
+    expect(isOutsideShift(new ApiError(403, ["Forbidden."]))).toBe(false);
+    expect(isOutsideShift(new Error("Outside shift"))).toBe(false);
+  });
+
+  it("handles non-string code and missing code in body", async () => {
+    const errNumberCode = await caught(unwrap(result(400, { error: { message: "Bad", code: 123 } })));
+    expect(errNumberCode.code).toBeUndefined();
+    const errStringCode = await caught(unwrap(result(400, { error: { message: "Bad", code: "TEST_CODE" } })));
+    expect(errStringCode.code).toBe("TEST_CODE");
   });
 });

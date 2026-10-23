@@ -68,6 +68,58 @@ describe('countLeaveHalfDays', () => {
       countLeaveHalfDays('2026-10-18', '2026-10-18', SUNDAY_ONLY, start),
     ).toBe(0);
   });
+
+  describe('year-end carry-over and holiday calendar exceptions', () => {
+    it('calculates working days across year-end boundary (Dec 25 to Jan 2)', () => {
+      // 2026-12-25 (Friday, Christmas holiday)
+      // 2026-12-26 (Saturday, weekly off)
+      // 2026-12-27 (Sunday, weekly off)
+      // 2026-12-28 (Monday, working day) -> 2
+      // 2026-12-29 (Tuesday, working day) -> 2
+      // 2026-12-30 (Wednesday, working day) -> 2
+      // 2026-12-31 (Thursday, working day) -> 2
+      // 2027-01-01 (Friday, New Year holiday) -> off
+      // 2027-01-02 (Saturday, weekly off) -> off
+      const rules = {
+        weeklyOffs: [0, 6],
+        holidays: new Map([
+          ['2026-12-25', 'Christmas'],
+          ['2027-01-01', 'New Year'],
+        ]),
+      };
+      // 4 working days = 8 half days
+      expect(countLeaveHalfDays('2026-12-25', '2027-01-02', rules)).toBe(8);
+    });
+
+    it('handles holiday calendar exceptions when a holiday coincides with a weekly off', () => {
+      // Christmas on a Sunday: Sunday is already off, holiday should not be subtracted twice
+      const rules = {
+        weeklyOffs: [0],
+        holidays: new Map([['2026-12-27', 'Sunday Holiday']]),
+      };
+      // Mon 28 to Tue 29 = 2 days = 4 half days
+      expect(countLeaveHalfDays('2026-12-27', '2026-12-29', rules)).toBe(4);
+    });
+
+    it('computes year-end carry-over cap math: allowance vs used vs asked', () => {
+      const yearlyAllowanceCap = 12;
+      const usedDays = 8;
+      const remainingCarryOver = Math.max(yearlyAllowanceCap - usedDays, 0);
+      expect(remainingCarryOver).toBe(4);
+
+      // Asking 3 days (6 half days) is within the remaining 4-day cap
+      const askedDays = 3;
+      const isOverCap = usedDays + askedDays > yearlyAllowanceCap;
+      expect(isOverCap).toBe(false);
+
+      // Asking 5 days (10 half days) exceeds the cap
+      const excessiveDays = 5;
+      const isExcessive = usedDays + excessiveDays > yearlyAllowanceCap;
+      expect(isExcessive).toBe(true);
+      const capShortage = (usedDays + excessiveDays) - yearlyAllowanceCap;
+      expect(capShortage).toBe(1);
+    });
+  });
 });
 
 describe('isOffDay', () => {

@@ -1,9 +1,12 @@
 import { STAGES } from '@fa/shared';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { VendorPerformanceQuery } from './dto/vendor-performance.query.js';
 import {
   averageDays,
   PLACED_STAGE,
   SHORTLISTED_STAGES,
   successPercent,
+  VendorPerformanceService,
 } from './vendor-performance.service.js';
 
 describe('successPercent', () => {
@@ -33,5 +36,406 @@ describe('stage definitions', () => {
     ]);
     expect(SHORTLISTED_STAGES).toContain(PLACED_STAGE);
     for (const stage of SHORTLISTED_STAGES) expect(STAGES).toContain(stage);
+  });
+});
+
+describe('VendorPerformanceService.list', () => {
+  const boss = { id: 'boss-1', role: 'BOSS' as const };
+  const manager = { id: 'mgr-1', role: 'MANAGER' as const };
+
+  const db = {
+    $queryRaw: vi.fn(),
+    vendor: { findMany: vi.fn() },
+  };
+
+  const prisma = {
+    $transaction: vi.fn(async (cb: (tx: typeof db) => unknown) => cb(db)),
+  } as unknown as PrismaService;
+
+  let service: VendorPerformanceService;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    service = new VendorPerformanceService(prisma);
+  });
+
+  const makeQuery = (
+    overrides: Partial<VendorPerformanceQuery> = {},
+  ): VendorPerformanceQuery =>
+    ({
+      page: 1,
+      pageSize: 20,
+      sort: 'name',
+      ...overrides,
+    }) as VendorPerformanceQuery;
+
+  it('calculates fallback rate as null when supplied is zero (division by zero protection)', async () => {
+    db.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          id: 'v-zero',
+          supplied: 0,
+          submitted: 0,
+          shortlisted: 0,
+          placed: 0,
+          seconds: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          vendors: 1,
+          supplied: 0,
+          submitted: 0,
+          shortlisted: 0,
+          placed: 0,
+          seconds: null,
+        },
+      ]);
+
+    db.vendor.findMany.mockResolvedValueOnce([
+      {
+        id: 'v-zero',
+        code: 101,
+        name: 'Zero Submissions Vendor',
+        status: 'ACTIVE',
+        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+      },
+    ]);
+
+    const result = await service.list(boss, makeQuery());
+
+    expect(result.total).toBe(1);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      id: 'v-zero',
+      code: 101,
+      name: 'Zero Submissions Vendor',
+      supplied: 0,
+      submitted: 0,
+      shortlisted: 0,
+      placed: 0,
+      successPercent: null,
+      averageDaysToSubmit: null,
+    });
+    expect(result.totals).toEqual({
+      supplied: 0,
+      submitted: 0,
+      shortlisted: 0,
+      placed: 0,
+      successPercent: null,
+      averageDaysToSubmit: null,
+    });
+  });
+
+  it('aggregates performance for Quarter-to-Date (QTD) date range', async () => {
+    db.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          id: 'v-1',
+          supplied: 15,
+          submitted: 12,
+          shortlisted: 6,
+          placed: 3,
+          seconds: 2 * 86_400,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          vendors: 1,
+          supplied: 15,
+          submitted: 12,
+          shortlisted: 6,
+          placed: 3,
+          seconds: 2 * 86_400,
+        },
+      ]);
+
+    db.vendor.findMany.mockResolvedValueOnce([
+      {
+        id: 'v-1',
+        code: 1,
+        name: 'QTD Performer',
+        status: 'ACTIVE',
+        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+      },
+    ]);
+
+    const query = makeQuery({
+      from: '2026-10-01',
+      to: '2026-12-31',
+      sort: '-successPercent',
+    });
+
+    const result = await service.list(boss, query);
+
+    expect(result.items[0]).toMatchObject({
+      supplied: 15,
+      submitted: 12,
+      shortlisted: 6,
+      placed: 3,
+      successPercent: 20,
+      averageDaysToSubmit: 2,
+    });
+    expect(result.totals).toEqual({
+      supplied: 15,
+      submitted: 12,
+      shortlisted: 6,
+      placed: 3,
+      successPercent: 20,
+      averageDaysToSubmit: 2,
+    });
+
+    const rawQuerySql = db.$queryRaw.mock.calls[0][0];
+    expect(JSON.stringify(rawQuerySql)).toContain('createdAt');
+  });
+
+  it('aggregates performance for Year-to-Date (YTD) date range', async () => {
+    db.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          id: 'v-2',
+          supplied: 50,
+          submitted: 40,
+          shortlisted: 20,
+          placed: 10,
+          seconds: 1.5 * 86_400,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          vendors: 5,
+          supplied: 100,
+          submitted: 80,
+          shortlisted: 40,
+          placed: 20,
+          seconds: 2.1 * 86_400,
+        },
+      ]);
+
+    db.vendor.findMany.mockResolvedValueOnce([
+      {
+        id: 'v-2',
+        code: 2,
+        name: 'YTD Annual Performer',
+        status: 'ACTIVE',
+        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+      },
+    ]);
+
+    const query = makeQuery({
+      from: '2026-01-01',
+      to: '2026-12-31',
+      sort: 'placed',
+    });
+
+    const result = await service.list(manager, query);
+
+    expect(result.total).toBe(5);
+    expect(result.items[0]).toMatchObject({
+      name: 'YTD Annual Performer',
+      supplied: 50,
+      submitted: 40,
+      shortlisted: 20,
+      placed: 10,
+      successPercent: 20,
+      averageDaysToSubmit: 1.5,
+    });
+    expect(result.totals).toEqual({
+      supplied: 100,
+      submitted: 80,
+      shortlisted: 40,
+      placed: 20,
+      successPercent: 20,
+      averageDaysToSubmit: 2.1,
+    });
+  });
+
+  it('supports open date bounds: from-only and to-only', async () => {
+    db.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          vendors: 0,
+          supplied: 0,
+          submitted: 0,
+          shortlisted: 0,
+          placed: 0,
+          seconds: null,
+        },
+      ]);
+    db.vendor.findMany.mockResolvedValueOnce([]);
+
+    await service.list(boss, makeQuery({ from: '2026-06-01' }));
+    expect(db.$queryRaw).toHaveBeenCalled();
+
+    db.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          vendors: 0,
+          supplied: 0,
+          submitted: 0,
+          shortlisted: 0,
+          placed: 0,
+          seconds: null,
+        },
+      ]);
+    db.vendor.findMany.mockResolvedValueOnce([]);
+
+    await service.list(boss, makeQuery({ to: '2026-10-31' }));
+    expect(db.$queryRaw).toHaveBeenCalled();
+  });
+
+  it('handles inactive and suspended (on hold) vendor score branches', async () => {
+    db.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          id: 'v-inactive',
+          supplied: 8,
+          submitted: 6,
+          shortlisted: 2,
+          placed: 1,
+          seconds: 3 * 86_400,
+        },
+        {
+          id: 'v-on-hold',
+          supplied: 4,
+          submitted: 2,
+          shortlisted: 0,
+          placed: 0,
+          seconds: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          vendors: 2,
+          supplied: 12,
+          submitted: 8,
+          shortlisted: 2,
+          placed: 1,
+          seconds: 3 * 86_400,
+        },
+      ]);
+
+    db.vendor.findMany.mockResolvedValueOnce([
+      {
+        id: 'v-inactive',
+        code: 3,
+        name: 'Inactive Vendor Services',
+        status: 'INACTIVE',
+        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+      },
+      {
+        id: 'v-on-hold',
+        code: 4,
+        name: 'Suspended On-Hold Agency',
+        status: 'ON_HOLD',
+        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+      },
+    ]);
+
+    const result = await service.list(
+      boss,
+      makeQuery({ status: 'INACTIVE', sort: '-supplied' }),
+    );
+
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]).toMatchObject({
+      id: 'v-inactive',
+      status: 'INACTIVE',
+      supplied: 8,
+      placed: 1,
+      successPercent: 12.5,
+      averageDaysToSubmit: 3,
+    });
+    expect(result.items[1]).toMatchObject({
+      id: 'v-on-hold',
+      status: 'ON_HOLD',
+      supplied: 4,
+      placed: 0,
+      successPercent: 0,
+      averageDaysToSubmit: null,
+    });
+  });
+
+  it('safely omits vendors that no longer exist during transaction read', async () => {
+    db.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          id: 'v-exists',
+          supplied: 5,
+          submitted: 4,
+          shortlisted: 2,
+          placed: 1,
+          seconds: 86_400,
+        },
+        {
+          id: 'v-missing',
+          supplied: 2,
+          submitted: 1,
+          shortlisted: 0,
+          placed: 0,
+          seconds: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          vendors: 2,
+          supplied: 7,
+          submitted: 5,
+          shortlisted: 2,
+          placed: 1,
+          seconds: 86_400,
+        },
+      ]);
+
+    // Only 'v-exists' is returned by vendor.findMany
+    db.vendor.findMany.mockResolvedValueOnce([
+      {
+        id: 'v-exists',
+        code: 10,
+        name: 'Still Present',
+        status: 'ACTIVE',
+        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+      },
+    ]);
+
+    const result = await service.list(boss, makeQuery());
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].id).toBe('v-exists');
+  });
+
+  it.each([
+    'name',
+    '-name',
+    'code',
+    '-code',
+    'createdAt',
+    '-createdAt',
+    'supplied',
+    '-supplied',
+    'placed',
+    '-placed',
+    'successPercent',
+    '-successPercent',
+  ] as const)('applies order by for sort option "%s"', async (sort) => {
+    db.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          vendors: 0,
+          supplied: 0,
+          submitted: 0,
+          shortlisted: 0,
+          placed: 0,
+          seconds: null,
+        },
+      ]);
+    db.vendor.findMany.mockResolvedValueOnce([]);
+
+    const result = await service.list(boss, makeQuery({ sort }));
+    expect(result.items).toEqual([]);
+    expect(db.$queryRaw).toHaveBeenCalled();
   });
 });

@@ -1,0 +1,189 @@
+import type { Prisma } from '../generated/prisma/client.js';
+import { billablePage, containsPattern, type BillableRef } from './billable-page.js';
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const BOSS = { id: id(1), role: 'BOSS' as const };
+const MANAGER = { id: id(2), role: 'MANAGER' as const };
+const RECRUITER = { id: id(3), role: 'RECRUITER' as const };
+
+describe('containsPattern', () => {
+  it('wraps a simple string in wildcards', () => {
+    expect(containsPattern('software')).toBe('%software%');
+  });
+
+  it('escapes percentage signs', () => {
+    expect(containsPattern('100%')).toBe('%100\\%%');
+  });
+
+  it('escapes underscores', () => {
+    expect(containsPattern('john_doe')).toBe('%john\\_doe%');
+  });
+
+  it('escapes backslashes', () => {
+    expect(containsPattern('c:\\path')).toBe('%c:\\\\path%');
+  });
+
+  it('escapes mixed special characters', () => {
+    expect(containsPattern('10%_discount\\now')).toBe(
+      '%10\\%\\_discount\\\\now%',
+    );
+  });
+
+  it('handles empty query string', () => {
+    expect(containsPattern('')).toBe('%%');
+  });
+});
+
+describe('billablePage', () => {
+  let queryRaw: ReturnType<typeof vi.fn>;
+  let db: { $queryRaw: typeof queryRaw };
+
+  beforeEach(() => {
+    queryRaw = vi.fn();
+    db = { $queryRaw: queryRaw };
+  });
+
+  it('returns empty refs when count is zero and skips the data query', async () => {
+    queryRaw.mockResolvedValueOnce([{ total: 0 }]);
+
+    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
+      skip: 0,
+      take: 10,
+      today: '2026-10-24',
+    });
+
+    expect(result).toEqual({ refs: [], total: 0 });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('defaults to total 0 when count query returns empty array', async () => {
+    queryRaw.mockResolvedValueOnce([]);
+
+    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
+      skip: 0,
+      take: 10,
+      today: '2026-10-24',
+    });
+
+    expect(result).toEqual({ refs: [], total: 0 });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips data query when skip is greater than or equal to total', async () => {
+    queryRaw.mockResolvedValueOnce([{ total: 5 }]);
+
+    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
+      skip: 5,
+      take: 10,
+      today: '2026-10-24',
+    });
+
+    expect(result).toEqual({ refs: [], total: 5 });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+
+    queryRaw.mockResolvedValueOnce([{ total: 5 }]);
+    const beyondResult = await billablePage(
+      db as unknown as Prisma.TransactionClient,
+      BOSS,
+      {
+        skip: 10,
+        take: 10,
+        today: '2026-10-24',
+      },
+    );
+
+    expect(beyondResult).toEqual({ refs: [], total: 5 });
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('queries items when skip is less than total', async () => {
+    const mockRefs: BillableRef[] = [
+      { kind: 'JOINING', id: id(10) },
+      { kind: 'SELECTION', id: id(20) },
+    ];
+    queryRaw
+      .mockResolvedValueOnce([{ total: 25 }])
+      .mockResolvedValueOnce(mockRefs);
+
+    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
+      skip: 0,
+      take: 10,
+      today: '2026-10-24',
+    });
+
+    expect(result).toEqual({ refs: mockRefs, total: 25 });
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+
+    // In tagged template calls: args[1] is items Sql, args[2] is take, args[3] is skip
+    expect(queryRaw.mock.calls[1][2]).toBe(10); // take
+    expect(queryRaw.mock.calls[1][3]).toBe(0); // skip
+  });
+
+  it('paginates correctly on middle page with offset math', async () => {
+    const mockRefs: BillableRef[] = [{ kind: 'JOINING', id: id(11) }];
+    queryRaw
+      .mockResolvedValueOnce([{ total: 30 }])
+      .mockResolvedValueOnce(mockRefs);
+
+    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
+      skip: 20,
+      take: 10,
+      today: '2026-10-24',
+    });
+
+    expect(result).toEqual({ refs: mockRefs, total: 30 });
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+
+    expect(queryRaw.mock.calls[1][2]).toBe(10); // take
+    expect(queryRaw.mock.calls[1][3]).toBe(20); // skip
+  });
+
+  it('includes clientId and search q filter when provided', async () => {
+    queryRaw.mockResolvedValueOnce([{ total: 0 }]);
+
+    await billablePage(db as unknown as Prisma.TransactionClient, MANAGER, {
+      clientId: id(100),
+      q: 'Acme Corp_10%',
+      skip: 0,
+      take: 10,
+      today: '2026-10-24',
+    });
+
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    const itemsSql = queryRaw.mock.calls[0][1] as {
+      strings: readonly string[];
+      values: readonly unknown[];
+    };
+    expect(itemsSql.values).toContain(id(100));
+    expect(itemsSql.values).toContain('%Acme Corp\\_10\\%%');
+  });
+
+  it('applies client scope for MANAGER caller', async () => {
+    queryRaw.mockResolvedValueOnce([{ total: 0 }]);
+
+    await billablePage(db as unknown as Prisma.TransactionClient, MANAGER, {
+      skip: 0,
+      take: 10,
+      today: '2026-10-24',
+    });
+
+    const itemsSql = queryRaw.mock.calls[0][1] as {
+      strings: readonly string[];
+      values: readonly unknown[];
+    };
+    expect(itemsSql.values).toContain(MANAGER.id);
+  });
+
+  it('applies FALSE scope for RECRUITER caller', async () => {
+    queryRaw.mockResolvedValueOnce([{ total: 0 }]);
+
+    await billablePage(db as unknown as Prisma.TransactionClient, RECRUITER, {
+      skip: 0,
+      take: 10,
+      today: '2026-10-24',
+    });
+
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+});
