@@ -795,6 +795,78 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
     ).rejects.toThrow(new NotFoundException('A candidate was not found.'));
   });
+
+  it('refuses a selection when no fee is agreed anywhere', async () => {
+    const sub = selectedSubmission(5);
+    sub.requirement.feePaise = null;
+    sub.requirement.client.feePaise = null;
+    const prisma = raiseMock({ client, submissions: [sub] });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'No fee is agreed for Deepa 5. Set one on the requirement or the client first.',
+      ),
+    );
+  });
+
+  it('refuses a selection with a zero fee', async () => {
+    const sub = selectedSubmission(5, { fee: 0 });
+    const prisma = raiseMock({ client, submissions: [sub] });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(
+      new BadRequestException('The agreed fee for Deepa 5 is zero.'),
+    );
+  });
+
+  it('refuses a selection candidate placed with another client', async () => {
+    const sub = selectedSubmission(5);
+    sub.requirement.clientId = id(999);
+    const prisma = raiseMock({ client, submissions: [sub] });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'Deepa 5 was placed with another client. One invoice bills one client.',
+      ),
+    );
+  });
+
+  it('refuses a selection candidate still inside billing period', async () => {
+    const sub = selectedSubmission(5, {
+      selectedAt: '2026-10-10T05:00:00Z',
+    });
+    sub.requirement.client.billingDays = 30;
+    const prisma = raiseMock({ client, submissions: [sub] });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(/can be billed from/);
+  });
+
+  it('is 409 when the selection submission is already billed on a live invoice', async () => {
+    const sub = selectedSubmission(5);
+    sub.invoiceLines = [{ invoice: { code: 42 } }] as never;
+    const prisma = raiseMock({ client, submissions: [sub] });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(
+      new ConflictException('Deepa 5 is already billed on INV-0042.'),
+    );
+  });
+
+  it('is 409 when the selection joining is already billed on a live invoice', async () => {
+    const sub = selectedSubmission(5);
+    sub.joining = {
+      invoiceLines: [{ invoice: { code: 99 } }],
+    } as never;
+    const prisma = raiseMock({ client, submissions: [sub] });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(
+      new ConflictException('Deepa 5 is already billed on INV-0099.'),
+    );
+  });
 });
 
 describe('InvoicesService.raise: a lost race', () => {
@@ -1040,5 +1112,464 @@ describe('InvoicesService.void', () => {
       raiseService(second.prisma).void(ACCOUNTS, INVOICE, 'x', NOW),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(second.tx.invoiceVoid.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('InvoicesService.list', () => {
+  let findMany: ReturnType<typeof vi.fn>;
+  let count: ReturnType<typeof vi.fn>;
+  let aggregate: ReturnType<typeof vi.fn>;
+  let prisma: PrismaService;
+  let service: InvoicesService;
+
+  const summaryItem = {
+    id: id(100),
+    code: 42,
+    clientId: CLIENT,
+    clientName: 'Deepa Textiles',
+    invoiceDate: new Date('2026-10-01T00:00:00.000Z'),
+    dueDate: new Date('2026-10-31T00:00:00.000Z'),
+    subtotalPaise: 1_000_000,
+    cgstPaise: 90_000,
+    sgstPaise: 90_000,
+    igstPaise: 0,
+    totalPaise: 1_180_000,
+    settledPaise: 0,
+    status: 'ISSUED' as const,
+    createdAt: new Date('2026-10-01T05:00:00.000Z'),
+    _count: { lines: 1 },
+    lines: [{ candidateName: 'Deepa', requirementTitle: 'Telecaller' }],
+  };
+
+  beforeEach(() => {
+    findMany = vi.fn().mockResolvedValue([summaryItem]);
+    count = vi.fn().mockResolvedValue(1);
+    aggregate = vi.fn().mockResolvedValue({
+      _sum: { totalPaise: 1_180_000, settledPaise: 0 },
+    });
+    prisma = {
+      invoice: {
+        findMany,
+        count,
+        aggregate,
+        fields: {
+          totalPaise: 'totalPaise',
+          settledPaise: 'settledPaise',
+          invoiceDate: 'invoiceDate',
+          dueDate: 'dueDate',
+          code: 'code',
+          status: 'status',
+        },
+      },
+      $transaction: vi.fn((promises: unknown[]) => Promise.all(promises)),
+    } as unknown as PrismaService;
+    service = new InvoicesService(prisma);
+  });
+
+  it('returns formatted invoices and totals for default query', async () => {
+    const result = await service.list(ACCOUNTS, { page: 1, pageSize: 20 }, NOW);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      id: id(100),
+      code: 42,
+      subtotalPaise: 1_000_000,
+      totalPaise: 1_180_000,
+      standing: expect.any(String),
+      firstLine: { candidateName: 'Deepa', requirementTitle: 'Telecaller' },
+    });
+    expect(result.total).toBe(1);
+    expect(result.invoicedPaise).toBe(1_180_000);
+    expect(result.outstandingPaise).toBe(1_180_000);
+  });
+
+  it('filters by standing, clientId and outstanding', async () => {
+    await service.list(
+      ACCOUNTS,
+      {
+        page: 1,
+        pageSize: 10,
+        standing: 'OVERDUE',
+        clientId: CLIENT,
+        outstanding: true,
+      },
+      NOW,
+    );
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            { clientId: CLIENT },
+            expect.objectContaining({ status: 'ISSUED' }),
+            expect.objectContaining({ status: 'ISSUED', settledPaise: expect.anything() }),
+          ]),
+        },
+      }),
+    );
+  });
+
+  it('filters by date range from and to', async () => {
+    await service.list(
+      ACCOUNTS,
+      {
+        page: 1,
+        pageSize: 10,
+        from: '2026-10-01',
+        to: '2026-10-15',
+      },
+      NOW,
+    );
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            { invoiceDate: { gte: expect.any(Date) } },
+            { invoiceDate: { lte: expect.any(Date) } },
+          ]),
+        },
+      }),
+    );
+  });
+
+  it('filters by search q matching client or line details', async () => {
+    await service.list(
+      ACCOUNTS,
+      {
+        page: 1,
+        pageSize: 10,
+        q: 'Telecaller',
+      },
+      NOW,
+    );
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              OR: expect.arrayContaining([
+                { clientName: { contains: 'Telecaller', mode: 'insensitive' } },
+              ]),
+            }),
+          ]),
+        },
+      }),
+    );
+  });
+
+  it('filters by search q with invoice code', async () => {
+    await service.list(
+      ACCOUNTS,
+      {
+        page: 1,
+        pageSize: 10,
+        q: 'INV-0042',
+      },
+      NOW,
+    );
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              OR: expect.arrayContaining([{ code: 42 }]),
+            }),
+          ]),
+        },
+      }),
+    );
+  });
+});
+
+describe('InvoicesService.findOne', () => {
+  let findFirst: ReturnType<typeof vi.fn>;
+  let paymentAggregate: ReturnType<typeof vi.fn>;
+  let prisma: PrismaService;
+  let service: InvoicesService;
+
+  const detailItem = {
+    id: id(100),
+    code: 42,
+    clientId: CLIENT,
+    clientName: 'Deepa Textiles',
+    clientGstin: '27BBBBB1111B1Z5',
+    companyGstin: COMPANY_GSTIN,
+    interState: false,
+    invoiceDate: new Date('2026-10-01T00:00:00.000Z'),
+    dueDate: new Date('2026-10-31T00:00:00.000Z'),
+    subtotalPaise: 1_000_000,
+    gstRatePercent: 18,
+    cgstPaise: 90_000,
+    sgstPaise: 90_000,
+    igstPaise: 0,
+    totalPaise: 1_180_000,
+    settledPaise: 500_000,
+    status: 'ISSUED' as const,
+    notes: 'Payment within 30 days',
+    createdAt: new Date('2026-10-01T05:00:00.000Z'),
+    createdBy: { id: ME, name: 'Deepa' },
+    _count: { lines: 1 },
+    lines: [
+      {
+        id: id(200),
+        joiningId: id(1),
+        submissionId: null,
+        candidateName: 'Deepa',
+        requirementTitle: 'Telecaller',
+        joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+        selectedOn: null,
+        feePaise: 1_000_000,
+      },
+    ],
+    voided: null,
+  };
+
+  beforeEach(() => {
+    findFirst = vi.fn().mockResolvedValue(detailItem);
+    paymentAggregate = vi.fn().mockResolvedValue({
+      _sum: { amountPaise: 400_000, tdsPaise: 100_000 },
+    });
+    prisma = {
+      invoice: { findFirst },
+      payment: { aggregate: paymentAggregate },
+    } as unknown as PrismaService;
+    service = new InvoicesService(prisma);
+  });
+
+  it('returns invoice detail including line items and payment totals', async () => {
+    const result = await service.findOne(ACCOUNTS, id(100), NOW);
+    expect(result).toMatchObject({
+      id: id(100),
+      code: 42,
+      receivedPaise: 400_000,
+      tdsPaise: 100_000,
+      voided: null,
+      lines: [
+        expect.objectContaining({
+          candidateName: 'Deepa',
+          joiningDate: '2026-09-01',
+          feePaise: 1_000_000,
+        }),
+      ],
+    });
+  });
+
+  it('formats voided details when invoice is void', async () => {
+    findFirst.mockResolvedValueOnce({
+      ...detailItem,
+      status: 'VOID',
+      voided: {
+        reason: 'Wrong fee',
+        voidedBy: { id: ME, name: 'Deepa' },
+        createdAt: new Date('2026-10-05T12:00:00.000Z'),
+      },
+    });
+
+    const result = await service.findOne(ACCOUNTS, id(100), NOW);
+    expect(result.status).toBe('VOID');
+    expect(result.voided).toEqual({
+      reason: 'Wrong fee',
+      voidedBy: { id: ME, name: 'Deepa' },
+      voidedAt: '2026-10-05T12:00:00.000Z',
+    });
+  });
+
+  it('throws 404 when invoice is not found or out of scope', async () => {
+    findFirst.mockResolvedValueOnce(null);
+    await expect(service.findOne(ACCOUNTS, id(999), NOW)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+});
+
+describe('InvoicesService.billable', () => {
+  it('returns mapped billable joinings and selections', async () => {
+    const joiningRow = {
+      id: id(10),
+      submissionId: id(100),
+      joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      submission: {
+        candidate: { id: id(1), name: 'Candidate 1' },
+        requirement: {
+          id: id(2),
+          title: 'Dev',
+          feePaise: 500_000,
+          client: {
+            id: CLIENT,
+            name: 'Acme',
+            billingDays: 0,
+            gstin: '27BBBBB1111B1Z5',
+            feeModel: 'PER_JOINING' as const,
+            feePaise: 500_000,
+          },
+        },
+      },
+    };
+
+    const selectionRow = {
+      id: id(20),
+      candidate: { id: id(3), name: 'Candidate 2' },
+      requirement: {
+        id: id(4),
+        title: 'QA',
+        feePaise: 400_000,
+        client: {
+          id: CLIENT,
+          name: 'Acme',
+          billingDays: 0,
+          gstin: '27BBBBB1111B1Z5',
+          feeModel: 'PER_SELECTION' as const,
+          feePaise: 400_000,
+        },
+      },
+      stageChanges: [{ createdAt: new Date('2026-09-05T05:00:00.000Z') }],
+    };
+
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([{ total: 2 }])
+      .mockResolvedValueOnce([
+        { kind: 'JOINING', id: id(10) },
+        { kind: 'SELECTION', id: id(20) },
+      ]);
+
+    const tx = {
+      $queryRaw: queryRaw,
+      joining: { findMany: vi.fn().mockResolvedValue([joiningRow]) },
+      submission: { findMany: vi.fn().mockResolvedValue([selectionRow]) },
+    };
+
+    const prisma = {
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+
+    const service = new InvoicesService(prisma);
+    const result = await service.billable(
+      ACCOUNTS,
+      { page: 1, pageSize: 10 },
+      NOW,
+    );
+
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]).toMatchObject({
+      feeModel: 'PER_JOINING',
+      joiningId: id(10),
+      feePaise: 500_000,
+    });
+    expect(result.items[1]).toMatchObject({
+      feeModel: 'PER_SELECTION',
+      submissionId: id(20),
+      feePaise: 400_000,
+    });
+    expect(result.total).toBe(2);
+  });
+
+  it('marks blockedReason when fee is missing, zero, or client gstin is missing', async () => {
+    const unbillableJoining = {
+      id: id(30),
+      submissionId: id(130),
+      joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      submission: {
+        candidate: { id: id(31), name: 'Candidate 31' },
+        requirement: {
+          id: id(32),
+          title: 'Dev',
+          feePaise: null,
+          client: {
+            id: CLIENT,
+            name: 'NoFee Client',
+            billingDays: 0,
+            gstin: '27BBBBB1111B1Z5',
+            feeModel: 'PER_JOINING' as const,
+            feePaise: null,
+          },
+        },
+      },
+    };
+
+    const zeroFeeJoining = {
+      id: id(40),
+      submissionId: id(140),
+      joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      submission: {
+        candidate: { id: id(41), name: 'Candidate 41' },
+        requirement: {
+          id: id(42),
+          title: 'Dev',
+          feePaise: 0,
+          client: {
+            id: CLIENT,
+            name: 'ZeroFee Client',
+            billingDays: 0,
+            gstin: '27BBBBB1111B1Z5',
+            feeModel: 'PER_JOINING' as const,
+            feePaise: null,
+          },
+        },
+      },
+    };
+
+    const noGstinJoining = {
+      id: id(50),
+      submissionId: id(150),
+      joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      submission: {
+        candidate: { id: id(51), name: 'Candidate 51' },
+        requirement: {
+          id: id(52),
+          title: 'Dev',
+          feePaise: 100_000,
+          client: {
+            id: CLIENT,
+            name: 'NoGstin Client',
+            billingDays: 0,
+            gstin: null,
+            feeModel: 'PER_JOINING' as const,
+            feePaise: null,
+          },
+        },
+      },
+    };
+
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([{ total: 3 }])
+      .mockResolvedValueOnce([
+        { kind: 'JOINING', id: id(30) },
+        { kind: 'JOINING', id: id(40) },
+        { kind: 'JOINING', id: id(50) },
+      ]);
+
+    const tx = {
+      $queryRaw: queryRaw,
+      joining: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([unbillableJoining, zeroFeeJoining, noGstinJoining]),
+      },
+      submission: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+
+    const prisma = {
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+
+    const service = new InvoicesService(prisma);
+    const result = await service.billable(
+      ACCOUNTS,
+      { page: 1, pageSize: 10 },
+      NOW,
+    );
+
+    expect(result.items).toHaveLength(3);
+    expect(result.items[0].blockedReason).toBe(
+      'No fee is agreed. Set one on the requirement or the client.',
+    );
+    expect(result.items[1].blockedReason).toBe('The agreed fee is zero.');
+    expect(result.items[2].blockedReason).toBe(
+      "Add NoGstin Client's GSTIN on the client.",
+    );
   });
 });

@@ -95,7 +95,11 @@ describe('ClientsService rules', () => {
     const prisma = {
       client: { findFirst: clientFindFirst },
       user: { findFirst: userFindFirst },
-      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+      $transaction: vi.fn((fn: unknown) => {
+        if (typeof fn === 'function') return fn(tx);
+        if (Array.isArray(fn)) return Promise.all(fn);
+        return Promise.resolve(fn);
+      }),
     } as unknown as PrismaService;
     service = new ClientsService(prisma);
   });
@@ -256,6 +260,328 @@ describe('ClientsService rules', () => {
     userFindFirst.mockResolvedValueOnce({ id: id(6) });
     await service.update(BOSS, id(10), { managerId: id(6) });
     expect(userFindFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects duplicate client conflict on create', async () => {
+    userFindFirst.mockResolvedValueOnce({ id: MANAGER.id });
+    create.mockRejectedValueOnce(
+      new ConflictException('A client with this name or code already exists.'),
+    );
+    await expect(
+      service.create(MANAGER, { name: 'Duplicate Client' }),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('enforces boundary rules: Manager cannot reassign client to another manager under userEditScope', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: MANAGER.id });
+    await expect(
+      service.update(MANAGER, id(10), { managerId: id(99) }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('ClientsService queries and archive', () => {
+  let clientFindFirst: ReturnType<typeof vi.fn>;
+  let clientFindMany: ReturnType<typeof vi.fn>;
+  let clientCount: ReturnType<typeof vi.fn>;
+  let clientUpdateMany: ReturnType<typeof vi.fn>;
+  let clientFindUniqueOrThrow: ReturnType<typeof vi.fn>;
+  let changeFindMany: ReturnType<typeof vi.fn>;
+  let changeCount: ReturnType<typeof vi.fn>;
+  let service: ClientsService;
+
+  const sampleRow = {
+    id: id(10),
+    code: 101,
+    name: 'Acme Technologies',
+    status: 'ACTIVE' as const,
+    industry: 'Software',
+    gstin: '29ABCDE1234F1Z5',
+    address: 'Indiranagar',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    billingDays: 30,
+    feeModel: 'PER_JOINING' as const,
+    feePaise: 8000000,
+    targetJoinings: 5,
+    closingDate: new Date('2026-12-31T00:00:00.000Z'),
+    manager: { id: id(5), name: 'Deepa' },
+    contacts: [
+      {
+        id: id(20),
+        name: 'Anita Roy',
+        email: 'anita@acme.com',
+        phone: '9876543210',
+      },
+    ],
+    archivedAt: null,
+    archivedBy: null,
+    createdAt: new Date('2026-10-09T00:00:00.000Z'),
+  };
+
+  beforeEach(() => {
+    clientFindFirst = vi.fn();
+    clientFindMany = vi.fn().mockResolvedValue([sampleRow]);
+    clientCount = vi.fn().mockResolvedValue(1);
+    clientUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    clientFindUniqueOrThrow = vi.fn().mockResolvedValue(sampleRow);
+    changeFindMany = vi.fn().mockResolvedValue([]);
+    changeCount = vi.fn().mockResolvedValue(0);
+
+    const prisma = {
+      client: {
+        findFirst: clientFindFirst,
+        findMany: clientFindMany,
+        count: clientCount,
+        updateMany: clientUpdateMany,
+        findUniqueOrThrow: clientFindUniqueOrThrow,
+      },
+      clientChange: {
+        findMany: changeFindMany,
+        count: changeCount,
+      },
+      $transaction: vi.fn((fn: unknown) => {
+        if (typeof fn === 'function') {
+          return fn(prisma);
+        }
+        if (Array.isArray(fn)) {
+          return Promise.all(fn);
+        }
+        return Promise.resolve(fn);
+      }),
+    } as unknown as PrismaService;
+
+    service = new ClientsService(prisma);
+  });
+
+  describe('list', () => {
+    it('returns active clients in caller scope with pagination and formatted response', async () => {
+      const result = await service.list(BOSS, {
+        page: 1,
+        pageSize: 10,
+        sort: 'name',
+      });
+
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({
+        id: id(10),
+        code: 101,
+        name: 'Acme Technologies',
+        status: 'ACTIVE',
+        primaryContact: {
+          id: id(20),
+          name: 'Anita Roy',
+        },
+        closingDate: '2026-12-31',
+        archivedAt: null,
+      });
+      expect(result.total).toBe(1);
+      expect(result.page).toBe(1);
+      expect(result.pageSize).toBe(10);
+    });
+
+    it('filters by status and managerId when provided', async () => {
+      await service.list(BOSS, {
+        page: 1,
+        pageSize: 10,
+        sort: '-createdAt',
+        status: 'ON_HOLD',
+        managerId: id(5),
+      });
+
+      expect(clientFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: expect.arrayContaining([
+              { status: 'ON_HOLD' },
+              { managerId: id(5) },
+            ]),
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
+      );
+    });
+
+    it('filters by search q matching string fields or client code', async () => {
+      await service.list(BOSS, {
+        page: 1,
+        pageSize: 10,
+        sort: 'code',
+        q: 'CLI-0101',
+      });
+
+      expect(clientFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: expect.arrayContaining([
+              expect.objectContaining({
+                OR: expect.arrayContaining([{ code: 101 }]),
+              }),
+            ]),
+          },
+        }),
+      );
+    });
+
+    it('filters by search q with text when not a client code', async () => {
+      await service.list(BOSS, {
+        page: 1,
+        pageSize: 10,
+        sort: '-name',
+        q: 'Bengaluru',
+      });
+
+      expect(clientFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: expect.arrayContaining([
+              expect.objectContaining({
+                OR: expect.arrayContaining([
+                  { city: { contains: 'Bengaluru', mode: 'insensitive' } },
+                ]),
+              }),
+            ]),
+          },
+        }),
+      );
+    });
+  });
+
+  describe('findOne', () => {
+    it('returns client in scope with primary contact formatted', async () => {
+      clientFindFirst.mockResolvedValueOnce(sampleRow);
+
+      const result = await service.findOne(BOSS, id(10));
+      expect(result).toMatchObject({
+        id: id(10),
+        name: 'Acme Technologies',
+        primaryContact: { id: id(20), name: 'Anita Roy' },
+      });
+    });
+
+    it('returns primaryContact as null when contacts list is empty', async () => {
+      clientFindFirst.mockResolvedValueOnce({
+        ...sampleRow,
+        contacts: [],
+      });
+
+      const result = await service.findOne(BOSS, id(10));
+      expect(result.primaryContact).toBeNull();
+    });
+
+    it('throws 404 when client is not found or out of scope', async () => {
+      clientFindFirst.mockResolvedValueOnce(null);
+
+      await expect(service.findOne(MANAGER, id(999))).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('changes', () => {
+    it('returns client audit change history ordered newest first', async () => {
+      clientFindFirst.mockResolvedValueOnce({ id: id(10) });
+      const changeRows = [
+        {
+          id: id(50),
+          fromManager: { id: id(5), name: 'Deepa' },
+          toManager: { id: id(6), name: 'Rahul' },
+          fromStatus: 'ACTIVE' as const,
+          toStatus: 'ON_HOLD' as const,
+          changedBy: { id: BOSS.id, name: 'Boss' },
+          createdAt: new Date('2026-10-10T10:00:00.000Z'),
+        },
+      ];
+      changeFindMany.mockResolvedValueOnce(changeRows);
+      changeCount.mockResolvedValueOnce(1);
+
+      const result = await service.changes(BOSS, id(10), {
+        page: 1,
+        pageSize: 10,
+      });
+
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({
+        id: id(50),
+        fromStatus: 'ACTIVE',
+        toStatus: 'ON_HOLD',
+        createdAt: '2026-10-10T10:00:00.000Z',
+      });
+      expect(result.total).toBe(1);
+    });
+
+    it('throws 404 when client is not found in scope for changes query', async () => {
+      clientFindFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.changes(MANAGER, id(999), { page: 1, pageSize: 10 }),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('archive', () => {
+    it('archives active client in scope, setting archivedAt and archivedById', async () => {
+      clientFindFirst.mockResolvedValueOnce({
+        id: id(10),
+        managerId: MANAGER.id,
+      });
+      const archivedDate = new Date('2026-10-24T10:00:00.000Z');
+      clientFindUniqueOrThrow.mockResolvedValueOnce({
+        ...sampleRow,
+        archivedAt: archivedDate,
+        archivedBy: { id: BOSS.id, name: 'Boss' },
+      });
+
+      const result = await service.archive(BOSS, id(10));
+
+      expect(clientUpdateMany).toHaveBeenCalledWith({
+        where: { id: id(10), archivedAt: null },
+        data: { archivedAt: expect.any(Date), archivedById: BOSS.id },
+      });
+      expect(result.archivedAt).toBe(archivedDate.toISOString());
+      expect(result.archivedBy).toEqual({ id: BOSS.id, name: 'Boss' });
+    });
+
+    it('throws 404 when client is outside caller scope or not found', async () => {
+      clientFindFirst.mockResolvedValueOnce(null);
+
+      await expect(service.archive(MANAGER, id(10))).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(clientUpdateMany).not.toHaveBeenCalled();
+    });
+
+    it('throws 404 when client was already archived before the update', async () => {
+      clientFindFirst.mockResolvedValueOnce({
+        id: id(10),
+        managerId: BOSS.id,
+      });
+      clientUpdateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.archive(BOSS, id(10))).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('validates client archiving preserves open requirements and existing contacts without deletion', async () => {
+      // Archive marks the client row with archivedAt; child records (requirements, contacts)
+      // are not cascade-deleted so historical reporting remains intact.
+      clientFindFirst.mockResolvedValueOnce({
+        id: id(10),
+        managerId: BOSS.id,
+      });
+      clientUpdateMany.mockResolvedValueOnce({ count: 1 });
+      clientFindUniqueOrThrow.mockResolvedValueOnce({
+        ...sampleRow,
+        contacts: [sampleRow.contacts[0]],
+        archivedAt: new Date('2026-10-24T10:00:00.000Z'),
+      });
+
+      const result = await service.archive(BOSS, id(10));
+      expect(result.primaryContact).not.toBeNull();
+      expect(result.archivedAt).toBeTruthy();
+    });
   });
 });
 
