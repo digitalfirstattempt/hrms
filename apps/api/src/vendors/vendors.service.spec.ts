@@ -5,12 +5,18 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { MANAGEMENT_ROLES } from '@fa/shared';
+import { VENDOR_LOGIN_IS_STAFF_EMAIL } from '../auth/login-identity.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery } from './dto/list-vendors.query.js';
 import {
+  LOGIN_EMAIL_TAKEN,
+  LOGIN_EXISTS,
+  NO_LOGIN,
   ownerIdFor,
   parseVendorCode,
+  vendorListSql,
   VendorsService,
 } from './vendors.service.js';
 
@@ -28,9 +34,15 @@ const row = {
   contactEmail: null,
   gstin: null,
   payoutTerms: null,
+  replacementDays: 90,
+  agreementFileName: null,
+  agreementMimeType: null,
+  agreementSizeBytes: null,
+  agreementUploadedAt: null,
   status: 'ACTIVE' as const,
   owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' as const },
   _count: { candidates: 3 },
+  login: null,
   createdAt: new Date('2026-10-10T12:30:00.000Z'),
   archivedAt: null,
 };
@@ -67,6 +79,27 @@ describe('ownerIdFor', () => {
   });
 });
 
+describe('vendorListSql', () => {
+  it('builds SQL filters for scope, status, ownerId, and search queries', () => {
+    const sql1 = vendorListSql(boss, {
+      status: 'ACTIVE',
+      ownerId: 'mgr-1',
+      q: 'VEN-0005',
+    });
+    expect(sql1.sql).toContain('"status"::text =');
+    expect(sql1.sql).toContain('"ownerId" =');
+    expect(sql1.sql).toContain('"code" =');
+
+    const sql2 = vendorListSql(manager, {
+      q: '+91 98765-43210',
+    });
+    expect(sql2.sql).toContain('"contactPhone" LIKE');
+
+    const sql3 = vendorListSql(boss, {});
+    expect(sql3.sql).toContain('"archivedAt" IS NULL');
+  });
+});
+
 describe('VendorsService', () => {
   const vendor = {
     findMany: vi.fn(),
@@ -78,11 +111,17 @@ describe('VendorsService', () => {
     findUniqueOrThrow: vi.fn(),
   };
   const user = { findFirst: vi.fn() };
+  const vendorUser = {
+    findFirst: vi.fn(),
+    create: vi.fn(),
+    updateMany: vi.fn(),
+  };
   const queryRaw = vi.fn();
   const tx = { vendor, $queryRaw: queryRaw };
   const prisma = {
     vendor,
     user,
+    vendorUser,
     // The array form (list: findMany + count) and the callback form (update: lock, then write).
     $transaction: vi.fn((arg: unknown[] | ((t: typeof tx) => unknown)) =>
       typeof arg === 'function' ? arg(tx) : Promise.all(arg),
@@ -144,6 +183,9 @@ describe('VendorsService', () => {
     await service.list(boss, query({ q: 'Deepa' }));
     const text = vendor.findMany.mock.calls[1][0].where.AND[2].OR;
     expect(JSON.stringify(text)).not.toContain('contactPhone');
+    await service.list(boss, query({ q: 'VEN-0007' }));
+    const codeMatch = vendor.findMany.mock.calls[2][0].where.AND[2].OR;
+    expect(codeMatch).toContainEqual({ code: 7 });
   });
 
   it('a record outside the scope is a 404, for reads and for writes', async () => {
@@ -270,6 +312,310 @@ describe('VendorsService', () => {
     expect(vendor.create.mock.calls[0][0].data).toMatchObject({
       ownerId: manager.id,
       createdById: manager.id,
+    });
+  });
+
+  describe('createLogin', () => {
+    const loginDto = {
+      email: 'vendor@agency.example',
+      password: 'password123',
+    };
+
+    it('refuses to create login if vendor is not found or out of scope (404)', async () => {
+      vendor.findFirst.mockResolvedValue(null);
+      await expect(
+        service.createLogin(manager, 'v-missing', loginDto),
+      ).rejects.toThrow(NotFoundException);
+      expect(vendorUser.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses to use a staff email for vendor login with 409', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      // user.findFirst finds a staff member with this email
+      user.findFirst.mockResolvedValue({ id: 'staff-1' });
+
+      await expect(
+        service.createLogin(manager, 'v-1', loginDto),
+      ).rejects.toThrow(
+        new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL),
+      );
+      expect(vendorUser.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses if the vendor already has a portal login (409)', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      user.findFirst.mockResolvedValue(null); // not a staff email
+      vendorUser.findFirst.mockResolvedValue({ vendorId: 'v-1' }); // existing login for this vendor
+
+      await expect(
+        service.createLogin(manager, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(LOGIN_EXISTS));
+      expect(vendorUser.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses if the email is already used by another vendor (409)', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      user.findFirst.mockResolvedValue(null);
+      vendorUser.findFirst.mockResolvedValue({ vendorId: 'v-other' }); // email taken by another vendor
+
+      await expect(
+        service.createLogin(manager, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(LOGIN_EMAIL_TAKEN));
+      expect(vendorUser.create).not.toHaveBeenCalled();
+    });
+
+    it('creates vendor login and returns findOne response on success', async () => {
+      vendor.findFirst
+        .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }) // editable()
+        .mockResolvedValueOnce({
+          ...row,
+          login: {
+            email: 'vendor@agency.example',
+            createdAt: new Date('2026-10-15T10:00:00Z'),
+          },
+        }); // findOne()
+      user.findFirst.mockResolvedValue(null);
+      vendorUser.findFirst.mockResolvedValue(null);
+      vendorUser.create.mockResolvedValue({ id: 'vu-1' });
+
+      const res = await service.createLogin(manager, 'v-1', loginDto);
+
+      expect(vendorUser.create).toHaveBeenCalledWith({
+        data: {
+          vendorId: 'v-1',
+          email: 'vendor@agency.example',
+          passwordHash: expect.any(String),
+          createdById: manager.id,
+        },
+        select: { id: true },
+      });
+      expect(res.login).toEqual({
+        email: 'vendor@agency.example',
+        createdAt: '2026-10-15T10:00:00.000Z',
+      });
+    });
+
+    it('handles unique constraint race condition when vendor login is taken (409)', async () => {
+      vendor.findFirst
+        .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }); // editable()
+      user.findFirst.mockResolvedValue(null);
+      vendorUser.findFirst
+        .mockResolvedValueOnce(null) // pre-check passes
+        .mockResolvedValueOnce({ id: 'vu-existing' }); // race check finds vendor login taken
+
+      const p2002Error = new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint violation',
+        { code: 'P2002', clientVersion: '5.x' },
+      );
+      vendorUser.create.mockRejectedValue(p2002Error);
+
+      await expect(
+        service.createLogin(manager, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(LOGIN_EXISTS));
+    });
+
+    it('handles unique constraint race condition when email is taken by another vendor (409)', async () => {
+      vendor.findFirst
+        .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }); // editable()
+      user.findFirst.mockResolvedValue(null);
+      vendorUser.findFirst
+        .mockResolvedValueOnce(null) // pre-check passes
+        .mockResolvedValueOnce(null); // race check does NOT find vendor login for this id -> email taken
+
+      const p2002Error = new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint violation',
+        { code: 'P2002', clientVersion: '5.x' },
+      );
+      vendorUser.create.mockRejectedValue(p2002Error);
+
+      await expect(
+        service.createLogin(manager, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(LOGIN_EMAIL_TAKEN));
+    });
+
+    it('rethrows non-unique database errors on vendorUser create', async () => {
+      vendor.findFirst
+        .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }); // editable()
+      user.findFirst.mockResolvedValue(null);
+      vendorUser.findFirst.mockResolvedValue(null);
+      vendorUser.create.mockRejectedValue(new Error('Database disk error'));
+
+      await expect(
+        service.createLogin(manager, 'v-1', loginDto),
+      ).rejects.toThrow('Database disk error');
+    });
+  });
+
+  describe('resetLogin', () => {
+    const resetDto = { password: 'newPassword456' };
+
+    it('refuses reset if vendor is not found or out of scope (404)', async () => {
+      vendor.findFirst.mockResolvedValue(null);
+      await expect(
+        service.resetLogin(manager, 'v-missing', resetDto),
+      ).rejects.toThrow(NotFoundException);
+      expect(vendorUser.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses reset if vendor has no login yet (404)', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      vendorUser.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.resetLogin(manager, 'v-1', resetDto),
+      ).rejects.toThrow(new NotFoundException(NO_LOGIN));
+    });
+
+    it('successfully resets password and returns refreshed vendor', async () => {
+      vendor.findFirst
+        .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }) // editable()
+        .mockResolvedValueOnce({
+          ...row,
+          login: {
+            email: 'vendor@agency.example',
+            createdAt: new Date('2026-10-15T10:00:00Z'),
+          },
+        }); // findOne()
+      vendorUser.updateMany.mockResolvedValue({ count: 1 });
+
+      const res = await service.resetLogin(manager, 'v-1', resetDto);
+
+      expect(vendorUser.updateMany).toHaveBeenCalledWith({
+        where: { vendorId: 'v-1' },
+        data: { passwordHash: expect.any(String) },
+      });
+      expect(res.login?.email).toBe('vendor@agency.example');
+    });
+  });
+
+  describe('suspension, archiving, and active placements', () => {
+    it('suspends vendor by updating status to INACTIVE or ON_HOLD with active placements', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      queryRaw.mockResolvedValue([{ ownerId: manager.id }]);
+
+      const suspendedRow = {
+        ...row,
+        status: 'INACTIVE' as const,
+        _count: { candidates: 7 }, // 7 active candidates / placements
+      };
+      vendor.update.mockResolvedValue(suspendedRow);
+
+      const res = await service.update(manager, 'v-1', {
+        status: 'INACTIVE',
+      });
+
+      expect(res.status).toBe('INACTIVE');
+      expect(res.candidatesCount).toBe(7);
+      expect(vendor.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'v-1' },
+          data: expect.objectContaining({ status: 'INACTIVE' }),
+        }),
+      );
+    });
+
+    it('sets vendor on hold (ON_HOLD) while keeping active placements', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      queryRaw.mockResolvedValue([{ ownerId: manager.id }]);
+
+      const onHoldRow = {
+        ...row,
+        status: 'ON_HOLD' as const,
+        _count: { candidates: 12 },
+      };
+      vendor.update.mockResolvedValue(onHoldRow);
+
+      const res = await service.update(manager, 'v-1', {
+        status: 'ON_HOLD',
+      });
+
+      expect(res.status).toBe('ON_HOLD');
+      expect(res.candidatesCount).toBe(12);
+    });
+
+    it('archives an active vendor with active placements, preserving candidates', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      vendor.updateMany.mockResolvedValue({ count: 1 });
+
+      const archivedRow = {
+        ...row,
+        archivedAt: new Date('2026-10-23T15:00:00Z'),
+        _count: { candidates: 15 },
+      };
+      vendor.findUniqueOrThrow.mockResolvedValue(archivedRow);
+
+      const res = await service.archive(manager, 'v-1');
+
+      expect(res.id).toBe('v-1');
+      expect(res.candidatesCount).toBe(15);
+      expect(res.archivedAt).toBe('2026-10-23T15:00:00.000Z');
+      expect(vendor.updateMany).toHaveBeenCalledWith({
+        where: { id: 'v-1', archivedAt: null },
+        data: { archivedAt: expect.any(Date) },
+      });
+    });
+  });
+
+  describe('duplicate PAN / GSTIN / business registration conflicts and filters', () => {
+    it('filters vendor list by GSTIN query', async () => {
+      vendor.findMany.mockResolvedValue([]);
+      vendor.count.mockResolvedValue(0);
+
+      await service.list(boss, query({ q: '27AAPFU0939F1ZV' }));
+
+      const orFilters = vendor.findMany.mock.calls[0][0].where.AND[2].OR;
+      expect(orFilters).toContainEqual({
+        gstin: { contains: '27AAPFU0939F1ZV', mode: 'insensitive' },
+      });
+    });
+
+    it('filters vendor list by status and ownerId', async () => {
+      vendor.findMany.mockResolvedValue([]);
+      vendor.count.mockResolvedValue(0);
+
+      await service.list(
+        boss,
+        query({ status: 'INACTIVE', ownerId: manager.id }),
+      );
+
+      const andFilters = vendor.findMany.mock.calls[0][0].where.AND;
+      expect(andFilters).toContainEqual({ status: 'INACTIVE' });
+      expect(andFilters).toContainEqual({ ownerId: manager.id });
+    });
+
+    it('toResponse maps valid signed agreement details', async () => {
+      const rowWithAgreement = {
+        ...row,
+        agreementFileName: 'signed_contract.pdf',
+        agreementMimeType: 'application/pdf',
+        agreementSizeBytes: 102400,
+        agreementUploadedAt: new Date('2026-10-12T12:00:00Z'),
+      };
+      vendor.findFirst.mockResolvedValue(rowWithAgreement);
+
+      const res = await service.findOne(manager, 'v-1');
+
+      expect(res.agreement).toEqual({
+        fileName: 'signed_contract.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 102400,
+        uploadedAt: '2026-10-12T12:00:00.000Z',
+      });
+    });
+
+    it('toResponse throws error when stored agreement MIME type is unknown', async () => {
+      const rowWithBadMime = {
+        ...row,
+        agreementFileName: 'contract.exe',
+        agreementMimeType: 'application/octet-stream',
+        agreementSizeBytes: 500,
+        agreementUploadedAt: new Date(),
+      };
+      vendor.findFirst.mockResolvedValue(rowWithBadMime);
+
+      await expect(service.findOne(manager, 'v-1')).rejects.toThrow(
+        'Vendor v-1 has an unknown agreement type.',
+      );
     });
   });
 });
