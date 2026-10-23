@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ATTENDANCE_STATUS_LABEL, ATTENDANCE_STATUSES, isAttendanceLead, LEAVE_STATUS_LABEL, LEAVE_STATUSES } from "./attendance.js";
+import { ATTENDANCE_STATUS_LABEL, ATTENDANCE_STATUSES, canManageLeavePolicy, isAttendanceLead, LEAVE_STATUS_LABEL, LEAVE_STATUSES } from "./attendance.js";
 import { ROLES } from "./roles.js";
 
 describe("isAttendanceLead", () => {
@@ -12,5 +12,15 @@ describe("labels", () => {
   it("label every attendance and leave status", () => {
     expect(Object.keys(ATTENDANCE_STATUS_LABEL)).toEqual([...ATTENDANCE_STATUSES]);
     expect(Object.keys(LEAVE_STATUS_LABEL)).toEqual([...LEAVE_STATUSES]);
+  });
+});
+
+describe("canManageLeavePolicy", () => {
+  it("allows only BOSS to manage leave policy", () => {
+    expect(canManageLeavePolicy("BOSS")).toBe(true);
+    expect(canManageLeavePolicy("MANAGER")).toBe(false);
+    expect(canManageLeavePolicy("TL")).toBe(false);
+    expect(canManageLeavePolicy("RECRUITER")).toBe(false);
+    expect(canManageLeavePolicy("ACCOUNTS")).toBe(false);
   });
 });
