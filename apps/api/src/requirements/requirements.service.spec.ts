@@ -488,4 +488,237 @@ describe('RequirementsService rules', () => {
     ).rejects.toThrow(NotFoundException);
     expect(prisma.requirementAssignmentChange.create).not.toHaveBeenCalled();
   });
+
+  describe('recruiter reassignment and assignment error branches', () => {
+    it('loses a race with another assign for the same person (P2002 -> 409)', async () => {
+      editable();
+      prisma.user.findFirst.mockResolvedValueOnce({ id: id(5) });
+      prisma.requirementAssignment.findFirst.mockResolvedValueOnce(null);
+      prisma.requirementAssignment.create.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: '7.10.0',
+        }),
+      );
+      await expect(
+        service.assign(caller('TL'), id(20), { userId: id(5) }),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.requirementAssignmentChange.create).not.toHaveBeenCalled();
+    });
+
+    it('rethrows unexpected database error during assign', async () => {
+      editable();
+      prisma.user.findFirst.mockResolvedValueOnce({ id: id(5) });
+      prisma.requirementAssignment.findFirst.mockResolvedValueOnce(null);
+      const dbErr = new Error('database connection reset');
+      prisma.requirementAssignment.create.mockRejectedValueOnce(dbErr);
+      await expect(
+        service.assign(caller('TL'), id(20), { userId: id(5) }),
+      ).rejects.toThrow(dbErr);
+    });
+
+    it('refuses unassign if caller cannot edit requirement (archived or out of scope)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.unassign(caller('TL'), id(20), id(5)),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.requirementAssignment.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('gives specific notAssignable message for Manager and Boss roles', async () => {
+      editable();
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(
+        service.assign(caller('MANAGER'), id(20), { userId: id(5) }),
+      ).rejects.toThrow(
+        new BadRequestException('Choose an active team lead or recruiter from your own team.'),
+      );
+
+      editable();
+      await expect(
+        service.assign(caller('BOSS'), id(20), { userId: id(5) }),
+      ).rejects.toThrow(
+        new BadRequestException('Choose an active team lead or recruiter.'),
+      );
+    });
+
+    it('maps assignments and supports assigneeId filter in list', async () => {
+      prisma.requirement.findMany.mockResolvedValueOnce([
+        {
+          ...row,
+          assignments: [
+            {
+              user: { id: id(5), name: 'Recruiter' },
+              assignedBy: { id: id(1), name: 'Manager' },
+              createdAt: new Date('2026-10-10T10:00:00Z'),
+            },
+          ],
+        },
+      ]);
+      const res = await service.list(caller('BOSS'), {
+        page: 1,
+        pageSize: 20,
+        assigneeId: id(5),
+      });
+      expect(res.items[0].assignments).toEqual([
+        {
+          user: { id: id(5), name: 'Recruiter' },
+          assignedBy: { id: id(1), name: 'Manager' },
+          assignedAt: '2026-10-10T10:00:00.000Z',
+        },
+      ]);
+      expect(prisma.requirement.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            AND: expect.arrayContaining([
+              { assignments: { some: { userId: id(5) } } },
+            ]),
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('requirement status cascades and change tracking', () => {
+    it('logs status transition from OPEN to CLOSED when closing requirement', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { status: 'OPEN', openings: 2, priority: 'MEDIUM', feePaise: 10000 },
+      ]);
+      prisma.requirement.update.mockResolvedValueOnce({
+        status: 'CLOSED',
+        openings: 2,
+        priority: 'MEDIUM',
+        feePaise: 10000,
+      });
+
+      await service.update(caller('MANAGER'), id(20), { status: 'CLOSED' });
+
+      expect(prisma.requirementChange.create).toHaveBeenCalledWith({
+        data: {
+          requirementId: id(20),
+          fromStatus: 'OPEN',
+          toStatus: 'CLOSED',
+          fromOpenings: 2,
+          toOpenings: 2,
+          fromPriority: 'MEDIUM',
+          toPriority: 'MEDIUM',
+          fromFeePaise: 10000,
+          toFeePaise: 10000,
+          changedById: id(1),
+        },
+      });
+    });
+
+    it('does not log change when status, openings, priority, and fee are unchanged', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { status: 'OPEN', openings: 2, priority: 'MEDIUM', feePaise: 10000 },
+      ]);
+      prisma.requirement.update.mockResolvedValueOnce({
+        status: 'OPEN',
+        openings: 2,
+        priority: 'MEDIUM',
+        feePaise: 10000,
+      });
+
+      await service.update(caller('MANAGER'), id(20), { title: 'Updated title only' });
+
+      expect(prisma.requirementChange.create).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException on update if requirement locked row is not found (archived concurrently)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(
+        service.update(caller('MANAGER'), id(20), { status: 'CLOSED' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.requirement.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('assignmentChanges and changes history', () => {
+    it('assignmentChanges throws 404 when requirement not in scope', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.assignmentChanges(caller('RECRUITER'), id(20), { page: 1, pageSize: 20 }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('assignmentChanges returns paginated trail with ISO dates', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.requirementAssignmentChange.findMany = vi.fn().mockResolvedValueOnce([
+        {
+          id: id(100),
+          action: 'ASSIGNED',
+          user: { id: id(5), name: 'Recruiter' },
+          changedBy: { id: id(1), name: 'TL' },
+          createdAt: new Date('2026-10-10T12:00:00Z'),
+        },
+      ]);
+      prisma.requirementAssignmentChange.count = vi.fn().mockResolvedValueOnce(1);
+
+      const res = await service.assignmentChanges(caller('TL'), id(20), {
+        page: 1,
+        pageSize: 20,
+      });
+
+      expect(res.total).toBe(1);
+      expect(res.items[0]).toEqual({
+        id: id(100),
+        action: 'ASSIGNED',
+        user: { id: id(5), name: 'Recruiter' },
+        changedBy: { id: id(1), name: 'TL' },
+        createdAt: '2026-10-10T12:00:00.000Z',
+      });
+    });
+
+    it('changes throws 404 when requirement not in scope', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.changes(caller('MANAGER'), id(20), { page: 1, pageSize: 20 }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('changes returns paginated requirement field changes with ISO dates', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.requirementChange.findMany = vi.fn().mockResolvedValueOnce([
+        {
+          id: id(200),
+          fromStatus: 'OPEN',
+          toStatus: 'CLOSED',
+          fromOpenings: 2,
+          toOpenings: 0,
+          fromPriority: 'HIGH',
+          toPriority: 'LOW',
+          fromFeePaise: 50000,
+          toFeePaise: 0,
+          changedBy: { id: id(1), name: 'Boss' },
+          createdAt: new Date('2026-10-10T14:00:00Z'),
+        },
+      ]);
+      prisma.requirementChange.count = vi.fn().mockResolvedValueOnce(1);
+
+      const res = await service.changes(caller('BOSS'), id(20), {
+        page: 1,
+        pageSize: 20,
+      });
+
+      expect(res.total).toBe(1);
+      expect(res.items[0]).toEqual({
+        id: id(200),
+        fromStatus: 'OPEN',
+        toStatus: 'CLOSED',
+        fromOpenings: 2,
+        toOpenings: 0,
+        fromPriority: 'HIGH',
+        toPriority: 'LOW',
+        fromFeePaise: 50000,
+        toFeePaise: 0,
+        changedBy: { id: id(1), name: 'Boss' },
+        createdAt: '2026-10-10T14:00:00.000Z',
+      });
+    });
+  });
 });
