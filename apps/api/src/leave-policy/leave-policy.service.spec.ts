@@ -67,9 +67,18 @@ function setup(
     leavePolicyChange: { create: vi.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    $transaction: vi.fn((arg: unknown) =>
+      Array.isArray(arg) ? Promise.all(arg) : (arg as (t: typeof tx) => unknown)(tx),
+    ),
     leavePolicy: tx.leavePolicy,
-    holiday: { findMany: vi.fn().mockResolvedValue([]) },
+    leaveType: {
+      findMany: vi.fn().mockResolvedValue([casual]),
+      count: vi.fn().mockResolvedValue(1),
+    },
+    holiday: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
   };
   return {
     service: new LeavePolicyService(prisma as unknown as PrismaService),
@@ -149,9 +158,115 @@ describe('LeavePolicyService leave types', () => {
       service.updateType(OWNER, TYPE, { active: false }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it('refuses an update with a name taken by another type (409)', async () => {
+    const { service } = setup({ type: casual, nameTaken: true });
+    await expect(
+      service.updateType(OWNER, TYPE, { name: 'Taken' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('allows removing yearly allowance cap by setting null', async () => {
+    const { service, tx } = setup({ type: casual });
+    await service.updateType(OWNER, TYPE, { yearlyAllowanceDays: null });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      yearlyAllowanceDays: null,
+    });
+  });
+
+  it('creates an uncapped paid leave type with null allowance', async () => {
+    const { service, tx } = setup();
+    const created = await service.createType(OWNER, {
+      name: 'Maternity',
+      paid: true,
+      yearlyAllowanceDays: null,
+    });
+    expect(created.name).toBe('Maternity');
+    expect(tx.leaveType.create.mock.calls[0][0].data).toMatchObject({
+      name: 'Maternity',
+      paid: true,
+      yearlyAllowanceDays: null,
+    });
+  });
+
+  it('lists leave types with pagination and optional active/q filters', async () => {
+    const { service, prisma } = setup();
+    const res = await service.listTypes({ page: 1, pageSize: 20, active: true, q: 'Cas' });
+    expect(res.total).toBe(1);
+    expect(res.items).toHaveLength(1);
+    expect(prisma.leaveType.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          active: true,
+          name: { contains: 'Cas', mode: 'insensitive' },
+        },
+      }),
+    );
+  });
 });
 
 describe('LeavePolicyService holidays', () => {
+  it('creates a holiday and writes an audit log row', async () => {
+    const { service, tx } = setup({ holiday: null });
+    const res = await service.createHoliday(OWNER, {
+      date: '2026-12-25',
+      name: 'Christmas',
+    });
+    expect(res).toEqual({
+      id: 'h1',
+      date: '2026-12-25',
+      name: 'Christmas',
+    });
+    expect(tx.leavePolicyChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        subject: 'HOLIDAY',
+        subjectId: 'h1',
+        toValue: { date: '2026-12-25', name: 'Christmas' },
+        changedById: OWNER.id,
+      }),
+    });
+  });
+
+  it('lists holidays filtered by year and query', async () => {
+    const { service, prisma } = setup();
+    prisma.holiday.findMany = vi.fn().mockResolvedValue([
+      { id: 'h1', date: new Date('2026-01-26T00:00:00Z'), name: 'Republic Day' },
+    ]);
+    prisma.holiday.count = vi.fn().mockResolvedValue(1);
+
+    const res = await service.listHolidays({ page: 1, pageSize: 20, year: 2026, q: 'Republic' });
+    expect(res.total).toBe(1);
+    expect(res.items[0]).toEqual({
+      id: 'h1',
+      date: '2026-01-26',
+      name: 'Republic Day',
+    });
+    expect(prisma.holiday.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          date: expect.objectContaining({
+            gte: expect.any(Date),
+            lte: expect.any(Date),
+          }),
+          name: { contains: 'Republic', mode: 'insensitive' },
+        }),
+      }),
+    );
+  });
+
+  it('throws NotFoundException if holiday delete race finds no record', async () => {
+    const { service, tx } = setup({
+      holiday: {
+        id: 'h0',
+        date: new Date('2026-10-20T00:00:00Z'),
+        name: 'Deepa day',
+      },
+    });
+    tx.holiday.deleteMany.mockResolvedValueOnce({ count: 0 });
+    await expect(service.deleteHoliday(OWNER, 'h0')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
   it('refuses a second holiday on one date (409)', async () => {
     const { service } = setup({
       holiday: {
@@ -218,5 +333,33 @@ describe('LeavePolicyService weekly offs', () => {
     });
     await service.setWeeklyOffs(OWNER, [0, 6]);
     expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('LeavePolicyService rules and holiday calendar exceptions', () => {
+  it('rules loads holidays in date range and maps to holiday Map', async () => {
+    const { service, prisma } = setup({ policy: { weeklyOffDays: [0, 6] } });
+    prisma.holiday.findMany = vi.fn().mockResolvedValue([
+      { date: new Date('2026-10-02T00:00:00Z'), name: 'Gandhi Jayanti' },
+      { date: new Date('2026-10-31T00:00:00Z'), name: 'Diwali' },
+    ]);
+
+    const rules = await service.rules('2026-10-01', '2026-10-31');
+    expect(rules.weeklyOffs).toEqual([0, 6]);
+    expect(rules.holidays.get('2026-10-02')).toBe('Gandhi Jayanti');
+    expect(rules.holidays.get('2026-10-31')).toBe('Diwali');
+    expect(rules.holidays.has('2026-10-15')).toBe(false);
+  });
+
+  it('rules uses tx client when provided', async () => {
+    const { service } = setup();
+    const customTx = {
+      leavePolicy: { findFirst: vi.fn().mockResolvedValue({ weeklyOffDays: [0] }) },
+      holiday: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    const rules = await service.rules('2026-12-01', '2026-12-31', customTx as never);
+    expect(customTx.leavePolicy.findFirst).toHaveBeenCalled();
+    expect(customTx.holiday.findMany).toHaveBeenCalled();
+    expect(rules.weeklyOffs).toEqual([0]);
   });
 });

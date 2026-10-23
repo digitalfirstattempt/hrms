@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { Readable } from 'node:stream';
 import type { FileStorageService } from '../common/file-storage.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -12,6 +13,8 @@ import {
   EMAIL_TAKEN,
   PHONE_TAKEN,
 } from './candidates.service.js';
+import { RESUME_MAX_BYTES } from './resume-file.js';
+import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 
 const id = '00000000-0000-4000-8000-000000000020';
 const caller = {
@@ -105,6 +108,42 @@ describe('CandidatesService.uploadResume', () => {
     await expect(service.uploadResume(caller, id, pdf)).resolves.toMatchObject({
       fileName: 'Deepa.pdf',
     });
+  });
+
+  it('refuses when no file is chosen', async () => {
+    await expect(service.uploadResume(caller, id, undefined)).rejects.toThrow(
+      new BadRequestException('Choose a resume file to upload.'),
+    );
+    expect(storage.write).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the file is empty', async () => {
+    await expect(
+      service.uploadResume(caller, id, { ...pdf, size: 0, buffer: Buffer.alloc(0) }),
+    ).rejects.toThrow(new BadRequestException('The resume file is empty.'));
+    expect(storage.write).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the file exceeds RESUME_MAX_BYTES', async () => {
+    await expect(
+      service.uploadResume(caller, id, { ...pdf, size: RESUME_MAX_BYTES + 1 }),
+    ).rejects.toThrow(new BadRequestException(RESUME_TOO_LARGE));
+    expect(storage.write).not.toHaveBeenCalled();
+  });
+
+  it('cleans up newly uploaded file and rethrows when db transaction throws an unexpected error', async () => {
+    const dbErr = new Error('database connection failed');
+    tx.candidate.update.mockRejectedValue(dbErr);
+    await expect(service.uploadResume(caller, id, pdf)).rejects.toThrow(dbErr);
+    expect(storage.remove).toHaveBeenCalledWith('new.pdf');
+  });
+
+  it('does not attempt to remove replaced file when candidate had no previous resume', async () => {
+    tx.$queryRaw.mockResolvedValue([{ resumeKey: null }]);
+    await expect(service.uploadResume(caller, id, pdf)).resolves.toMatchObject({
+      fileName: 'Deepa.pdf',
+    });
+    expect(storage.remove).not.toHaveBeenCalled();
   });
 });
 
@@ -334,6 +373,172 @@ describe('CandidatesService duplicates', () => {
       service.checkDuplicates(caller, { phone, email }),
     ).resolves.toEqual({ phoneTaken: true, emailTaken: false, matches: [] });
   });
+
+  it('creates a candidate tagged with vendor origin and consent date', async () => {
+    const consentDate = new Date('2026-10-15T09:00:00Z');
+    prisma.candidate.create.mockResolvedValueOnce({
+      id,
+      createdAt: new Date('2026-10-15T09:00:00Z'),
+      archivedAt: null,
+      resumeFileName: null,
+      resumeMimeType: null,
+      resumeSizeBytes: null,
+      resumeUploadedAt: null,
+    });
+    await service.create(
+      caller,
+      { name: 'Deepa', phone },
+      undefined,
+      { vendorId: 'vendor-123', vendorConsentAt: consentDate },
+    );
+    expect(prisma.candidate.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          ownerId: caller.id,
+          vendorId: 'vendor-123',
+          vendorConsentAt: consentDate,
+        }),
+      }),
+    );
+  });
+
+  it('loses a race on create for the same email with the clear 409', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id, phone: '9111111111', email }]);
+    prisma.candidate.create.mockRejectedValue(uniqueViolation());
+    await expect(
+      service.create(caller, { name: 'Deepa', email }),
+    ).rejects.toThrow(new ConflictException(EMAIL_TAKEN));
+  });
+
+  it('rethrows P2002 on create if neither phone nor email is taken on re-check', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const p2002 = uniqueViolation();
+    prisma.candidate.create.mockRejectedValue(p2002);
+    await expect(
+      service.create(caller, { name: 'Deepa', phone }),
+    ).rejects.toBe(p2002);
+  });
+
+  it('rethrows non-unique error on create unchanged without duplicate check', async () => {
+    const dbError = new Error('deadlock detected');
+    prisma.candidate.create.mockRejectedValue(dbError);
+    await expect(
+      service.create(caller, { name: 'Deepa', phone }),
+    ).rejects.toBe(dbError);
+    expect(prisma.candidate.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('loses a race for the same email on an edit with 409', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 'other', phone: '9111111111', email }]);
+    prisma.candidate.updateMany.mockRejectedValue(uniqueViolation());
+    await expect(service.update(caller, id, { email })).rejects.toThrow(
+      new ConflictException(EMAIL_TAKEN),
+    );
+  });
+
+  it('rethrows non-unique error on update unchanged', async () => {
+    const error = new Error('timeout');
+    prisma.candidate.updateMany.mockRejectedValue(error);
+    await expect(service.update(caller, id, { notes: 'Note' })).rejects.toBe(
+      error,
+    );
+  });
+
+  it('refuses vendorRemark when candidate has no vendor (400)', async () => {
+    prisma.candidate.findFirst
+      .mockResolvedValueOnce({ resumeKey: null })
+      .mockResolvedValueOnce({ vendorId: null });
+    await expect(
+      service.update(caller, id, { vendorRemark: 'Good candidate' }),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'This candidate was not submitted by a vendor, so there is no vendor to leave a remark for.',
+      ),
+    );
+    expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('allows vendorRemark when candidate has a vendor', async () => {
+    prisma.candidate.findFirst
+      .mockResolvedValueOnce({ resumeKey: null })
+      .mockResolvedValueOnce({ vendorId: 'vendor-123' });
+    prisma.candidate.updateMany.mockResolvedValueOnce({ count: 1 });
+    prisma.candidate.findUniqueOrThrow.mockResolvedValueOnce({
+      id,
+      createdAt: new Date('2026-10-10T10:00:00.000Z'),
+      archivedAt: null,
+      resumeFileName: null,
+      resumeMimeType: null,
+      resumeSizeBytes: null,
+      resumeUploadedAt: null,
+      vendorRemark: 'Good candidate',
+    });
+    const res = await service.update(caller, id, {
+      vendorRemark: 'Good candidate',
+    });
+    expect(res).toMatchObject({ vendorRemark: 'Good candidate' });
+  });
+
+  it('checkDuplicates flags both phoneTaken and emailTaken when both match', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([
+        { id: 'c1', phone, email: null },
+        { id: 'c2', phone: '9111111111', email },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          code: 1,
+          name: 'First',
+          phone,
+          email: null,
+          archivedAt: null,
+        },
+        {
+          id: 'c2',
+          code: 2,
+          name: 'Second',
+          phone: '9111111111',
+          email,
+          archivedAt: new Date('2026-10-01T00:00:00Z'),
+        },
+      ]);
+    const res = await service.checkDuplicates(caller, { phone, email });
+    expect(res).toEqual({
+      phoneTaken: true,
+      emailTaken: true,
+      matches: [
+        {
+          id: 'c1',
+          code: 1,
+          name: 'First',
+          phone,
+          email: null,
+          archivedAt: null,
+        },
+        {
+          id: 'c2',
+          code: 2,
+          name: 'Second',
+          phone: '9111111111',
+          email,
+          archivedAt: '2026-10-01T00:00:00.000Z',
+        },
+      ],
+    });
+  });
+
+  it('checkDuplicates returns empty flags when neither phone nor email provided', async () => {
+    const res = await service.checkDuplicates(caller, {});
+    expect(res).toEqual({ phoneTaken: false, emailTaken: false, matches: [] });
+    expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+  });
 });
 
 describe('CandidatesService.archive', () => {
@@ -392,5 +597,280 @@ describe('CandidatesService.archive', () => {
       NotFoundException,
     );
     expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('CandidatesService.list', () => {
+  const candidateRow = {
+    id,
+    code: 101,
+    name: 'Deepa',
+    phone: '9876543210',
+    email: 'deepa@example.test',
+    currentCompany: 'Acme',
+    experienceMonths: 24,
+    currentCtcPaise: 120000000,
+    expectedCtcPaise: 150000000,
+    noticePeriodDays: 15,
+    currentLocation: 'Pune',
+    education: 'B.Tech',
+    ownsTwoWheeler: true,
+    notes: 'Good',
+    vendor: null,
+    vendorRemark: null,
+    resumeFileName: 'resume.pdf',
+    resumeMimeType: 'application/pdf',
+    resumeSizeBytes: 1024,
+    resumeUploadedAt: new Date('2026-10-12T10:00:00Z'),
+    owner: { id: caller.id, name: 'Recruiter 1' },
+    createdAt: new Date('2026-10-10T10:00:00Z'),
+    archivedAt: null,
+  };
+
+  let prisma: {
+    $transaction: ReturnType<typeof vi.fn>;
+    candidate: {
+      findMany: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
+    };
+  };
+  let service: CandidatesService;
+
+  beforeEach(() => {
+    prisma = {
+      candidate: {
+        findMany: vi.fn().mockResolvedValue([candidateRow]),
+        count: vi.fn().mockResolvedValue(1),
+      },
+      $transaction: vi.fn(([findMany, count]: [Promise<unknown>, Promise<unknown>]) =>
+        Promise.all([findMany, count]),
+      ),
+    };
+    service = new CandidatesService(
+      prisma as unknown as PrismaService,
+      {} as FileStorageService,
+    );
+  });
+
+  it('lists candidates in scope, unarchived, newest first', async () => {
+    const res = await service.list(caller, { page: 1, pageSize: 20 });
+    expect(res.total).toBe(1);
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]).toMatchObject({
+      id,
+      name: 'Deepa',
+      noticePeriodDays: 15,
+      createdAt: '2026-10-10T10:00:00.000Z',
+      resume: {
+        fileName: 'resume.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 1024,
+        uploadedAt: '2026-10-12T10:00:00.000Z',
+      },
+    });
+    expect(prisma.candidate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              OR: expect.arrayContaining([{ ownerId: caller.id }]),
+            }),
+            { archivedAt: null },
+          ]),
+        }),
+      }),
+    );
+  });
+
+  it.each([
+    [0, 'IMMEDIATE'],
+    [15, '15_DAYS'],
+    [30, '30_DAYS'],
+    [60, '60_DAYS'],
+    [90, '90_DAYS'],
+  ])('filters notice period for %i days (%s)', async (days) => {
+    await service.list(caller, { page: 1, pageSize: 20, maxNoticePeriodDays: days });
+    expect(prisma.candidate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([{ noticePeriodDays: { lte: days } }]),
+        }),
+      }),
+    );
+  });
+
+  it('filters by location', async () => {
+    await service.list(caller, { page: 1, pageSize: 20, location: 'Pune' });
+    expect(prisma.candidate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([
+            { currentLocation: { contains: 'Pune', mode: 'insensitive' } },
+          ]),
+        }),
+      }),
+    );
+  });
+
+  it('filters by ownerId', async () => {
+    const ownerId = '00000000-0000-4000-8000-000000000099';
+    await service.list(caller, { page: 1, pageSize: 20, ownerId });
+    expect(prisma.candidate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([{ ownerId }]),
+        }),
+      }),
+    );
+  });
+
+  it('filters by search query q', async () => {
+    await service.list(caller, { page: 1, pageSize: 20, q: 'Deepa' });
+    expect(prisma.candidate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([expect.objectContaining({ OR: expect.any(Array) })]),
+        }),
+      }),
+    );
+  });
+});
+
+describe('CandidatesService.findOne', () => {
+  const row = {
+    id,
+    code: 101,
+    name: 'Deepa',
+    phone: '9876543210',
+    email: 'deepa@example.test',
+    currentCompany: null,
+    experienceMonths: null,
+    currentCtcPaise: null,
+    expectedCtcPaise: null,
+    noticePeriodDays: null,
+    currentLocation: null,
+    education: null,
+    ownsTwoWheeler: null,
+    notes: null,
+    vendor: null,
+    vendorRemark: null,
+    resumeFileName: null,
+    resumeMimeType: null,
+    resumeSizeBytes: null,
+    resumeUploadedAt: null,
+    owner: { id: caller.id, name: 'Recruiter 1' },
+    createdAt: new Date('2026-10-10T10:00:00Z'),
+    archivedAt: null,
+  };
+
+  let prisma: { candidate: { findFirst: ReturnType<typeof vi.fn> } };
+  let service: CandidatesService;
+
+  beforeEach(() => {
+    prisma = { candidate: { findFirst: vi.fn() } };
+    service = new CandidatesService(
+      prisma as unknown as PrismaService,
+      {} as FileStorageService,
+    );
+  });
+
+  it('returns candidate in scope', async () => {
+    prisma.candidate.findFirst.mockResolvedValueOnce(row);
+    const res = await service.findOne(caller, id);
+    expect(res).toMatchObject({ id, name: 'Deepa', resume: null });
+  });
+
+  it('throws NotFoundException when candidate not in scope or not found', async () => {
+    prisma.candidate.findFirst.mockResolvedValueOnce(null);
+    await expect(service.findOne(caller, id)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('throws Error if resume has unknown mime type in row', async () => {
+    prisma.candidate.findFirst.mockResolvedValueOnce({
+      ...row,
+      resumeFileName: 'resume.xyz',
+      resumeMimeType: 'application/unknown-format',
+      resumeSizeBytes: 100,
+      resumeUploadedAt: new Date(),
+    });
+    await expect(service.findOne(caller, id)).rejects.toThrow(
+      `Candidate ${id} has an unknown resume type.`,
+    );
+  });
+});
+
+describe('CandidatesService.downloadResume', () => {
+  let prisma: { candidate: { findFirst: ReturnType<typeof vi.fn> } };
+  let storage: { read: ReturnType<typeof vi.fn> };
+  let service: CandidatesService;
+
+  beforeEach(() => {
+    prisma = { candidate: { findFirst: vi.fn() } };
+    storage = { read: vi.fn() };
+    service = new CandidatesService(
+      prisma as unknown as PrismaService,
+      storage as unknown as FileStorageService,
+    );
+  });
+
+  it('throws NotFoundException if candidate not in scope', async () => {
+    prisma.candidate.findFirst.mockResolvedValueOnce(null);
+    await expect(service.downloadResume(caller, id)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('throws NotFoundException if candidate has no resume', async () => {
+    prisma.candidate.findFirst.mockResolvedValueOnce({
+      resumeKey: null,
+      resumeFileName: null,
+      resumeMimeType: null,
+    });
+    await expect(service.downloadResume(caller, id)).rejects.toThrow(
+      new NotFoundException('This candidate has no resume yet.'),
+    );
+  });
+
+  it('throws Error if resume has unknown mime type', async () => {
+    prisma.candidate.findFirst.mockResolvedValueOnce({
+      resumeKey: 'resume-key',
+      resumeFileName: 'resume.xyz',
+      resumeMimeType: 'application/unknown',
+    });
+    await expect(service.downloadResume(caller, id)).rejects.toThrow(
+      `Candidate ${id} has an unknown resume type.`,
+    );
+  });
+
+  it('throws NotFoundException if resume file is missing from storage', async () => {
+    prisma.candidate.findFirst.mockResolvedValueOnce({
+      resumeKey: 'resume-key',
+      resumeFileName: 'resume.pdf',
+      resumeMimeType: 'application/pdf',
+    });
+    storage.read.mockResolvedValueOnce(null);
+    await expect(service.downloadResume(caller, id)).rejects.toThrow(
+      new NotFoundException('This candidate has no resume yet.'),
+    );
+  });
+
+  it('streams file when resume exists', async () => {
+    const stream = new Readable({ read() { this.push(null); } });
+    prisma.candidate.findFirst.mockResolvedValueOnce({
+      resumeKey: 'resume-key',
+      resumeFileName: 'Deepa.pdf',
+      resumeMimeType: 'application/pdf',
+    });
+    storage.read.mockResolvedValueOnce({ stream, size: 1024 });
+
+    const res = await service.downloadResume(caller, id);
+    expect(res).toEqual({
+      stream,
+      fileName: 'Deepa.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 1024,
+    });
   });
 });

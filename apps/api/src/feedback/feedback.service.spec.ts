@@ -21,6 +21,8 @@ describe('FeedbackService rules', () => {
     createdAt: new Date('2026-10-09T12:00:00Z'),
   };
   let findFirst: ReturnType<typeof vi.fn>;
+  let findMany: ReturnType<typeof vi.fn>;
+  let count: ReturnType<typeof vi.fn>;
   let create: ReturnType<typeof vi.fn>;
   let updateMany: ReturnType<typeof vi.fn>;
   let findUniqueOrThrow: ReturnType<typeof vi.fn>;
@@ -28,11 +30,16 @@ describe('FeedbackService rules', () => {
 
   beforeEach(() => {
     findFirst = vi.fn();
+    findMany = vi.fn().mockResolvedValue([row]);
+    count = vi.fn().mockResolvedValue(1);
     create = vi.fn().mockResolvedValue(row);
     updateMany = vi.fn().mockResolvedValue({ count: 1 });
     findUniqueOrThrow = vi.fn().mockResolvedValue(row);
     const prisma = {
-      dailyFeedback: { findFirst, create, updateMany, findUniqueOrThrow },
+      dailyFeedback: { findFirst, findMany, count, create, updateMany, findUniqueOrThrow },
+      $transaction: vi.fn(([many, total]: [Promise<unknown>, Promise<unknown>]) =>
+        Promise.all([many, total]),
+      ),
     } as unknown as PrismaService;
     service = new FeedbackService(prisma);
   });
@@ -162,5 +169,141 @@ describe('FeedbackService rules', () => {
       ConflictException,
     );
     expect(findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('reviews without reply storing null', async () => {
+    findFirst.mockResolvedValueOnce({ reviewedAt: null });
+    await service.review(TL, id(10), {});
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          reply: null,
+          reviewedById: TL.id,
+        }),
+      }),
+    );
+  });
+
+  describe('FeedbackService.list and recipient visibility scope', () => {
+    const BOSS = { id: id(99), role: 'BOSS' as const };
+    const ACCOUNTS = { id: id(98), role: 'ACCOUNTS' as const };
+
+    it('limits a recruiter to seeing only their own feedback', async () => {
+      const res = await service.list(RECRUITER, { page: 1, pageSize: 20 });
+      expect(res.total).toBe(1);
+      expect(res.items[0]).toEqual({
+        id: id(10),
+        date: '2026-10-09',
+        body: 'Called 40 candidates.',
+        author: { id: id(1), name: 'Deepa' },
+        reply: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        createdAt: '2026-10-09T12:00:00.000Z',
+      });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [{ authorId: RECRUITER.id }],
+          },
+        }),
+      );
+    });
+
+    it('limits a team lead to seeing feedback from their team', async () => {
+      await service.list(TL, { page: 1, pageSize: 20 });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { author: { OR: [{ id: TL.id }, { reportsToId: TL.id }] } },
+            ],
+          },
+        }),
+      );
+    });
+
+    it('limits a manager to seeing feedback from their chain of reports', async () => {
+      await service.list(MANAGER, { page: 1, pageSize: 20 });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              {
+                author: {
+                  OR: [
+                    { reportsToId: MANAGER.id },
+                    { reportsTo: { reportsToId: MANAGER.id } },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+      );
+    });
+
+    it('allows the boss to see all feedback across the company', async () => {
+      await service.list(BOSS, { page: 1, pageSize: 20 });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [{}],
+          },
+        }),
+      );
+    });
+
+    it('blocks accounts role from seeing any feedback', async () => {
+      await service.list(ACCOUNTS, { page: 1, pageSize: 20 });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [{ id: { in: [] } }],
+          },
+        }),
+      );
+    });
+
+    it('filters by status PENDING (unreviewed feedback)', async () => {
+      await service.list(BOSS, { page: 1, pageSize: 20, status: 'PENDING' });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [{}, { reviewedAt: null }],
+          },
+        }),
+      );
+    });
+
+    it('filters by status REVIEWED', async () => {
+      await service.list(BOSS, { page: 1, pageSize: 20, status: 'REVIEWED' });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [{}, { reviewedAt: { not: null } }],
+          },
+        }),
+      );
+    });
+
+    it('filters by search query q in feedback body or author name', async () => {
+      await service.list(BOSS, { page: 1, pageSize: 20, q: 'called' });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              {},
+              {
+                OR: [
+                  { body: { contains: 'called', mode: 'insensitive' } },
+                  { author: { name: { contains: 'called', mode: 'insensitive' } } },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+    });
   });
 });

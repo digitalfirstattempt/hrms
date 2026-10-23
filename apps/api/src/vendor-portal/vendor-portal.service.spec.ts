@@ -199,4 +199,100 @@ describe('VendorPortalService', () => {
     });
     expect(storeResume).not.toHaveBeenCalled();
   });
+
+  it('uploadResume calls candidates.storeResume for candidate belonging to vendor', async () => {
+    candidate.findFirst.mockResolvedValue(row);
+    const mockFile = {
+      originalname: 'resume.pdf',
+      buffer: Buffer.from('%PDF'),
+      size: 4,
+    };
+    storeResume.mockResolvedValue({
+      fileName: 'resume.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 4,
+      uploadedAt: '2026-10-12T00:00:00.000Z',
+    });
+    const res = await service.uploadResume(vendor, 'cand-1', mockFile);
+    expect(candidate.findFirst).toHaveBeenCalledWith({
+      where: {
+        AND: [{ id: 'cand-1' }, { vendorId: vendor.id }, { archivedAt: null }],
+      },
+      select: expect.any(Object),
+    });
+    expect(storeResume).toHaveBeenCalledWith('cand-1', mockFile);
+    expect(res).toMatchObject({ fileName: 'resume.pdf' });
+  });
+
+  it('searches by name, email, and extracted phone digits in list query q', async () => {
+    candidate.findMany.mockResolvedValue([row]);
+    candidate.count.mockResolvedValue(1);
+    await service.list(vendor, query({ q: '+91 98765-43210' }));
+    const args = candidate.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({
+      AND: [
+        { vendorId: vendor.id },
+        { archivedAt: null },
+        {
+          OR: [
+            { name: { contains: '+91 98765-43210', mode: 'insensitive' } },
+            { email: { contains: '+91 98765-43210', mode: 'insensitive' } },
+            { phone: { contains: '9876543210' } },
+          ],
+        },
+      ],
+    });
+
+    // Query with text only (less than 3 digits)
+    await service.list(vendor, query({ q: 'Acme' }));
+    const textArgs = candidate.findMany.mock.calls[1][0];
+    expect(textArgs.where.AND[2]).toEqual({
+      OR: [
+        { name: { contains: 'Acme', mode: 'insensitive' } },
+        { email: { contains: 'Acme', mode: 'insensitive' } },
+      ],
+    });
+  });
+
+  it('maps candidate resume with valid mime type in list and findOwn', async () => {
+    const rowWithResume = {
+      ...row,
+      resumeFileName: 'Deepa.pdf',
+      resumeMimeType: 'application/pdf',
+      resumeSizeBytes: 4096,
+      resumeUploadedAt: new Date('2026-10-12T10:00:00.000Z'),
+    };
+    candidate.findMany.mockResolvedValue([rowWithResume]);
+    candidate.count.mockResolvedValue(1);
+    const { items } = await service.list(vendor, query());
+    expect(items[0].resume).toEqual({
+      fileName: 'Deepa.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 4096,
+      uploadedAt: '2026-10-12T10:00:00.000Z',
+    });
+  });
+
+  it('throws Error when candidate has unknown resume MIME type', async () => {
+    const rowWithBadResume = {
+      ...row,
+      resumeFileName: 'Deepa.xyz',
+      resumeMimeType: 'application/unknown',
+      resumeSizeBytes: 4096,
+      resumeUploadedAt: new Date('2026-10-12T10:00:00.000Z'),
+    };
+    candidate.findMany.mockResolvedValue([rowWithBadResume]);
+    candidate.count.mockResolvedValue(1);
+    await expect(service.list(vendor, query())).rejects.toThrow(
+      'Candidate cand-1 has an unknown resume type.',
+    );
+  });
+
+  it('submit throws NotFoundException if findOwn finds no record after create', async () => {
+    create.mockResolvedValue({ id: 'cand-1' });
+    candidate.findFirst.mockResolvedValue(null);
+    await expect(service.submit(vendor, dto)).rejects.toThrow(
+      new NotFoundException('This submission was not found.'),
+    );
+  });
 });
