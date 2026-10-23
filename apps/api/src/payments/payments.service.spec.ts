@@ -35,7 +35,15 @@ function prismaWith(locked: object | undefined, extra: object = {}) {
         invoiceDate: new Date('2026-10-01T00:00:00.000Z'),
       }),
     },
-    $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    payment: {
+      findMany: vi.fn(),
+      count: vi.fn(),
+      aggregate: vi.fn(),
+      findFirst: vi.fn(),
+    },
+    $transaction: vi.fn((arg: unknown[] | ((t: typeof tx) => unknown)) =>
+      typeof arg === 'function' ? arg(tx) : Promise.all(arg),
+    ),
   };
   return { prisma, tx };
 }
@@ -192,9 +200,49 @@ describe('PaymentsService.record', () => {
       settledPaise: { increment: 3_248_000 },
     });
   });
+
+  it('refuses an overpayment where amountPaise alone exceeds balance due', async () => {
+    const { prisma, tx } = prismaWith({
+      status: 'ISSUED',
+      totalPaise: 500_000,
+      settledPaise: 300_000, // 200,000 due
+    });
+    // Request amountPaise is 250,000 without TDS (50,000 over balance)
+    await expect(
+      service(prisma).record(
+        ACCOUNTS,
+        { ...dto, amountPaise: 250_000, tdsPaise: 0 },
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'This is more than the ₹2,000 still due on INV-0012. The payment and TDS together can be at most that.',
+      ),
+    );
+    expect(tx.payment.create).not.toHaveBeenCalled();
+    expect(tx.invoice.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses with 404 if locked invoice row is not found in transaction', async () => {
+    const { prisma } = prismaWith(undefined);
+    await expect(service(prisma).record(ACCOUNTS, dto, NOW)).rejects.toThrow(
+      new NotFoundException('This invoice was not found.'),
+    );
+  });
 });
 
 describe('PaymentsService.reverse', () => {
+  it('refuses with 404 when payment is outside caller scope or not found', async () => {
+    const prisma = {
+      payment: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    };
+    await expect(
+      service(prisma).reverse(ACCOUNTS, 'missing-payment', 'Mistake'),
+    ).rejects.toThrow(NotFoundException);
+  });
+
   it('refuses a payment that is already reversed with 409', async () => {
     const prisma = {
       payment: {
@@ -244,6 +292,48 @@ describe('PaymentsService.reverse', () => {
     });
   });
 
+  it('handles partial allocation reversal, balance recalculation, and audit trail', async () => {
+    const tx = {
+      $queryRaw: vi.fn(),
+      payment: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      invoice: { update: vi.fn() },
+      paymentReversal: { create: vi.fn() },
+    };
+    const prisma = {
+      payment: {
+        findFirst: vi.fn().mockResolvedValue({
+          archivedAt: null,
+          invoiceId: INVOICE,
+          amountPaise: 500_000, // partial payment of ₹5,000
+          tdsPaise: 50_000, // partial TDS of ₹500
+        }),
+      },
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    };
+    const svc = service(prisma);
+    vi.spyOn(svc, 'findOne').mockResolvedValue({} as never);
+
+    await svc.reverse(ACCOUNTS, PAYMENT, 'Partial payment reallocated to INV-0015');
+
+    // Balance recalculation: invoice settledPaise decremented by exact partial amount + TDS
+    expect(tx.invoice.update).toHaveBeenCalledWith({
+      where: { id: INVOICE },
+      data: { settledPaise: { decrement: 550_000 } },
+      select: { id: true },
+    });
+
+    // Audit trail entry
+    expect(tx.paymentReversal.create).toHaveBeenCalledWith({
+      data: {
+        paymentId: PAYMENT,
+        reason: 'Partial payment reallocated to INV-0015',
+        reversedById: ME,
+        createdAt: expect.any(Date),
+      },
+      select: { id: true },
+    });
+  });
+
   it('is 409 and writes nothing when another reversal got there first', async () => {
     const tx = {
       $queryRaw: vi.fn(),
@@ -267,5 +357,220 @@ describe('PaymentsService.reverse', () => {
     ).rejects.toThrow(ConflictException);
     expect(tx.invoice.update).not.toHaveBeenCalled();
     expect(tx.paymentReversal.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('PaymentsService.findOne', () => {
+  const paymentRow = {
+    id: PAYMENT,
+    code: 1,
+    amountPaise: 1_000_000,
+    tdsPaise: 50_000,
+    receivedOn: new Date('2026-10-10T00:00:00.000Z'),
+    method: 'BANK_TRANSFER' as const,
+    reference: 'NEFT12345',
+    notes: 'Advance installment',
+    createdAt: new Date('2026-10-10T12:00:00.000Z'),
+    recordedBy: { id: ME, name: 'Deepa', role: 'ACCOUNTS' as const },
+    invoice: {
+      id: INVOICE,
+      code: 12,
+      clientId: 'client-1',
+      clientName: 'Acme Corp',
+      totalPaise: 5_000_000,
+      settledPaise: 1_050_000,
+      status: 'ISSUED' as const,
+    },
+    reversal: null,
+  };
+
+  it('returns payment with formatted fields and calculated outstanding balance', async () => {
+    const prisma = {
+      payment: {
+        findFirst: vi.fn().mockResolvedValue(paymentRow),
+      },
+    };
+
+    const res = await service(prisma).findOne(ACCOUNTS, PAYMENT);
+
+    expect(res).toMatchObject({
+      id: PAYMENT,
+      code: 1,
+      amountPaise: 1_000_000,
+      tdsPaise: 50_000,
+      receivedOn: '2026-10-10',
+      createdAt: '2026-10-10T12:00:00.000Z',
+      method: 'BANK_TRANSFER',
+      reference: 'NEFT12345',
+      notes: 'Advance installment',
+      invoice: {
+        id: INVOICE,
+        code: 12,
+        client: { id: 'client-1', name: 'Acme Corp' },
+        totalPaise: 5_000_000,
+        outstandingPaise: 3_950_000,
+      },
+      reversed: null,
+    });
+  });
+
+  it('includes reversal audit information when payment was reversed', async () => {
+    const reversedRow = {
+      ...paymentRow,
+      reversal: {
+        reason: 'Cheque bounced at bank',
+        createdAt: new Date('2026-10-12T14:00:00.000Z'),
+        reversedBy: { id: 'boss-1', name: 'Boss', role: 'BOSS' as const },
+      },
+    };
+    const prisma = {
+      payment: {
+        findFirst: vi.fn().mockResolvedValue(reversedRow),
+      },
+    };
+
+    const res = await service(prisma).findOne(ACCOUNTS, PAYMENT);
+
+    expect(res.reversed).toEqual({
+      reason: 'Cheque bounced at bank',
+      reversedBy: { id: 'boss-1', name: 'Boss', role: 'BOSS' },
+      reversedAt: '2026-10-12T14:00:00.000Z',
+    });
+  });
+
+  it('throws NotFoundException when payment is not found in scope (404)', async () => {
+    const prisma = {
+      payment: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    };
+
+    await expect(service(prisma).findOne(ACCOUNTS, 'v-none')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+});
+
+describe('PaymentsService.list', () => {
+  const paymentRow = {
+    id: PAYMENT,
+    code: 42,
+    amountPaise: 2_000_000,
+    tdsPaise: 100_000,
+    receivedOn: new Date('2026-10-11T00:00:00.000Z'),
+    method: 'UPI' as const,
+    reference: 'UPI/REF/999',
+    notes: null,
+    createdAt: new Date('2026-10-11T10:00:00.000Z'),
+    recordedBy: { id: ME, name: 'Deepa', role: 'ACCOUNTS' as const },
+    invoice: {
+      id: INVOICE,
+      code: 10,
+      clientId: 'client-1',
+      clientName: 'Beta Tech',
+      totalPaise: 3_000_000,
+      settledPaise: 2_100_000,
+      status: 'ISSUED' as const,
+    },
+    reversal: null,
+  };
+
+  it('lists payments with pagination and live totals', async () => {
+    const prisma = {
+      payment: {
+        findMany: vi.fn().mockResolvedValue([paymentRow]),
+        count: vi.fn().mockResolvedValue(1),
+        aggregate: vi.fn().mockResolvedValue({
+          _sum: { amountPaise: 2_000_000, tdsPaise: 100_000 },
+        }),
+      },
+      $transaction: vi.fn((promises) => Promise.all(promises)),
+    };
+
+    const res = await service(prisma).list(ACCOUNTS, {
+      page: 1,
+      pageSize: 20,
+    });
+
+    expect(res.total).toBe(1);
+    expect(res.items).toHaveLength(1);
+    expect(res.totalAmountPaise).toBe(2_000_000);
+    expect(res.totalTdsPaise).toBe(100_000);
+    expect(prisma.payment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([{ archivedAt: null }]),
+        },
+      }),
+    );
+  });
+
+  it('filters by invoiceId, clientId, method, date bounds, and includeReversed', async () => {
+    const prisma = {
+      payment: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+        aggregate: vi.fn().mockResolvedValue({
+          _sum: { amountPaise: null, tdsPaise: null },
+        }),
+      },
+      $transaction: vi.fn((promises) => Promise.all(promises)),
+    };
+
+    const res = await service(prisma).list(ACCOUNTS, {
+      page: 1,
+      pageSize: 10,
+      includeReversed: true,
+      invoiceId: INVOICE,
+      clientId: 'client-1',
+      method: 'CHEQUE',
+      from: '2026-10-01',
+      to: '2026-10-31',
+    });
+
+    expect(res.totalAmountPaise).toBe(0);
+    expect(res.totalTdsPaise).toBe(0);
+
+    const where = prisma.payment.findMany.mock.calls[0][0].where.AND;
+    expect(where).not.toContainEqual({ archivedAt: null });
+    expect(where).toContainEqual({ invoiceId: INVOICE });
+    expect(where).toContainEqual({ invoice: { clientId: 'client-1' } });
+    expect(where).toContainEqual({ method: 'CHEQUE' });
+  });
+
+  it('supports searching by payment code (PMT-0042), invoice code (INV-0010), bare digits, and text', async () => {
+    const prisma = {
+      payment: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+        aggregate: vi.fn().mockResolvedValue({
+          _sum: { amountPaise: null, tdsPaise: null },
+        }),
+      },
+      $transaction: vi.fn((promises) => Promise.all(promises)),
+    };
+
+    // 1. Payment code search: PMT-0042
+    await service(prisma).list(ACCOUNTS, { page: 1, pageSize: 20, q: 'PMT-0042' });
+    const or1 = prisma.payment.findMany.mock.calls[0][0].where.AND.at(-1).OR;
+    expect(or1).toContainEqual({ code: 42 });
+
+    // 2. Invoice code search: INV-0010
+    await service(prisma).list(ACCOUNTS, { page: 1, pageSize: 20, q: 'INV-0010' });
+    const or2 = prisma.payment.findMany.mock.calls[1][0].where.AND.at(-1).OR;
+    expect(or2).toContainEqual({ invoice: { code: 10 } });
+
+    // 3. Bare digits search: 42
+    await service(prisma).list(ACCOUNTS, { page: 1, pageSize: 20, q: '42' });
+    const or3 = prisma.payment.findMany.mock.calls[2][0].where.AND.at(-1).OR;
+    expect(or3).toContainEqual({ code: 42 });
+    expect(or3).toContainEqual({ invoice: { code: 42 } });
+
+    // 4. Free text search
+    await service(prisma).list(ACCOUNTS, { page: 1, pageSize: 20, q: 'Beta Tech' });
+    const or4 = prisma.payment.findMany.mock.calls[3][0].where.AND.at(-1).OR;
+    expect(or4).toContainEqual({
+      invoice: { clientName: { contains: 'Beta Tech', mode: 'insensitive' } },
+    });
   });
 });
