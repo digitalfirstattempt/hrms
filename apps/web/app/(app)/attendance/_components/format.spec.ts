@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { dayStatusLabel, formatLeaveDays, formatMinutes, halfNote, lateLabel, leaveCode, mondayOffset, shiftLabel } from "./format";
+import {
+  balanceLabel,
+  dayStatusLabel,
+  formatLeaveDays,
+  formatMinutes,
+  halfNote,
+  lateLabel,
+  leaveCode,
+  mondayOffset,
+  shiftLabel,
+} from "./format";
 
 describe("attendance format", () => {
   it("writes minutes as hours and minutes", () => {
@@ -42,5 +52,12 @@ describe("attendance format", () => {
     expect(halfNote({ startDate: "2026-10-20", endDate: "2026-10-22", startHalf: false, endHalf: true })).toBe(" (last day half)");
     expect(halfNote({ startDate: "2026-10-20", endDate: "2026-10-22", startHalf: false, endHalf: false })).toBe("");
     expect(dayStatusLabel({ status: "ON_LEAVE", future: false, leaveHalf: true })).toBe("Half-day leave");
+  });
+
+  it("labels balance for paid, unpaid, and limited leave", () => {
+    expect(balanceLabel({ year: 2026, allowanceDays: null, remainingDays: null, leaveType: { paid: true } })).toBe("No yearly limit.");
+    expect(balanceLabel({ year: 2026, allowanceDays: null, remainingDays: null, leaveType: { paid: false } })).toBe("Unpaid leave, no yearly limit.");
+    expect(balanceLabel({ year: 2026, allowanceDays: 10, remainingDays: 6, leaveType: { paid: true } })).toBe("6 of 10 days left in 2026.");
+    expect(balanceLabel({ year: 2026, allowanceDays: 1, remainingDays: 0.5, leaveType: { paid: true } })).toBe("0.5 of 1 day left in 2026.");
   });
 });

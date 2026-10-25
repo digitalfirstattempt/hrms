@@ -3,6 +3,7 @@ import {
   canAssignRole,
   canManage,
   canSchedule,
+  isAccounts,
   isManager,
   isOwner,
   isRecruiter,
@@ -77,6 +78,7 @@ describe("role predicates", () => {
     expect(who(isOwner)).toEqual(["BOSS"]);
     expect(who(isRecruiter)).toEqual(["RECRUITER"]);
     expect(who(isManager)).toEqual(["MANAGER"]);
+    expect(who(isAccounts)).toEqual(["ACCOUNTS"]);
     expect(OWNER_ROLE).toBe("BOSS");
   });
 

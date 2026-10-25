@@ -1,6 +1,6 @@
 import type { Role } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { assignableFor, assignableMatches } from "./format";
+import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements } from "./format";
 import type { Employee } from "./queries";
 
 function person(id: string, role: Role, reportsTo: { id: string; role: Role } | null): Employee {
@@ -63,5 +63,23 @@ describe("assignableMatches", () => {
 
   it("returns no one for a Recruiter", () => {
     expect(assignableMatches({ id: "r1", role: "RECRUITER" }, [t1, r1], [t1])).toEqual([]);
+  });
+});
+
+describe("role permissions", () => {
+  it("allows Owner and Managers to write requirements", () => {
+    expect(canWriteRequirements("BOSS")).toBe(true);
+    expect(canWriteRequirements("MANAGER")).toBe(true);
+    expect(canWriteRequirements("TL")).toBe(false);
+    expect(canWriteRequirements("RECRUITER")).toBe(false);
+    expect(canWriteRequirements("ACCOUNTS")).toBe(false);
+  });
+
+  it("allows Owner, Managers, and TLs to assign requirements", () => {
+    expect(canAssignRequirements("BOSS")).toBe(true);
+    expect(canAssignRequirements("MANAGER")).toBe(true);
+    expect(canAssignRequirements("TL")).toBe(true);
+    expect(canAssignRequirements("RECRUITER")).toBe(false);
+    expect(canAssignRequirements("ACCOUNTS")).toBe(false);
   });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ROLES } from "./roles.js";
-import { isShiftExempt, OUTSIDE_SHIFT, SHIFT_EXEMPT_ROLES } from "./shifts.js";
+import {
+  canManageShiftTemplates,
+  isShiftExempt,
+  OUTSIDE_SHIFT,
+  SHIFT_EXEMPT_ROLES,
+  SHIFT_TEMPLATE_ROLES,
+} from "./shifts.js";
 
 describe("isShiftExempt", () => {
   it("exempts the Owner so they can always sign in to set everyone's shift", () => {
@@ -20,6 +26,13 @@ describe("isShiftExempt", () => {
   it("exempts only the Owner", () => {
     expect([...SHIFT_EXEMPT_ROLES]).toEqual(["BOSS"]);
     expect(ROLES.filter(isShiftExempt)).toEqual(["BOSS"]);
+  });
+});
+
+describe("canManageShiftTemplates", () => {
+  it("allows only Owner to manage shift templates", () => {
+    expect([...SHIFT_TEMPLATE_ROLES]).toEqual(["BOSS"]);
+    expect(ROLES.filter(canManageShiftTemplates)).toEqual(["BOSS"]);
   });
 });
 

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  canEditCompanySettings,
+  canReadCompanySettings,
   canSeeInvoiceTiles,
   canWriteInvoices,
+  COMPANY_SETTINGS_READ_ROLES,
+  COMPANY_SETTINGS_WRITE_ROLES,
   GST_RATE_PERCENT,
   INVOICE_DUE_DAYS,
   INVOICE_STANDING_LABEL,
@@ -47,6 +51,20 @@ describe("canSeeInvoiceTiles (D-053)", () => {
   it("agrees with INVOICE_TILE_ROLES for every role", () => {
     for (const role of ROLES) {
       expect(canSeeInvoiceTiles(role)).toBe((INVOICE_TILE_ROLES as readonly string[]).includes(role));
+    }
+  });
+});
+
+describe("company settings permissions (D-038)", () => {
+  it("allows Owner and Accounts to read company settings", () => {
+    for (const role of ROLES) {
+      expect(canReadCompanySettings(role)).toBe((COMPANY_SETTINGS_READ_ROLES as readonly string[]).includes(role));
+    }
+  });
+
+  it("allows only Owner to edit company settings", () => {
+    for (const role of ROLES) {
+      expect(canEditCompanySettings(role)).toBe((COMPANY_SETTINGS_WRITE_ROLES as readonly string[]).includes(role));
     }
   });
 });

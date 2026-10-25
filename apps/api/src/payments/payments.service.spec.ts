@@ -269,3 +269,112 @@ describe('PaymentsService.reverse', () => {
     expect(tx.paymentReversal.create).not.toHaveBeenCalled();
   });
 });
+
+describe('PaymentsService.list and findOne', () => {
+  const samplePaymentRow = {
+    id: PAYMENT,
+    code: 1,
+    amountPaise: 100000,
+    tdsPaise: 10000,
+    receivedOn: new Date('2026-10-10T00:00:00.000Z'),
+    method: 'NEFT' as const,
+    reference: 'UTR123',
+    notes: 'First tranche',
+    createdAt: new Date('2026-10-10T10:00:00.000Z'),
+    recordedBy: { id: ME, name: 'Deepa' },
+    archivedAt: null,
+    invoice: {
+      id: INVOICE,
+      code: 5,
+      clientId: 'client-1',
+      clientName: 'Acme Corp',
+      totalPaise: 200000,
+      settledPaise: 110000,
+      status: 'ISSUED' as const,
+    },
+    reversal: null,
+  };
+
+  it('lists payments with pagination and aggregate sums', async () => {
+    const prisma = {
+      $transaction: vi.fn().mockResolvedValue([
+        [samplePaymentRow],
+        1,
+        { _sum: { amountPaise: 100000, tdsPaise: 10000 } },
+      ]),
+      payment: {
+        findMany: vi.fn(),
+        count: vi.fn(),
+        aggregate: vi.fn(),
+      },
+    };
+
+    const res = await service(prisma).list(ACCOUNTS, {
+      page: 1,
+      pageSize: 20,
+    });
+
+    expect(res.total).toBe(1);
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]?.code).toBe(1);
+    expect(res.totalAmountPaise).toBe(100000);
+    expect(res.totalTdsPaise).toBe(10000);
+  });
+
+  it('filters payments by invoice, client, method, dates, includeReversed, and query string', async () => {
+    const prisma = {
+      $transaction: vi.fn().mockResolvedValue([
+        [],
+        0,
+        { _sum: { amountPaise: null, tdsPaise: null } },
+      ]),
+      payment: {
+        findMany: vi.fn(),
+        count: vi.fn(),
+        aggregate: vi.fn(),
+      },
+    };
+
+    const res = await service(prisma).list(ACCOUNTS, {
+      page: 2,
+      pageSize: 10,
+      includeReversed: true,
+      invoiceId: INVOICE,
+      clientId: 'client-1',
+      method: 'UPI',
+      from: '2026-10-01',
+      to: '2026-10-31',
+      q: 'PAY-1',
+    });
+
+    expect(res.total).toBe(0);
+    expect(res.items).toEqual([]);
+    expect(res.totalAmountPaise).toBe(0);
+    expect(res.totalTdsPaise).toBe(0);
+  });
+
+  it('findOne returns the mapped payment when found', async () => {
+    const prisma = {
+      payment: {
+        findFirst: vi.fn().mockResolvedValue(samplePaymentRow),
+      },
+    };
+
+    const res = await service(prisma).findOne(ACCOUNTS, PAYMENT);
+    expect(res.id).toBe(PAYMENT);
+    expect(res.invoice.client.name).toBe('Acme Corp');
+    expect(res.reversed).toBeNull();
+  });
+
+  it('findOne throws NotFoundException when missing', async () => {
+    const prisma = {
+      payment: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    };
+
+    await expect(service(prisma).findOne(ACCOUNTS, PAYMENT)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+});

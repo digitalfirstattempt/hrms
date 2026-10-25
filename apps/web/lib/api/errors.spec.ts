@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, errorMessage, fieldMessage, isForbidden, unplacedMessages, unwrap } from "./errors";
+import { ApiError, errorMessage, fieldMessage, isForbidden, isOutsideShift, unplacedMessages, unwrap } from "./errors";
 
 const FALLBACK = "Something went wrong. Try again.";
 const NETWORK = "Can't reach the server. Check your connection and try again.";
@@ -134,5 +134,22 @@ describe("isForbidden", () => {
     expect(isForbidden(new ApiError(403, ["Outside your shift."], "OUTSIDE_SHIFT"))).toBe(false);
     expect(isForbidden(new ApiError(404, ["No."]))).toBe(false);
     expect(isForbidden(new Error("x"))).toBe(false);
+  });
+});
+
+describe("isOutsideShift", () => {
+  it("is true only when code is OUTSIDE_SHIFT", () => {
+    expect(isOutsideShift(new ApiError(403, ["Outside your shift."], "OUTSIDE_SHIFT"))).toBe(true);
+    expect(isOutsideShift(new ApiError(403, ["No."]))).toBe(false);
+    expect(isOutsideShift(new ApiError(403, ["Other code."], "OTHER_CODE"))).toBe(false);
+    expect(isOutsideShift(new Error("x"))).toBe(false);
+  });
+});
+
+describe("body parsing edge cases", () => {
+  it("ignores non-string code and null fields", async () => {
+    const error = await caught(unwrap(result(400, { error: { message: "Error", code: 1234, fields: null } })));
+    expect(error.code).toBeUndefined();
+    expect(error.fields).toEqual({});
   });
 });

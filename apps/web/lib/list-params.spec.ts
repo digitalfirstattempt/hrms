@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { listParamsUrl, pageParam } from "./list-params";
+import { describe, expect, it, vi } from "vitest";
+import { listParamsUrl, pageParam, useListParams } from "./list-params";
+
+const replaceMock = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: replaceMock }),
+  usePathname: () => "/clients",
+  useSearchParams: () => new URLSearchParams("page=2&q=Deepa"),
+}));
 
 describe("listParamsUrl", () => {
   it("sets a key and keeps the others", () => {
@@ -48,5 +55,17 @@ describe("pageParam", () => {
     expect(pageParam("abc")).toBe(1);
     expect(pageParam("0")).toBe(1);
     expect(pageParam("-3")).toBe(1);
+  });
+});
+
+describe("useListParams", () => {
+  it("reads parameters and calls router.replace on setParams", () => {
+    const params = useListParams();
+    expect(params.page).toBe(2);
+    expect(params.get("q")).toBe("Deepa");
+    expect(params.get("status")).toBe("");
+
+    params.setParams({ q: "New", page: "1" });
+    expect(replaceMock).toHaveBeenCalledWith("/clients?page=1&q=New", { scroll: false });
   });
 });
