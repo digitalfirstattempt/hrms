@@ -36,8 +36,8 @@ const UNPAID_PREFIX = 'Unpaid e2e ';
 const LEAVE_MONTH = '2001-09';
 const LEAVE_MONTH_DATE = new Date('2001-09-01T00:00:00.000Z');
 /** The deduction override tests (T-752, D-085) run payroll for their own month. */
-const OVR_MONTH = '2001-10';
-const OVR_MONTH_DATE = new Date('2001-10-01T00:00:00.000Z');
+const OVR_MONTH = '2001-11';
+const OVR_MONTH_DATE = new Date('2001-11-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
