@@ -257,7 +257,7 @@ function selectedSubmission(
     requirement: {
       id: id(n + 3000),
       title: 'Telecaller',
-      feePaise: over.fee ?? 800_000,
+      feePaise: (over.fee ?? 800_000) as number | null,
       clientId: CLIENT,
       client: {
         id: CLIENT,

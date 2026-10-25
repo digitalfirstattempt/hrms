@@ -98,8 +98,14 @@ describe('RequirementsService rules', () => {
       'findFirst' | 'count' | 'create' | 'deleteMany',
       ReturnType<typeof vi.fn>
     >;
-    requirementAssignmentChange: Record<'create', ReturnType<typeof vi.fn>>;
-    requirementChange: Record<'create', ReturnType<typeof vi.fn>>;
+    requirementAssignmentChange: Record<
+      'create' | 'findMany' | 'count',
+      ReturnType<typeof vi.fn>
+    >;
+    requirementChange: Record<
+      'create' | 'findMany' | 'count',
+      ReturnType<typeof vi.fn>
+    >;
     $queryRaw: ReturnType<typeof vi.fn>;
     $transaction: (
       arg: ((tx: unknown) => Promise<unknown>) | Promise<unknown>[],
@@ -132,8 +138,12 @@ describe('RequirementsService rules', () => {
         create: vi.fn(),
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
-      requirementAssignmentChange: { create: vi.fn() },
-      requirementChange: { create: vi.fn() },
+      requirementAssignmentChange: {
+        create: vi.fn(),
+        findMany: vi.fn(),
+        count: vi.fn(),
+      },
+      requirementChange: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
       $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
       // The interactive transaction runs on the same mocks; the batch form awaits each query.
       $transaction: (arg) =>

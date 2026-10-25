@@ -59,27 +59,27 @@ describe("createQueryClient", () => {
     client.setQueryData(VENDOR_SESSION_KEY, { id: "v1" });
 
     // Non-auth error should not invalidate
-    client.getQueryCache().config.onError?.(new ApiError(404, ["Not Found"]), { queryKey: ["clients"] } as any);
+    client.getQueryCache().config.onError?.(new ApiError(404, ["Not Found"]), { queryKey: ["clients"] } as never);
     expect(client.getQueryState(SESSION_KEY)?.isInvalidated).toBe(false);
 
     // 401 on staff query invalidates staff session
-    client.getQueryCache().config.onError?.(new ApiError(401, ["Unauthorized"]), { queryKey: ["clients"] } as any);
+    client.getQueryCache().config.onError?.(new ApiError(401, ["Unauthorized"]), { queryKey: ["clients"] } as never);
     expect(client.getQueryState(SESSION_KEY)?.isInvalidated).toBe(true);
 
     // reset
     client.setQueryData(SESSION_KEY, { id: "u1" });
 
     // 401 on SESSION_KEY does not loop
-    client.getQueryCache().config.onError?.(new ApiError(401, ["Unauthorized"]), { queryKey: SESSION_KEY } as any);
+    client.getQueryCache().config.onError?.(new ApiError(401, ["Unauthorized"]), { queryKey: SESSION_KEY } as never);
     expect(client.getQueryState(SESSION_KEY)?.isInvalidated).toBe(false);
 
     // 401 on vendor query invalidates vendor session
-    client.getQueryCache().config.onError?.(new ApiError(401, ["Unauthorized"]), { queryKey: [VENDOR_PORTAL, "candidates"] } as any);
+    client.getQueryCache().config.onError?.(new ApiError(401, ["Unauthorized"]), { queryKey: [VENDOR_PORTAL, "candidates"] } as never);
     expect(client.getQueryState(VENDOR_SESSION_KEY)?.isInvalidated).toBe(true);
 
     // OUTSIDE_SHIFT error invalidates session
     client.setQueryData(SESSION_KEY, { id: "u1" });
-    client.getQueryCache().config.onError?.(new ApiError(403, ["Outside shift"], "OUTSIDE_SHIFT"), { queryKey: ["leads"] } as any);
+    client.getQueryCache().config.onError?.(new ApiError(403, ["Outside shift"], "OUTSIDE_SHIFT"), { queryKey: ["leads"] } as never);
     expect(client.getQueryState(SESSION_KEY)?.isInvalidated).toBe(true);
   });
 });

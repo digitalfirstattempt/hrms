@@ -408,7 +408,7 @@ describe('CandidatesService duplicates', () => {
       .mockResolvedValueOnce([{ id, phone: '9111111111', email }]);
     prisma.candidate.create.mockRejectedValue(uniqueViolation());
     await expect(
-      service.create(caller, { name: 'Deepa', email }),
+      service.create(caller, { name: 'Deepa', email, phone: '9222222222' }),
     ).rejects.toThrow(new ConflictException(EMAIL_TAKEN));
   });
 
