@@ -7,6 +7,7 @@ import { useCurrentUser } from "@/lib/session";
 import { ConfigurationSection } from "./configuration-section";
 import { DeductionsSection } from "./deductions-section";
 import { EarningsSection } from "./earnings-section";
+import { EmployerContributionsSection } from "./employer-contributions-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ShiftsSection } from "./shifts-section";
 
@@ -23,6 +24,7 @@ export function SettingsView() {
         <ShiftsSection />
         <EarningsSection />
         <DeductionsSection />
+        <EmployerContributionsSection />
       </div>
     </>
   );

@@ -1,11 +1,13 @@
 import {
   DEDUCTION_KINDS,
   EARNING_KINDS,
+  EMPLOYER_CONTRIBUTION_KINDS,
   EMPLOYEE_TYPES,
   PAYMENT_FREQUENCIES,
   ROLES,
   type DeductionKind,
   type EarningKind,
+  type EmployerContributionKind,
   type EmployeeType,
   type Page,
   type PaymentFrequency,
@@ -121,6 +123,30 @@ export class PayslipEarningResponse {
   amountPaise: number;
 }
 
+/**
+ * One employer contribution on a payslip (T-754, D-084): the agency's own statutory share (employer PF, ESI), as the
+ * component stood when the payslip was written, with the amount worked out then. Not taken from the employee's pay.
+ */
+export class PayslipEmployerContributionResponse {
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: EMPLOYER_CONTRIBUTION_KINDS })
+  kind: EmployerContributionKind;
+
+  /** Basis points for PERCENT_OF_GROSS (1200 = 12%), paise for FLAT_PAISE. */
+  @ApiProperty()
+  value: number;
+
+  /** Monthly ceiling in paise on a percentage, or null for none. */
+  @ApiProperty({ type: Number, nullable: true })
+  capPaise: number | null;
+
+  /** What the agency pays, integer paise, more than 0. */
+  @ApiProperty()
+  amountPaise: number;
+}
+
 /** A payslip in the list, and the body of `GET /payslips/:id`. */
 export class PayslipResponse {
   @ApiProperty({ format: 'uuid' })
@@ -161,6 +187,14 @@ export class PayslipResponse {
   /** One line per deduction, in payslip order. Empty when none applied. */
   @ApiProperty({ type: [PayslipDeductionResponse] })
   deductions: PayslipDeductionResponse[];
+
+  /** Sum of `employerContributions`, integer paise; 0 when there are none. Paid by the agency, not part of net (D-084). */
+  @ApiProperty()
+  employerContributionsPaise: number;
+
+  /** One line per employer contribution, in payslip order. Empty when none applied. */
+  @ApiProperty({ type: [PayslipEmployerContributionResponse] })
+  employerContributions: PayslipEmployerContributionResponse[];
 
   @ApiProperty({ type: PayslipEmployee })
   employee: PayslipEmployee;
@@ -219,4 +253,65 @@ export class PayrollRunResponse {
   /** The first names of those people (at most 20). */
   @ApiProperty({ type: [String] })
   negativeNetPeople: string[];
+
+  /** Gross pay of the payslips this run wrote, integer paise (D-084). 0 when it wrote none. */
+  @ApiProperty()
+  grossPaise: number;
+
+  /** Earnings of the payslips this run wrote, integer paise. */
+  @ApiProperty()
+  earningsPaise: number;
+
+  /** Employer contributions of the payslips this run wrote, integer paise. */
+  @ApiProperty()
+  employerContributionsPaise: number;
+
+  /** What the payslips this run wrote cost the agency: gross + earnings + employer contributions, integer paise. */
+  @ApiProperty()
+  agencyCostPaise: number;
+}
+
+/** One employer contribution's total across a month's payslips, grouped by the name printed on them. */
+export class PayrollCostContribution {
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  amountPaise: number;
+}
+
+/** `GET /payslips/cost-report`: what a month's payslips in force cost the agency (T-754, D-084). */
+export class PayrollCostReportResponse {
+  /** `YYYY-MM`. */
+  @ApiProperty({ example: '2026-10' })
+  month: string;
+
+  /** Payslips in force for the month. */
+  @ApiProperty()
+  payslips: number;
+
+  @ApiProperty()
+  grossPaise: number;
+
+  @ApiProperty()
+  earningsPaise: number;
+
+  /** What was taken from employees' pay, for reference; it is not a saving to the agency. */
+  @ApiProperty()
+  deductionsPaise: number;
+
+  /** What employees were paid: gross + earnings - deductions. */
+  @ApiProperty()
+  netPaise: number;
+
+  @ApiProperty()
+  employerContributionsPaise: number;
+
+  /** gross + earnings + employer contributions. */
+  @ApiProperty()
+  agencyCostPaise: number;
+
+  /** Each employer contribution's total, by name (at most 50). */
+  @ApiProperty({ type: [PayrollCostContribution] })
+  contributions: PayrollCostContribution[];
 }

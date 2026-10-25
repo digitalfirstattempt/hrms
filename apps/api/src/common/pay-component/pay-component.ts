@@ -46,7 +46,10 @@ export function parsePayComponentFields(
 /** Takes the transaction-scoped lock for one component table (`key` is the table name). */
 export function lockPayComponents(
   tx: Prisma.TransactionClient,
-  key: 'deduction_components' | 'earning_components',
+  key:
+    | 'deduction_components'
+    | 'earning_components'
+    | 'employer_contribution_components',
 ) {
   return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 }

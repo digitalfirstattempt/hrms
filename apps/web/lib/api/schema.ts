@@ -868,6 +868,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payslips/cost-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollController_costReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payslips/run": {
         parameters: {
             query?: never;
@@ -1806,6 +1822,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["EarningComponentsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/employer-contribution-components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployerContributionComponentsController_list"];
+        put?: never;
+        post: operations["EmployerContributionComponentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/employer-contribution-components/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployerContributionComponentsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/employer-contribution-components/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EmployerContributionComponentsController_update"];
+        trace?: never;
+    };
+    "/employer-contribution-components/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployerContributionComponentsController_archive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3197,6 +3277,14 @@ export interface components {
             capPaise: number | null;
             amountPaise: number;
         };
+        PayslipEmployerContributionResponse: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            amountPaise: number;
+        };
         PayslipEmployee: {
             /** Format: uuid */
             id: string;
@@ -3236,6 +3324,8 @@ export interface components {
             deductionsPaise: number;
             netPaise: number;
             deductions: components["schemas"]["PayslipDeductionResponse"][];
+            employerContributionsPaise: number;
+            employerContributions: components["schemas"]["PayslipEmployerContributionResponse"][];
             employee: components["schemas"]["PayslipEmployee"];
             generatedBy: components["schemas"]["PersonSummary"];
             /** Format: date-time */
@@ -3249,6 +3339,22 @@ export interface components {
             pageSize: number;
             totalGrossPaise: number;
         };
+        PayrollCostContribution: {
+            name: string;
+            amountPaise: number;
+        };
+        PayrollCostReportResponse: {
+            /** @example 2026-10 */
+            month: string;
+            payslips: number;
+            grossPaise: number;
+            earningsPaise: number;
+            deductionsPaise: number;
+            netPaise: number;
+            employerContributionsPaise: number;
+            agencyCostPaise: number;
+            contributions: components["schemas"]["PayrollCostContribution"][];
+        };
         RunPayrollDto: {
             /** @example 2026-10 */
             month: string;
@@ -3261,6 +3367,10 @@ export interface components {
             missingSalary: number;
             negativeNet: number;
             negativeNetPeople: string[];
+            grossPaise: number;
+            earningsPaise: number;
+            employerContributionsPaise: number;
+            agencyCostPaise: number;
         };
         VoidPayslipDto: {
             /** @example Salary was raised before the run. */
@@ -4103,6 +4213,80 @@ export interface components {
             sortOrder: number;
         };
         UpdateEarningComponentDto: {
+            name?: string;
+            /** @enum {string} */
+            kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value?: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
+        };
+        EmployerContributionComponentResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            active: boolean;
+            sortOrder: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EmployerContributionComponentPage: {
+            items: components["schemas"]["EmployerContributionComponentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        EmployerContributionFieldsResponse: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value: number;
+            capPaise: number | null;
+            active: boolean;
+            sortOrder: number;
+        };
+        EmployerContributionChangeActor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        EmployerContributionComponentChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "CREATED" | "UPDATED" | "ARCHIVED";
+            from: components["schemas"]["EmployerContributionFieldsResponse"] | null;
+            to: components["schemas"]["EmployerContributionFieldsResponse"];
+            changedBy: components["schemas"]["EmployerContributionChangeActor"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EmployerContributionComponentChangePage: {
+            items: components["schemas"]["EmployerContributionComponentChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateEmployerContributionComponentDto: {
+            name: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
+        };
+        UpdateEmployerContributionComponentDto: {
             name?: string;
             /** @enum {string} */
             kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
@@ -7031,6 +7215,34 @@ export interface operations {
             };
         };
     };
+    PayrollController_costReport: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCostReportResponse"];
+                };
+            };
+            /** @description A bad month. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     PayrollController_run: {
         parameters: {
             query?: never;
@@ -9621,6 +9833,207 @@ export interface operations {
                 content?: never;
             };
             /** @description This earning was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerContributionComponentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerContributionComponentPage"];
+                };
+            };
+            /** @description Only the Owner reads them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerContributionComponentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEmployerContributionComponentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerContributionComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many employer contributions. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerContributionComponentsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerContributionComponentChangePage"];
+                };
+            };
+            /** @description Only the Owner reads the log. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerContributionComponentsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmployerContributionComponentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerContributionComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This employer contribution was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerContributionComponentsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerContributionComponentResponse"];
+                };
+            };
+            /** @description Only the Owner archives them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This employer contribution was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

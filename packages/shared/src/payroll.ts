@@ -63,3 +63,20 @@ export const EARNING_COMPONENT_ACTION_LABEL = PAY_COMPONENT_ACTION_LABEL;
 export const EARNING_COMPONENTS_MAX = 12;
 
 export const EARNING_NAME_MAX = PAY_COMPONENT_NAME_MAX;
+
+/** Who reads and changes the employer contribution components (T-754, D-084): the Owner only. */
+export const EMPLOYER_CONTRIBUTION_COMPONENT_ROLES = ["BOSS"] as const satisfies readonly Role[];
+
+export const EMPLOYER_CONTRIBUTION_KINDS = PAY_COMPONENT_KINDS;
+export type EmployerContributionKind = PayComponentKind;
+export const EMPLOYER_CONTRIBUTION_KIND_LABEL = PAY_COMPONENT_KIND_LABEL;
+
+/** What an employer contribution component's change-log row records (D-084). Mirrors the Prisma enum. */
+export const EMPLOYER_CONTRIBUTION_COMPONENT_ACTIONS = PAY_COMPONENT_ACTIONS;
+export type EmployerContributionComponentAction = PayComponentAction;
+export const EMPLOYER_CONTRIBUTION_COMPONENT_ACTION_LABEL = PAY_COMPONENT_ACTION_LABEL;
+
+/** Most employer contribution components that may exist at once (archived ones don't count): they all print on one payslip page. */
+export const EMPLOYER_CONTRIBUTION_COMPONENTS_MAX = 12;
+
+export const EMPLOYER_CONTRIBUTION_NAME_MAX = PAY_COMPONENT_NAME_MAX;

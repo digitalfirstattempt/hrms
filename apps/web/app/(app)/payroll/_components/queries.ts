@@ -7,6 +7,7 @@ import { payslipFileName } from "./format";
 
 export type Payslip = components["schemas"]["PayslipResponse"];
 export type PayrollRun = components["schemas"]["PayrollRunResponse"];
+export type PayrollCost = components["schemas"]["PayrollCostReportResponse"];
 export type PayslipListParams = NonNullable<operations["PayrollController_list"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list. */
@@ -17,6 +18,15 @@ export function usePayslips(params: PayslipListParams) {
   return useQuery({
     queryKey: [PAYROLL, "list", params],
     queryFn: () => unwrap(api.GET("/payslips", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What a month's payslips cost the agency (`GET /payslips/cost-report`, T-754): gross + earnings + employer contributions. */
+export function usePayrollCost(month: string) {
+  return useQuery({
+    queryKey: [PAYROLL, "cost", month],
+    queryFn: () => unwrap(api.GET("/payslips/cost-report", { params: { query: { month } } })),
     placeholderData: keepPreviousData,
   });
 }

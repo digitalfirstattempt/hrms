@@ -17,10 +17,12 @@ type Props = {
   open: boolean;
   component: PayComponent | null;
   onOpenChange: (open: boolean) => void;
-  /** "deduction" or "earning": the words on the form. */
+  /** "deduction", "earning" or "contribution": the words on the form. */
   noun: string;
   /** What the component does to gross pay: "Taken off" or "Added to". */
   action: string;
+  /** The label of the "use it on new payslips" select; defaults to `${action} new payslips`. */
+  activeLabel?: string;
   /** A deduction may have a yearly limit by law (T-753, D-079); an earning has none. */
   yearlyLimit: boolean;
   placeholders: { percent: string; flat: string; cap: string; yearlyCap: string };
@@ -37,7 +39,7 @@ export function PayComponentDialog({ open, component, onOpenChange, ...form }: P
   );
 }
 
-function PayComponentForm({ component, onDone, noun, action, yearlyLimit, placeholders, create, update }: Omit<Props, "open" | "onOpenChange"> & { onDone: () => void }) {
+function PayComponentForm({ component, onDone, noun, action, activeLabel, yearlyLimit, placeholders, create, update }: Omit<Props, "open" | "onOpenChange"> & { onDone: () => void }) {
   const mutation = component ? update : create;
 
   const [name, setName] = useState(component?.name ?? "");
@@ -120,7 +122,7 @@ function PayComponentForm({ component, onDone, noun, action, yearlyLimit, placeh
         <Field id="sortOrder" label="Order on the payslip" error={errors.sortOrder} hint="Lowest first.">
           <Input id="sortOrder" type="number" inputMode="numeric" min={0} max={1000} step={1} value={order} onChange={(event) => setOrder(event.target.value)} />
         </Field>
-        <Field id="active" label={`${action} new payslips`}>
+        <Field id="active" label={activeLabel ?? `${action} new payslips`}>
           <Select value={active ? "yes" : "no"} onValueChange={(next) => setActive(next === "yes")}>
             <SelectTrigger id="active" className="w-full">
               <SelectValue />

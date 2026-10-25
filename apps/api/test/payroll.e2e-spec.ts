@@ -31,6 +31,9 @@ const EARN_MONTH = '2001-07';
 const EARN_MONTH_DATE = new Date('2001-07-01T00:00:00.000Z');
 const EARN_NEG_MONTH = '2001-08';
 const EARN_NEG_MONTH_DATE = new Date('2001-08-01T00:00:00.000Z');
+/** The employer contribution tests (T-754, D-084) run payroll for their own month. */
+const EMP_MONTH = '2001-09';
+const EMP_MONTH_DATE = new Date('2001-09-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -54,12 +57,16 @@ describe('Payroll (e2e)', () => {
           NEG_MONTH_DATE,
           EARN_MONTH_DATE,
           EARN_NEG_MONTH_DATE,
+          EMP_MONTH_DATE,
         ],
       },
       userId: { notIn: userIds },
     };
     await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
     await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
+    await prisma.payslipEmployerContribution.deleteMany({
+      where: { payslip: others },
+    });
     await prisma.payslip.deleteMany({ where: others });
     return res;
   }
@@ -114,11 +121,20 @@ describe('Payroll (e2e)', () => {
     };
     await prisma.payslipDeduction.deleteMany({ where: { payslip: mine } });
     await prisma.payslipEarning.deleteMany({ where: { payslip: mine } });
+    await prisma.payslipEmployerContribution.deleteMany({
+      where: { payslip: mine },
+    });
     await prisma.payslip.deleteMany({ where: mine });
     await prisma.deductionComponentChange.deleteMany({
       where: { changedById: { in: userIds } },
     });
     await prisma.deductionComponent.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.employerContributionComponentChange.deleteMany({
+      where: { changedById: { in: userIds } },
+    });
+    await prisma.employerContributionComponent.deleteMany({
       where: { createdById: { in: userIds } },
     });
     await prisma.earningComponentChange.deleteMany({
@@ -962,6 +978,222 @@ describe('Payroll (e2e)', () => {
         grossPaise: 10_000,
         earningsPaise: 160_000,
         deductionsPaise: 20_000,
+      });
+    });
+  });
+
+  describe('employer contributions (T-754, D-084)', () => {
+    const asJson = async (user: TestUser) => ({
+      Cookie: await sessionFor(user),
+      'X-Requested-With': 'fetch',
+    });
+    const components = async (
+      user: TestUser,
+      method: 'get' | 'post' | 'patch',
+      path = '',
+      body?: object,
+    ) => {
+      const req = http()[method](
+        `/api/v1/employer-contribution-components${path}`,
+      );
+      req.set(await asJson(user));
+      return body ? req.send(body) : req;
+    };
+    const PF = {
+      name: 'Employer PF',
+      kind: 'PERCENT_OF_GROSS',
+      value: 1200,
+      capPaise: 180_000,
+      sortOrder: 0,
+    };
+    const ESI = {
+      name: 'Employer ESI',
+      kind: 'PERCENT_OF_GROSS',
+      value: 325,
+      sortOrder: 1,
+    };
+
+    // Components are global, so each test archives its own before the next payroll run anywhere.
+    afterEach(async () => {
+      await prisma.employerContributionComponent.updateMany({
+        where: { createdById: { in: userIds }, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+    });
+
+    it.each<[string, () => TestUser]>([
+      ['Manager', () => manager],
+      ['Accounts', () => accounts],
+      ['Recruiter', () => recruiter],
+    ])('refuses a %s on every route (403)', async (_, who) => {
+      const id = randomUUID();
+      expect((await components(who(), 'get')).status).toBe(403);
+      expect((await components(who(), 'get', '/changes')).status).toBe(403);
+      expect((await components(who(), 'post', '', PF)).status).toBe(403);
+      expect(
+        (await components(who(), 'patch', `/${id}`, { value: 5 })).status,
+      ).toBe(403);
+      expect((await components(who(), 'post', `/${id}/archive`)).status).toBe(
+        403,
+      );
+    });
+
+    it('the Owner adds, edits and archives, each leaving one audit row', async () => {
+      const created = await components(boss, 'post', '', PF);
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body).toMatchObject({ ...PF, active: true });
+      const id = created.body.id as string;
+      expect(
+        (await components(boss, 'patch', `/${id}`, { value: 1300 })).status,
+      ).toBe(200);
+      expect((await components(boss, 'post', `/${id}/archive`)).status).toBe(
+        200,
+      );
+      expect((await components(boss, 'post', `/${id}/archive`)).status).toBe(
+        404,
+      );
+      const log = await prisma.employerContributionComponentChange.findMany({
+        where: { componentId: id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(log.map((c) => c.action)).toEqual([
+        'CREATED',
+        'UPDATED',
+        'ARCHIVED',
+      ]);
+      const changes = await components(boss, 'get', '/changes');
+      expect(changes.body.items[0]).toMatchObject({ action: 'ARCHIVED' });
+    });
+
+    it('validates: 400 for a bad kind, value, cap on a flat amount, 409 for a repeated name', async () => {
+      const bad = (over: object) =>
+        components(boss, 'post', '', { ...PF, ...over });
+      expect((await bad({ kind: 'OTHER' })).status).toBe(400);
+      expect((await bad({ value: 0 })).status).toBe(400);
+      expect((await bad({ value: 10_001 })).status).toBe(400);
+      expect((await bad({ kind: 'FLAT_PAISE', value: 100 })).status).toBe(400);
+      expect((await bad({})).status).toBe(201);
+      expect((await bad({})).status).toBe(409);
+    });
+
+    it('a payroll run reports agency cost = gross + employer contributions, the payslip lists them and net is unchanged, and a later edit leaves it', async () => {
+      const deepa = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 5_000_000,
+        joiningDate: toDbDate('2000-06-01'),
+      });
+      const pf = await components(boss, 'post', '', PF);
+      expect(pf.status).toBe(201);
+      expect((await components(boss, 'post', '', ESI)).status).toBe(201);
+
+      const ran = await run(accounts, { month: EMP_MONTH });
+      expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+      // 12% of 50,000.00 = 6,000.00 held to the 1,800.00 cap; 3.25% = 1,625.00.
+      // Other people from parallel files may be paid too, so the run's totals are at least Deepa's.
+      expect(ran.body.employerContributionsPaise).toBeGreaterThanOrEqual(
+        342_500,
+      );
+      expect(ran.body.agencyCostPaise).toBe(
+        ran.body.grossPaise +
+          ran.body.earningsPaise +
+          ran.body.employerContributionsPaise,
+      );
+
+      const cookie = await sessionFor(accounts);
+      const issued = await http()
+        .get('/api/v1/payslips')
+        .query({ month: EMP_MONTH, q: deepa.email.slice(6, 42) })
+        .set('Cookie', cookie)
+        .expect(200);
+      const slip = issued.body.items[0];
+      expect(slip).toMatchObject({
+        grossPaise: 5_000_000,
+        deductionsPaise: 0,
+        netPaise: 5_000_000,
+        employerContributionsPaise: 342_500,
+      });
+      expect(slip.employerContributions).toEqual([
+        {
+          name: 'Employer PF',
+          kind: 'PERCENT_OF_GROSS',
+          value: 1200,
+          capPaise: 180_000,
+          amountPaise: 180_000,
+        },
+        {
+          name: 'Employer ESI',
+          kind: 'PERCENT_OF_GROSS',
+          value: 325,
+          capPaise: null,
+          amountPaise: 162_500,
+        },
+      ]);
+
+      // The report totals every payslip in force that month (the file's other people are paid too), so
+      // it must equal a direct sum.
+      const report = await http()
+        .get('/api/v1/payslips/cost-report')
+        .query({ month: EMP_MONTH })
+        .set('Cookie', cookie)
+        .expect(200);
+      const direct = await prisma.payslip.aggregate({
+        where: { month: EMP_MONTH_DATE, archivedAt: null },
+        _count: { _all: true },
+        _sum: { grossPaise: true, employerContributionsPaise: true },
+      });
+      const gross = direct._sum.grossPaise ?? 0;
+      const contributions = direct._sum.employerContributionsPaise ?? 0;
+      expect(report.body).toMatchObject({
+        month: EMP_MONTH,
+        payslips: direct._count._all,
+        grossPaise: gross,
+        employerContributionsPaise: contributions,
+        agencyCostPaise: gross + contributions,
+      });
+      const lines = report.body.contributions as {
+        name: string;
+        amountPaise: number;
+      }[];
+      expect(lines.map((c) => c.name)).toEqual(['Employer ESI', 'Employer PF']);
+      expect(lines.reduce((sum, c) => sum + c.amountPaise, 0)).toBe(
+        contributions,
+      );
+
+      await components(boss, 'patch', `/${pf.body.id}`, {
+        name: 'Employer PF (new rate)',
+        value: 100,
+      }).then((r) => expect(r.status).toBe(200));
+      const again = await http()
+        .get(`/api/v1/payslips/${slip.id}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(again.body).toEqual(slip);
+
+      const pdf = await http()
+        .get(`/api/v1/payslips/${slip.id}/pdf`)
+        .set('Cookie', cookie)
+        .responseType('blob')
+        .expect(200);
+      const text = (pdf.body as Buffer).toString('latin1');
+      expect(text).toContain('(Employer PF)');
+      expect(text).toContain('(INR 1,800.00)');
+      expect(text).not.toContain('new rate');
+    });
+
+    it('the cost report is for the Owner and Accounts only, rejects a bad month, and is zero for an empty month', async () => {
+      const get = async (user: TestUser, month: string) =>
+        http()
+          .get('/api/v1/payslips/cost-report')
+          .query({ month })
+          .set('Cookie', await sessionFor(user));
+      expect((await get(manager, EMP_MONTH)).status).toBe(403);
+      expect((await get(recruiter, EMP_MONTH)).status).toBe(403);
+      expect((await get(boss, '2001-13')).status).toBe(400);
+      const empty = await get(boss, '2001-10');
+      expect(empty.status).toBe(200);
+      expect(empty.body).toMatchObject({
+        payslips: 0,
+        agencyCostPaise: 0,
+        contributions: [],
       });
     });
   });

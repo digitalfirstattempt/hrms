@@ -47,7 +47,7 @@ export function PayComponentChangeLog({ noun, useChanges }: { noun: string; useC
       ) : isPending || !data ? (
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
-        <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">No changes yet. Adding, changing or archiving {noun === "earning" ? "an" : "a"} {noun} shows here.</p>
+        <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">No changes yet. Adding, changing or archiving {/^[aeiou]/.test(noun) ? "an" : "a"} {noun} shows here.</p>
       ) : (
         <>
           <ul className="grid gap-2">

@@ -12,6 +12,8 @@ const PAYSLIP: PayslipResponse = {
   deductionsPaise: 0,
   netPaise: 3_512_345,
   deductions: [],
+  employerContributionsPaise: 0,
+  employerContributions: [],
   createdAt: '2026-10-31T20:00:00.000Z',
   employee: {
     id: '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d',
@@ -152,5 +154,29 @@ describe('payslipPdf with earnings', () => {
     expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
       '(Total earnings)',
     );
+  });
+
+  it('lists employer contributions apart from net pay, and none when there are none', () => {
+    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
+      'Employer contributions',
+    );
+    const text = payslipPdf({
+      ...PAYSLIP,
+      employerContributionsPaise: 421_481,
+      employerContributions: [
+        {
+          name: 'Employer PF',
+          kind: 'PERCENT_OF_GROSS',
+          value: 1200,
+          capPaise: null,
+          amountPaise: 421_481,
+        },
+      ],
+    }).toString('latin1');
+    expect(text).toContain('(Employer PF)');
+    expect(text).toContain('(INR 4,214.81)');
+    expect(text).toContain('not taken from your pay');
+    // Net pay is unchanged.
+    expect(text).toContain('(INR 35,123.45)');
   });
 });

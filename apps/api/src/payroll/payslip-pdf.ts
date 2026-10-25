@@ -148,7 +148,29 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
     bold: true,
   });
 
-  y -= 48;
+  if (payslip.employerContributions.length > 0) {
+    y -= 34;
+    texts.push({
+      x: left,
+      y,
+      size: 10,
+      text: 'Employer contributions (paid by the company, not taken from your pay)',
+      bold: true,
+    });
+    y -= 20;
+    for (const line of payslip.employerContributions) {
+      texts.push({ x: left, y, size: 10, text: line.name });
+      texts.push({
+        x: amountX,
+        y,
+        size: 10,
+        text: formatInr(line.amountPaise),
+      });
+      y -= 18;
+    }
+  }
+
+  y -= 30;
   const by = payslip.generatedBy;
   texts.push({
     x: left,
