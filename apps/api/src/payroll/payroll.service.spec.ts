@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   monthBounds,
@@ -44,6 +45,8 @@ describe('PayrollService', () => {
     grossPaise: 3_500_000,
     earningsPaise: 0,
     earnings: [],
+    unpaidLeaveHalfDays: 0,
+    unpaidLeavePaise: 0,
     deductionsPaise: 0,
     deductions: [],
     createdAt: CREATED,
@@ -68,6 +71,8 @@ describe('PayrollService', () => {
     earningsPaise: 0,
     earnings: [],
     totalEarningsPaise: 3_500_000,
+    unpaidLeaveDays: 0,
+    unpaidLeavePaise: 0,
     deductionsPaise: 0,
     netPaise: 3_500_000,
     deductions: [],
@@ -112,6 +117,7 @@ describe('PayrollService', () => {
     user: { findMany: ReturnType<typeof vi.fn> };
     deductionComponent: { findMany: ReturnType<typeof vi.fn> };
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
+    leaveRequest: { findMany: ReturnType<typeof vi.fn> };
     payslipEarning: { createMany: ReturnType<typeof vi.fn> };
     payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
@@ -144,6 +150,7 @@ describe('PayrollService', () => {
       payslipDeduction: { createMany: vi.fn() },
       earningComponent: { findMany: vi.fn().mockResolvedValue([]) },
       payslipEarning: { createMany: vi.fn() },
+      leaveRequest: { findMany: vi.fn().mockResolvedValue([]) },
       $queryRaw: vi.fn().mockResolvedValue([]),
       $executeRaw: vi.fn(),
       // An array of queries, or an interactive transaction run against the same mocks.
@@ -159,6 +166,12 @@ describe('PayrollService', () => {
       {
         get: selfService,
       } as unknown as AppSettingsService,
+      {
+        // Sunday off, no holidays (the default policy, D-078).
+        rules: vi
+          .fn()
+          .mockResolvedValue({ weeklyOffs: [0], holidays: new Map() }),
+      } as unknown as LeavePolicyService,
     );
   });
 
@@ -370,6 +383,8 @@ describe('PayrollService', () => {
             month: new Date('2026-10-01T00:00:00.000Z'),
             grossPaise: 3_500_000,
             earningsPaise: 0,
+            unpaidLeaveHalfDays: 0,
+            unpaidLeavePaise: 0,
             deductionsPaise: 0,
             generatedById: ME,
           },
@@ -625,6 +640,119 @@ describe('PayrollService', () => {
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         const result = await service.run(as('BOSS'), '2026-10', NOW);
         expect(result).toMatchObject({ created: 1, negativeNet: 0 });
+      });
+    });
+
+    describe('unpaid leave (T-761, D-084)', () => {
+      const leave = (
+        startDate: string,
+        endDate: string,
+        halfDays: number,
+        extra: Partial<{ startHalf: boolean; endHalf: boolean }> = {},
+      ) => ({
+        userId: 'a',
+        startDate: new Date(`${startDate}T00:00:00.000Z`),
+        endDate: new Date(`${endDate}T00:00:00.000Z`),
+        startHalf: false,
+        endHalf: false,
+        halfDays,
+        ...extra,
+      });
+      // October 2026 has 31 days and four Sundays: 27 working days. 2,700,000 paise = 100,000 a day.
+      const SALARY = 2_700_000;
+
+      it('reads only approved leave of unpaid types that touches the month', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', SALARY)]);
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.leaveRequest.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              userId: { in: ['a'] },
+              status: 'APPROVED',
+              leaveType: { paid: false },
+              startDate: { lte: new Date('2026-10-31T00:00:00.000Z') },
+              endDate: { gte: new Date('2026-10-01T00:00:00.000Z') },
+            },
+          }),
+        );
+      });
+
+      it('pays two days less for two unpaid days, and stores the days and the amount', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', SALARY)]);
+        prisma.leaveRequest.findMany.mockResolvedValue([
+          leave('2026-10-05', '2026-10-06', 4),
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                grossPaise: SALARY,
+                unpaidLeaveHalfDays: 4,
+                unpaidLeavePaise: 200_000,
+              }),
+            ],
+          }),
+        );
+      });
+
+      it('a month without unpaid leave takes nothing off', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', SALARY)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                unpaidLeaveHalfDays: 0,
+                unpaidLeavePaise: 0,
+              }),
+            ],
+          }),
+        );
+      });
+
+      it('counts only the part of a request that falls in the month', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', SALARY)]);
+        // 29 Sep to 2 Oct: only 1 and 2 Oct (Thu, Fri) are in October.
+        prisma.leaveRequest.findMany.mockResolvedValue([
+          leave('2026-09-29', '2026-10-02', 8),
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                unpaidLeaveHalfDays: 4,
+                unpaidLeavePaise: 200_000,
+              }),
+            ],
+          }),
+        );
+      });
+
+      it('deductions are held against pay after unpaid leave: a payslip that would net below zero is not written', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', 100_000)]);
+        // 20 of 27 days unpaid takes 74,074 off; a flat 30,000 deduction then passes what is left.
+        prisma.leaveRequest.findMany.mockResolvedValue([
+          leave('2026-10-05', '2026-10-30', 40),
+        ]);
+        prisma.deductionComponent.findMany.mockResolvedValue([
+          {
+            id: 'c-flat',
+            name: 'Professional tax',
+            kind: 'FLAT_PAISE',
+            value: 30_000,
+            capPaise: null,
+            yearlyCapPaise: null,
+            sortOrder: 0,
+          },
+        ]);
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(result.negativeNet).toBe(1);
+        expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
       });
     });
 

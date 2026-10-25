@@ -10,7 +10,7 @@ import type { Payslip } from "./queries";
 
 /**
  * One payslip's pay: gross, each earning and deduction as it stood when the payslip was written
- * (T-750, D-083; T-505, D-077), and net pay (earnings - deductions). The amounts are the API's; nothing is worked out here.
+ * (T-750, D-083; T-505, D-077; T-761, D-084), and net pay (earnings - unpaid leave - deductions). The amounts are the API's; nothing is worked out here.
  */
 export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Payslip | null; onOpenChange: (open: boolean) => void }) {
   return (
@@ -33,6 +33,13 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
                   ))}
                   <Row label="Total earnings" amount={formatPaiseFixed(payslip.totalEarningsPaise)} muted />
                 </>
+              )}
+              {payslip.unpaidLeavePaise > 0 && (
+                <Row
+                  label="Unpaid leave"
+                  hint={`${payslip.unpaidLeaveDays} ${payslip.unpaidLeaveDays === 1 ? "day" : "days"} without pay`}
+                  amount={`− ${formatPaiseFixed(payslip.unpaidLeavePaise)}`}
+                />
               )}
               {payslip.deductions.length === 0 ? (
                 <Row label="Deductions" amount={formatPaiseFixed(0)} muted />

@@ -110,6 +110,21 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
     });
     y -= 18;
   }
+  if (payslip.unpaidLeavePaise > 0) {
+    texts.push({
+      x: left,
+      y,
+      size: 10,
+      text: `Unpaid leave (${payslip.unpaidLeaveDays} ${payslip.unpaidLeaveDays === 1 ? 'day' : 'days'})`,
+    });
+    texts.push({
+      x: amountX,
+      y,
+      size: 10,
+      text: `- ${formatInr(payslip.unpaidLeavePaise)}`,
+    });
+    y -= 18;
+  }
   y -= 2;
   if (payslip.deductions.length > 0) {
     y -= 8;

@@ -27,6 +27,13 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { computeDeductions, financialYearOf } from './deductions.js';
 import { computeEarnings } from './earnings.js';
+import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
+import {
+  unpaidHalfDaysInMonth,
+  unpaidLeaveAmount,
+  workingDaysIn,
+  type UnpaidLeave,
+} from './unpaid-leave.js';
 import type { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import type {
   PayrollRunResponse,
@@ -62,6 +69,8 @@ const PAYSLIP_SELECT = {
   month: true,
   grossPaise: true,
   earningsPaise: true,
+  unpaidLeaveHalfDays: true,
+  unpaidLeavePaise: true,
   deductionsPaise: true,
   createdAt: true,
   earnings: {
@@ -125,12 +134,17 @@ function toResponse(
   row: PayslipRow,
   replaces: VoidRow | undefined,
 ): PayslipResponse {
-  const { user, month, createdAt, ...fields } = row;
+  const { user, month, createdAt, unpaidLeaveHalfDays, ...fields } = row;
   return {
     ...fields,
+    unpaidLeaveDays: unpaidLeaveHalfDays / 2,
     month: month.toISOString().slice(0, 7),
     totalEarningsPaise: fields.grossPaise + fields.earningsPaise,
-    netPaise: fields.grossPaise + fields.earningsPaise - fields.deductionsPaise,
+    netPaise:
+      fields.grossPaise +
+      fields.earningsPaise -
+      fields.unpaidLeavePaise -
+      fields.deductionsPaise,
     createdAt: createdAt.toISOString(),
     employee: { ...user, joiningDate: fromDbDate(user.joiningDate) },
     replaces: replaces ? toVoidResponse(replaces) : null,
@@ -144,6 +158,7 @@ export class PayrollService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly leavePolicy: LeavePolicyService,
   ) {}
 
   /**
@@ -332,9 +347,11 @@ export class PayrollService {
    * records it on the void's audit row as the replacement.
    * Each active earning component is worked out from the gross and copied onto the payslip as a
    * line too (T-750, D-083); net = gross + earnings - deductions.
+   * Approved leave of an unpaid type in the month takes pay off: salary x unpaid days / working days
+   * (T-761, D-084), stored on the payslip as `unpaidLeaveHalfDays` and `unpaidLeavePaise`.
    * Each active deduction component is worked out from the gross and copied onto the payslip as a
-   * line (T-505, D-077); a person whose deductions come to more than gross plus earnings gets no payslip
-   * and is named in the answer, the others are written.
+   * line (T-505, D-077); a person whose deductions come to more than gross plus earnings less the
+   * unpaid-leave pay gets no payslip and is named in the answer, the others are written.
    */
   async run(
     caller: Caller,
@@ -406,6 +423,16 @@ export class PayrollService {
       );
     }
 
+    const unpaidLeaves = await this.unpaidLeavesOf(
+      people.map((p) => p.id),
+      first,
+      last,
+    );
+    const monthFirst = `${month}-01`;
+    const monthLast = monthEndOf(monthFirst);
+    const rules = await this.leavePolicy.rules(monthFirst, monthLast);
+    const workingDays = workingDaysIn(monthFirst, monthLast, rules);
+
     const paidThisYear = await this.paidThisYear(
       this.prisma,
       components,
@@ -441,11 +468,22 @@ export class PayrollService {
         continue;
       }
       const earnings = computeEarnings(earningComponents, person.salaryPaise);
+      const unpaidLeaveHalfDays = unpaidHalfDaysInMonth(
+        unpaidLeaves.get(person.id) ?? [],
+        monthFirst,
+        monthLast,
+        rules,
+      );
+      const unpaidLeavePaise = unpaidLeaveAmount(
+        person.salaryPaise,
+        unpaidLeaveHalfDays,
+        workingDays,
+      );
       const deductions = computeDeductions(
         components,
         person.salaryPaise,
         paidThisYear.get(person.id),
-        earnings.totalPaise,
+        earnings.totalPaise - unpaidLeavePaise,
       );
       if (deductions.exceedsPay) {
         negativeNet.push(person.name);
@@ -456,6 +494,8 @@ export class PayrollService {
         month: first,
         grossPaise: person.salaryPaise,
         earningsPaise: earnings.totalPaise,
+        unpaidLeaveHalfDays,
+        unpaidLeavePaise,
         deductionsPaise: deductions.totalPaise,
         generatedById: caller.id,
       });
@@ -543,6 +583,49 @@ export class PayrollService {
       negativeNet: negativeNet.length,
       negativeNetPeople,
     };
+  }
+
+  /**
+   * Per person, their approved leave of an unpaid type that touches the month (D-084). Bounded: a
+   * person has at most 31 requests in a month (one day each), so the cap is the run's size x 31.
+   */
+  private async unpaidLeavesOf(
+    userIds: readonly string[],
+    first: Date,
+    last: Date,
+  ): Promise<Map<string, UnpaidLeave[]>> {
+    const byPerson = new Map<string, UnpaidLeave[]>();
+    if (userIds.length === 0) return byPerson;
+    const rows = await this.prisma.leaveRequest.findMany({
+      where: {
+        userId: { in: [...userIds] },
+        status: 'APPROVED',
+        leaveType: { paid: false },
+        startDate: { lte: last },
+        endDate: { gte: first },
+      },
+      select: {
+        userId: true,
+        startDate: true,
+        endDate: true,
+        startHalf: true,
+        endHalf: true,
+        halfDays: true,
+      },
+      take: PAYROLL_RUN_MAX * 31,
+    });
+    for (const row of rows) {
+      const own = byPerson.get(row.userId) ?? [];
+      own.push({
+        startDate: fromDbDate(row.startDate),
+        endDate: fromDbDate(row.endDate),
+        startHalf: row.startHalf,
+        endHalf: row.endHalf,
+        halfDays: row.halfDays,
+      });
+      byPerson.set(row.userId, own);
+    }
+    return byPerson;
   }
 
   /**

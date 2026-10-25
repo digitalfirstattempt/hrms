@@ -9,6 +9,8 @@ const PAYSLIP: PayslipResponse = {
   earningsPaise: 0,
   earnings: [],
   totalEarningsPaise: 3_512_345,
+  unpaidLeaveDays: 0,
+  unpaidLeavePaise: 0,
   deductionsPaise: 0,
   netPaise: 3_512_345,
   deductions: [],
@@ -151,6 +153,30 @@ describe('payslipPdf with earnings', () => {
   it('without earnings prints no total earnings row', () => {
     expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
       '(Total earnings)',
+    );
+  });
+});
+
+describe('payslipPdf with unpaid leave', () => {
+  const WITH_LEAVE: PayslipResponse = {
+    ...PAYSLIP,
+    grossPaise: 2_700_000,
+    totalEarningsPaise: 2_700_000,
+    unpaidLeaveDays: 2.5,
+    unpaidLeavePaise: 250_000,
+    netPaise: 2_450_000,
+  };
+
+  it('prints the unpaid days and the pay taken off, and the net after it', () => {
+    const text = payslipPdf(WITH_LEAVE).toString('latin1');
+    expect(text).toContain('(Unpaid leave \\(2.5 days\\))');
+    expect(text).toContain('(- INR 2,500.00)');
+    expect(text).toContain('(INR 24,500.00)');
+  });
+
+  it('without unpaid leave prints no such row', () => {
+    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
+      'Unpaid leave',
     );
   });
 });

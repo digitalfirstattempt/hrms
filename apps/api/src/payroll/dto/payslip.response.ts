@@ -150,11 +150,19 @@ export class PayslipResponse {
   @ApiProperty()
   totalEarningsPaise: number;
 
+  /** Approved unpaid leave in the month, in days (0.5 steps), as counted when the payslip was written (D-084). 0 when none. */
+  @ApiProperty()
+  unpaidLeaveDays: number;
+
+  /** Pay taken off for that leave, integer paise; 0 when none (D-084). */
+  @ApiProperty()
+  unpaidLeavePaise: number;
+
   /** Sum of `deductions`, integer paise; 0 when there are none. */
   @ApiProperty()
   deductionsPaise: number;
 
-  /** Pay after deductions: `totalEarningsPaise - deductionsPaise`, never negative. */
+  /** Pay after unpaid leave and deductions: `totalEarningsPaise - unpaidLeavePaise - deductionsPaise`, never negative. */
   @ApiProperty()
   netPaise: number;
 

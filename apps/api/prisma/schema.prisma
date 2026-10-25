@@ -990,7 +990,11 @@ model Payslip {
   grossPaise    Int
   /// Sum of the payslip's `earnings` lines (incentives, allowances) added to gross, integer paise, 0 when none (D-083).
   earningsPaise Int       @default(0)
-  /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise` (CHECK).
+  /// Approved unpaid-type leave in the month, in HALF days (2 = one day), as counted when the payslip was written (T-761, D-084). 0 when none.
+  unpaidLeaveHalfDays Int @default(0)
+  /// Pay taken off for that leave, integer paise: salary x unpaid days / working days of the month (D-084). 0 when none; never above `grossPaise` (CHECK).
+  unpaidLeavePaise Int    @default(0)
+  /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise - unpaidLeavePaise` (CHECK).
   deductionsPaise Int     @default(0)
   /// Who ran the payroll that wrote it (Owner or Accounts).
   generatedById String
