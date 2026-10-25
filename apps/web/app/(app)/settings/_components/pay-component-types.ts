@@ -8,7 +8,7 @@ export type PayComponent = {
   value: number;
   capPaise: number | null;
   yearlyCapPaise?: number | null;
-  /** Deductions only (T-752, D-084): empty = everyone. */
+  /** Deductions only (T-752, D-085): empty = everyone. */
   appliesToRoles?: Role[];
   appliesToEmployeeTypes?: EmployeeType[];
   active: boolean;

@@ -36,7 +36,7 @@ export function describeRate({ kind, value, capPaise, yearlyCapPaise }: Deductio
   return yearlyCapPaise == null ? text : `${text}, at most ${formatPaise(yearlyCapPaise)} a year`;
 }
 
-/** Who a deduction applies to, in words: "Everyone" or "Manager, Team Lead · Intern" (T-752, D-084). */
+/** Who a deduction applies to, in words: "Everyone" or "Manager, Team Lead · Intern" (T-752, D-085). */
 export function describeApplies({ appliesToRoles = [], appliesToEmployeeTypes = [] }: { appliesToRoles?: Role[]; appliesToEmployeeTypes?: EmployeeType[] }): string {
   const parts = [appliesToRoles.map((r) => ROLE_LABEL[r]).join(", "), appliesToEmployeeTypes.map((t) => EMPLOYEE_TYPE_LABEL[t]).join(", ")].filter(Boolean);
   return parts.length === 0 ? "Everyone" : parts.join(" · ");

@@ -63,7 +63,7 @@ ALTER TABLE "deduction_override_changes" ADD CONSTRAINT "deduction_override_chan
 -- AddForeignKey
 ALTER TABLE "deduction_override_changes" ADD CONSTRAINT "deduction_override_changes_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- T-752, D-084: an exempt override has no rate; any other has a kind and a value, a cap only on a percentage.
+-- T-752, D-085: an exempt override has no rate; any other has a kind and a value, a cap only on a percentage.
 ALTER TABLE "deduction_overrides" ADD CONSTRAINT "deduction_overrides_shape" CHECK (
   ("exempt" AND "kind" IS NULL AND "value" IS NULL AND "capPaise" IS NULL)
   OR (NOT "exempt" AND "kind" IS NOT NULL AND "value" IS NOT NULL AND "value" > 0

@@ -31,9 +31,9 @@ const EARN_MONTH = '2001-07';
 const EARN_MONTH_DATE = new Date('2001-07-01T00:00:00.000Z');
 const EARN_NEG_MONTH = '2001-08';
 const EARN_NEG_MONTH_DATE = new Date('2001-08-01T00:00:00.000Z');
-/** The deduction override tests (T-752, D-084) run payroll for their own month. */
-const OVR_MONTH = '2001-09';
-const OVR_MONTH_DATE = new Date('2001-09-01T00:00:00.000Z');
+/** The deduction override tests (T-752, D-085) run payroll for their own month. */
+const OVR_MONTH = '2001-10';
+const OVR_MONTH_DATE = new Date('2001-10-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -976,7 +976,7 @@ describe('Payroll (e2e)', () => {
     });
   });
 
-  describe('deduction exceptions and applicability (T-752, D-084)', () => {
+  describe('deduction exceptions and applicability (T-752, D-085)', () => {
     const asJson = async (user: TestUser) => ({
       Cookie: await sessionFor(user),
       'X-Requested-With': 'fetch',

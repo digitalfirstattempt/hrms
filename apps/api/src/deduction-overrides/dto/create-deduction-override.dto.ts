@@ -13,7 +13,7 @@ import {
 import { PAY_INT_MAX } from '../../common/pay-component/create-pay-component.dto.js';
 
 /**
- * `POST /deduction-overrides` (T-752, D-084). Owner only. Either `exempt: true` (no rate), or
+ * `POST /deduction-overrides` (T-752, D-085). Owner only. Either `exempt: true` (no rate), or
  * `exempt: false` with the `kind` and `value` this person pays instead. The service checks the combination.
  */
 export class CreateDeductionOverrideDto {

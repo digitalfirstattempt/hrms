@@ -8,11 +8,11 @@ export class DeductionComponentResponse extends PayComponentResponse {
   @ApiProperty({ type: Number, nullable: true })
   yearlyCapPaise: number | null;
 
-  /** Roles that pay it; empty = every role (T-752, D-084). */
+  /** Roles that pay it; empty = every role (T-752, D-085). */
   @ApiProperty({ enum: ROLES, isArray: true })
   appliesToRoles: Role[];
 
-  /** Employee types that pay it; empty = every type (T-752, D-084). */
+  /** Employee types that pay it; empty = every type (T-752, D-085). */
   @ApiProperty({ enum: EMPLOYEE_TYPES, isArray: true })
   appliesToEmployeeTypes: EmployeeType[];
 }

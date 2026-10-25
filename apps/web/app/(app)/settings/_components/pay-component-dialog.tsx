@@ -23,7 +23,7 @@ type Props = {
   action: string;
   /** A deduction may have a yearly limit by law (T-753, D-079); an earning has none. */
   yearlyLimit: boolean;
-  /** A deduction may apply to only some roles or employee types (T-752, D-084); an earning applies to everyone. */
+  /** A deduction may apply to only some roles or employee types (T-752, D-085); an earning applies to everyone. */
   applicability?: boolean;
   placeholders: { percent: string; flat: string; cap: string; yearlyCap: string };
   create: SaveMutation<PayComponentBody>;
@@ -155,7 +155,7 @@ function PayComponentForm({ component, onDone, noun, action, yearlyLimit, applic
   );
 }
 
-/** A set of tick boxes where none ticked means "all" (T-752, D-084). */
+/** A set of tick boxes where none ticked means "all" (T-752, D-085). */
 function ChoiceGroup<T extends string>({ legend, hint, options, labels, chosen, onChange }: { legend: string; hint: string; options: readonly T[]; labels: Record<T, string>; chosen: T[]; onChange: (next: T[]) => void }) {
   return (
     <fieldset className="grid gap-1.5">

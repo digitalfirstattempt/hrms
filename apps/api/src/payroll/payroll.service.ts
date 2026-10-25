@@ -337,7 +337,7 @@ export class PayrollService {
    * Each active earning component is worked out from the gross and copied onto the payslip as a
    * line too (T-750, D-083); net = gross + earnings - deductions.
    * Each active deduction component that applies to the person is worked out from the gross and copied onto the payslip as a
-   * line (T-505, D-077), at the person's own rate when the Owner set an override (T-752, D-084); a person whose deductions come to more than gross plus earnings gets no payslip
+   * line (T-505, D-077), at the person's own rate when the Owner set an override (T-752, D-085); a person whose deductions come to more than gross plus earnings gets no payslip
    * and is named in the answer, the others are written.
    */
   async run(
@@ -420,7 +420,7 @@ export class PayrollService {
       people.map((p) => p.id),
       month,
     );
-    // Live per-person exceptions (T-752, D-084), at most one per person and component.
+    // Live per-person exceptions (T-752, D-085), at most one per person and component.
     const overrides = await this.prisma.deductionOverride.findMany({
       where: { archivedAt: null, userId: { in: people.map((p) => p.id) } },
       select: {

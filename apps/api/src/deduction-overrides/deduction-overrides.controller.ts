@@ -33,7 +33,7 @@ import {
 import { UpdateDeductionOverrideDto } from './dto/update-deduction-override.dto.js';
 
 /**
- * Per-person exceptions to the payroll deductions (T-752, D-084). Owner only, read and write, like
+ * Per-person exceptions to the payroll deductions (T-752, D-085). Owner only, read and write, like
  * the components themselves. The next payroll run reads them; issued payslips keep their lines.
  */
 @Controller('deduction-overrides')

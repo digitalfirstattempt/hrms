@@ -30,7 +30,7 @@ export class DeductionOverrideFieldsResponse {
   capPaise: number | null;
 }
 
-/** One person's exception to one deduction (T-752, D-084). */
+/** One person's exception to one deduction (T-752, D-085). */
 export class DeductionOverrideResponse extends DeductionOverrideFieldsResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;

@@ -33,7 +33,7 @@ function usePersonOptions(q: string) {
 
 type Props = { open: boolean; override: DeductionOverride | null; onOpenChange: (open: boolean) => void };
 
-/** Add or edit one person's exception to a deduction (T-752, D-084). `override` null with `open` = add. */
+/** Add or edit one person's exception to a deduction (T-752, D-085). `override` null with `open` = add. */
 export function DeductionOverrideDialog({ open, override, onOpenChange }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

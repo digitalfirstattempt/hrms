@@ -580,7 +580,7 @@ describe('PayrollService', () => {
         expect(prisma.$queryRaw).not.toHaveBeenCalled();
       });
 
-      it('skips a component that does not apply to the person, and honours an override (T-752, D-084)', async () => {
+      it('skips a component that does not apply to the person, and honours an override (T-752, D-085)', async () => {
         const MANAGERS_ONLY = { ...FLAT, appliesToRoles: ['MANAGER'] };
         prisma.deductionComponent.findMany.mockResolvedValue([PF, MANAGERS_ONLY]);
         prisma.user.findMany.mockResolvedValue([

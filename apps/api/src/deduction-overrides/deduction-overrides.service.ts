@@ -98,7 +98,7 @@ function checked(input: {
 }
 
 /**
- * Per-person exceptions to a deduction component (T-752, D-084). Owner only (the controller's roles).
+ * Per-person exceptions to a deduction component (T-752, D-085). Owner only (the controller's roles).
  * Every create, change and archive writes an audit row in the same transaction. The payroll run reads
  * the live ones (`componentsFor`); payslips copy their lines, so none of this touches an issued payslip.
  */

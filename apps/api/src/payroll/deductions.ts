@@ -100,7 +100,7 @@ export function financialYearOf(month: string): { start: string; end: string } {
   return { start: `${startYear}-04-01`, end: `${startYear + 1}-04-01` };
 }
 
-/** Who a payslip is for, as far as the deductions care (T-752, D-084). */
+/** Who a payslip is for, as far as the deductions care (T-752, D-085). */
 export interface DeductionSubject {
   role: Role;
   employeeType: EmployeeType;
@@ -112,7 +112,7 @@ export interface DeductionApplicability {
   appliesToEmployeeTypes: readonly EmployeeType[];
 }
 
-/** One person's override of one component: exempt, or a rate that replaces the component's (T-752, D-084). */
+/** One person's override of one component: exempt, or a rate that replaces the component's (T-752, D-085). */
 export interface DeductionOverrideRule {
   componentId: string;
   exempt: boolean;
@@ -122,7 +122,7 @@ export interface DeductionOverrideRule {
 }
 
 /**
- * The components one person pays, with their own rates (T-752, D-084). A person's override beats
+ * The components one person pays, with their own rates (T-752, D-085). A person's override beats
  * applicability: exempt drops the component, a rate replaces `kind`, `value` and `capPaise` (the
  * yearly ceiling stays the component's). Without an override the component applies when its role
  * and employee-type lists are empty or hold the person's. Order is kept.

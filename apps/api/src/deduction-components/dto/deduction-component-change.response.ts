@@ -19,7 +19,7 @@ export class DeductionFieldsResponse extends PayComponentFieldsResponse {
   @ApiProperty({ type: Number, nullable: true })
   yearlyCapPaise: number | null;
 
-  /** Empty on rows written before applicability existed (T-752, D-084). */
+  /** Empty on rows written before applicability existed (T-752, D-085). */
   @ApiProperty({ enum: ROLES, isArray: true })
   appliesToRoles: Role[];
 

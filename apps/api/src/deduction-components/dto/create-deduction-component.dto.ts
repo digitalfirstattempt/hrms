@@ -29,7 +29,7 @@ export class CreateDeductionComponentDto extends CreatePayComponentDto {
   @Max(PAY_INT_MAX, { message: 'The yearly cap is too large.' })
   yearlyCapPaise?: number | null;
 
-  /** Only people with one of these roles pay it. Leave out or empty for every role (T-752, D-084). */
+  /** Only people with one of these roles pay it. Leave out or empty for every role (T-752, D-085). */
   @ApiPropertyOptional({ enum: ROLES, isArray: true })
   @IsOptional()
   @IsArray({ message: 'Roles must be a list.' })
@@ -37,7 +37,7 @@ export class CreateDeductionComponentDto extends CreatePayComponentDto {
   @IsIn(ROLES, { each: true, message: 'Choose valid roles.' })
   appliesToRoles?: Role[];
 
-  /** Only people of one of these employee types pay it. Leave out or empty for every type (T-752, D-084). */
+  /** Only people of one of these employee types pay it. Leave out or empty for every type (T-752, D-085). */
   @ApiPropertyOptional({ enum: EMPLOYEE_TYPES, isArray: true })
   @IsOptional()
   @IsArray({ message: 'Employee types must be a list.' })

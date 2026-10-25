@@ -30,7 +30,7 @@ function describeTerms({ exempt, kind, value, capPaise }: Terms): string {
 }
 
 /**
- * Owner-only "Deduction exceptions" (T-752, D-084): a person exempt from a deduction, or paying a different rate.
+ * Owner-only "Deduction exceptions" (T-752, D-085): a person exempt from a deduction, or paying a different rate.
  * It beats the deduction's role and employee-type limits. The next payroll run reads it; issued payslips keep theirs.
  */
 export function DeductionOverridesSection() {
