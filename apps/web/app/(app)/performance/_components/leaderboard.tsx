@@ -1,13 +1,13 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { Search, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentMonthInIndia } from "@/lib/datetime";
@@ -44,17 +44,7 @@ export function Leaderboard({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <form
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSearch(String(new FormData(event.currentTarget).get("q") ?? "").trim());
-        }}
-        className="relative w-full sm:max-w-xs"
-      >
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input key={q} name="q" defaultValue={q} placeholder={`Search ${person}`} aria-label={`Search ${person}s`} className="pl-8" />
-      </form>
+      <SearchBox value={q} onSearch={onSearch} placeholder={`Search ${person}`} label={`Search ${person}s`} className="w-full" />
 
       {error ? (
         <LoadError error={error} />

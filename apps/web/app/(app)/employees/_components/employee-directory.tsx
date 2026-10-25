@@ -1,15 +1,15 @@
 "use client";
 
 import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL, isRecruiter } from "@fa/shared";
-import { Archive, ArrowRightLeft, IndianRupee, MoreVertical, Pencil, Search, Users } from "lucide-react";
+import { Archive, ArrowRightLeft, IndianRupee, MoreVertical, Pencil, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { AttendanceStatusBadge } from "@/components/patterns/status-badge";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate } from "@/lib/datetime";
@@ -64,18 +64,10 @@ export function EmployeeDirectory({
   const { data, isPending, error, isFetching } = useEmployees({ q: q || undefined, archived: archived || undefined, page, pageSize });
   useClampPage(data, onPage);
 
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    onSearch(String(new FormData(event.currentTarget).get("q") ?? "").trim());
-  };
-
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <form role="search" onSubmit={onSubmit} className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input key={q} name="q" defaultValue={q} placeholder="Search name, email, designation" aria-label="Search employees" className="pl-8" />
-        </form>
+        <SearchBox value={q} onSearch={(value) => onSearch(value)} placeholder="Search name, email, designation" label="Search employees" className="w-full" />
         {onArchived && (
           <Button type="button" variant={archived ? "secondary" : "outline"} aria-pressed={archived} onClick={() => onArchived(!archived)}>
             <Archive /> {archived ? "Show active people" : "Show archived"}

@@ -11,14 +11,13 @@ import {
   canWriteInvoices,
   findNavItem,
 } from "@fa/shared";
-import { FileText, Landmark, Lock, Plus, Search } from "lucide-react";
+import { FileText, Landmark, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { StatCard } from "@/components/patterns/stat-card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -33,6 +32,8 @@ import { invoiceCode } from "@/lib/codes";
 import { InvoiceDetailSheet } from "./invoice-detail-sheet";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
+import { DateFilter } from "@/components/patterns/date-filter";
 import { useCompanySettings, useInvoices, type Invoice } from "./queries";
 import { RaiseInvoiceSheet } from "./raise-invoice-sheet";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
@@ -84,11 +85,6 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   const filtered = Boolean(q || standing || range);
 
   return (
@@ -129,10 +125,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input key={q} name="q" defaultValue={q} placeholder="Search invoice, client or candidate" aria-label="Search invoices" className="pl-8" />
-          </form>
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search invoice, client or candidate" label="Search invoices" />
           <Select value={standing ?? ALL} onValueChange={(v) => setParams({ standing: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
               <SelectValue />
@@ -146,13 +139,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          <Input
-            type="month"
-            value={month}
-            onChange={(event) => setParams({ month: event.target.value, page: null })}
-            aria-label="Filter by invoice month"
-            className="w-full sm:w-44"
-          />
+          <DateFilter label="Invoiced" ariaLabel="Filter by invoice month" type="month" value={month} onChange={(value) => setParams({ month: value, page: null })} />
         </div>
 
         {error ? (

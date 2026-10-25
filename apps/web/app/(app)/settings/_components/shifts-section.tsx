@@ -43,7 +43,7 @@ export function ShiftsSection() {
     <section aria-labelledby="shifts-heading" className="grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="shifts-heading" className="text-lg font-semibold tracking-tight">
+          <h2 id="shifts-heading" className="text-xl font-semibold tracking-tight">
             Shifts
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">

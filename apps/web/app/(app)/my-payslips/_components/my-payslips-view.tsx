@@ -7,8 +7,8 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
+import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
@@ -61,13 +61,7 @@ function OwnPayslips({ title, purpose }: { title: string; purpose: string }) {
     <>
       <PageHeader title={title} description={purpose} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <Input
-          type="month"
-          value={month}
-          onChange={(event) => setParams({ month: event.target.value, page: null })}
-          aria-label="Filter by month"
-          className="w-full sm:w-44"
-        />
+        <DateFilter label="Month" ariaLabel="Filter by month" type="month" value={month} onChange={(value) => setParams({ month: value, page: null })} />
         {error ? (
           <LoadError error={error} onRetry={() => refetch()} />
         ) : isPending ? (

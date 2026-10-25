@@ -13,13 +13,15 @@ import {
   findNavItem,
   reportsForRole,
 } from "@fa/shared";
-import { BarChart3, Download, Lock, Search } from "lucide-react";
+import { BarChart3, Download, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
+import { SearchBox } from "@/components/patterns/search-box";
+import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -75,11 +77,6 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   /** Exports the report as it is on screen: same window, search and status, every row. */
   const onExport = () => {
     if (!kind || !data || isPlaceholderData || exportReport.isPending) return;
@@ -132,10 +129,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
         <p className="text-sm text-muted-foreground">{REPORT_PURPOSE[kind]}</p>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input key={`${kind}-${q}`} name="q" defaultValue={q} placeholder={REPORT_SEARCH_HINT[kind]} aria-label="Search report" className="pl-8" />
-          </form>
+          <SearchBox key={kind} value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder={REPORT_SEARCH_HINT[kind]} label="Search report" />
           {statusFilter && (
             <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full sm:w-40" aria-label={`Filter by ${statusFilter.noun}`}>
@@ -151,31 +145,19 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
               </SelectContent>
             </Select>
           )}
-          <div className="flex items-center gap-2">
-            <Input
-              type="date"
-              value={from || data?.from || ""}
-              max={to || data?.to || undefined}
-              onChange={(event) => setParams({ from: event.target.value, page: null })}
-              aria-label="From date"
-              className="w-full sm:w-40"
-            />
-            <span className="text-sm text-muted-foreground">to</span>
-            <Input
-              type="date"
-              value={to || data?.to || ""}
-              min={from || data?.from || undefined}
-              onChange={(event) => setParams({ to: event.target.value, page: null })}
-              aria-label="To date"
-              className="w-full sm:w-40"
-            />
-          </div>
+          <DateRangeFilter
+            label="Period"
+            fromLabel="From date"
+            toLabel="To date"
+            from={from || data?.from || ""}
+            to={to || data?.to || ""}
+            onFrom={(value) => setParams({ from: value, page: null })}
+            onTo={(value) => setParams({ to: value, page: null })}
+          />
         </div>
 
         {error ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            {errorMessage(error)}
-          </p>
+          <ErrorNote>{errorMessage(error)}</ErrorNote>
         ) : isPending ? (
           <div className="grid gap-2 rounded-xl border bg-card p-4">
             {[0, 1, 2, 3, 4].map((i) => (

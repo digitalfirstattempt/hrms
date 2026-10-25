@@ -10,7 +10,7 @@ import {
   canWriteInvoices,
   findNavItem,
 } from "@fa/shared";
-import { Ban, Lock, Plus, Search, Wallet } from "lucide-react";
+import { Ban, Lock, Plus, Wallet } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
@@ -18,8 +18,9 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { StatCard } from "@/components/patterns/stat-card";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
+import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -106,22 +107,6 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
   );
 }
 
-function SearchBox({ q, label, placeholder, setParams }: { q: string; label: string; placeholder: string; setParams: SetParams }) {
-  return (
-    <form
-      role="search"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-      }}
-      className="relative sm:max-w-xs sm:flex-1"
-    >
-      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input key={q} name="q" defaultValue={q} placeholder={placeholder} aria-label={label} className="pl-8" />
-    </form>
-  );
-}
-
 function ListSkeleton() {
   return (
     <div className="grid gap-2 rounded-xl border bg-card p-4">
@@ -149,7 +134,7 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
         <StatCard label={filtered ? "TDS withheld (matching)" : "TDS withheld"} value={data ? formatPaise(data.totalTdsPaise) : undefined} error={Boolean(error)} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <SearchBox q={q} label="Search payments" placeholder="Search reference, client or invoice" setParams={setParams} />
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search reference, client or invoice" label="Search payments" />
         <Select value={method ?? ALL} onValueChange={(v) => setParams({ method: v === ALL ? null : v, page: null })}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Filter by payment method">
             <SelectValue />
@@ -163,7 +148,7 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
             ))}
           </SelectContent>
         </Select>
-        <Input type="month" value={month} onChange={(event) => setParams({ month: event.target.value, page: null })} aria-label="Filter by month received" className="w-full sm:w-44" />
+        <DateFilter label="Received" ariaLabel="Filter by month received" type="month" value={month} onChange={(value) => setParams({ month: value, page: null })} />
       </div>
 
       {error ? (
@@ -244,7 +229,7 @@ function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; 
         <StatCard label={filtered ? "Invoices owing (matching)" : "Invoices owing"} value={data ? String(data.total) : undefined} error={Boolean(error)} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <SearchBox q={q} label="Search outstanding invoices" placeholder="Search invoice, client or candidate" setParams={setParams} />
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search invoice, client or candidate" label="Search outstanding invoices" />
         <Select value={standing ?? ALL} onValueChange={(v) => setParams({ standing: v === ALL ? null : v, page: null })}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Filter by status">
             <SelectValue />

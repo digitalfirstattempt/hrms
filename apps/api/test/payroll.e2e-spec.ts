@@ -31,6 +31,10 @@ const EARN_MONTH = '2001-07';
 const EARN_MONTH_DATE = new Date('2001-07-01T00:00:00.000Z');
 const EARN_NEG_MONTH = '2001-08';
 const EARN_NEG_MONTH_DATE = new Date('2001-08-01T00:00:00.000Z');
+/** The unpaid-leave tests (T-761, D-084) run payroll for their own month: 25 working days with Sunday off. */
+const UNPAID_PREFIX = 'Unpaid e2e ';
+const LEAVE_MONTH = '2001-09';
+const LEAVE_MONTH_DATE = new Date('2001-09-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -54,6 +58,7 @@ describe('Payroll (e2e)', () => {
           NEG_MONTH_DATE,
           EARN_MONTH_DATE,
           EARN_NEG_MONTH_DATE,
+          LEAVE_MONTH_DATE,
         ],
       },
       userId: { notIn: userIds },
@@ -112,6 +117,15 @@ describe('Payroll (e2e)', () => {
     const mine = {
       OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
     };
+    await prisma.leaveStatusChange.deleteMany({
+      where: { leaveRequest: { userId: { in: userIds } } },
+    });
+    await prisma.leaveRequest.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.leaveType.deleteMany({
+      where: { name: { startsWith: UNPAID_PREFIX } },
+    });
     await prisma.payslipDeduction.deleteMany({ where: { payslip: mine } });
     await prisma.payslipEarning.deleteMany({ where: { payslip: mine } });
     await prisma.payslip.deleteMany({ where: mine });
@@ -963,6 +977,93 @@ describe('Payroll (e2e)', () => {
         earningsPaise: 160_000,
         deductionsPaise: 20_000,
       });
+    });
+  });
+
+  describe('unpaid leave (T-761, D-084)', () => {
+    const SALARY = 2_500_000;
+    const slipOf = async (userId: string, month = LEAVE_MONTH_DATE) =>
+      prisma.payslip.findFirstOrThrow({
+        where: { userId, month },
+        include: { deductions: true },
+      });
+
+    it('a month with 2 approved unpaid days pays 2 days less than the same month with none', async () => {
+      const [withLeave, without, paidOnly, pendingOnly] = await Promise.all(
+        ['a', 'b', 'c', 'd'].map(() =>
+          createDeepa('RECRUITER', manager.id, {
+            salaryPaise: SALARY,
+            joiningDate: toDbDate('2000-06-01'),
+          }),
+        ),
+      );
+      const unpaid = await prisma.leaveType.create({
+        data: { name: `${UNPAID_PREFIX}${randomUUID()}`, paid: false },
+      });
+      const paid = await prisma.leaveType.create({
+        data: { name: `${UNPAID_PREFIX}${randomUUID()}`, paid: true },
+      });
+      const leave = (
+        userId: string,
+        leaveTypeId: string,
+        status: 'APPROVED' | 'PENDING',
+      ) =>
+        prisma.leaveRequest.create({
+          data: {
+            userId,
+            leaveTypeId,
+            status,
+            // Mon 3 and Tue 4 September 2001.
+            startDate: toDbDate('2001-09-03'),
+            endDate: toDbDate('2001-09-04'),
+            halfDays: 4,
+            reason: 'Away',
+          },
+        });
+      await leave(withLeave.id, unpaid.id, 'APPROVED');
+      await leave(paidOnly.id, paid.id, 'APPROVED');
+      await leave(pendingOnly.id, unpaid.id, 'PENDING');
+
+      const ran = await run(accounts, { month: LEAVE_MONTH });
+      expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+      const cookie = await sessionFor(accounts);
+
+      const a = await slipOf(withLeave.id);
+      const b = await slipOf(without.id);
+      // 25,000.00 over 25 working days is 1,000.00 a day.
+      expect(a).toMatchObject({
+        grossPaise: SALARY,
+        unpaidLeaveHalfDays: 4,
+        unpaidLeavePaise: 200_000,
+      });
+      expect(b).toMatchObject({ unpaidLeaveHalfDays: 0, unpaidLeavePaise: 0 });
+      expect((await slipOf(paidOnly.id)).unpaidLeavePaise).toBe(0);
+      expect((await slipOf(pendingOnly.id)).unpaidLeavePaise).toBe(0);
+
+      const shown = await http()
+        .get(`/api/v1/payslips/${a.id}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      const plain = await http()
+        .get(`/api/v1/payslips/${b.id}`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(shown.body).toMatchObject({
+        unpaidLeaveDays: 2,
+        unpaidLeavePaise: 200_000,
+        netPaise: SALARY - 200_000,
+      });
+      expect(plain.body.netPaise - shown.body.netPaise).toBe(200_000);
+
+      const pdf = await http()
+        .get(`/api/v1/payslips/${a.id}/pdf`)
+        .set('Cookie', cookie)
+        .responseType('blob')
+        .expect(200);
+      const text = (pdf.body as Buffer).toString('latin1');
+      expect(text).toContain('Unpaid leave');
+      expect(text).toContain('(- INR 2,000.00)');
+      expect(text).toContain('(INR 23,000.00)');
     });
   });
 });

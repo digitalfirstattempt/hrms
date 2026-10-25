@@ -59,7 +59,7 @@ export function PayComponentSection({ noun, title, description, icon, emptyHint,
     <section aria-labelledby={headingId} className="grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id={headingId} className="text-lg font-semibold tracking-tight">
+          <h2 id={headingId} className="text-xl font-semibold tracking-tight">
             {title}
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>

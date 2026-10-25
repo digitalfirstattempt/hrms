@@ -1,7 +1,7 @@
 "use client";
 
 import { TASK_STATUS_LABEL, TASK_STATUSES, isOwner, isRecruiter, type Role, type TaskStatus } from "@fa/shared";
-import { ListChecks, MoreVertical, Pencil, Search, Trash2 } from "lucide-react";
+import { ListChecks, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -17,7 +17,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -29,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
 import { useArchiveTask, useTasks, useUpdateTask, type Task, type TaskView } from "./queries";
 import { addPendingTask, isUpdatingTask, NO_PENDING_TASKS, removePendingTask, type PendingTasks } from "./task-writes";
 
@@ -72,11 +72,6 @@ export function TaskList({
 
   const isCreator = (task: Task) => isOwner(me.role) || task.createdBy.id === me.id;
   const canMove = (task: Task) => isCreator(task) || task.assignee.id === me.id;
-
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    onParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
 
   // mutateAsync, not mutate: per-call callbacks of `mutate` only fire for the latest call, so an earlier task's toast would be lost.
   const setStatus = async (task: Task, value: string) => {
@@ -132,10 +127,7 @@ export function TaskList({
             ))}
           </SelectContent>
         </Select>
-        <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input key={q} name="q" defaultValue={q} placeholder="Search tasks" aria-label="Search tasks" className="pl-8" />
-        </form>
+        <SearchBox value={q} onSearch={(value) => onParams({ q: value, page: null })} placeholder="Search tasks" label="Search tasks" />
       </div>
 
       {error ? (

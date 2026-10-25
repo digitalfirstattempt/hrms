@@ -1,16 +1,16 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { FileUp, Inbox, Search } from "lucide-react";
+import { FileUp, Inbox } from "lucide-react";
 import { useRef } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
 import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
@@ -36,11 +36,6 @@ export function MySubmissions() {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   return (
     <Card>
       <CardHeader>
@@ -48,10 +43,7 @@ export function MySubmissions() {
         <CardDescription>Candidates you submitted and where they are now.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input key={q} name="q" defaultValue={q} placeholder="Search name, phone or email" aria-label="Search submissions" className="pl-8" />
-        </form>
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name, phone or email" label="Search submissions" />
         {error ? (
           <LoadError error={error} compact />
         ) : isPending ? (

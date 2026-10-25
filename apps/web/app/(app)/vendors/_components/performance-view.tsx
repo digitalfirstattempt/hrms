@@ -1,12 +1,13 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, findNavItem, isOwner } from "@fa/shared";
-import { ArrowDown, ArrowUp, ArrowUpDown, Lock, Search, TrendingUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Lock, TrendingUp } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
-import { Input } from "@/components/ui/input";
+import { SearchBox } from "@/components/patterns/search-box";
+import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -83,11 +84,6 @@ function PerformanceTable() {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   /** A header click re-sorts on the server and returns to page 1; the default sort leaves the URL clean. */
   const onSort = (key: PerformanceSortKey) => {
     const next = nextPerformanceSort(sort, key);
@@ -105,10 +101,7 @@ function PerformanceTable() {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <form role="search" onSubmit={onSearch} className="relative sm:max-w-xs sm:min-w-56 sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input key={q} name="q" defaultValue={q} placeholder="Search agency, contact, city or code" aria-label="Search vendors" className="pl-8" />
-          </form>
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search agency, contact, city or code" label="Search vendors" className="sm:min-w-56" />
           <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
               <SelectValue />
@@ -138,26 +131,7 @@ function PerformanceTable() {
               </SelectContent>
             </Select>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="w-full text-sm text-muted-foreground sm:w-auto">Supplied</span>
-            <Input
-              type="date"
-              value={from}
-              max={to || undefined}
-              onChange={(event) => setParams({ from: event.target.value, page: null })}
-              aria-label="Supplied from"
-              className="min-w-0 flex-1 sm:w-40 sm:flex-none"
-            />
-            <span className="text-sm text-muted-foreground">to</span>
-            <Input
-              type="date"
-              value={to}
-              min={from || undefined}
-              onChange={(event) => setParams({ to: event.target.value, page: null })}
-              aria-label="Supplied to"
-              className="min-w-0 flex-1 sm:w-40 sm:flex-none"
-            />
-          </div>
+          <DateRangeFilter label="Supplied" fromLabel="Supplied from" toLabel="Supplied to" from={from} to={to} onFrom={(value) => setParams({ from: value, page: null })} onTo={(value) => setParams({ to: value, page: null })} />
         </div>
 
         {error ? (

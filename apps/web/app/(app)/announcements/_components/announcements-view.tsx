@@ -1,14 +1,14 @@
 "use client";
 
 import { ANNOUNCING_ROLES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canPostAnnouncements, findNavItem, isOwner } from "@fa/shared";
-import { Lock, Megaphone, Plus, Search, Trash2 } from "lucide-react";
+import { Lock, Megaphone, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
@@ -49,11 +49,6 @@ export function AnnouncementsView() {
   const audience = canPostAnnouncements(me.role) ? AUDIENCE[me.role] : undefined;
   const canRemove = (a: Announcement) => audience !== undefined && (isOwner(me.role) || a.createdBy.id === me.id);
 
-  const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setParams({ q: String(new FormData(event.currentTarget).get("q") ?? "").trim(), page: null });
-  };
-
   return (
     <>
       <PageHeader
@@ -68,10 +63,7 @@ export function AnnouncementsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <form role="search" onSubmit={onSearch} className="relative max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input key={q} name="q" defaultValue={q} placeholder="Search announcements" aria-label="Search announcements" className="pl-8" />
-        </form>
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search announcements" label="Search announcements" />
 
         {error ? (
           <LoadError error={error} />

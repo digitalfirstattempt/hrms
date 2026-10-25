@@ -8,9 +8,8 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { StageBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
+import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
@@ -60,9 +59,8 @@ export function JoiningsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="grid max-w-48 gap-2">
-          <Label htmlFor="month">Month</Label>
-          <Input id="month" type="month" value={month} onChange={(e) => go(e.target.value)} />
+        <div>
+          <DateFilter label="Month" ariaLabel="Month" type="month" value={month} onChange={go} />
         </div>
         {error ? (
           <LoadError error={error} />

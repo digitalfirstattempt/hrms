@@ -15,13 +15,15 @@ export function SettingsView() {
   const { role } = useCurrentUser();
   if (!canManageAppSettings(role)) return <ModulePlaceholderBody slug="settings" />;
   return (
-    <div className="grid gap-6">
+    <>
       <PageHeader title="Settings" description="Choose how the agency's rules work. A change applies at once and is logged." />
-      <ConfigurationSection />
-      <LeavePolicySection />
-      <ShiftsSection />
-      <EarningsSection />
-      <DeductionsSection />
-    </div>
+      <div className="grid gap-6">
+        <ConfigurationSection />
+        <LeavePolicySection />
+        <ShiftsSection />
+        <EarningsSection />
+        <DeductionsSection />
+      </div>
+    </>
   );
 }
