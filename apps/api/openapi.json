@@ -3210,6 +3210,41 @@
         ]
       }
     },
+    "/payslips/cost-report": {
+      "get": {
+        "operationId": "PayrollController_costReport",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollCostReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month."
+          }
+        },
+        "tags": [
+          "Payroll"
+        ]
+      }
+    },
     "/payslips/run": {
       "post": {
         "operationId": "PayrollController_run",
@@ -6920,6 +6955,247 @@
         },
         "tags": [
           "EarningComponents"
+        ]
+      }
+    },
+    "/employer-contribution-components": {
+      "get": {
+        "operationId": "EmployerContributionComponentsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerContributionComponentPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads them."
+          }
+        },
+        "tags": [
+          "EmployerContributionComponents"
+        ]
+      },
+      "post": {
+        "operationId": "EmployerContributionComponentsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmployerContributionComponentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerContributionComponentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "409": {
+            "description": "The name is already used."
+          },
+          "422": {
+            "description": "Too many employer contributions."
+          }
+        },
+        "tags": [
+          "EmployerContributionComponents"
+        ]
+      }
+    },
+    "/employer-contribution-components/changes": {
+      "get": {
+        "operationId": "EmployerContributionComponentsController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerContributionComponentChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the log."
+          }
+        },
+        "tags": [
+          "EmployerContributionComponents"
+        ]
+      }
+    },
+    "/employer-contribution-components/{id}": {
+      "patch": {
+        "operationId": "EmployerContributionComponentsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmployerContributionComponentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerContributionComponentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes them."
+          },
+          "404": {
+            "description": "This employer contribution was not found."
+          },
+          "409": {
+            "description": "The name is already used."
+          }
+        },
+        "tags": [
+          "EmployerContributionComponents"
+        ]
+      }
+    },
+    "/employer-contribution-components/{id}/archive": {
+      "post": {
+        "operationId": "EmployerContributionComponentsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerContributionComponentResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This employer contribution was not found."
+          }
+        },
+        "tags": [
+          "EmployerContributionComponents"
         ]
       }
     },
@@ -12254,6 +12530,38 @@
           "amountPaise"
         ]
       },
+      "PayslipEmployerContributionResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value",
+          "capPaise",
+          "amountPaise"
+        ]
+      },
       "PayslipEmployee": {
         "type": "object",
         "properties": {
@@ -12397,6 +12705,15 @@
               "$ref": "#/components/schemas/PayslipDeductionResponse"
             }
           },
+          "employerContributionsPaise": {
+            "type": "number"
+          },
+          "employerContributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayslipEmployerContributionResponse"
+            }
+          },
           "employee": {
             "$ref": "#/components/schemas/PayslipEmployee"
           },
@@ -12430,6 +12747,8 @@
           "deductionsPaise",
           "netPaise",
           "deductions",
+          "employerContributionsPaise",
+          "employerContributions",
           "employee",
           "generatedBy",
           "createdAt",
@@ -12464,6 +12783,72 @@
           "page",
           "pageSize",
           "totalGrossPaise"
+        ]
+      },
+      "PayrollCostContribution": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "amountPaise"
+        ]
+      },
+      "PayrollCostReportResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "payslips": {
+            "type": "number"
+          },
+          "grossPaise": {
+            "type": "number"
+          },
+          "earningsPaise": {
+            "type": "number"
+          },
+          "unpaidLeavePaise": {
+            "type": "number"
+          },
+          "deductionsPaise": {
+            "type": "number"
+          },
+          "netPaise": {
+            "type": "number"
+          },
+          "employerContributionsPaise": {
+            "type": "number"
+          },
+          "agencyCostPaise": {
+            "type": "number"
+          },
+          "contributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollCostContribution"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "payslips",
+          "grossPaise",
+          "earningsPaise",
+          "unpaidLeavePaise",
+          "deductionsPaise",
+          "netPaise",
+          "employerContributionsPaise",
+          "agencyCostPaise",
+          "contributions"
         ]
       },
       "RunPayrollDto": {
@@ -12503,6 +12888,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "grossPaise": {
+            "type": "number"
+          },
+          "earningsPaise": {
+            "type": "number"
+          },
+          "unpaidLeavePaise": {
+            "type": "number"
+          },
+          "employerContributionsPaise": {
+            "type": "number"
+          },
+          "agencyCostPaise": {
+            "type": "number"
           }
         },
         "required": [
@@ -12511,7 +12911,12 @@
           "alreadyGenerated",
           "missingSalary",
           "negativeNet",
-          "negativeNetPeople"
+          "negativeNetPeople",
+          "grossPaise",
+          "earningsPaise",
+          "unpaidLeavePaise",
+          "employerContributionsPaise",
+          "agencyCostPaise"
         ]
       },
       "VoidPayslipDto": {
@@ -15830,6 +16235,279 @@
         ]
       },
       "UpdateEarningComponentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1200
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          }
+        }
+      },
+      "EmployerContributionComponentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "value",
+          "capPaise",
+          "active",
+          "sortOrder",
+          "updatedAt"
+        ]
+      },
+      "EmployerContributionComponentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployerContributionComponentResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "EmployerContributionFieldsResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value",
+          "capPaise",
+          "active",
+          "sortOrder"
+        ]
+      },
+      "EmployerContributionChangeActor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "EmployerContributionComponentChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "UPDATED",
+              "ARCHIVED"
+            ]
+          },
+          "from": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmployerContributionFieldsResponse"
+              }
+            ]
+          },
+          "to": {
+            "$ref": "#/components/schemas/EmployerContributionFieldsResponse"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/EmployerContributionChangeActor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "from",
+          "to",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "EmployerContributionComponentChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployerContributionComponentChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateEmployerContributionComponentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1200
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value"
+        ]
+      },
+      "UpdateEmployerContributionComponentDto": {
         "type": "object",
         "properties": {
           "name": {

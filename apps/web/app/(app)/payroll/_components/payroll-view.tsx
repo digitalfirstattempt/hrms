@@ -14,13 +14,14 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
-import { formatMonth } from "@/lib/datetime";
+import { currentMonthInIndia, formatMonth } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { payslipCode } from "./format";
 import { useDownloadPayslip, usePayslips, type Payslip } from "./queries";
+import { PayrollCostCard } from "./payroll-cost-card";
 import { PayslipDetailDialog } from "./payslip-detail-dialog";
 import { RunPayrollDialog } from "./run-payroll-dialog";
 import { VoidPayslipDialog } from "./void-payslip-dialog";
@@ -80,6 +81,8 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name or email" label="Search payslips" />
           <DateFilter label="Month" ariaLabel="Filter by month" type="month" value={month} onChange={(value) => setParams({ month: value, page: null })} />
         </div>
+
+        <PayrollCostCard month={month || currentMonthInIndia()} />
 
         {error ? (
           <LoadError error={error} />

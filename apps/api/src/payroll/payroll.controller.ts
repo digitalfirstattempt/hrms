@@ -23,11 +23,13 @@ import { Roles } from '../auth/roles.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import {
+  PayrollCostReportResponse,
   PayrollRunResponse,
   PayslipPage,
   PayslipResponse,
   PayslipVoidResponse,
 } from './dto/payslip.response.js';
+import { PayrollCostReportQuery } from './dto/payroll-cost-report.query.js';
 import { RunPayrollDto } from './dto/run-payroll.dto.js';
 import { VoidPayslipDto } from './dto/void-payslip.dto.js';
 import { PayrollService } from './payroll.service.js';
@@ -49,6 +51,16 @@ export class PayrollController {
     @Query() query: ListPayslipsQuery,
   ): Promise<PayslipPage> {
     return this.payroll.list(user, query);
+  }
+
+  @Get('cost-report')
+  @ApiOkResponse({ type: PayrollCostReportResponse })
+  @ApiBadRequestResponse({ description: 'A bad month.' })
+  costReport(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PayrollCostReportQuery,
+  ): Promise<PayrollCostReportResponse> {
+    return this.payroll.costReport(user, query.month);
   }
 
   @Post('run')

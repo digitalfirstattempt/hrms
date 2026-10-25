@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { currentMonthInIndia, formatMonth } from "@/lib/datetime";
+import { formatPaise } from "@/lib/money";
 import { useRunPayroll, type PayrollRun } from "./queries";
 
 /** "Run payroll" (T-504): writes a month's payslips from each monthly employee's salary (D-027). */
@@ -40,6 +41,7 @@ function summary(result: PayrollRun) {
   const month = formatMonth(result.month);
   const created = result.created === 1 ? "1 payslip" : `${result.created} payslips`;
   const parts = [result.created > 0 ? `Wrote ${created} for ${month}.` : `No new payslips for ${month}.`];
+  if (result.created > 0 && result.employerContributionsPaise > 0) parts.push(`Cost to the agency: ${formatPaise(result.agencyCostPaise)} (pay plus employer contributions).`);
   if (result.alreadyGenerated > 0) parts.push(`${result.alreadyGenerated} already had one.`);
   if (result.missingSalary > 0) parts.push(`${result.missingSalary} without a salary were skipped.`);
   if (result.negativeNet > 0) {

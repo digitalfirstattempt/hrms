@@ -8,6 +8,7 @@ import { ConfigurationSection } from "./configuration-section";
 import { DeductionOverridesSection } from "./deduction-overrides-section";
 import { DeductionsSection } from "./deductions-section";
 import { EarningsSection } from "./earnings-section";
+import { EmployerContributionsSection } from "./employer-contributions-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ShiftsSection } from "./shifts-section";
 
@@ -25,6 +26,7 @@ export function SettingsView() {
         <EarningsSection />
         <DeductionsSection />
         <DeductionOverridesSection />
+        <EmployerContributionsSection />
       </div>
     </>
   );

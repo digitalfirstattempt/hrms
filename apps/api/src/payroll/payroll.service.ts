@@ -11,6 +11,7 @@ import {
   canSeeSalary,
   DEDUCTION_COMPONENTS_MAX,
   EARNING_COMPONENTS_MAX,
+  EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -38,8 +39,13 @@ import {
   workingDaysIn,
   type UnpaidLeave,
 } from './unpaid-leave.js';
+import {
+  agencyCostPaise,
+  computeEmployerContributions,
+} from './employer-contributions.js';
 import type { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import type {
+  PayrollCostReportResponse,
   PayrollRunResponse,
   PayslipPage,
   PayslipResponse,
@@ -56,6 +62,9 @@ export const PAYROLL_RUN_MAX = 2000;
 
 /** How many names a run's answer lists for people whose deductions pass their pay; the count is always whole. */
 export const NEGATIVE_NET_NAMES_MAX = 20;
+
+/** Most contribution names the cost report lists; a contribution renamed over a month can add to the 12 allowed. */
+const COST_REPORT_CONTRIBUTIONS_MAX = 50;
 
 /** A void's audit row, with the voided payslip it records (T-507, D-030). */
 const VOID_SELECT = {
@@ -76,6 +85,7 @@ const PAYSLIP_SELECT = {
   unpaidLeaveHalfDays: true,
   unpaidLeavePaise: true,
   deductionsPaise: true,
+  employerContributionsPaise: true,
   createdAt: true,
   earnings: {
     select: {
@@ -88,6 +98,16 @@ const PAYSLIP_SELECT = {
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
   },
   deductions: {
+    select: {
+      name: true,
+      kind: true,
+      value: true,
+      capPaise: true,
+      amountPaise: true,
+    },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  },
+  employerContributions: {
     select: {
       name: true,
       kind: true,
@@ -114,6 +134,15 @@ const PAYSLIP_SELECT = {
 } satisfies Prisma.PayslipSelect;
 
 type PayslipRow = Prisma.PayslipGetPayload<{ select: typeof PAYSLIP_SELECT }>;
+
+/** A run that wrote nothing cost nothing. */
+const NO_COST = {
+  grossPaise: 0,
+  earningsPaise: 0,
+  unpaidLeavePaise: 0,
+  employerContributionsPaise: 0,
+  agencyCostPaise: 0,
+};
 
 const NOT_FOUND = 'This payslip was not found.';
 
@@ -280,6 +309,67 @@ export class PayrollService {
   }
 
   /**
+   * What a month's payslips in force cost the agency (T-754, D-086): gross + earnings - unpaid leave + employer
+   * contributions, with each contribution's total. Sums in the database over the caller's scope,
+   * so it is whole however many payslips there are.
+   */
+  async costReport(
+    caller: Caller,
+    month: string,
+  ): Promise<PayrollCostReportResponse> {
+    const where: Prisma.PayslipWhereInput = {
+      AND: [
+        payslipScope(caller),
+        { archivedAt: null },
+        { month: monthBounds(month).first },
+      ],
+    };
+    const [sum, byName] = await this.prisma.$transaction([
+      this.prisma.payslip.aggregate({
+        where,
+        _count: { _all: true },
+        _sum: {
+          grossPaise: true,
+          earningsPaise: true,
+          unpaidLeavePaise: true,
+          deductionsPaise: true,
+          employerContributionsPaise: true,
+        },
+      }),
+      this.prisma.payslipEmployerContribution.groupBy({
+        by: ['name'],
+        where: { payslip: where },
+        _sum: { amountPaise: true },
+        orderBy: { name: 'asc' },
+        take: COST_REPORT_CONTRIBUTIONS_MAX,
+      }),
+    ]);
+    const totals = {
+      grossPaise: sum._sum.grossPaise ?? 0,
+      earningsPaise: sum._sum.earningsPaise ?? 0,
+      unpaidLeavePaise: sum._sum.unpaidLeavePaise ?? 0,
+      employerContributionsPaise: sum._sum.employerContributionsPaise ?? 0,
+    };
+    const deductionsPaise = sum._sum.deductionsPaise ?? 0;
+    return {
+      month,
+      payslips: sum._count._all,
+      ...totals,
+      deductionsPaise,
+      netPaise:
+        totals.grossPaise +
+        totals.earningsPaise -
+        totals.unpaidLeavePaise -
+        deductionsPaise,
+      agencyCostPaise: agencyCostPaise(totals),
+      contributions: byName.map((row) => ({
+        name: row.name,
+        amountPaise: row._sum.amountPaise ?? 0,
+      })),
+    };
+  }
+
+  /**
    * Yearly ceilings are worked out before the write, so two runs for different months of one year
    * could both see room left. Under an advisory lock the write re-reads the sums and refuses with
    * 409 when they moved since (D-079); running again is safe, it only adds what is missing.
@@ -353,6 +443,9 @@ export class PayrollService {
    * line too (T-750, D-083); net = gross + earnings - deductions.
    * Approved leave of an unpaid type in the month takes pay off: salary x unpaid days / working days
    * (T-761, D-084), stored on the payslip as `unpaidLeaveHalfDays` and `unpaidLeavePaise`.
+   * Each active employer contribution component is worked out from the gross and copied onto the
+   * payslip too (T-754, D-086); it is the agency's cost and never changes net. The answer totals the
+   * cost of the payslips written: gross + earnings + employer contributions.
    * Each active deduction component that applies to the person is worked out from the gross and copied onto the payslip as a
    * line (T-505, D-077), at the person's own rate when the Owner set an override (T-752, D-085); a person whose deductions
    * come to more than gross plus earnings less the unpaid-leave pay gets no payslip and is named in the answer, the others are written.
@@ -397,6 +490,20 @@ export class PayrollService {
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       take: EARNING_COMPONENTS_MAX,
     });
+    const employerComponents =
+      await this.prisma.employerContributionComponent.findMany({
+        where: { archivedAt: null, active: true },
+        select: {
+          id: true,
+          name: true,
+          kind: true,
+          value: true,
+          capPaise: true,
+          sortOrder: true,
+        },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        take: EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
+      });
     const people = await this.prisma.user.findMany({
       where: {
         archivedAt: null,
@@ -482,6 +589,13 @@ export class PayrollService {
         typeof computeEarnings<(typeof earningComponents)[number]>
       >['lines']
     >();
+    /** Per person, the employer contribution lines of the payslip about to be written. */
+    const employerByPerson = new Map<
+      string,
+      ReturnType<
+        typeof computeEmployerContributions<(typeof employerComponents)[number]>
+      >['lines']
+    >();
     /** Per person, the void of their month's payslip that nothing replaces yet. */
     const openVoids = new Map<string, string>();
     for (const person of people) {
@@ -515,6 +629,10 @@ export class PayrollService {
         negativeNet.push(person.name);
         continue;
       }
+      const employer = computeEmployerContributions(
+        employerComponents,
+        person.salaryPaise,
+      );
       data.push({
         userId: person.id,
         month: first,
@@ -523,10 +641,12 @@ export class PayrollService {
         unpaidLeaveHalfDays,
         unpaidLeavePaise,
         deductionsPaise: deductions.totalPaise,
+        employerContributionsPaise: employer.totalPaise,
         generatedById: caller.id,
       });
       linesByPerson.set(person.id, deductions.lines);
       earningsByPerson.set(person.id, earnings.lines);
+      employerByPerson.set(person.id, employer.lines);
       const open = person.payslips.find(
         (slip) => slip.voided !== null && slip.voided.replacementId === null,
       )?.voided;
@@ -541,6 +661,7 @@ export class PayrollService {
         missingSalary,
         negativeNet: negativeNet.length,
         negativeNetPeople,
+        ...NO_COST,
       };
     }
     const created = await this.prisma.$transaction(async (tx) => {
@@ -588,6 +709,24 @@ export class PayrollService {
       );
       if (earningLines.length > 0)
         await tx.payslipEarning.createMany({ data: earningLines });
+      const employerLines = rows.flatMap((row) =>
+        (employerByPerson.get(row.userId) ?? []).map(
+          ({ component, amountPaise }) => ({
+            payslipId: row.id,
+            componentId: component.id,
+            name: component.name,
+            kind: component.kind,
+            value: component.value,
+            capPaise: component.capPaise,
+            amountPaise,
+            sortOrder: component.sortOrder,
+          }),
+        ),
+      );
+      if (employerLines.length > 0)
+        await tx.payslipEmployerContribution.createMany({
+          data: employerLines,
+        });
       for (const row of rows) {
         const voidId = openVoids.get(row.userId);
         if (voidId) {
@@ -597,17 +736,33 @@ export class PayrollService {
           });
         }
       }
-      return rows.length;
+      return rows;
     });
     // A payslip another run wrote in the meantime was skipped: it already exists.
-    alreadyGenerated += data.length - created;
+    alreadyGenerated += data.length - created.length;
+    const written = new Set(created.map((row) => row.userId));
+    const totals = {
+      grossPaise: 0,
+      earningsPaise: 0,
+      unpaidLeavePaise: 0,
+      employerContributionsPaise: 0,
+    };
+    for (const row of data) {
+      if (!written.has(row.userId)) continue;
+      totals.grossPaise += row.grossPaise;
+      totals.earningsPaise += row.earningsPaise ?? 0;
+      totals.unpaidLeavePaise += row.unpaidLeavePaise ?? 0;
+      totals.employerContributionsPaise += row.employerContributionsPaise ?? 0;
+    }
     return {
       month,
-      created,
+      created: created.length,
       alreadyGenerated,
       missingSalary,
       negativeNet: negativeNet.length,
       negativeNetPeople,
+      ...totals,
+      agencyCostPaise: agencyCostPaise(totals),
     };
   }
 

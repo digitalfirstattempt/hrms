@@ -49,6 +49,8 @@ describe('PayrollService', () => {
     unpaidLeavePaise: 0,
     deductionsPaise: 0,
     deductions: [],
+    employerContributionsPaise: 0,
+    employerContributions: [],
     createdAt: CREATED,
     user: {
       id: OTHER,
@@ -76,6 +78,8 @@ describe('PayrollService', () => {
     deductionsPaise: 0,
     netPaise: 3_500_000,
     deductions: [],
+    employerContributionsPaise: 0,
+    employerContributions: [],
     createdAt: CREATED.toISOString(),
     employee: { ...row.user, joiningDate: '2026-01-05' },
     generatedBy: row.generatedBy,
@@ -120,6 +124,11 @@ describe('PayrollService', () => {
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
     leaveRequest: { findMany: ReturnType<typeof vi.fn> };
     payslipEarning: { createMany: ReturnType<typeof vi.fn> };
+    employerContributionComponent: { findMany: ReturnType<typeof vi.fn> };
+    payslipEmployerContribution: {
+      createMany: ReturnType<typeof vi.fn>;
+      groupBy: ReturnType<typeof vi.fn>;
+    };
     payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     $executeRaw: ReturnType<typeof vi.fn>;
@@ -153,6 +162,13 @@ describe('PayrollService', () => {
       earningComponent: { findMany: vi.fn().mockResolvedValue([]) },
       payslipEarning: { createMany: vi.fn() },
       leaveRequest: { findMany: vi.fn().mockResolvedValue([]) },
+      employerContributionComponent: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      payslipEmployerContribution: {
+        createMany: vi.fn(),
+        groupBy: vi.fn().mockResolvedValue([]),
+      },
       $queryRaw: vi.fn().mockResolvedValue([]),
       $executeRaw: vi.fn(),
       // An array of queries, or an interactive transaction run against the same mocks.
@@ -390,6 +406,7 @@ describe('PayrollService', () => {
             unpaidLeaveHalfDays: 0,
             unpaidLeavePaise: 0,
             deductionsPaise: 0,
+            employerContributionsPaise: 0,
             generatedById: ME,
           },
         ],
@@ -404,6 +421,11 @@ describe('PayrollService', () => {
         missingSalary: 2,
         negativeNet: 0,
         negativeNetPeople: [],
+        grossPaise: 3_500_000,
+        earningsPaise: 0,
+        unpaidLeavePaise: 0,
+        employerContributionsPaise: 0,
+        agencyCostPaise: 3_500_000,
       });
       // No components, so no lines: today's payslips are unchanged.
       expect(prisma.payslipDeduction.createMany).not.toHaveBeenCalled();
@@ -669,6 +691,11 @@ describe('PayrollService', () => {
           missingSalary: 0,
           negativeNet: 1,
           negativeNetPeople: ['Deepa low'],
+          grossPaise: 0,
+          earningsPaise: 0,
+          unpaidLeavePaise: 0,
+          employerContributionsPaise: 0,
+          agencyCostPaise: 0,
         });
       });
 
@@ -909,6 +936,155 @@ describe('PayrollService', () => {
       });
     });
 
+    describe('employer contributions (T-754, D-086)', () => {
+      const PF = {
+        id: 'x-pf',
+        name: 'Employer PF',
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        capPaise: 180_000,
+        sortOrder: 0,
+      };
+      const ESI = {
+        id: 'x-esi',
+        name: 'Employer ESI',
+        kind: 'PERCENT_OF_GROSS',
+        value: 325,
+        capPaise: null,
+        sortOrder: 1,
+      };
+
+      it('reads only active, unarchived components in payslip order', async () => {
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(
+          prisma.employerContributionComponent.findMany,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { archivedAt: null, active: true },
+            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+          }),
+        );
+      });
+
+      it('copies each contribution as a line and reports the agency cost, net untouched', async () => {
+        prisma.employerContributionComponent.findMany.mockResolvedValue([
+          PF,
+          ESI,
+        ]);
+        prisma.earningComponent.findMany.mockResolvedValue([
+          {
+            id: 'e',
+            name: 'Allowance',
+            kind: 'FLAT_PAISE',
+            value: 100_000,
+            capPaise: null,
+            sortOrder: 0,
+          },
+        ]);
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        // 12% of 10,000.00 = 1,200.00 (under the 1,800.00 cap); 3.25% = 325.00.
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                grossPaise: 1_000_000,
+                earningsPaise: 100_000,
+                deductionsPaise: 0,
+                employerContributionsPaise: 152_500,
+              }),
+            ],
+          }),
+        );
+        expect(
+          prisma.payslipEmployerContribution.createMany,
+        ).toHaveBeenCalledWith({
+          data: [
+            {
+              payslipId: 'slip-a',
+              componentId: 'x-pf',
+              name: 'Employer PF',
+              kind: 'PERCENT_OF_GROSS',
+              value: 1200,
+              capPaise: 180_000,
+              amountPaise: 120_000,
+              sortOrder: 0,
+            },
+            {
+              payslipId: 'slip-a',
+              componentId: 'x-esi',
+              name: 'Employer ESI',
+              kind: 'PERCENT_OF_GROSS',
+              value: 325,
+              capPaise: null,
+              amountPaise: 32_500,
+              sortOrder: 1,
+            },
+          ],
+        });
+        expect(result).toMatchObject({
+          created: 1,
+          grossPaise: 1_000_000,
+          earningsPaise: 100_000,
+          employerContributionsPaise: 152_500,
+          agencyCostPaise: 1_252_500,
+        });
+      });
+
+      it('counts only the payslips this run wrote in the cost', async () => {
+        prisma.employerContributionComponent.findMany.mockResolvedValue([PF]);
+        prisma.user.findMany.mockResolvedValue([
+          person('a', 1_000_000),
+          person('b', 2_000_000),
+        ]);
+        // Another run wrote b's payslip first: skipDuplicates returns only a.
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(result).toMatchObject({
+          created: 1,
+          alreadyGenerated: 1,
+          grossPaise: 1_000_000,
+          employerContributionsPaise: 120_000,
+          agencyCostPaise: 1_120_000,
+        });
+      });
+
+      it('writes no lines and costs gross alone when there are no components', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(
+          prisma.payslipEmployerContribution.createMany,
+        ).not.toHaveBeenCalled();
+        expect(result).toMatchObject({
+          employerContributionsPaise: 0,
+          agencyCostPaise: 1_000_000,
+        });
+      });
+
+      it('does not make a payslip negative: deductions are held to pay, contributions are not in it', async () => {
+        prisma.employerContributionComponent.findMany.mockResolvedValue([PF]);
+        prisma.deductionComponent.findMany.mockResolvedValue([
+          {
+            id: 'c',
+            name: 'Tax',
+            kind: 'FLAT_PAISE',
+            value: 20_000,
+            capPaise: null,
+            yearlyCapPaise: null,
+            appliesToRoles: [],
+            appliesToEmployeeTypes: [],
+            sortOrder: 0,
+          },
+        ]);
+        // Gross 150.00: the 12% contribution is 18.00, but a 200.00 deduction still passes pay.
+        prisma.user.findMany.mockResolvedValue([person('a', 15_000)]);
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(result).toMatchObject({ created: 0, negativeNet: 1 });
+      });
+    });
+
     it('writes nothing when nobody is due', async () => {
       prisma.user.findMany.mockResolvedValue([person('a', 100, IN_FORCE)]);
       const result = await service.run(as('BOSS'), '2026-10', NOW);
@@ -920,6 +1096,11 @@ describe('PayrollService', () => {
         missingSalary: 0,
         negativeNet: 0,
         negativeNetPeople: [],
+        grossPaise: 0,
+        earningsPaise: 0,
+        unpaidLeavePaise: 0,
+        employerContributionsPaise: 0,
+        agencyCostPaise: 0,
       });
     });
 
@@ -957,6 +1138,95 @@ describe('PayrollService', () => {
       );
       warn.mockRestore();
       expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('costReport (T-754, D-086)', () => {
+    it('totals the month in the database and adds gross, earnings and contributions', async () => {
+      prisma.payslip.aggregate.mockResolvedValue({
+        _count: { _all: 2 },
+        _sum: {
+          grossPaise: 3_000_000,
+          earningsPaise: 100_000,
+          deductionsPaise: 250_000,
+          employerContributionsPaise: 400_000,
+        },
+      });
+      prisma.payslipEmployerContribution.groupBy.mockResolvedValue([
+        { name: 'Employer ESI', _sum: { amountPaise: 100_000 } },
+        { name: 'Employer PF', _sum: { amountPaise: 300_000 } },
+      ]);
+      const report = await service.costReport(as('ACCOUNTS'), '2026-10');
+      expect(report).toEqual({
+        month: '2026-10',
+        payslips: 2,
+        grossPaise: 3_000_000,
+        earningsPaise: 100_000,
+        deductionsPaise: 250_000,
+        netPaise: 2_850_000,
+        unpaidLeavePaise: 0,
+        employerContributionsPaise: 400_000,
+        agencyCostPaise: 3_500_000,
+        contributions: [
+          { name: 'Employer ESI', amountPaise: 100_000 },
+          { name: 'Employer PF', amountPaise: 300_000 },
+        ],
+      });
+      // Payslips in force for that month, in the caller's scope.
+      expect(prisma.payslip.aggregate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              expect.anything(),
+              { archivedAt: null },
+              { month: new Date('2026-10-01T00:00:00.000Z') },
+            ],
+          },
+        }),
+      );
+    });
+
+    it('takes the pay not paid for unpaid leave off the cost and off net (D-084)', async () => {
+      prisma.payslip.aggregate.mockResolvedValue({
+        _count: { _all: 1 },
+        _sum: {
+          grossPaise: 3_000_000,
+          earningsPaise: 100_000,
+          unpaidLeavePaise: 200_000,
+          deductionsPaise: 250_000,
+          employerContributionsPaise: 400_000,
+        },
+      });
+      prisma.payslipEmployerContribution.groupBy.mockResolvedValue([]);
+      expect(await service.costReport(as('BOSS'), '2026-10')).toMatchObject({
+        unpaidLeavePaise: 200_000,
+        netPaise: 2_650_000,
+        agencyCostPaise: 3_300_000,
+      });
+    });
+
+    it('is zero for a month with no payslips', async () => {
+      prisma.payslip.aggregate.mockResolvedValue({
+        _count: { _all: 0 },
+        _sum: {
+          grossPaise: null,
+          earningsPaise: null,
+          deductionsPaise: null,
+          employerContributionsPaise: null,
+        },
+      });
+      expect(await service.costReport(as('BOSS'), '2026-09')).toEqual({
+        month: '2026-09',
+        payslips: 0,
+        grossPaise: 0,
+        earningsPaise: 0,
+        deductionsPaise: 0,
+        netPaise: 0,
+        unpaidLeavePaise: 0,
+        employerContributionsPaise: 0,
+        agencyCostPaise: 0,
+        contributions: [],
+      });
     });
   });
 

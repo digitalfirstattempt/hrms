@@ -171,6 +171,8 @@ model User {
   deductionOverrideChanges  DeductionOverrideChange[]  @relation("DeductionOverrideChangeBy")
   earningComponentsCreated EarningComponent[] @relation("EarningComponentCreatedBy")
   earningComponentChanges EarningComponentChange[] @relation("EarningComponentChangeBy")
+  employerContributionComponentsCreated EmployerContributionComponent[] @relation("EmployerContributionComponentCreatedBy")
+  employerContributionComponentChanges EmployerContributionComponentChange[] @relation("EmployerContributionComponentChangeBy")
   salaryChanges          SalaryChange[]                @relation("SalaryChangeUser")
   salaryChangesMade      SalaryChange[]                @relation("SalaryChangeBy")
   userChanges            UserChange[]                  @relation("UserChangeUser")
@@ -997,6 +999,8 @@ model Payslip {
   unpaidLeaveHalfDays Int @default(0)
   /// Pay taken off for that leave, integer paise: salary x unpaid days / working days of the month (D-084). 0 when none; never above `grossPaise` (CHECK).
   unpaidLeavePaise Int    @default(0)
+  /// Sum of the payslip's `employerContributions` lines, integer paise, 0 when none. The agency's cost on top of pay; never taken from net (D-086).
+  employerContributionsPaise Int @default(0)
   /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise - unpaidLeavePaise` (CHECK).
   deductionsPaise Int     @default(0)
   /// Who ran the payroll that wrote it (Owner or Accounts).
@@ -1016,6 +1020,8 @@ model Payslip {
   deductions  PayslipDeduction[]
   /// What was added to gross, one line per earning component as it stood when the payslip was written (D-083).
   earnings    PayslipEarning[]
+  /// The agency's own statutory share, one line per employer contribution component as it stood when the payslip was written (D-086).
+  employerContributions PayslipEmployerContribution[]
 
   @@unique([userId, month], where: raw("\"archivedAt\" IS NULL"))
   @@index([month])
@@ -1246,6 +1252,89 @@ model PayslipEarning {
   @@index([payslipId])
   @@index([componentId])
   @@map("payslip_earnings")
+}
+
+/// How an employer contribution is worked out (T-754, D-086). Matches `EMPLOYER_CONTRIBUTION_KINDS` in @fa/shared.
+enum EmployerContributionKind {
+  PERCENT_OF_GROSS
+  FLAT_PAISE
+}
+
+/// A statutory contribution the agency pays on top of an employee's pay (T-754, D-086), e.g. the employer PF or ESI share.
+/// Same shape as `EarningComponent`: `value` is basis points for PERCENT_OF_GROSS and paise for FLAT_PAISE; `capPaise` is an
+/// optional monthly ceiling on a percentage. No rows ship, no rate is built in. Archived, never deleted.
+model EmployerContributionComponent {
+  id          String                   @id @default(uuid())
+  name        String
+  kind        EmployerContributionKind
+  value       Int
+  capPaise    Int?
+  active      Boolean                  @default(true)
+  /// Order on the payslip, lowest first.
+  sortOrder   Int                      @default(0)
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  createdBy User                                  @relation("EmployerContributionComponentCreatedBy", fields: [createdById], references: [id])
+  changes   EmployerContributionComponentChange[]
+  lines     PayslipEmployerContribution[]
+
+  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@index([createdById])
+  @@map("employer_contribution_components")
+}
+
+/// What an employer contribution component audit row records.
+enum EmployerContributionComponentAction {
+  CREATED
+  UPDATED
+  ARCHIVED
+}
+
+/// Audit of `employer_contribution_components` (T-754, D-086): one row per Owner create, edit that changed something, or
+/// archive. Same fields-as-JSON shape as `EarningComponentChange`. Never updated or deleted.
+model EmployerContributionComponentChange {
+  id          String                              @id @default(uuid())
+  componentId String
+  action      EmployerContributionComponentAction
+  fromValue   Json?
+  toValue     Json
+  changedById String
+  createdAt   DateTime                            @default(now())
+  updatedAt   DateTime                            @updatedAt
+
+  component EmployerContributionComponent @relation(fields: [componentId], references: [id])
+  changedBy User                          @relation("EmployerContributionComponentChangeBy", fields: [changedById], references: [id])
+
+  @@index([componentId, createdAt])
+  @@index([changedById])
+  @@map("employer_contribution_component_changes")
+}
+
+/// One employer contribution on one payslip (T-754, D-086): a snapshot of the component's name, kind, rate and cap on the
+/// day the payslip was written, plus the amount worked out then. `amountPaise` is always > 0.
+model PayslipEmployerContribution {
+  id          String                   @id @default(uuid())
+  payslipId   String
+  componentId String
+  name        String
+  kind        EmployerContributionKind
+  /// Basis points for PERCENT_OF_GROSS, paise for FLAT_PAISE, as of the payslip.
+  value       Int
+  capPaise    Int?
+  amountPaise Int
+  sortOrder   Int
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  payslip   Payslip                       @relation(fields: [payslipId], references: [id])
+  component EmployerContributionComponent @relation(fields: [componentId], references: [id])
+
+  @@index([payslipId])
+  @@index([componentId])
+  @@map("payslip_employer_contributions")
 }
 
 /// Audit log: one row per voided payslip (T-507, D-030). Who voided it, when (`createdAt`) and why;
