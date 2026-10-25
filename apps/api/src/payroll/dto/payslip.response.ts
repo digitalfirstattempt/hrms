@@ -124,7 +124,7 @@ export class PayslipEarningResponse {
 }
 
 /**
- * One employer contribution on a payslip (T-754, D-084): the agency's own statutory share (employer PF, ESI), as the
+ * One employer contribution on a payslip (T-754, D-086): the agency's own statutory share (employer PF, ESI), as the
  * component stood when the payslip was written, with the amount worked out then. Not taken from the employee's pay.
  */
 export class PayslipEmployerContributionResponse {
@@ -188,7 +188,7 @@ export class PayslipResponse {
   @ApiProperty({ type: [PayslipDeductionResponse] })
   deductions: PayslipDeductionResponse[];
 
-  /** Sum of `employerContributions`, integer paise; 0 when there are none. Paid by the agency, not part of net (D-084). */
+  /** Sum of `employerContributions`, integer paise; 0 when there are none. Paid by the agency, not part of net (D-086). */
   @ApiProperty()
   employerContributionsPaise: number;
 
@@ -254,7 +254,7 @@ export class PayrollRunResponse {
   @ApiProperty({ type: [String] })
   negativeNetPeople: string[];
 
-  /** Gross pay of the payslips this run wrote, integer paise (D-084). 0 when it wrote none. */
+  /** Gross pay of the payslips this run wrote, integer paise (D-086). 0 when it wrote none. */
   @ApiProperty()
   grossPaise: number;
 
@@ -280,7 +280,7 @@ export class PayrollCostContribution {
   amountPaise: number;
 }
 
-/** `GET /payslips/cost-report`: what a month's payslips in force cost the agency (T-754, D-084). */
+/** `GET /payslips/cost-report`: what a month's payslips in force cost the agency (T-754, D-086). */
 export class PayrollCostReportResponse {
   /** `YYYY-MM`. */
   @ApiProperty({ example: '2026-10' })

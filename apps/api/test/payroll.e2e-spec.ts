@@ -31,9 +31,9 @@ const EARN_MONTH = '2001-07';
 const EARN_MONTH_DATE = new Date('2001-07-01T00:00:00.000Z');
 const EARN_NEG_MONTH = '2001-08';
 const EARN_NEG_MONTH_DATE = new Date('2001-08-01T00:00:00.000Z');
-/** The employer contribution tests (T-754, D-084) run payroll for their own month. */
-const EMP_MONTH = '2001-09';
-const EMP_MONTH_DATE = new Date('2001-09-01T00:00:00.000Z');
+/** The employer contribution tests (T-754, D-086) run payroll for their own month. */
+const EMP_MONTH = '2001-12';
+const EMP_MONTH_DATE = new Date('2001-12-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -982,7 +982,7 @@ describe('Payroll (e2e)', () => {
     });
   });
 
-  describe('employer contributions (T-754, D-084)', () => {
+  describe('employer contributions (T-754, D-086)', () => {
     const asJson = async (user: TestUser) => ({
       Cookie: await sessionFor(user),
       'X-Requested-With': 'fetch',

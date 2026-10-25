@@ -88,7 +88,7 @@ ALTER TABLE "payslip_employer_contributions" ADD CONSTRAINT "payslip_employer_co
 -- AddForeignKey
 ALTER TABLE "payslip_employer_contributions" ADD CONSTRAINT "payslip_employer_contributions_componentId_fkey" FOREIGN KEY ("componentId") REFERENCES "employer_contribution_components"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Money checks (T-754, D-084): same as the earning components. A contribution line is never zero, and the payslip's
+-- Money checks (T-754, D-086): same as the earning components. A contribution line is never zero, and the payslip's
 -- employer total is never negative. It is not part of the net-pay checks: the agency pays it, not the employee.
 ALTER TABLE "employer_contribution_components" ADD CONSTRAINT "employer_contribution_components_value_valid" CHECK (
   ("kind" = 'PERCENT_OF_GROSS' AND "value" BETWEEN 1 AND 10000) OR ("kind" = 'FLAT_PAISE' AND "value" > 0)

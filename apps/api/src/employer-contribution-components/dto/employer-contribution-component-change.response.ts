@@ -9,13 +9,13 @@ import {
   PayComponentFieldsResponse,
 } from '../../common/pay-component/pay-component.response.js';
 
-/** A component's fields as an audit row kept them (D-084). */
+/** A component's fields as an audit row kept them (D-086). */
 export class EmployerContributionFieldsResponse extends PayComponentFieldsResponse {}
 
 export class EmployerContributionChangeActor extends PayComponentChangeActor {}
 
 /**
- * One row of the employer contribution components' change log, newest first (D-084). `from` is null on
+ * One row of the employer contribution components' change log, newest first (D-086). `from` is null on
  * CREATED; on ARCHIVED `from` and `to` are the same fields.
  */
 export class EmployerContributionComponentChangeResponse {

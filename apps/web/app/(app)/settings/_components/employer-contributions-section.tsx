@@ -8,7 +8,7 @@ import { PayComponentChangeLog } from "./pay-component-change-log";
 import { PayComponentSection } from "./pay-component-section";
 
 /**
- * Owner-only "Employer contributions" (T-754, D-084): the statutory shares the agency pays on top of pay, such as the
+ * Owner-only "Employer contributions" (T-754, D-086): the statutory shares the agency pays on top of pay, such as the
  * employer's provident fund or ESI. They never reduce net pay; they add to the agency's cost. None exist until the Owner adds them.
  */
 export function EmployerContributionsSection() {

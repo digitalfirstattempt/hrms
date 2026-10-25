@@ -33,7 +33,7 @@ import {
 import { UpdateEmployerContributionComponentDto } from './dto/update-employer-contribution-component.dto.js';
 
 /**
- * Payroll employer contribution components (T-754, D-084). Owner only, read and write: they are the agency's
+ * Payroll employer contribution components (T-754, D-086). Owner only, read and write: they are the agency's
  * pay rules. One set for the whole agency, so nothing is row-scoped.
  */
 @Controller('employer-contribution-components')

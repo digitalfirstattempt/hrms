@@ -10,7 +10,7 @@ import type { Payslip } from "./queries";
 
 /**
  * One payslip's pay: gross, each earning and deduction as it stood when the payslip was written
- * (T-750, D-083; T-505, D-077), and net pay (earnings - deductions), then the employer contributions the agency pays on top (T-754, D-084). The amounts are the API's; nothing is worked out here.
+ * (T-750, D-083; T-505, D-077), and net pay (earnings - deductions), then the employer contributions the agency pays on top (T-754, D-086). The amounts are the API's; nothing is worked out here.
  */
 export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Payslip | null; onOpenChange: (open: boolean) => void }) {
   return (

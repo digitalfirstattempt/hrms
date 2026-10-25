@@ -992,7 +992,7 @@ model Payslip {
   grossPaise    Int
   /// Sum of the payslip's `earnings` lines (incentives, allowances) added to gross, integer paise, 0 when none (D-083).
   earningsPaise Int       @default(0)
-  /// Sum of the payslip's `employerContributions` lines, integer paise, 0 when none. The agency's cost on top of pay; never taken from net (D-084).
+  /// Sum of the payslip's `employerContributions` lines, integer paise, 0 when none. The agency's cost on top of pay; never taken from net (D-086).
   employerContributionsPaise Int @default(0)
   /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise` (CHECK).
   deductionsPaise Int     @default(0)
@@ -1013,7 +1013,7 @@ model Payslip {
   deductions  PayslipDeduction[]
   /// What was added to gross, one line per earning component as it stood when the payslip was written (D-083).
   earnings    PayslipEarning[]
-  /// The agency's own statutory share, one line per employer contribution component as it stood when the payslip was written (D-084).
+  /// The agency's own statutory share, one line per employer contribution component as it stood when the payslip was written (D-086).
   employerContributions PayslipEmployerContribution[]
 
   @@unique([userId, month], where: raw("\"archivedAt\" IS NULL"))
@@ -1192,13 +1192,13 @@ model PayslipEarning {
   @@map("payslip_earnings")
 }
 
-/// How an employer contribution is worked out (T-754, D-084). Matches `EMPLOYER_CONTRIBUTION_KINDS` in @fa/shared.
+/// How an employer contribution is worked out (T-754, D-086). Matches `EMPLOYER_CONTRIBUTION_KINDS` in @fa/shared.
 enum EmployerContributionKind {
   PERCENT_OF_GROSS
   FLAT_PAISE
 }
 
-/// A statutory contribution the agency pays on top of an employee's pay (T-754, D-084), e.g. the employer PF or ESI share.
+/// A statutory contribution the agency pays on top of an employee's pay (T-754, D-086), e.g. the employer PF or ESI share.
 /// Same shape as `EarningComponent`: `value` is basis points for PERCENT_OF_GROSS and paise for FLAT_PAISE; `capPaise` is an
 /// optional monthly ceiling on a percentage. No rows ship, no rate is built in. Archived, never deleted.
 model EmployerContributionComponent {
@@ -1231,7 +1231,7 @@ enum EmployerContributionComponentAction {
   ARCHIVED
 }
 
-/// Audit of `employer_contribution_components` (T-754, D-084): one row per Owner create, edit that changed something, or
+/// Audit of `employer_contribution_components` (T-754, D-086): one row per Owner create, edit that changed something, or
 /// archive. Same fields-as-JSON shape as `EarningComponentChange`. Never updated or deleted.
 model EmployerContributionComponentChange {
   id          String                              @id @default(uuid())
@@ -1251,7 +1251,7 @@ model EmployerContributionComponentChange {
   @@map("employer_contribution_component_changes")
 }
 
-/// One employer contribution on one payslip (T-754, D-084): a snapshot of the component's name, kind, rate and cap on the
+/// One employer contribution on one payslip (T-754, D-086): a snapshot of the component's name, kind, rate and cap on the
 /// day the payslip was written, plus the amount worked out then. `amountPaise` is always > 0.
 model PayslipEmployerContribution {
   id          String                   @id @default(uuid())

@@ -764,7 +764,7 @@ describe('PayrollService', () => {
       });
     });
 
-    describe('employer contributions (T-754, D-084)', () => {
+    describe('employer contributions (T-754, D-086)', () => {
       const PF = {
         id: 'x-pf',
         name: 'Employer PF',
@@ -966,7 +966,7 @@ describe('PayrollService', () => {
     });
   });
 
-  describe('costReport (T-754, D-084)', () => {
+  describe('costReport (T-754, D-086)', () => {
     it('totals the month in the database and adds gross, earnings and contributions', async () => {
       prisma.payslip.aggregate.mockResolvedValue({
         _count: { _all: 2 },

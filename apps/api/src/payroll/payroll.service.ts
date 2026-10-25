@@ -289,7 +289,7 @@ export class PayrollService {
   }
 
   /**
-   * What a month's payslips in force cost the agency (T-754, D-084): gross + earnings + employer
+   * What a month's payslips in force cost the agency (T-754, D-086): gross + earnings + employer
    * contributions, with each contribution's total. Sums in the database over the caller's scope,
    * so it is whole however many payslips there are.
    */
@@ -416,7 +416,7 @@ export class PayrollService {
    * Each active earning component is worked out from the gross and copied onto the payslip as a
    * line too (T-750, D-083); net = gross + earnings - deductions.
    * Each active employer contribution component is worked out from the gross and copied onto the
-   * payslip too (T-754, D-084); it is the agency's cost and never changes net. The answer totals the
+   * payslip too (T-754, D-086); it is the agency's cost and never changes net. The answer totals the
    * cost of the payslips written: gross + earnings + employer contributions.
    * Each active deduction component is worked out from the gross and copied onto the payslip as a
    * line (T-505, D-077); a person whose deductions come to more than gross plus earnings gets no payslip

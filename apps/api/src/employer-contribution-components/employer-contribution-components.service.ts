@@ -69,7 +69,7 @@ function toResponse(row: Row): EmployerContributionComponentResponse {
 const parseFields = parsePayComponentFields;
 
 /**
- * The payroll employer contribution components the Owner defines (T-754, D-084). Owner only (the controller's
+ * The payroll employer contribution components the Owner defines (T-754, D-086). Owner only (the controller's
  * roles). Every create, change and archive writes an audit row in the same
  * transaction, under one advisory lock so two writes at once keep a clean from/to chain and the
  * count limit holds. Payslips copy a component's lines when they are written, so none of this
@@ -101,7 +101,7 @@ export class EmployerContributionComponentsService {
     };
   }
 
-  /** Every create, edit and archive, newest first, paginated (D-084). */
+  /** Every create, edit and archive, newest first, paginated (D-086). */
   async changes(
     query: PaginationQuery,
   ): Promise<EmployerContributionComponentChangePage> {

@@ -5,7 +5,7 @@ import { formatPaise } from "@/lib/money";
 import { usePayrollCost } from "./queries";
 
 /**
- * What the month's payslips cost the agency (T-754, D-084): pay and earnings plus the employer contributions
+ * What the month's payslips cost the agency (T-754, D-086): pay and earnings plus the employer contributions
  * (the API adds it up). Hidden while loading, on an error, or when the month has no payslips: the list shows those.
  */
 export function PayrollCostCard({ month }: { month: string }) {

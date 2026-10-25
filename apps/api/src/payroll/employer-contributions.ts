@@ -1,7 +1,7 @@
 import type { EmployerContributionKind } from '@fa/shared';
 import { deductionAmount } from './deductions.js';
 
-/** The fields of an employer contribution component that decide its amount (T-754, D-084). Same maths as an earning. */
+/** The fields of an employer contribution component that decide its amount (T-754, D-086). Same maths as an earning. */
 export interface EmployerContributionRule {
   kind: EmployerContributionKind;
   /** Basis points for PERCENT_OF_GROSS, paise for FLAT_PAISE. */
@@ -21,7 +21,7 @@ export interface EmployerContributionResult<C> {
 }
 
 /**
- * Works out every employer contribution component for one gross pay (D-084). A percentage is of gross (the
+ * Works out every employer contribution component for one gross pay (D-086). A percentage is of gross (the
  * salary), never of an earning; the amount is `deductionAmount`, the one place a percentage becomes money.
  * A component that comes to 0 writes no line. The result never touches net pay: the agency pays it.
  */
@@ -41,7 +41,7 @@ export function computeEmployerContributions<
 }
 
 /**
- * What one payslip, or a month of them, costs the agency (D-084): the gross salary, plus the earnings
+ * What one payslip, or a month of them, costs the agency (D-086): the gross salary, plus the earnings
  * added to it, plus the employer contributions. Deductions are not a saving: they are the employee's
  * share of the pay already counted.
  */

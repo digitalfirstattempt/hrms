@@ -4,7 +4,7 @@ import { PayComponentDialog } from "./pay-component-dialog";
 import type { PayComponent } from "./pay-component-types";
 import { useCreateEmployerContribution, useUpdateEmployerContribution } from "./employer-contribution-queries";
 
-/** Add or edit an employer contribution (T-754, D-084). `component` null with `open` = add. */
+/** Add or edit an employer contribution (T-754, D-086). `component` null with `open` = add. */
 export function EmployerContributionDialog(props: { open: boolean; component: PayComponent | null; onOpenChange: (open: boolean) => void }) {
   const create = useCreateEmployerContribution();
   const update = useUpdateEmployerContribution();
