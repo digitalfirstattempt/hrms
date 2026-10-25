@@ -1684,6 +1684,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deduction-overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeductionOverridesController_list"];
+        put?: never;
+        post: operations["DeductionOverridesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deduction-overrides/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DeductionOverridesController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deduction-overrides/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DeductionOverridesController_update"];
+        trace?: never;
+    };
+    "/deduction-overrides/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DeductionOverridesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shifts": {
         parameters: {
             query?: never;
@@ -3940,6 +4004,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             yearlyCapPaise: number | null;
+            appliesToRoles: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
+            appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
         };
         DeductionComponentPage: {
             items: components["schemas"]["DeductionComponentResponse"][];
@@ -3956,6 +4022,8 @@ export interface components {
             active: boolean;
             sortOrder: number;
             yearlyCapPaise: number | null;
+            appliesToRoles: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
+            appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
         };
         DeductionChangeActor: {
             /** Format: uuid */
@@ -3991,6 +4059,8 @@ export interface components {
             /** @default 0 */
             sortOrder: number;
             yearlyCapPaise?: number | null;
+            appliesToRoles?: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
         };
         UpdateDeductionComponentDto: {
             name?: string;
@@ -4004,6 +4074,76 @@ export interface components {
             /** @default 0 */
             sortOrder: number;
             yearlyCapPaise?: number | null;
+            appliesToRoles?: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+        };
+        DeductionOverrideRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        DeductionOverrideResponse: {
+            exempt: boolean;
+            /** @enum {string|null} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE" | null;
+            value: number | null;
+            capPaise: number | null;
+            /** Format: uuid */
+            id: string;
+            user: components["schemas"]["DeductionOverrideRef"];
+            component: components["schemas"]["DeductionOverrideRef"];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DeductionOverridePage: {
+            items: components["schemas"]["DeductionOverrideResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        DeductionOverrideFieldsResponse: {
+            exempt: boolean;
+            /** @enum {string|null} */
+            kind: "PERCENT_OF_GROSS" | "FLAT_PAISE" | null;
+            value: number | null;
+            capPaise: number | null;
+        };
+        DeductionOverrideChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "CREATED" | "UPDATED" | "ARCHIVED";
+            user: components["schemas"]["DeductionOverrideRef"];
+            component: components["schemas"]["DeductionOverrideRef"];
+            from: components["schemas"]["DeductionOverrideFieldsResponse"] | null;
+            to: components["schemas"]["DeductionOverrideFieldsResponse"];
+            changedBy: components["schemas"]["DeductionOverrideRef"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DeductionOverrideChangePage: {
+            items: components["schemas"]["DeductionOverrideChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateDeductionOverrideDto: {
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            componentId: string;
+            exempt: boolean;
+            /** @enum {string} */
+            kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value?: number;
+            capPaise?: number | null;
+        };
+        UpdateDeductionOverrideDto: {
+            exempt?: boolean;
+            /** @enum {string} */
+            kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            value?: number;
+            capPaise?: number | null;
         };
         ShiftResponse: {
             /** Format: uuid */
@@ -9206,6 +9346,201 @@ export interface operations {
                 content?: never;
             };
             /** @description This deduction was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionOverridesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                userId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionOverridePage"];
+                };
+            };
+            /** @description Only the Owner reads them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionOverridesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeductionOverrideDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionOverrideResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The person or deduction was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The person already has one for this deduction. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionOverridesController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionOverrideChangePage"];
+                };
+            };
+            /** @description Only the Owner reads the log. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionOverridesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDeductionOverrideDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionOverrideResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This exception was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeductionOverridesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeductionOverrideResponse"];
+                };
+            };
+            /** @description Only the Owner archives them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This exception was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

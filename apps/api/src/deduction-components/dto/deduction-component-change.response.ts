@@ -1,7 +1,11 @@
 import {
   DEDUCTION_COMPONENT_ACTIONS,
+  EMPLOYEE_TYPES,
+  ROLES,
   type DeductionComponentAction,
+  type EmployeeType,
   type Page,
+  type Role,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import {
@@ -14,6 +18,13 @@ export class DeductionFieldsResponse extends PayComponentFieldsResponse {
   /** Null on rows written before the yearly ceiling existed. */
   @ApiProperty({ type: Number, nullable: true })
   yearlyCapPaise: number | null;
+
+  /** Empty on rows written before applicability existed (T-752, D-085). */
+  @ApiProperty({ enum: ROLES, isArray: true })
+  appliesToRoles: Role[];
+
+  @ApiProperty({ enum: EMPLOYEE_TYPES, isArray: true })
+  appliesToEmployeeTypes: EmployeeType[];
 }
 
 export class DeductionChangeActor extends PayComponentChangeActor {}

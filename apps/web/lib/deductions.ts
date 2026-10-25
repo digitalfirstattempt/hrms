@@ -1,4 +1,4 @@
-import { BASIS_POINTS_MAX, type DeductionKind } from "@fa/shared";
+import { BASIS_POINTS_MAX, EMPLOYEE_TYPE_LABEL, ROLE_LABEL, type DeductionKind, type EmployeeType, type Role } from "@fa/shared";
 import { formatPaise } from "@/lib/money";
 
 /** Basis points as the percent text a user would type: 1250 → "12.5", 1200 → "12", 5 → "0.05". No floating point. */
@@ -36,7 +36,13 @@ export function describeRate({ kind, value, capPaise, yearlyCapPaise }: Deductio
   return yearlyCapPaise == null ? text : `${text}, at most ${formatPaise(yearlyCapPaise)} a year`;
 }
 
-type Fields = DeductionTerms & { name: string; active: boolean; sortOrder: number };
+/** Who a deduction applies to, in words: "Everyone" or "Manager, Team Lead · Intern" (T-752, D-085). */
+export function describeApplies({ appliesToRoles = [], appliesToEmployeeTypes = [] }: { appliesToRoles?: Role[]; appliesToEmployeeTypes?: EmployeeType[] }): string {
+  const parts = [appliesToRoles.map((r) => ROLE_LABEL[r]).join(", "), appliesToEmployeeTypes.map((t) => EMPLOYEE_TYPE_LABEL[t]).join(", ")].filter(Boolean);
+  return parts.length === 0 ? "Everyone" : parts.join(" · ");
+}
+
+type Fields = DeductionTerms & { name: string; active: boolean; sortOrder: number; appliesToRoles?: Role[]; appliesToEmployeeTypes?: EmployeeType[] };
 
 /**
  * What one edit changed, as short phrases for the change log: the rate (with both ceilings) as "from → to", the
@@ -46,6 +52,7 @@ export function describeChanges(from: Fields, to: Fields): string[] {
   const parts: string[] = [];
   if (from.name !== to.name) parts.push(`Name: ${from.name} → ${to.name}`);
   if (describeRate(from) !== describeRate(to)) parts.push(`Rate: ${describeRate(from)} → ${describeRate(to)}`);
+  if (describeApplies(from) !== describeApplies(to)) parts.push(`Applies to: ${describeApplies(from)} → ${describeApplies(to)}`);
   if (from.active !== to.active) parts.push(to.active ? "Resumed" : "Paused");
   if (from.sortOrder !== to.sortOrder) parts.push(`Order: ${from.sortOrder} → ${to.sortOrder}`);
   return parts;

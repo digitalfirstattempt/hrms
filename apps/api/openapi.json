@@ -6201,6 +6201,253 @@
         ]
       }
     },
+    "/deduction-overrides": {
+      "get": {
+        "operationId": "DeductionOverridesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionOverridePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads them."
+          }
+        },
+        "tags": [
+          "DeductionOverrides"
+        ]
+      },
+      "post": {
+        "operationId": "DeductionOverridesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeductionOverrideDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionOverrideResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "404": {
+            "description": "The person or deduction was not found."
+          },
+          "409": {
+            "description": "The person already has one for this deduction."
+          }
+        },
+        "tags": [
+          "DeductionOverrides"
+        ]
+      }
+    },
+    "/deduction-overrides/changes": {
+      "get": {
+        "operationId": "DeductionOverridesController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionOverrideChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the log."
+          }
+        },
+        "tags": [
+          "DeductionOverrides"
+        ]
+      }
+    },
+    "/deduction-overrides/{id}": {
+      "patch": {
+        "operationId": "DeductionOverridesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeductionOverrideDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionOverrideResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes them."
+          },
+          "404": {
+            "description": "This exception was not found."
+          }
+        },
+        "tags": [
+          "DeductionOverrides"
+        ]
+      }
+    },
+    "/deduction-overrides/{id}/archive": {
+      "post": {
+        "operationId": "DeductionOverridesController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeductionOverrideResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This exception was not found."
+          }
+        },
+        "tags": [
+          "DeductionOverrides"
+        ]
+      }
+    },
     "/shifts": {
       "get": {
         "operationId": "ShiftsController_list",
@@ -14612,6 +14859,29 @@
           "yearlyCapPaise": {
             "type": "number",
             "nullable": true
+          },
+          "appliesToRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BOSS",
+                "MANAGER",
+                "TL",
+                "RECRUITER",
+                "ACCOUNTS"
+              ]
+            }
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
           }
         },
         "required": [
@@ -14623,7 +14893,9 @@
           "active",
           "sortOrder",
           "updatedAt",
-          "yearlyCapPaise"
+          "yearlyCapPaise",
+          "appliesToRoles",
+          "appliesToEmployeeTypes"
         ]
       },
       "DeductionComponentPage": {
@@ -14681,6 +14953,29 @@
           "yearlyCapPaise": {
             "type": "number",
             "nullable": true
+          },
+          "appliesToRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BOSS",
+                "MANAGER",
+                "TL",
+                "RECRUITER",
+                "ACCOUNTS"
+              ]
+            }
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
           }
         },
         "required": [
@@ -14690,7 +14985,9 @@
           "capPaise",
           "active",
           "sortOrder",
-          "yearlyCapPaise"
+          "yearlyCapPaise",
+          "appliesToRoles",
+          "appliesToEmployeeTypes"
         ]
       },
       "DeductionChangeActor": {
@@ -14818,6 +15115,29 @@
             "type": "number",
             "nullable": true,
             "minimum": 1
+          },
+          "appliesToRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BOSS",
+                "MANAGER",
+                "TL",
+                "RECRUITER",
+                "ACCOUNTS"
+              ]
+            }
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
           }
         },
         "required": [
@@ -14862,6 +15182,290 @@
             "default": 0
           },
           "yearlyCapPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "appliesToRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BOSS",
+                "MANAGER",
+                "TL",
+                "RECRUITER",
+                "ACCOUNTS"
+              ]
+            }
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          }
+        }
+      },
+      "DeductionOverrideRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "DeductionOverrideResponse": {
+        "type": "object",
+        "properties": {
+          "exempt": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ],
+            "nullable": true
+          },
+          "value": {
+            "type": "number",
+            "nullable": true
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "$ref": "#/components/schemas/DeductionOverrideRef"
+          },
+          "component": {
+            "$ref": "#/components/schemas/DeductionOverrideRef"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "exempt",
+          "kind",
+          "value",
+          "capPaise",
+          "id",
+          "user",
+          "component",
+          "updatedAt"
+        ]
+      },
+      "DeductionOverridePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeductionOverrideResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "DeductionOverrideFieldsResponse": {
+        "type": "object",
+        "properties": {
+          "exempt": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ],
+            "nullable": true
+          },
+          "value": {
+            "type": "number",
+            "nullable": true
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "exempt",
+          "kind",
+          "value",
+          "capPaise"
+        ]
+      },
+      "DeductionOverrideChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "UPDATED",
+              "ARCHIVED"
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/DeductionOverrideRef"
+          },
+          "component": {
+            "$ref": "#/components/schemas/DeductionOverrideRef"
+          },
+          "from": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeductionOverrideFieldsResponse"
+              }
+            ]
+          },
+          "to": {
+            "$ref": "#/components/schemas/DeductionOverrideFieldsResponse"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/DeductionOverrideRef"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "user",
+          "component",
+          "from",
+          "to",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "DeductionOverrideChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeductionOverrideChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateDeductionOverrideDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "componentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "exempt": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          }
+        },
+        "required": [
+          "userId",
+          "componentId",
+          "exempt"
+        ]
+      },
+      "UpdateDeductionOverrideDto": {
+        "type": "object",
+        "properties": {
+          "exempt": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "capPaise": {
             "type": "number",
             "nullable": true,
             "minimum": 1

@@ -22,6 +22,8 @@ const row = {
   value: 1200,
   capPaise: 180_000,
   yearlyCapPaise: null,
+  appliesToRoles: [],
+  appliesToEmployeeTypes: [],
   active: true,
   sortOrder: 0,
   updatedAt: UPDATED,
@@ -32,6 +34,8 @@ const FIELDS = {
   value: 1200,
   capPaise: 180_000,
   yearlyCapPaise: null,
+  appliesToRoles: [],
+  appliesToEmployeeTypes: [],
   active: true,
   sortOrder: 0,
 };

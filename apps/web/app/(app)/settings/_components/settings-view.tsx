@@ -5,6 +5,7 @@ import { ModulePlaceholderBody } from "@/components/patterns/module-placeholder-
 import { PageHeader } from "@/components/patterns/page-header";
 import { useCurrentUser } from "@/lib/session";
 import { ConfigurationSection } from "./configuration-section";
+import { DeductionOverridesSection } from "./deduction-overrides-section";
 import { DeductionsSection } from "./deductions-section";
 import { EarningsSection } from "./earnings-section";
 import { LeavePolicySection } from "./leave-policy-section";
@@ -23,6 +24,7 @@ export function SettingsView() {
         <ShiftsSection />
         <EarningsSection />
         <DeductionsSection />
+        <DeductionOverridesSection />
       </div>
     </>
   );

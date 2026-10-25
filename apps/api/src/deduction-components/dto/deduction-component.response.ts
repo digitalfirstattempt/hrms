@@ -1,4 +1,4 @@
-import type { Page } from '@fa/shared';
+import { EMPLOYEE_TYPES, ROLES, type EmployeeType, type Page, type Role } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PayComponentResponse } from '../../common/pay-component/pay-component.response.js';
 
@@ -7,6 +7,14 @@ export class DeductionComponentResponse extends PayComponentResponse {
   /** Yearly ceiling in paise per person (1 April to 31 March), or null for none (T-753, D-079). */
   @ApiProperty({ type: Number, nullable: true })
   yearlyCapPaise: number | null;
+
+  /** Roles that pay it; empty = every role (T-752, D-085). */
+  @ApiProperty({ enum: ROLES, isArray: true })
+  appliesToRoles: Role[];
+
+  /** Employee types that pay it; empty = every type (T-752, D-085). */
+  @ApiProperty({ enum: EMPLOYEE_TYPES, isArray: true })
+  appliesToEmployeeTypes: EmployeeType[];
 }
 
 export class DeductionComponentPage implements Page<DeductionComponentResponse> {

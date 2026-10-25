@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { describeRate } from "@/lib/deductions";
+import { describeApplies, describeRate } from "@/lib/deductions";
 import type { PagedQuery, PayComponent } from "./pay-component-types";
 
 type Props = {
@@ -89,6 +89,7 @@ export function PayComponentSection({ noun, title, description, icon, emptyHint,
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {PAY_COMPONENT_KIND_LABEL[component.kind]}: {describeRate({ ...component, yearlyCapPaise: component.yearlyCapPaise ?? null })}
+                    {component.appliesToRoles && <span> · Applies to: {describeApplies(component)}</span>}
                   </p>
                 </div>
                 <div className="flex gap-2">

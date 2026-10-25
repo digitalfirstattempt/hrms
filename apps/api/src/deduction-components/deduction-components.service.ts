@@ -5,7 +5,11 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { DEDUCTION_COMPONENTS_MAX } from '@fa/shared';
+import {
+  DEDUCTION_COMPONENTS_MAX,
+  type EmployeeType,
+  type Role,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import {
@@ -37,6 +41,8 @@ const SELECT = {
   value: true,
   capPaise: true,
   yearlyCapPaise: true,
+  appliesToRoles: true,
+  appliesToEmployeeTypes: true,
   active: true,
   sortOrder: true,
   updatedAt: true,
@@ -45,7 +51,11 @@ const SELECT = {
 type Row = Prisma.DeductionComponentGetPayload<{ select: typeof SELECT }>;
 
 /** The fields an audit row keeps, `from` and `to` alike. */
-type Fields = PayComponentFields & { yearlyCapPaise: number | null };
+type Fields = PayComponentFields & {
+  yearlyCapPaise: number | null;
+  appliesToRoles: Role[];
+  appliesToEmployeeTypes: EmployeeType[];
+};
 
 const NOT_FOUND = 'This deduction was not found.';
 const DUPLICATE = 'A deduction with this name already exists.';
@@ -57,6 +67,8 @@ function fieldsOf(row: Fields): Fields {
     value: row.value,
     capPaise: row.capPaise,
     yearlyCapPaise: row.yearlyCapPaise,
+    appliesToRoles: [...row.appliesToRoles],
+    appliesToEmployeeTypes: [...row.appliesToEmployeeTypes],
     active: row.active,
     sortOrder: row.sortOrder,
   };
@@ -72,6 +84,8 @@ function parseFields(json: Prisma.JsonValue): DeductionFieldsResponse {
   return {
     ...parsePayComponentFields(json),
     yearlyCapPaise: raw.yearlyCapPaise ?? null,
+    appliesToRoles: raw.appliesToRoles ?? [],
+    appliesToEmployeeTypes: raw.appliesToEmployeeTypes ?? [],
   };
 }
 
@@ -148,6 +162,8 @@ export class DeductionComponentsService {
       value: dto.value,
       capPaise: dto.capPaise ?? null,
       yearlyCapPaise: dto.yearlyCapPaise ?? null,
+      appliesToRoles: dto.appliesToRoles ?? [],
+      appliesToEmployeeTypes: dto.appliesToEmployeeTypes ?? [],
       active: dto.active ?? true,
       sortOrder: dto.sortOrder ?? 0,
     };
@@ -209,6 +225,9 @@ export class DeductionComponentsService {
             dto.yearlyCapPaise === undefined
               ? from.yearlyCapPaise
               : dto.yearlyCapPaise,
+          appliesToRoles: dto.appliesToRoles ?? from.appliesToRoles,
+          appliesToEmployeeTypes:
+            dto.appliesToEmployeeTypes ?? from.appliesToEmployeeTypes,
           active: dto.active ?? from.active,
           sortOrder: dto.sortOrder ?? from.sortOrder,
         };
