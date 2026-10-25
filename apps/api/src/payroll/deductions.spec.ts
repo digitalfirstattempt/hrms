@@ -1,4 +1,5 @@
 import {
+  componentsFor,
   computeDeductions,
   deductionAmount,
   financialYearOf,
@@ -169,5 +170,64 @@ describe('financialYearOf (D-079)', () => {
       start: '2026-04-01',
       end: '2027-04-01',
     });
+  });
+});
+
+describe('componentsFor (T-752, D-084)', () => {
+  const component = (
+    id: string,
+    over: Partial<Parameters<typeof componentsFor>[0][number]> = {},
+  ) => ({
+    ...flat(10_000),
+    id,
+    appliesToRoles: [] as ('MANAGER' | 'RECRUITER')[],
+    appliesToEmployeeTypes: [] as ('FULL_TIME' | 'INTERN')[],
+    ...over,
+  });
+  const recruiter = { role: 'RECRUITER', employeeType: 'FULL_TIME' } as const;
+  const ids = (list: { id: string }[]) => list.map((c) => c.id);
+
+  it('applies a component with empty lists to everyone', () => {
+    expect(ids(componentsFor([component('a')], recruiter))).toEqual(['a']);
+  });
+
+  it('keeps only components whose role and employee-type lists hold the person', () => {
+    const list = [
+      component('mgr', { appliesToRoles: ['MANAGER'] }),
+      component('rec', { appliesToRoles: ['RECRUITER'] }),
+      component('intern', { appliesToEmployeeTypes: ['INTERN'] }),
+      component('both', {
+        appliesToRoles: ['RECRUITER'],
+        appliesToEmployeeTypes: ['INTERN'],
+      }),
+    ];
+    expect(ids(componentsFor(list, recruiter))).toEqual(['rec']);
+    expect(
+      ids(componentsFor(list, { role: 'RECRUITER', employeeType: 'INTERN' })),
+    ).toEqual(['rec', 'intern', 'both']);
+  });
+
+  it('drops an exempt component and swaps in an override rate, keeping the yearly ceiling', () => {
+    const pf = component('pf', { ...percent(1200, 180_000), id: 'pf', yearlyCapPaise: 500_000 });
+    const [only] = componentsFor([pf], recruiter, [
+      { componentId: 'pf', exempt: false, kind: 'PERCENT_OF_GROSS', value: 600, capPaise: null },
+    ]);
+    expect(only).toMatchObject({ value: 600, capPaise: null, yearlyCapPaise: 500_000 });
+    expect(
+      componentsFor([pf], recruiter, [
+        { componentId: 'pf', exempt: true, kind: null, value: null, capPaise: null },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('lets an override beat applicability', () => {
+    const mgr = component('mgr', { appliesToRoles: ['MANAGER'] });
+    expect(
+      ids(
+        componentsFor([mgr], recruiter, [
+          { componentId: 'mgr', exempt: false, kind: 'FLAT_PAISE', value: 1, capPaise: null },
+        ]),
+      ),
+    ).toEqual(['mgr']);
   });
 });

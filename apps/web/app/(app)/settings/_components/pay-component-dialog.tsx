@@ -1,6 +1,6 @@
 "use client";
 
-import { PAY_COMPONENT_KINDS, PAY_COMPONENT_KIND_LABEL, PAY_COMPONENT_NAME_MAX, type PayComponentKind } from "@fa/shared";
+import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABEL, PAY_COMPONENT_KINDS, PAY_COMPONENT_KIND_LABEL, PAY_COMPONENT_NAME_MAX, ROLES, ROLE_LABEL, type EmployeeType, type PayComponentKind, type Role } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -23,6 +23,8 @@ type Props = {
   action: string;
   /** A deduction may have a yearly limit by law (T-753, D-079); an earning has none. */
   yearlyLimit: boolean;
+  /** A deduction may apply to only some roles or employee types (T-752, D-084); an earning applies to everyone. */
+  applicability?: boolean;
   placeholders: { percent: string; flat: string; cap: string; yearlyCap: string };
   create: SaveMutation<PayComponentBody>;
   update: SaveMutation<{ id: string; body: PayComponentBody }>;
@@ -37,7 +39,7 @@ export function PayComponentDialog({ open, component, onOpenChange, ...form }: P
   );
 }
 
-function PayComponentForm({ component, onDone, noun, action, yearlyLimit, placeholders, create, update }: Omit<Props, "open" | "onOpenChange"> & { onDone: () => void }) {
+function PayComponentForm({ component, onDone, noun, action, yearlyLimit, applicability = false, placeholders, create, update }: Omit<Props, "open" | "onOpenChange"> & { onDone: () => void }) {
   const mutation = component ? update : create;
 
   const [name, setName] = useState(component?.name ?? "");
@@ -45,6 +47,8 @@ function PayComponentForm({ component, onDone, noun, action, yearlyLimit, placeh
   const [value, setValue] = useState(component ? (component.kind === "FLAT_PAISE" ? paiseToRupeeInput(component.value) : basisPointsToPercentText(component.value)) : "");
   const [cap, setCap] = useState(component?.capPaise != null ? paiseToRupeeInput(component.capPaise) : "");
   const [yearlyCap, setYearlyCap] = useState(component?.yearlyCapPaise != null ? paiseToRupeeInput(component.yearlyCapPaise) : "");
+  const [roles, setRoles] = useState<Role[]>(component?.appliesToRoles ?? []);
+  const [types, setTypes] = useState<EmployeeType[]>(component?.appliesToEmployeeTypes ?? []);
   const [order, setOrder] = useState(String(component?.sortOrder ?? 0));
   const [active, setActive] = useState(component ? component.active : true);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -69,7 +73,7 @@ function PayComponentForm({ component, onDone, noun, action, yearlyLimit, placeh
     setErrors(found);
     if (Object.keys(found).length > 0 || !amount || capPaise === undefined || yearlyCapPaise === undefined) return;
 
-    const body: PayComponentBody = { name: name.trim(), kind, value: amount, capPaise, active, sortOrder, ...(yearlyLimit ? { yearlyCapPaise } : {}) };
+    const body: PayComponentBody = { name: name.trim(), kind, value: amount, capPaise, active, sortOrder, ...(yearlyLimit ? { yearlyCapPaise } : {}), ...(applicability ? { appliesToRoles: roles, appliesToEmployeeTypes: types } : {}) };
     const done = () => {
       toast.success(component ? `${Noun} saved.` : `${Noun} added.`);
       onDone();
@@ -116,6 +120,12 @@ function PayComponentForm({ component, onDone, noun, action, yearlyLimit, placeh
         <Input id="yearlyCapPaise" inputMode="decimal" value={yearlyCap} onChange={(event) => setYearlyCap(event.target.value)} placeholder={placeholders.yearlyCap} />
       </Field>
       )}
+      {applicability && (
+        <>
+          <ChoiceGroup legend="Applies to roles" hint="Tick none for every role." options={ROLES} labels={ROLE_LABEL} chosen={roles} onChange={setRoles} />
+          <ChoiceGroup legend="Applies to employee types" hint="Tick none for every type." options={EMPLOYEE_TYPES} labels={EMPLOYEE_TYPE_LABEL} chosen={types} onChange={setTypes} />
+        </>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="sortOrder" label="Order on the payslip" error={errors.sortOrder} hint="Lowest first.">
           <Input id="sortOrder" type="number" inputMode="numeric" min={0} max={1000} step={1} value={order} onChange={(event) => setOrder(event.target.value)} />
@@ -142,5 +152,28 @@ function PayComponentForm({ component, onDone, noun, action, yearlyLimit, placeh
         </Button>
       </DialogFooter>
     </Form>
+  );
+}
+
+/** A set of tick boxes where none ticked means "all" (T-752, D-084). */
+function ChoiceGroup<T extends string>({ legend, hint, options, labels, chosen, onChange }: { legend: string; hint: string; options: readonly T[]; labels: Record<T, string>; chosen: T[]; onChange: (next: T[]) => void }) {
+  return (
+    <fieldset className="grid gap-1.5">
+      <legend className="text-sm font-medium">{legend}</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {options.map((option) => (
+          <label key={option} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={chosen.includes(option)}
+              onChange={(event) => onChange(event.target.checked ? [...chosen, option] : chosen.filter((c) => c !== option))}
+            />
+            {labels[option]}
+          </label>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </fieldset>
   );
 }

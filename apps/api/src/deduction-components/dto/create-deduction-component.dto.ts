@@ -1,5 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsOptional, Max, Min, ValidateIf } from 'class-validator';
+import { EMPLOYEE_TYPES, ROLES, type EmployeeType, type Role } from '@fa/shared';
+import {
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsOptional,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 import {
   CreatePayComponentDto,
   PAY_INT_MAX,
@@ -18,4 +28,20 @@ export class CreateDeductionComponentDto extends CreatePayComponentDto {
   @Min(1, { message: 'The yearly cap must be more than 0.' })
   @Max(PAY_INT_MAX, { message: 'The yearly cap is too large.' })
   yearlyCapPaise?: number | null;
+
+  /** Only people with one of these roles pay it. Leave out or empty for every role (T-752, D-084). */
+  @ApiPropertyOptional({ enum: ROLES, isArray: true })
+  @IsOptional()
+  @IsArray({ message: 'Roles must be a list.' })
+  @ArrayUnique({ message: 'List each role once.' })
+  @IsIn(ROLES, { each: true, message: 'Choose valid roles.' })
+  appliesToRoles?: Role[];
+
+  /** Only people of one of these employee types pay it. Leave out or empty for every type (T-752, D-084). */
+  @ApiPropertyOptional({ enum: EMPLOYEE_TYPES, isArray: true })
+  @IsOptional()
+  @IsArray({ message: 'Employee types must be a list.' })
+  @ArrayUnique({ message: 'List each employee type once.' })
+  @IsIn(EMPLOYEE_TYPES, { each: true, message: 'Choose valid employee types.' })
+  appliesToEmployeeTypes?: EmployeeType[];
 }

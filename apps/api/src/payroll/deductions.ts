@@ -1,4 +1,9 @@
-import { BASIS_POINTS_MAX, type DeductionKind } from '@fa/shared';
+import {
+  BASIS_POINTS_MAX,
+  type DeductionKind,
+  type EmployeeType,
+  type Role,
+} from '@fa/shared';
 
 /** The fields of a deduction component that decide its amount (T-505, D-077). */
 export interface DeductionRule {
@@ -93,4 +98,63 @@ export function financialYearOf(month: string): { start: string; end: string } {
   const year = Number(month.slice(0, 4));
   const startYear = Number(month.slice(5, 7)) >= 4 ? year : year - 1;
   return { start: `${startYear}-04-01`, end: `${startYear + 1}-04-01` };
+}
+
+/** Who a payslip is for, as far as the deductions care (T-752, D-084). */
+export interface DeductionSubject {
+  role: Role;
+  employeeType: EmployeeType;
+}
+
+/** A component's applicability: empty lists mean everyone. */
+export interface DeductionApplicability {
+  appliesToRoles: readonly Role[];
+  appliesToEmployeeTypes: readonly EmployeeType[];
+}
+
+/** One person's override of one component: exempt, or a rate that replaces the component's (T-752, D-084). */
+export interface DeductionOverrideRule {
+  componentId: string;
+  exempt: boolean;
+  kind: DeductionKind | null;
+  value: number | null;
+  capPaise: number | null;
+}
+
+/**
+ * The components one person pays, with their own rates (T-752, D-084). A person's override beats
+ * applicability: exempt drops the component, a rate replaces `kind`, `value` and `capPaise` (the
+ * yearly ceiling stays the component's). Without an override the component applies when its role
+ * and employee-type lists are empty or hold the person's. Order is kept.
+ */
+export function componentsFor<C extends DeductionRule & DeductionApplicability & { id: string }>(
+  components: readonly C[],
+  person: DeductionSubject,
+  overrides: readonly DeductionOverrideRule[] = [],
+): C[] {
+  const byComponent = new Map(overrides.map((o) => [o.componentId, o]));
+  const result: C[] = [];
+  for (const component of components) {
+    const override = byComponent.get(component.id);
+    if (override) {
+      if (override.exempt) continue;
+      if (override.kind !== null && override.value !== null) {
+        result.push({
+          ...component,
+          kind: override.kind,
+          value: override.value,
+          capPaise: override.capPaise,
+        });
+        continue;
+      }
+    }
+    const rolesOk =
+      component.appliesToRoles.length === 0 ||
+      component.appliesToRoles.includes(person.role);
+    const typesOk =
+      component.appliesToEmployeeTypes.length === 0 ||
+      component.appliesToEmployeeTypes.includes(person.employeeType);
+    if (rolesOk && typesOk) result.push(component);
+  }
+  return result;
 }

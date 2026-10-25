@@ -14,6 +14,7 @@ export function DeductionDialog(props: { open: boolean; component: PayComponent 
       noun="deduction"
       action="Taken off"
       yearlyLimit
+      applicability
       placeholders={{ percent: "12", flat: "200", cap: "1800", yearlyCap: "2500" }}
       create={create}
       update={update}

@@ -111,6 +111,7 @@ describe('PayrollService', () => {
     >;
     user: { findMany: ReturnType<typeof vi.fn> };
     deductionComponent: { findMany: ReturnType<typeof vi.fn> };
+    deductionOverride: { findMany: ReturnType<typeof vi.fn> };
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
     payslipEarning: { createMany: ReturnType<typeof vi.fn> };
     payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
@@ -141,6 +142,7 @@ describe('PayrollService', () => {
       },
       user: { findMany: vi.fn().mockResolvedValue([]) },
       deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
+      deductionOverride: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
       earningComponent: { findMany: vi.fn().mockResolvedValue([]) },
       payslipEarning: { createMany: vi.fn() },
@@ -331,6 +333,8 @@ describe('PayrollService', () => {
     ) => ({
       id,
       name: `Deepa ${id}`,
+      role: 'RECRUITER',
+      employeeType: 'FULL_TIME',
       salaryPaise,
       payslips,
     });
@@ -439,6 +443,8 @@ describe('PayrollService', () => {
         value: 1200,
         capPaise: 180_000,
         yearlyCapPaise: null,
+        appliesToRoles: [],
+        appliesToEmployeeTypes: [],
         sortOrder: 0,
       };
       const FLAT = {
@@ -448,6 +454,8 @@ describe('PayrollService', () => {
         value: 20_000,
         capPaise: null,
         yearlyCapPaise: null,
+        appliesToRoles: [],
+        appliesToEmployeeTypes: [],
         sortOrder: 1,
       };
 
@@ -572,6 +580,36 @@ describe('PayrollService', () => {
         expect(prisma.$queryRaw).not.toHaveBeenCalled();
       });
 
+      it('skips a component that does not apply to the person, and honours an override (T-752, D-084)', async () => {
+        const MANAGERS_ONLY = { ...FLAT, appliesToRoles: ['MANAGER'] };
+        prisma.deductionComponent.findMany.mockResolvedValue([PF, MANAGERS_ONLY]);
+        prisma.user.findMany.mockResolvedValue([
+          person('a', 1_000_000),
+          person('b', 1_000_000),
+        ]);
+        prisma.deductionOverride.findMany.mockResolvedValue([
+          // a is exempt from PF; b is forced onto the manager-only flat amount at a different rate.
+          { userId: 'a', componentId: 'c-pf', exempt: true, kind: null, value: null, capPaise: null },
+          { userId: 'b', componentId: 'c-flat', exempt: false, kind: 'FLAT_PAISE', value: 5_000, capPaise: null },
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a', 'b'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({ userId: 'a', deductionsPaise: 0 }),
+              expect.objectContaining({ userId: 'b', deductionsPaise: 125_000 }),
+            ],
+          }),
+        );
+        expect(prisma.payslipDeduction.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({ payslipId: 'slip-b', componentId: 'c-pf', amountPaise: 120_000 }),
+            expect.objectContaining({ payslipId: 'slip-b', componentId: 'c-flat', value: 5_000, amountPaise: 5_000 }),
+          ],
+        });
+      });
+
       it('holds a percentage to its cap', async () => {
         prisma.deductionComponent.findMany.mockResolvedValue([PF]);
         prisma.user.findMany.mockResolvedValue([person('a', 5_000_000)]);
@@ -652,6 +690,8 @@ describe('PayrollService', () => {
         value: 20_000,
         capPaise: null,
         yearlyCapPaise: null,
+        appliesToRoles: [],
+        appliesToEmployeeTypes: [],
         sortOrder: 0,
       };
 

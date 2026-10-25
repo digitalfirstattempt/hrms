@@ -31,6 +31,9 @@ const EARN_MONTH = '2001-07';
 const EARN_MONTH_DATE = new Date('2001-07-01T00:00:00.000Z');
 const EARN_NEG_MONTH = '2001-08';
 const EARN_NEG_MONTH_DATE = new Date('2001-08-01T00:00:00.000Z');
+/** The deduction override tests (T-752, D-084) run payroll for their own month. */
+const OVR_MONTH = '2001-09';
+const OVR_MONTH_DATE = new Date('2001-09-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -54,6 +57,7 @@ describe('Payroll (e2e)', () => {
           NEG_MONTH_DATE,
           EARN_MONTH_DATE,
           EARN_NEG_MONTH_DATE,
+          OVR_MONTH_DATE,
         ],
       },
       userId: { notIn: userIds },
@@ -115,6 +119,12 @@ describe('Payroll (e2e)', () => {
     await prisma.payslipDeduction.deleteMany({ where: { payslip: mine } });
     await prisma.payslipEarning.deleteMany({ where: { payslip: mine } });
     await prisma.payslip.deleteMany({ where: mine });
+    await prisma.deductionOverrideChange.deleteMany({
+      where: { changedById: { in: userIds } },
+    });
+    await prisma.deductionOverride.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
     await prisma.deductionComponentChange.deleteMany({
       where: { changedById: { in: userIds } },
     });
@@ -963,6 +973,190 @@ describe('Payroll (e2e)', () => {
         earningsPaise: 160_000,
         deductionsPaise: 20_000,
       });
+    });
+  });
+
+  describe('deduction exceptions and applicability (T-752, D-084)', () => {
+    const asJson = async (user: TestUser) => ({
+      Cookie: await sessionFor(user),
+      'X-Requested-With': 'fetch',
+    });
+    const PF = {
+      name: 'Provident fund',
+      kind: 'PERCENT_OF_GROSS',
+      value: 1000,
+      sortOrder: 0,
+    };
+
+    // Components are global, so each test archives its own before the next payroll run anywhere.
+    afterEach(async () => {
+      await prisma.deductionOverride.updateMany({
+        where: { createdById: { in: userIds }, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+      await prisma.deductionComponent.updateMany({
+        where: { createdById: { in: userIds }, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+    });
+
+    it('the Owner sets an override for one person, their next payslip uses it, and the change is audited', async () => {
+      const [a, b] = await Promise.all([
+        createDeepa('RECRUITER', manager.id, {
+          salaryPaise: 1_000_000,
+          joiningDate: toDbDate('2000-06-01'),
+        }),
+        createDeepa('RECRUITER', manager.id, {
+          salaryPaise: 1_000_000,
+          joiningDate: toDbDate('2000-06-01'),
+        }),
+      ]);
+      const pf = await http()
+        .post('/api/v1/deduction-components')
+        .set(await asJson(boss))
+        .send(PF)
+        .expect(201);
+      const create = await http()
+        .post('/api/v1/deduction-overrides')
+        .set(await asJson(boss))
+        .send({
+          userId: a.id,
+          componentId: pf.body.id,
+          exempt: false,
+          kind: 'PERCENT_OF_GROSS',
+          value: 500,
+        });
+      expect(create.status, JSON.stringify(create.body)).toBe(201);
+
+      const ran = await run(accounts, { month: OVR_MONTH });
+      expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+      const slips = await prisma.payslip.findMany({
+        where: { userId: { in: [a.id, b.id] }, month: OVR_MONTH_DATE },
+        select: { userId: true, deductionsPaise: true },
+      });
+      // 5% of 10,000.00 for the person with the override, 10% for the other.
+      expect(
+        Object.fromEntries(slips.map((s) => [s.userId, s.deductionsPaise])),
+      ).toEqual({ [a.id]: 50_000, [b.id]: 100_000 });
+
+      const log = await prisma.deductionOverrideChange.findMany({
+        where: { overrideId: create.body.id },
+      });
+      expect(log).toHaveLength(1);
+      expect(log[0]).toMatchObject({ action: 'CREATED', changedById: boss.id });
+      const changes = await http()
+        .get('/api/v1/deduction-overrides/changes')
+        .set(await asJson(boss))
+        .expect(200);
+      expect(changes.body.items[0]).toMatchObject({
+        action: 'CREATED',
+        user: { id: a.id },
+        changedBy: { id: boss.id },
+      });
+    });
+
+    it('an exempt person pays nothing, and a component limited to other roles skips the person', async () => {
+      const exempt = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 1_000_000,
+        joiningDate: toDbDate('2000-06-01'),
+      });
+      const pf = await http()
+        .post('/api/v1/deduction-components')
+        .set(await asJson(boss))
+        .send(PF)
+        .expect(201);
+      await http()
+        .post('/api/v1/deduction-components')
+        .set(await asJson(boss))
+        .send({
+          name: 'Managers levy',
+          kind: 'FLAT_PAISE',
+          value: 10_000,
+          appliesToRoles: ['MANAGER'],
+          sortOrder: 1,
+        })
+        .expect(201);
+      const override = await http()
+        .post('/api/v1/deduction-overrides')
+        .set(await asJson(boss))
+        .send({ userId: exempt.id, componentId: pf.body.id, exempt: true })
+        .expect(201);
+      // A second live override for the same person and deduction is refused.
+      await http()
+        .post('/api/v1/deduction-overrides')
+        .set(await asJson(boss))
+        .send({ userId: exempt.id, componentId: pf.body.id, exempt: true })
+        .expect(409);
+
+      await run(accounts, { month: OVR_MONTH });
+      expect(
+        await prisma.payslip.findFirstOrThrow({
+          where: { userId: exempt.id, month: OVR_MONTH_DATE },
+          select: { deductionsPaise: true },
+        }),
+      ).toEqual({ deductionsPaise: 0 });
+
+      // Archiving it brings the component's own rule back for the next payslip.
+      await http()
+        .post(`/api/v1/deduction-overrides/${override.body.id}/archive`)
+        .set(await asJson(boss))
+        .expect(200);
+      const log = await prisma.deductionOverrideChange.findMany({
+        where: { overrideId: override.body.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(log.map((l) => l.action)).toEqual(['CREATED', 'ARCHIVED']);
+    });
+
+    it('validates the body, and refuses everyone but the Owner (403)', async () => {
+      const pf = await http()
+        .post('/api/v1/deduction-components')
+        .set(await asJson(boss))
+        .send(PF)
+        .expect(201);
+      const body = { userId: recruiter.id, componentId: pf.body.id };
+      for (const who of [manager, accounts, recruiter]) {
+        expect(
+          (
+            await http()
+              .get('/api/v1/deduction-overrides')
+              .set(await asJson(who))
+          ).status,
+        ).toBe(403);
+        expect(
+          (
+            await http()
+              .post('/api/v1/deduction-overrides')
+              .set(await asJson(who))
+              .send({ ...body, exempt: true })
+          ).status,
+        ).toBe(403);
+      }
+      const post = async (extra: object) =>
+        (
+          await http()
+            .post('/api/v1/deduction-overrides')
+            .set(await asJson(boss))
+            .send({ ...body, ...extra })
+        ).status;
+      expect(await post({ exempt: true, value: 100 })).toBe(400);
+      expect(await post({ exempt: false })).toBe(400);
+      expect(
+        await post({ exempt: false, kind: 'PERCENT_OF_GROSS', value: 10_001 }),
+      ).toBe(400);
+      expect(
+        await post({ exempt: false, kind: 'FLAT_PAISE', value: 1, capPaise: 5 }),
+      ).toBe(400);
+      expect(await post({ exempt: true, userId: randomUUID() })).toBe(404);
+      expect(await post({ exempt: true, componentId: randomUUID() })).toBe(404);
+      expect(
+        (
+          await http()
+            .patch(`/api/v1/deduction-overrides/${randomUUID()}`)
+            .set(await asJson(boss))
+            .send({ exempt: true })
+        ).status,
+      ).toBe(404);
     });
   });
 });

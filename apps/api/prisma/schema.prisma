@@ -166,6 +166,9 @@ model User {
   joiningChanges         JoiningChange[]               @relation("JoiningChangeBy")
   deductionComponentsCreated DeductionComponent[] @relation("DeductionComponentCreatedBy")
   deductionComponentChanges DeductionComponentChange[] @relation("DeductionComponentChangeBy")
+  deductionOverrides        DeductionOverride[]        @relation("DeductionOverrideSubject")
+  deductionOverridesCreated DeductionOverride[]        @relation("DeductionOverrideCreatedBy")
+  deductionOverrideChanges  DeductionOverrideChange[]  @relation("DeductionOverrideChangeBy")
   earningComponentsCreated EarningComponent[] @relation("EarningComponentCreatedBy")
   earningComponentChanges EarningComponentChange[] @relation("EarningComponentChangeBy")
   salaryChanges          SalaryChange[]                @relation("SalaryChangeUser")
@@ -1033,6 +1036,10 @@ model DeductionComponent {
   capPaise    Int?
   /// Most this component may take from one person in a financial year (1 April to 31 March), paise; null = none (D-079).
   yearlyCapPaise Int?
+  /// Only people with one of these roles pay it; empty = every role (T-752, D-084).
+  appliesToRoles Role[] @default([])
+  /// Only people of one of these employee types pay it; empty = every type (T-752, D-084).
+  appliesToEmployeeTypes EmployeeType[] @default([])
   active      Boolean       @default(true)
   /// Order on the payslip, lowest first.
   sortOrder   Int           @default(0)
@@ -1044,6 +1051,7 @@ model DeductionComponent {
   createdBy User                       @relation("DeductionComponentCreatedBy", fields: [createdById], references: [id])
   changes   DeductionComponentChange[]
   lines     PayslipDeduction[]
+  overrides DeductionOverride[]
 
   @@unique([name], where: raw("\"archivedAt\" IS NULL"))
   @@index([createdById])
@@ -1076,6 +1084,56 @@ model DeductionComponentChange {
   @@index([componentId, createdAt])
   @@index([changedById])
   @@map("deduction_component_changes")
+}
+
+/// A per-person exception to one deduction component (T-752, D-084): the person is exempt, or pays this rate
+/// instead of the component's `kind` / `value` / `capPaise` (the yearly ceiling stays the component's). An override
+/// beats the component's role and employee-type applicability. At most one live override per person and component.
+/// CHECK: exempt rows have no rate, the others have kind and value.
+model DeductionOverride {
+  id          String         @id @default(uuid())
+  userId      String
+  componentId String
+  exempt      Boolean
+  kind        DeductionKind?
+  /// Basis points for PERCENT_OF_GROSS, paise for FLAT_PAISE; null when exempt.
+  value       Int?
+  capPaise    Int?
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  user      User                      @relation("DeductionOverrideSubject", fields: [userId], references: [id])
+  component DeductionComponent        @relation(fields: [componentId], references: [id])
+  createdBy User                      @relation("DeductionOverrideCreatedBy", fields: [createdById], references: [id])
+  changes   DeductionOverrideChange[]
+
+  @@unique([userId, componentId], where: raw("\"archivedAt\" IS NULL"))
+  @@index([componentId])
+  @@index([createdById])
+  @@map("deduction_overrides")
+}
+
+/// Audit of `deduction_overrides` (T-752, D-084): one row per create, edit that changed something, or archive.
+/// `fromValue` / `toValue` are { exempt, kind, value, capPaise } as JSON; `fromValue` is null on CREATED. Written in
+/// the same transaction as the change. Never updated or deleted.
+model DeductionOverrideChange {
+  id          String                   @id @default(uuid())
+  overrideId  String
+  action      DeductionComponentAction
+  fromValue   Json?
+  toValue     Json
+  changedById String
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+
+  override  DeductionOverride @relation(fields: [overrideId], references: [id])
+  changedBy User              @relation("DeductionOverrideChangeBy", fields: [changedById], references: [id])
+
+  @@index([overrideId, createdAt])
+  @@index([changedById])
+  @@map("deduction_override_changes")
 }
 
 /// One deduction on one payslip (T-505, D-077): a snapshot of the component's name, kind, rate and cap on the day the

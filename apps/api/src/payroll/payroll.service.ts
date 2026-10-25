@@ -25,7 +25,11 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { computeDeductions, financialYearOf } from './deductions.js';
+import {
+  componentsFor,
+  computeDeductions,
+  financialYearOf,
+} from './deductions.js';
 import { computeEarnings } from './earnings.js';
 import type { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import type {
@@ -332,8 +336,8 @@ export class PayrollService {
    * records it on the void's audit row as the replacement.
    * Each active earning component is worked out from the gross and copied onto the payslip as a
    * line too (T-750, D-083); net = gross + earnings - deductions.
-   * Each active deduction component is worked out from the gross and copied onto the payslip as a
-   * line (T-505, D-077); a person whose deductions come to more than gross plus earnings gets no payslip
+   * Each active deduction component that applies to the person is worked out from the gross and copied onto the payslip as a
+   * line (T-505, D-077), at the person's own rate when the Owner set an override (T-752, D-084); a person whose deductions come to more than gross plus earnings gets no payslip
    * and is named in the answer, the others are written.
    */
   async run(
@@ -356,6 +360,8 @@ export class PayrollService {
         value: true,
         capPaise: true,
         yearlyCapPaise: true,
+        appliesToRoles: true,
+        appliesToEmployeeTypes: true,
         sortOrder: true,
       },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -383,6 +389,8 @@ export class PayrollService {
       select: {
         id: true,
         name: true,
+        role: true,
+        employeeType: true,
         salaryPaise: true,
         // The month's payslips, voided ones too; at most one is in force (partial unique index).
         payslips: {
@@ -412,6 +420,24 @@ export class PayrollService {
       people.map((p) => p.id),
       month,
     );
+    // Live per-person exceptions (T-752, D-084), at most one per person and component.
+    const overrides = await this.prisma.deductionOverride.findMany({
+      where: { archivedAt: null, userId: { in: people.map((p) => p.id) } },
+      select: {
+        userId: true,
+        componentId: true,
+        exempt: true,
+        kind: true,
+        value: true,
+        capPaise: true,
+      },
+    });
+    const overridesByPerson = new Map<string, typeof overrides>();
+    for (const override of overrides) {
+      const list = overridesByPerson.get(override.userId) ?? [];
+      list.push(override);
+      overridesByPerson.set(override.userId, list);
+    }
 
     let alreadyGenerated = 0;
     let missingSalary = 0;
@@ -442,7 +468,7 @@ export class PayrollService {
       }
       const earnings = computeEarnings(earningComponents, person.salaryPaise);
       const deductions = computeDeductions(
-        components,
+        componentsFor(components, person, overridesByPerson.get(person.id)),
         person.salaryPaise,
         paidThisYear.get(person.id),
         earnings.totalPaise,
