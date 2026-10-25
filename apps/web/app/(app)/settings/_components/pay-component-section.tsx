@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { describeApplies, describeRate } from "@/lib/deductions";
+import { useClampPage } from "@/lib/pagination";
 import type { PagedQuery, PayComponent } from "./pay-component-types";
 
 type Props = {
@@ -38,6 +39,7 @@ type Props = {
 export function PayComponentSection({ noun, title, description, icon, emptyHint, archiveDescription, max, useList, useArchive, renderDialog, changeLog }: Props) {
   const [page, setPage] = useState(1);
   const { data, error, isPending, refetch } = useList(page, DEFAULT_PAGE_SIZE);
+  useClampPage(data, setPage);
   const [editing, setEditing] = useState<{ component: PayComponent | null } | null>(null);
   const [archiving, setArchiving] = useState<PayComponent | null>(null);
   const archive = useArchive();

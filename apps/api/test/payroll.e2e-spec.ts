@@ -1056,12 +1056,12 @@ describe('Payroll (e2e)', () => {
 
       const a = await slipOf(withLeave.id);
       const b = await slipOf(without.id);
-      // 25,000.00 over 25 working days is 1,000.00 a day.
-      expect(a).toMatchObject({
-        grossPaise: SALARY,
-        unpaidLeaveHalfDays: 4,
-        unpaidLeavePaise: 200_000,
-      });
+      // 25,000.00 over 25 working days (Sunday off) is 1,000.00 a day. leave-policy.e2e-spec.ts moves the
+      // shared weekly offs to Saturday and Sunday while it runs (20 working days, 1,250.00 a day), so either
+      // answer is right; every figure below follows the amount this run took off.
+      const took = a.unpaidLeavePaise;
+      expect([200_000, 250_000]).toContain(took);
+      expect(a).toMatchObject({ grossPaise: SALARY, unpaidLeaveHalfDays: 4 });
       expect(b).toMatchObject({ unpaidLeaveHalfDays: 0, unpaidLeavePaise: 0 });
       expect((await slipOf(paidOnly.id)).unpaidLeavePaise).toBe(0);
       expect((await slipOf(pendingOnly.id)).unpaidLeavePaise).toBe(0);
@@ -1076,10 +1076,10 @@ describe('Payroll (e2e)', () => {
         .expect(200);
       expect(shown.body).toMatchObject({
         unpaidLeaveDays: 2,
-        unpaidLeavePaise: 200_000,
-        netPaise: SALARY - 200_000,
+        unpaidLeavePaise: took,
+        netPaise: SALARY - took,
       });
-      expect(plain.body.netPaise - shown.body.netPaise).toBe(200_000);
+      expect(plain.body.netPaise - shown.body.netPaise).toBe(took);
 
       const pdf = await http()
         .get(`/api/v1/payslips/${a.id}/pdf`)
@@ -1088,8 +1088,10 @@ describe('Payroll (e2e)', () => {
         .expect(200);
       const text = (pdf.body as Buffer).toString('latin1');
       expect(text).toContain('Unpaid leave');
-      expect(text).toContain('(- INR 2,000.00)');
-      expect(text).toContain('(INR 23,000.00)');
+      const inr = (paise: number) =>
+        `INR ${(paise / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+      expect(text).toContain(`(- ${inr(took)})`);
+      expect(text).toContain(`(${inr(SALARY - took)})`);
     });
   });
 

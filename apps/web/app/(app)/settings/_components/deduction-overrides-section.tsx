@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { describeRate } from "@/lib/deductions";
+import { useClampPage } from "@/lib/pagination";
 import { DeductionOverrideDialog } from "./deduction-override-dialog";
 import {
   useArchiveDeductionOverride,
@@ -36,6 +37,7 @@ function describeTerms({ exempt, kind, value, capPaise }: Terms): string {
 export function DeductionOverridesSection() {
   const [page, setPage] = useState(1);
   const { data, error, isPending, refetch } = useDeductionOverrides(page, DEFAULT_PAGE_SIZE);
+  useClampPage(data, setPage);
   const [editing, setEditing] = useState<{ override: DeductionOverride | null } | null>(null);
   const [archiving, setArchiving] = useState<DeductionOverride | null>(null);
   const archive = useArchiveDeductionOverride();
