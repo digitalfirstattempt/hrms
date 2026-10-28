@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -17,6 +18,8 @@ import { vendorCandidateScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SubmissionsService } from '../submissions/submissions.service.js';
+import { visibleTo } from './vendor-portal-requirements.service.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type {
@@ -40,6 +43,14 @@ export const ALREADY_IN_DATABASE =
  */
 export const SUBMISSIONS_UNAVAILABLE =
   'Submissions are not available right now. Please contact First Attempt.';
+
+/**
+ * What a vendor is told when the chosen requirement is not one it may submit against: not shared
+ * with it, closed, on hold, archived, unknown, or no longer open to its manager. One sentence for
+ * all of them, so an id never reveals another vendor's job or a job's state (D-051).
+ */
+export const REQUIREMENT_UNAVAILABLE =
+  'Choose one of your assigned requirements.';
 
 /** The fields of `VendorSubmissionResponse`: nothing about staff, clients, requirements or other vendors. */
 const SUBMISSION_SELECT = {
@@ -114,13 +125,15 @@ function toResponse(row: SubmissionRow): VendorSubmissionResponse {
  * (`vendorCandidateScope(vendor.id)`, non-archived); a candidate of another vendor, or one staff
  * added, is a 404, exactly like one that does not exist. A new candidate is created through
  * `CandidatesService.create` (the duplicate check stays in one place), owned by the vendor's
- * staff owner and tagged with the vendor and the consent time.
+ * staff owner and tagged with the vendor and the consent time. With a `requirementId` (T-708,
+ * D-090) the candidate also enters that requirement's pipeline, in the same transaction.
  */
 @Injectable()
 export class VendorPortalService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly candidates: CandidatesService,
+    private readonly submissions: SubmissionsService,
   ) {}
 
   /** The vendor's own submissions, newest first. */
@@ -162,12 +175,16 @@ export class VendorPortalService {
     };
   }
 
-  /** Adds a candidate for the vendor. A taken phone or email is a 409 with a vendor-safe sentence. */
+  /**
+   * Adds a candidate for the vendor. A taken phone or email is a 409 and an unusable requirement a
+   * 400, each with a vendor-safe sentence. The candidate and its pipeline entry are one transaction:
+   * a refused requirement leaves no candidate behind.
+   */
   async submit(
     vendor: VendorSession,
     dto: SubmitCandidateDto,
   ): Promise<VendorSubmissionResponse> {
-    const { consent: _consent, ...fields } = dto;
+    const { consent: _consent, requirementId, ...fields } = dto;
     // The owner is read fresh: a candidate must never be created under someone who left or was
     // demoted, because only the Owner could see it (D-041). Archive and demotion are refused while
     // the person owns a vendor (T-711), so this is the backstop for data that predates that rule.
@@ -177,21 +194,43 @@ export class VendorPortalService {
         archivedAt: null,
         role: { in: [...MANAGEMENT_ROLES] },
       },
-      select: { id: true },
+      select: { id: true, role: true },
     });
     if (!owner) throw new ConflictException(SUBMISSIONS_UNAVAILABLE);
     const candidate: CreateCandidateDto = fields;
     let created: { id: string };
     try {
-      created = await this.candidates.create(
-        { id: vendor.ownerId },
-        candidate,
-        undefined,
-        { vendorId: vendor.id, vendorConsentAt: new Date() },
-      );
+      created = await this.prisma.$transaction(async (tx) => {
+        if (requirementId) {
+          const shared = await tx.requirement.findFirst({
+            where: { AND: [{ id: requirementId }, visibleTo(vendor.id)] },
+            select: { id: true },
+          });
+          if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
+        }
+        const saved = await this.candidates.create(owner, candidate, tx, {
+          vendorId: vendor.id,
+          vendorConsentAt: new Date(),
+        });
+        // The vendor's manager (or the Owner) is the submission's owner, so it shows on their
+        // pipeline; the stage log says where it came from. `SubmissionsService` re-checks that the
+        // job is open, its client active and in the manager's scope (any refusal is a 400 here).
+        if (requirementId) {
+          await this.submissions.create(
+            owner,
+            { candidateId: saved.id, requirementId },
+            tx,
+            `Submitted by vendor ${vendor.name}.`,
+          );
+        }
+        return saved;
+      });
     } catch (error) {
       if (error instanceof ConflictException) {
         throw new ConflictException(ALREADY_IN_DATABASE);
+      }
+      if (requirementId && error instanceof BadRequestException) {
+        throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
       }
       throw error;
     }

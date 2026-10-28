@@ -1,4 +1,5 @@
-import { jdFileName, jdText, NO_JOB_TEXT } from './jd-file.js';
+import { inflateRawSync } from 'node:zlib';
+import { jdFileName, jdText, jdZip, NO_JOB_TEXT } from './jd-file.js';
 
 describe('jdText', () => {
   it('is the title, the location and the job text', () => {
@@ -37,5 +38,52 @@ describe('jdFileName', () => {
   it('falls back when nothing is left and caps a long title', () => {
     expect(jdFileName('///')).toBe('Job description-JD.txt');
     expect(jdFileName('x'.repeat(300))).toBe(`${'x'.repeat(120)}-JD.txt`);
+  });
+});
+
+describe('jdZip', () => {
+  /** File names and texts, read from the central directory. */
+  function files(zip: Buffer): Record<string, string> {
+    const out: Record<string, string> = {};
+    let at = zip.readUInt32LE(zip.length - 6);
+    for (let i = 0; i < zip.readUInt16LE(zip.length - 12); i++) {
+      const size = zip.readUInt32LE(at + 20);
+      const nameLength = zip.readUInt16LE(at + 28);
+      const local = zip.readUInt32LE(at + 42);
+      const start = local + 30 + zip.readUInt16LE(local + 26);
+      out[zip.toString('utf8', at + 46, at + 46 + nameLength)] = inflateRawSync(
+        zip.subarray(start, start + size),
+      ).toString('utf8');
+      at += 46 + nameLength;
+    }
+    return out;
+  }
+
+  it('holds one text file per job, named by title, and nothing else', () => {
+    const result = files(
+      jdZip([
+        {
+          title: 'Java / Backend',
+          location: 'Pune',
+          description: 'Build APIs.',
+        },
+        { title: 'Sales', location: null, description: null },
+      ]),
+    );
+    expect(Object.keys(result)).toEqual([
+      'Java Backend-JD.txt',
+      'Sales-JD.txt',
+    ]);
+    expect(result['Java Backend-JD.txt']).toBe(
+      'Java / Backend\nLocation: Pune\n\nBuild APIs.\n',
+    );
+    expect(result['Sales-JD.txt']).toBe(`Sales\n\n${NO_JOB_TEXT}\n`);
+  });
+
+  it('numbers files whose titles give the same name, ignoring case', () => {
+    const job = { title: 'Sales', location: null, description: 'x' };
+    expect(
+      Object.keys(files(jdZip([job, { ...job, title: 'sales' }, job]))),
+    ).toEqual(['Sales-JD.txt', 'sales (2)-JD.txt', 'Sales (3)-JD.txt']);
   });
 });

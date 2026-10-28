@@ -1,3 +1,6 @@
+import { MAX_PAGE_SIZE } from '@fa/shared';
+import { buildZip } from '../common/zip.js';
+
 /** What a JD file says when the requirement has no job text. */
 export const NO_JOB_TEXT =
   'No further details have been shared for this requirement yet.';
@@ -31,4 +34,38 @@ export function jdFileName(title: string): string {
     .slice(0, 120)
     .trim();
   return `${base || 'Job description'}-JD.txt`;
+}
+
+/** File name of the "Download all JDs" archive. */
+export const JD_ZIP_FILE_NAME = 'Assigned-JDs.zip';
+
+/**
+ * Most jobs one archive holds. The same bound as a page of the list (`MAX_PAGE_SIZE`): beyond it
+ * the vendor downloads job by job, so the query and the archive stay bounded.
+ */
+export const JD_ZIP_MAX = MAX_PAGE_SIZE;
+
+/**
+ * One archive with a text file per job (`jdText`, named by `jdFileName`). Two jobs with the same
+ * title get " (2)", " (3)" before the extension so no file overwrites another. Only title,
+ * location and job text go in: the caller selects nothing about the client.
+ */
+export function jdZip(
+  jobs: {
+    title: string;
+    location: string | null;
+    description: string | null;
+  }[],
+): Buffer {
+  const used = new Set<string>();
+  const entries = jobs.map((job) => {
+    const name = jdFileName(job.title);
+    let unique = name;
+    for (let n = 2; used.has(unique.toLowerCase()); n++) {
+      unique = name.replace(/-JD\.txt$/, ` (${n})-JD.txt`);
+    }
+    used.add(unique.toLowerCase());
+    return { name: unique, content: Buffer.from(jdText(job), 'utf8') };
+  });
+  return buildZip(entries);
 }

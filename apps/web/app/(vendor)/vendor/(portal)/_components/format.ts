@@ -22,6 +22,9 @@ export function noticeLabel(days: number) {
   return days === 0 ? "Can join at once" : `${days} days`;
 }
 
+/** The file name of "Download all JDs" (the API's header says the same). */
+export const ALL_JDS_FILE_NAME = "Assigned-JDs.zip";
+
 /** The file name for a downloaded JD: the title without characters a file name cannot hold, plus "-JD.txt" (as the API's header). */
 export function jdFileName(title: string): string {
   const base = Array.from(title, (ch) => (ch.charCodeAt(0) < 0x20 || /[\\/:*?"<>|]/.test(ch) ? " " : ch))

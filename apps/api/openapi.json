@@ -8722,6 +8722,37 @@
         ]
       }
     },
+    "/vendor-portal/requirements/jds.zip": {
+      "get": {
+        "operationId": "VendorPortalRequirementsController_jdZip",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "A zip with one UTF-8 text file per open assigned requirement.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More requirements than one zip holds."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "No requirement is shared with you."
+          }
+        },
+        "tags": [
+          "VendorPortalRequirements"
+        ]
+      }
+    },
     "/vendor-portal/requirements/{id}": {
       "get": {
         "operationId": "VendorPortalRequirementsController_findOne",
@@ -18282,6 +18313,10 @@
           "consent": {
             "type": "boolean",
             "example": true
+          },
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [

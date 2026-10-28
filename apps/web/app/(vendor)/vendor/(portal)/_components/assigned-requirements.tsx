@@ -14,8 +14,8 @@ import { errorMessage } from "@/lib/api/errors";
 import { pageParam, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
-import { jdFileName } from "./format";
-import { useAssignedRequirements, useDownloadJd, type AssignedRequirement } from "./queries";
+import { ALL_JDS_FILE_NAME, jdFileName } from "./format";
+import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, type AssignedRequirement } from "./queries";
 
 /**
  * "Assigned requirements" (T-705, D-051): the open jobs First Attempt shared with this vendor, each
@@ -31,6 +31,16 @@ export function AssignedRequirements() {
 
   useClampPage(data, (p) => setParams({ rpage: p > 1 ? String(p) : null }));
 
+  const downloadAll = useDownloadAllJds();
+  const onDownloadAll = () => {
+    downloadAll.mutate(undefined, {
+      onSuccess: (blob) => saveBlob(blob, ALL_JDS_FILE_NAME),
+      onError: (e) => toast.error(errorMessage(e)),
+    });
+  };
+  // The zip holds every open assigned job, not just the searched page, so it is offered whenever any exists.
+  const hasAny = data !== undefined && (data.total > 0 || q !== "");
+
   return (
     <Card>
       <CardHeader>
@@ -38,7 +48,14 @@ export function AssignedRequirements() {
         <CardDescription>Open jobs First Attempt has shared with you. Download the job description to share it with your candidates.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <SearchBox value={q} onSearch={(value) => setParams({ rq: value, rpage: null })} placeholder="Search job title or location" label="Search requirements" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SearchBox value={q} onSearch={(value) => setParams({ rq: value, rpage: null })} placeholder="Search job title or location" label="Search requirements" className="max-sm:w-full" />
+          {hasAny && (
+            <Button type="button" variant="outline" size="sm" disabled={downloadAll.isPending} onClick={onDownloadAll}>
+              <Download /> {downloadAll.isPending ? "Preparing…" : "Download all JDs"}
+            </Button>
+          )}
+        </div>
         {error ? (
           <LoadError error={error} compact />
         ) : isPending ? (

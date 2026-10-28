@@ -6,7 +6,7 @@ import { signInAs } from "./users";
 const PASSWORD = "vendor-e2e-password";
 const PDF = Buffer.from("%PDF-1.7\nDeepa resume\n%%EOF\n");
 
-type Vendor = { name: string; email: string };
+type Vendor = { id: string; name: string; email: string };
 
 /** A valid Indian mobile number that no other run uses. */
 function randomPhone() {
@@ -26,7 +26,7 @@ async function createVendorWithLogin(page: Page, label: string): Promise<Vendor>
   const { id } = (await created.json()) as { id: string };
   const login = await page.request.post(`${API_URL}/vendors/${id}/login`, { data: { email, password: PASSWORD }, headers: WRITE_HEADERS });
   expect(login.ok(), "give the vendor a login").toBe(true);
-  return { name, email };
+  return { id, name, email };
 }
 
 /** Signs a vendor in through the portal's own form, in a fresh browser context (no staff cookie). */
@@ -178,6 +178,60 @@ test("a Manager shares a requirement with a vendor; the vendor sees the job and 
 
   await context.close();
   await otherContext.close();
+});
+
+test("a vendor submits against an assigned requirement and downloads every JD as one zip (T-708)", async ({ page, browser }) => {
+  await signInAs(page, "MANAGER");
+  const tag = randomUUID().slice(0, 8);
+  const clientName = `Deepa Textiles ${tag}`;
+  const titles = [`Sales executive ${tag}`, `Accounts assistant ${tag}`];
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), path).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const client = await post("/clients", { name: clientName });
+  const jobs = [];
+  for (const title of titles) jobs.push(await post("/requirements", { clientId: client.id, title, openings: 1, location: "Surat", description: `Work for ${title}.` }));
+  const vendor = await createVendorWithLogin(page, "Z1");
+  for (const job of jobs) await post(`/vendors/${vendor.id}/requirements`, { requirementId: job.id });
+
+  const { context, page: portal } = await vendorPage(browser, vendor);
+  // One zip with a text file per assigned job.
+  const [zip] = await Promise.all([portal.waitForEvent("download"), portal.getByRole("button", { name: "Download all JDs" }).click()]);
+  expect(zip.suggestedFilename()).toBe("Assigned-JDs.zip");
+
+  // The vendor picks one of its assigned jobs; the picker names no client.
+  const name = `Deepa Candidate ${tag}`;
+  const form = portal.getByRole("form", { name: "Submit a candidate" });
+  await form.getByLabel("Full name").fill(name);
+  await form.getByLabel("Mobile").fill(randomPhone());
+  await form.getByLabel("Current location").fill("Pune");
+  await form.getByLabel("Experience in years").fill("2");
+  await form.getByRole("combobox", { name: "Notice period" }).click();
+  await portal.getByRole("option", { name: "30 days" }).click();
+  await form.getByLabel("Current CTC").fill("240000");
+  await form.getByRole("combobox", { name: "Requirement" }).click();
+  await expect(portal.getByRole("option", { name: "No specific requirement" })).toBeVisible();
+  await expect(portal.getByRole("option", { name: new RegExp(clientName) })).toHaveCount(0);
+  await portal.getByRole("option", { name: `${titles[0]} · Surat` }).click();
+  await form.getByLabel("Resume").setInputFiles({ name: "deepa-cv.pdf", mimeType: "application/pdf", buffer: PDF });
+  await form.getByRole("checkbox").check();
+  await form.getByRole("button", { name: "Submit candidate" }).click();
+  await expect(portal.getByText(`${name} submitted.`)).toBeVisible();
+  // The vendor sees a stage, never the job or the client.
+  const row = portal.getByRole("row").filter({ hasText: name });
+  await expect(row).toContainText("Interested");
+  await expect(portal.getByText(clientName)).toHaveCount(0);
+
+  // Staff find the candidate already in the pipeline for that requirement.
+  await page.goto(`/candidates/pipeline?q=${encodeURIComponent(name)}`);
+  const column = page.getByRole("region", { name: "Interested", exact: true });
+  await expect(column).toContainText(name);
+  await expect(column).toContainText(titles[0]);
+  await expect(column).toContainText(clientName);
+
+  await context.close();
 });
 
 test("a signed-in staff member is sent to the vendor sign-in, and the vendor sign-in says what is wrong", async ({ page }) => {

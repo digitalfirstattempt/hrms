@@ -1,11 +1,13 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PickType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   Equals,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -23,7 +25,8 @@ const INT_MAX = 2_147_483_647;
 /**
  * A candidate a vendor submits through the portal (T-701, D-040): the fields of the portal form.
  * The vendor, the owner and the stage are never sent; they come from the vendor session. The
- * resume goes in a second request (`PUT /vendor-portal/submissions/:id/resume`).
+ * optional `requirementId` (T-708, D-090) links the candidate to one of the vendor's assigned
+ * requirements. The resume goes in a second request (`PUT /vendor-portal/submissions/:id/resume`).
  */
 export class SubmitCandidateDto extends PickType(CreateCandidateDto, [
   'name',
@@ -70,4 +73,14 @@ export class SubmitCandidateDto extends PickType(CreateCandidateDto, [
       'Confirm that the candidate agreed to be represented by your agency.',
   })
   consent: true;
+
+  /**
+   * One of the requirements assigned to this vendor (`GET /vendor-portal/requirements`). The
+   * candidate then enters that requirement's pipeline for staff. One that is not assigned to the
+   * vendor, is closed, on hold, archived or unknown is the same 400.
+   */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID(undefined, { message: 'Choose one of your assigned requirements.' })
+  requirementId?: string;
 }

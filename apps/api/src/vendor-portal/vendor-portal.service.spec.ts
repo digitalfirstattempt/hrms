@@ -1,11 +1,17 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
 import type { CandidatesService } from '../candidates/candidates.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { SubmissionsService } from '../submissions/submissions.service.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import {
   ALREADY_IN_DATABASE,
+  REQUIREMENT_UNAVAILABLE,
   SUBMISSIONS_UNAVAILABLE,
   VendorPortalService,
 } from './vendor-portal.service.js';
@@ -55,20 +61,31 @@ describe('VendorPortalService', () => {
     findFirst: vi.fn(),
   };
   const user = { findFirst: vi.fn() };
+  const requirement = { findFirst: vi.fn() };
+  // The list runs an array of queries, `submit` an interactive transaction over `tx`.
+  const tx = { requirement };
   const prisma = {
     candidate,
     user,
-    $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
+    $transaction: vi.fn((work: unknown) =>
+      typeof work === 'function'
+        ? (work as (client: unknown) => Promise<unknown>)(tx)
+        : Promise.all(work as unknown[]),
+    ),
   } as unknown as PrismaService;
   const create = vi.fn();
   const storeResume = vi.fn();
   const candidates = { create, storeResume } as unknown as CandidatesService;
+  const createSubmission = vi.fn();
+  const submissions = {
+    create: createSubmission,
+  } as unknown as SubmissionsService;
   let service: VendorPortalService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    user.findFirst.mockResolvedValue({ id: vendor.ownerId });
-    service = new VendorPortalService(prisma, candidates);
+    user.findFirst.mockResolvedValue({ id: vendor.ownerId, role: 'MANAGER' });
+    service = new VendorPortalService(prisma, candidates, submissions);
   });
 
   const query = (extra: Partial<ListVendorSubmissionsQuery> = {}) =>
@@ -145,10 +162,13 @@ describe('VendorPortalService', () => {
     const before = Date.now();
     await service.submit(vendor, dto);
     const [owner, body, db, origin] = create.mock.calls[0];
-    expect(owner).toEqual({ id: vendor.ownerId });
+    expect(owner).toEqual({ id: vendor.ownerId, role: 'MANAGER' });
     expect(body).not.toHaveProperty('consent');
+    expect(body).not.toHaveProperty('requirementId');
     expect(body).toMatchObject({ name: 'Deepa', phone: '9876543210' });
-    expect(db).toBeUndefined();
+    expect(db).toBe(tx);
+    expect(createSubmission).not.toHaveBeenCalled();
+    expect(requirement.findFirst).not.toHaveBeenCalled();
     expect(origin.vendorId).toBe(vendor.id);
     expect(origin.vendorConsentAt.getTime()).toBeGreaterThanOrEqual(before);
   });
@@ -165,7 +185,7 @@ describe('VendorPortalService', () => {
         archivedAt: null,
         role: { in: ['BOSS', 'MANAGER'] },
       },
-      select: { id: true },
+      select: { id: true, role: true },
     });
     expect(create).not.toHaveBeenCalled();
   });
@@ -181,6 +201,59 @@ describe('VendorPortalService', () => {
       expect((error as ConflictException).message).toBe(ALREADY_IN_DATABASE);
     }
     expect(ALREADY_IN_DATABASE).not.toMatch(/phone|email/i);
+  });
+
+  it('submit with a requirement links the new candidate to it in the same transaction, owned by the vendor’s manager', async () => {
+    create.mockResolvedValue({ id: 'cand-1' });
+    requirement.findFirst.mockResolvedValue({ id: 'req-1' });
+    candidate.findFirst.mockResolvedValue(row);
+    await service.submit(vendor, { ...dto, requirementId: 'req-1' });
+    // The requirement is checked against what is shared with this vendor, open and not archived.
+    const where = requirement.findFirst.mock.calls[0][0].where;
+    expect(JSON.stringify(where)).toContain('vendorId');
+    expect(JSON.stringify(where)).toContain('"status":"OPEN"');
+    expect(create.mock.calls[0][1]).not.toHaveProperty('requirementId');
+    expect(createSubmission).toHaveBeenCalledWith(
+      { id: vendor.ownerId, role: 'MANAGER' },
+      { candidateId: 'cand-1', requirementId: 'req-1' },
+      tx,
+      `Submitted by vendor ${vendor.name}.`,
+    );
+  });
+
+  it('submit refuses a requirement that is not shared with the vendor before it creates anything', async () => {
+    requirement.findFirst.mockResolvedValue(null);
+    const error = await service
+      .submit(vendor, { ...dto, requirementId: 'req-9' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as BadRequestException).message).toBe(
+      REQUIREMENT_UNAVAILABLE,
+    );
+    expect(create).not.toHaveBeenCalled();
+    expect(createSubmission).not.toHaveBeenCalled();
+  });
+
+  it('submit turns a pipeline refusal (job closed or out of the manager’s scope) into the same sentence', async () => {
+    create.mockResolvedValue({ id: 'cand-1' });
+    requirement.findFirst.mockResolvedValue({ id: 'req-1' });
+    createSubmission.mockRejectedValueOnce(
+      new BadRequestException('This requirement is not open.'),
+    );
+    const error = await service
+      .submit(vendor, { ...dto, requirementId: 'req-1' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as BadRequestException).message).toBe(
+      REQUIREMENT_UNAVAILABLE,
+    );
+    expect(REQUIREMENT_UNAVAILABLE).not.toMatch(/client|manager|archiv/i);
+  });
+
+  it('submit leaves another 400 from the candidate create unchanged when no requirement was chosen', async () => {
+    const bad = new BadRequestException('Invalid.');
+    create.mockRejectedValueOnce(bad);
+    await expect(service.submit(vendor, dto)).rejects.toBe(bad);
   });
 
   it('submit rethrows any other error unchanged', async () => {

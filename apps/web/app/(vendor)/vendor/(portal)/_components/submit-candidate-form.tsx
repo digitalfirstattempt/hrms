@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { useSettledSearch } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,9 +12,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { experienceToMonths, noticeLabel, NOTICE_CHOICES } from "./format";
-import { ResumeNotUploaded, useSubmitCandidate } from "./queries";
+import { PICKER_SIZE, type AssignedRequirement, ResumeNotUploaded, useRequirementChoices, useSubmitCandidate } from "./queries";
 
 type Errors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent", string>>;
+
+/** A requirement in the picker: its title and location, never a client. */
+function requirementLabel(requirement: AssignedRequirement) {
+  return requirement.location ? `${requirement.title} · ${requirement.location}` : requirement.title;
+}
+
+/** The picker's value for "none": a Select item cannot have an empty value. */
+const NO_REQUIREMENT = "none";
 
 /**
  * "Submit a candidate" (T-701, D-041): the portal form. The vendor, the owner and the stage are
@@ -22,6 +31,15 @@ type Errors = Partial<Record<"name" | "phone" | "location" | "experience" | "cur
  */
 export function SubmitCandidateForm() {
   const submit = useSubmitCandidate();
+  // The requirement is optional (T-708, D-090). The picker shows only when the vendor has assigned ones, and gets a
+  // search box once there are more than a page of them, so none is out of reach (T-719).
+  const search = useSettledSearch();
+  const requirements = useRequirementChoices(search.q);
+  const [requirement, setRequirement] = useState<{ id: string; label: string } | null>(null);
+  const choices = (requirements.data?.items ?? []).map((item) => ({ id: item.id, label: requirementLabel(item) }));
+  if (requirement && !choices.some((choice) => choice.id === requirement.id)) choices.unshift(requirement);
+  const showPicker = requirements.data !== undefined && (requirements.data.total > 0 || search.typed !== "");
+  const showSearch = search.typed !== "" || (requirements.data?.total ?? 0) > PICKER_SIZE;
   // A new key remounts the form, which clears every uncontrolled field after a submission.
   const [formKey, setFormKey] = useState(0);
   const [notice, setNotice] = useState("");
@@ -32,6 +50,8 @@ export function SubmitCandidateForm() {
   const reset = () => {
     setFormKey((k) => k + 1);
     setNotice("");
+    setRequirement(null);
+    search.setTyped("");
     setResume(null);
     setErrors({});
     setServerError(null);
@@ -74,6 +94,7 @@ export function SubmitCandidateForm() {
           currentCtcPaise,
           expectedCtcPaise,
           noticePeriodDays: Number(notice),
+          requirementId: requirement?.id,
           consent: true,
         },
       },
@@ -184,6 +205,37 @@ export function SubmitCandidateForm() {
               />
             </Field>
           </div>
+          {showPicker && (
+            <Field id="requirement" name="requirementId" label="Requirement" hint="Pick the job this candidate is for, or leave it open for First Attempt to place them.">
+              {showSearch && (
+                <Input
+                  type="search"
+                  aria-label="Search your requirements"
+                  placeholder="Search job title or location"
+                  value={search.typed}
+                  onChange={(event) => search.setTyped(event.target.value)}
+                  // Enter in the search box must not submit the candidate.
+                  onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+                />
+              )}
+              <Select
+                value={requirement?.id ?? NO_REQUIREMENT}
+                onValueChange={(value) => setRequirement(choices.find((choice) => choice.id === value) ?? null)}
+              >
+                <SelectTrigger id="requirement" className="w-full">
+                  <SelectValue placeholder="Choose" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_REQUIREMENT}>No specific requirement</SelectItem>
+                  {choices.map((choice) => (
+                    <SelectItem key={choice.id} value={choice.id}>
+                      {choice.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
           <Field id="resume" label="Resume" required error={errors.resume}>
             <Input
               id="resume"

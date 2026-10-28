@@ -7,6 +7,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiProduces,
@@ -42,6 +43,28 @@ export class VendorPortalRequirementsController {
     @Query() query: ListPortalRequirementsQuery,
   ): Promise<PortalRequirementPage> {
     return this.requirements.list(vendor, query);
+  }
+
+  /** Every open assigned requirement's JD, one text file each, in one zip. Declared before `:id`. */
+  @Get('jds.zip')
+  @ApiProduces('application/zip')
+  @ApiOkResponse({
+    description:
+      'A zip with one UTF-8 text file per open assigned requirement.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({ description: 'No requirement is shared with you.' })
+  @ApiBadRequestResponse({
+    description: 'More requirements than one zip holds.',
+  })
+  async jdZip(@CurrentVendor() vendor: VendorSession): Promise<StreamableFile> {
+    const file = await this.requirements.jdZip(vendor);
+    return new StreamableFile(file.content, {
+      type: 'application/zip',
+      length: file.content.length,
+      disposition: attachmentDisposition(file.fileName),
+    });
   }
 
   @Get(':id')

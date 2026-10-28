@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { vendorRequirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -9,9 +13,17 @@ import type {
   PortalRequirementPage,
   PortalRequirementResponse,
 } from './dto/portal-requirement.response.js';
-import { jdFileName, jdText } from './jd-file.js';
+import {
+  JD_ZIP_FILE_NAME,
+  JD_ZIP_MAX,
+  jdFileName,
+  jdText,
+  jdZip,
+} from './jd-file.js';
 
 const NOT_FOUND = 'This requirement was not found.';
+const NONE_SHARED = 'No requirements have been shared with you yet.';
+export const TOO_MANY_FOR_ZIP = `You have more than ${JD_ZIP_MAX} assigned requirements. Download them one at a time.`;
 
 /** The fields of `PortalRequirementResponse`: nothing about the client, fee, staff or other vendors. */
 const REQUIREMENT_SELECT = {
@@ -22,7 +34,7 @@ const REQUIREMENT_SELECT = {
 } satisfies Prisma.RequirementSelect;
 
 /** A requirement the vendor may see: shared with it, open, not archived, client not archived (D-051, D-016). */
-function visibleTo(vendorId: string): Prisma.RequirementWhereInput {
+export function visibleTo(vendorId: string): Prisma.RequirementWhereInput {
   return {
     AND: [
       vendorRequirementScope(vendorId),
@@ -85,5 +97,23 @@ export class VendorPortalRequirementsService {
       fileName: jdFileName(row.title),
       content: Buffer.from(jdText(row), 'utf8'),
     };
+  }
+
+  /**
+   * Every open requirement shared with the vendor as one zip, a text file per job (T-708). Only the
+   * four portal fields are read, so the archive can hold nothing of the client. 404 when nothing is
+   * shared, 400 when more than `JD_ZIP_MAX` are.
+   */
+  async jdZip(vendor: VendorSession): Promise<JdDownload> {
+    const rows = await this.prisma.requirement.findMany({
+      where: visibleTo(vendor.id),
+      select: REQUIREMENT_SELECT,
+      orderBy: [{ title: 'asc' }, { id: 'asc' }],
+      take: JD_ZIP_MAX + 1,
+    });
+    if (rows.length === 0) throw new NotFoundException(NONE_SHARED);
+    if (rows.length > JD_ZIP_MAX)
+      throw new BadRequestException(TOO_MANY_FOR_ZIP);
+    return { fileName: JD_ZIP_FILE_NAME, content: jdZip(rows) };
   }
 }

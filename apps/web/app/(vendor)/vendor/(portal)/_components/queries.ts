@@ -31,6 +31,25 @@ export function useAssignedRequirements(params: RequirementListParams) {
   });
 }
 
+/** The most requirements a page holds: the submit form's picker shows this many, then asks for a search. */
+export const PICKER_SIZE = 100;
+
+/** The vendor's assigned requirements for the submit form's picker (`GET /vendor-portal/requirements`, T-708); `q` once there are more than one page. */
+export function useRequirementChoices(q: string) {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "requirements", "choices", q],
+    queryFn: () => unwrap(api.GET("/vendor-portal/requirements", { params: { query: { q: q || undefined, page: 1, pageSize: PICKER_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Every assigned JD as one zip blob (`GET /vendor-portal/requirements/jds.zip`, T-708). */
+export function useDownloadAllJds() {
+  return useMutation({
+    mutationFn: () => unwrap(api.GET("/vendor-portal/requirements/jds.zip", { parseAs: "blob" })),
+  });
+}
+
 /** A requirement's JD as a text blob (`GET /vendor-portal/requirements/:id/jd`), for a download link. */
 export function useDownloadJd() {
   return useMutation({

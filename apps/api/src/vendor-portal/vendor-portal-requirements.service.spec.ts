@@ -1,8 +1,12 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ListPortalRequirementsQuery } from './dto/portal-requirement.response.js';
-import { VendorPortalRequirementsService } from './vendor-portal-requirements.service.js';
+import { inflateRawSync } from 'node:zlib';
+import {
+  TOO_MANY_FOR_ZIP,
+  VendorPortalRequirementsService,
+} from './vendor-portal-requirements.service.js';
 
 const VENDOR_ID = '00000000-0000-4000-8000-0000000000a1';
 const JOB_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -125,5 +129,59 @@ describe('VendorPortalRequirementsService.jd', () => {
     await expect(service.jd(vendor, JOB_ID)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+});
+
+describe('VendorPortalRequirementsService.jdZip', () => {
+  it('reads only open shared jobs, four fields, bounded, and zips one file per job', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findMany.mockResolvedValue([
+      job,
+      { ...job, id: 'b2', title: 'Sales', description: null },
+    ]);
+    const file = await service.jdZip(vendor);
+    expect(file.fileName).toBe('Assigned-JDs.zip');
+    const args = prisma.requirement.findMany.mock.calls[0]?.[0] as {
+      where: unknown;
+      select: Record<string, boolean>;
+      take: number;
+    };
+    expect(args.where).toEqual({ AND: visible });
+    expect(Object.keys(args.select).sort()).toEqual([
+      'description',
+      'id',
+      'location',
+      'title',
+    ]);
+    expect(args.take).toBe(101);
+    // Two entries, each a text file; the first is the first job's JD.
+    const zip = file.content;
+    expect(zip.readUInt16LE(zip.length - 12)).toBe(2);
+    const size = zip.readUInt32LE(18);
+    const nameLength = zip.readUInt16LE(26);
+    const first = inflateRawSync(
+      zip.subarray(30 + nameLength, 30 + nameLength + size),
+    );
+    expect(first.toString('utf8')).toBe(
+      'Java / Backend\nLocation: Pune\n\nBuild APIs.\nOn call.\n',
+    );
+  });
+
+  it('is a 404 when nothing is shared', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findMany.mockResolvedValue([]);
+    await expect(service.jdZip(vendor)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('is a 400 with one sentence when more jobs are shared than one archive holds', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findMany.mockResolvedValue(
+      Array.from({ length: 101 }, (_, i) => ({ ...job, id: `j${i}` })),
+    );
+    const error = await service.jdZip(vendor).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as BadRequestException).message).toBe(TOO_MANY_FOR_ZIP);
   });
 });
