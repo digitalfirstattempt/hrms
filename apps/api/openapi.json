@@ -3271,7 +3271,7 @@
             }
           },
           "400": {
-            "description": "A bad month, or a month that has not started."
+            "description": "A bad month or week, both or neither given, a week that does not start on a Monday, or a period that has not started."
           }
         },
         "tags": [
@@ -12704,6 +12704,11 @@
             "type": "string",
             "example": "2026-10"
           },
+          "weekStart": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "grossPaise": {
             "type": "number"
           },
@@ -12721,6 +12726,7 @@
         "required": [
           "code",
           "month",
+          "weekStart",
           "grossPaise",
           "reason",
           "voidedBy",
@@ -12740,6 +12746,11 @@
           "month": {
             "type": "string",
             "example": "2026-10"
+          },
+          "weekStart": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           },
           "grossPaise": {
             "type": "number"
@@ -12807,6 +12818,7 @@
           "id",
           "code",
           "month",
+          "weekStart",
           "grossPaise",
           "earningsPaise",
           "earnings",
@@ -12927,11 +12939,13 @@
             "type": "string",
             "example": "2026-10",
             "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "week": {
+            "type": "string",
+            "example": "2026-10-05",
+            "format": "date"
           }
-        },
-        "required": [
-          "month"
-        ]
+        }
       },
       "PayrollRunResponse": {
         "type": "object",
@@ -12939,6 +12953,11 @@
           "month": {
             "type": "string",
             "example": "2026-10"
+          },
+          "weekStart": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           },
           "created": {
             "type": "number"
@@ -12976,6 +12995,7 @@
         },
         "required": [
           "month",
+          "weekStart",
           "created",
           "alreadyGenerated",
           "missingSalary",

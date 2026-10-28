@@ -13,8 +13,8 @@ import {
 
 // T-508 (D-072): staff open their own payslips while `payslip.selfService` is on; off by default.
 const KEY = 'payslip.selfService';
-/** A month long past with no payroll run in other spec files (they use 2001-01 and 2001-03). */
-const MONTH_DATE = new Date('2001-05-01T00:00:00.000Z');
+/** A month no other spec file runs payroll for: payroll.e2e-spec deletes other people's payslips in every month it uses (2001 and 2002). */
+const MONTH_DATE = new Date('2003-05-01T00:00:00.000Z');
 
 describe('My payslips (e2e)', () => {
   let app: INestApplication;
@@ -71,7 +71,7 @@ describe('My payslips (e2e)', () => {
     // A voided payslip of the recruiter's own, for another month so the in-force one stays unique.
     voidedId = (
       await make(recruiter.id, {
-        month: new Date('2001-06-01T00:00:00.000Z'),
+        month: new Date('2003-06-01T00:00:00.000Z'),
         archivedAt: new Date(),
       })
     ).id;
@@ -160,6 +160,48 @@ describe('My payslips (e2e)', () => {
     // Another role's own-payslip route does not widen to the whole agency.
     expect((await get(manager, `/${ownId}/pdf`)).status).toBe(404);
     expect((await get(boss, `/${ownId}/pdf`)).status).toBe(404);
+  });
+
+  it("on: a weekly payslip is the person's own like any other, named by its Monday; a colleague's is 404", async () => {
+    const week = (userId: string) =>
+      prisma.payslip.create({
+        data: {
+          userId,
+          month: MONTH_DATE,
+          weekStart: new Date('2003-05-05T00:00:00.000Z'),
+          grossPaise: 900_000,
+          generatedById: accounts.id,
+        },
+        select: { id: true },
+      });
+    const mine = await week(recruiter.id);
+    const theirs = await week(colleague.id);
+
+    const list = await get(recruiter, '?month=2003-05');
+    expect(list.status).toBe(200);
+    expect(
+      list.body.items
+        .map((p: { id: string; weekStart: string | null }) => [
+          p.id,
+          p.weekStart,
+        ])
+        .sort(),
+    ).toEqual(
+      [
+        [ownId, null],
+        [mine.id, '2003-05-05'],
+      ].sort(),
+    );
+    expect(list.body.total).toBe(2);
+    expect(list.body.totalGrossPaise).toBe(3_400_000);
+
+    const pdf = await get(recruiter, `/${mine.id}/pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-disposition']).toMatch(
+      /filename="payslip-PAY-\d{4,}-2003-05-05\.pdf"/,
+    );
+    expect((await get(recruiter, `/${theirs.id}/pdf`)).status).toBe(404);
+    expect((await get(manager, `/${mine.id}/pdf`)).status).toBe(404);
   });
 
   it('turning it off again closes it and writes one more change row', async () => {

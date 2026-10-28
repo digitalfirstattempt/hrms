@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -67,13 +68,19 @@ export class PayrollController {
   @HttpCode(200)
   @ApiOkResponse({ type: PayrollRunResponse })
   @ApiBadRequestResponse({
-    description: 'A bad month, or a month that has not started.',
+    description:
+      'A bad month or week, both or neither given, a week that does not start on a Monday, or a period that has not started.',
   })
   run(
     @CurrentUser() user: SessionUser,
     @Body() body: RunPayrollDto,
   ): Promise<PayrollRunResponse> {
-    return this.payroll.run(user, body.month);
+    if ((body.month === undefined) === (body.week === undefined)) {
+      throw new BadRequestException('Choose a month or a week to run.');
+    }
+    return body.week !== undefined
+      ? this.payroll.runWeekly(user, body.week)
+      : this.payroll.run(user, body.month!);
   }
 
   @Post(':id/void')

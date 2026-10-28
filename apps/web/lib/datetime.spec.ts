@@ -10,6 +10,8 @@ import {
   formatDay,
   formatMonth,
   formatTime,
+  isMonday,
+  mondayOf,
   shiftMonth,
   isoToKolkataLocal,
   kolkataDay,
@@ -163,5 +165,41 @@ describe("shiftMonth", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
     expect(shiftMonth("2026-03", -13)).toBe("2025-02");
+  });
+});
+
+describe("mondayOf and isMonday (T-506)", () => {
+  it("finds the Monday on or before a day, across a month end", () => {
+    expect(mondayOf("2026-10-05")).toBe("2026-10-05");
+    expect(mondayOf("2026-10-10")).toBe("2026-10-05");
+    expect(mondayOf("2026-10-11")).toBe("2026-10-05");
+    expect(mondayOf("2026-10-01")).toBe("2026-09-28");
+  });
+
+  it("steps back a whole week from a Sunday and across year ends and leap days", () => {
+    expect(mondayOf("2026-10-04")).toBe("2026-09-28");
+    expect(mondayOf("2027-01-01")).toBe("2026-12-28");
+    expect(mondayOf("2024-03-01")).toBe("2024-02-26");
+    expect(mondayOf("2024-02-29")).toBe("2024-02-26");
+  });
+
+  it("gives a day that isMonday as the Monday of its own week", () => {
+    for (const day of ["2026-10-05", "2026-10-07", "2026-10-11", "2028-02-29"]) {
+      const monday = mondayOf(day);
+      expect(isMonday(monday)).toBe(true);
+      expect(monday <= day).toBe(true);
+    }
+  });
+
+  it("is false for an empty or partial date, never a Monday by accident", () => {
+    expect(isMonday("")).toBe(false);
+    expect(isMonday("2026-10")).toBe(false);
+    expect(isMonday("not a date")).toBe(false);
+  });
+
+  it("tells a Monday from any other day", () => {
+    expect(isMonday("2026-10-05")).toBe(true);
+    expect(isMonday("2026-10-06")).toBe(false);
+    expect(isMonday("2026-10-04")).toBe(false);
   });
 });

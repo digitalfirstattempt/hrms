@@ -31,11 +31,14 @@ export function usePayrollCost(month: string) {
   });
 }
 
-/** Writes the month's payslips for everyone paid monthly (`POST /payslips/run`). Safe to repeat. */
+/** What to run payroll for: a month (everyone paid monthly) or a week's Monday (everyone paid weekly, T-506). */
+export type PayrollPeriod = { month: string; week?: undefined } | { week: string; month?: undefined };
+
+/** Writes a month's payslips for everyone paid monthly, or a week's for everyone paid weekly (`POST /payslips/run`). Safe to repeat. */
 export function useRunPayroll() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (month: string) => unwrap(api.POST("/payslips/run", { body: { month } })),
+    mutationFn: (period: PayrollPeriod) => unwrap(api.POST("/payslips/run", { body: period })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
   });
 }
@@ -58,7 +61,7 @@ export function useDownloadPayslip() {
   return useMutation({
     mutationFn: async (payslip: Payslip) => {
       const blob = await unwrap(api.GET("/payslips/{id}/pdf", { params: { path: { id: payslip.id } }, parseAs: "blob" }));
-      saveBlob(blob, payslipFileName(payslip.code, payslip.month));
+      saveBlob(blob, payslipFileName(payslip.code, payslip.weekStart ?? payslip.month));
     },
   });
 }

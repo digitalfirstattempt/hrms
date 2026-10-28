@@ -3385,6 +3385,8 @@ export interface components {
             code: number;
             /** @example 2026-10 */
             month: string;
+            /** Format: date */
+            weekStart: string | null;
             grossPaise: number;
             reason: string;
             voidedBy: components["schemas"]["PersonSummary"];
@@ -3397,6 +3399,8 @@ export interface components {
             code: number;
             /** @example 2026-10 */
             month: string;
+            /** Format: date */
+            weekStart: string | null;
             grossPaise: number;
             earningsPaise: number;
             earnings: components["schemas"]["PayslipEarningResponse"][];
@@ -3440,11 +3444,18 @@ export interface components {
         };
         RunPayrollDto: {
             /** @example 2026-10 */
-            month: string;
+            month?: string;
+            /**
+             * Format: date
+             * @example 2026-10-05
+             */
+            week?: string;
         };
         PayrollRunResponse: {
             /** @example 2026-10 */
             month: string;
+            /** Format: date */
+            weekStart: string | null;
             created: number;
             alreadyGenerated: number;
             missingSalary: number;
@@ -7460,7 +7471,7 @@ export interface operations {
                     "application/json": components["schemas"]["PayrollRunResponse"];
                 };
             };
-            /** @description A bad month, or a month that has not started. */
+            /** @description A bad month or week, both or neither given, a week that does not start on a Monday, or a period that has not started. */
             400: {
                 headers: {
                     [name: string]: unknown;

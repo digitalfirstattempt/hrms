@@ -5,6 +5,7 @@ const PAYSLIP: PayslipResponse = {
   id: '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e',
   code: 12,
   month: '2026-10',
+  weekStart: null,
   grossPaise: 3_512_345,
   earningsPaise: 0,
   earnings: [],
@@ -204,5 +205,95 @@ describe('payslipPdf with unpaid leave', () => {
     expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
       'Unpaid leave',
     );
+  });
+});
+
+describe('payslipPdf for a week (T-506)', () => {
+  const WEEKLY: PayslipResponse = {
+    ...PAYSLIP,
+    month: '2026-09',
+    weekStart: '2026-09-28',
+    grossPaise: 900_000,
+    totalEarningsPaise: 900_000,
+    netPaise: 900_000,
+  };
+
+  it('names the week, prints the Monday to Sunday period and the weekly pay', () => {
+    const text = payslipPdf(WEEKLY).toString('latin1');
+    expect(text).toContain('(Payslip for the week of 28 Sept 2026)');
+    expect(text).toContain('(28 Sept 2026 to 4 Oct 2026)');
+    expect(text).toContain('(INR 9,000.00)');
+    expect(text).not.toContain('(Payslip for September 2026)');
+  });
+
+  it('files it under the Monday', () => {
+    expect(payslipFileName(WEEKLY)).toBe('payslip-PAY-0012-2026-09-28.pdf');
+  });
+});
+
+describe('payslipPdf week and detail edges (T-506)', () => {
+  const WEEKLY: PayslipResponse = {
+    ...PAYSLIP,
+    month: '2026-12',
+    weekStart: '2026-12-28',
+    grossPaise: 123_457,
+    totalEarningsPaise: 123_457,
+    netPaise: 123_457,
+  };
+
+  it('prints a week that runs over the year end as Monday to Sunday', () => {
+    const text = payslipPdf(WEEKLY).toString('latin1');
+    expect(text).toContain('(Payslip for the week of 28 Dec 2026)');
+    expect(text).toContain('(28 Dec 2026 to 3 Jan 2027)');
+    expect(text).toContain('(INR 1,234.57)');
+  });
+
+  it('prints a week over a leap day', () => {
+    const text = payslipPdf({
+      ...WEEKLY,
+      month: '2024-02',
+      weekStart: '2024-02-26',
+    }).toString('latin1');
+    expect(text).toContain('(26 Feb 2024 to 3 Mar 2024)');
+  });
+
+  it('prints a dash for a missing designation, department and joining date', () => {
+    const text = payslipPdf({
+      ...WEEKLY,
+      employee: {
+        ...WEEKLY.employee,
+        designation: null,
+        department: null,
+        joiningDate: null,
+      },
+    }).toString('latin1');
+    expect(text.match(/\(-\)/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('prints a file name by the Monday for a week, by the month otherwise', () => {
+    expect(payslipFileName(WEEKLY)).toBe('payslip-PAY-0012-2026-12-28.pdf');
+    expect(payslipFileName({ ...WEEKLY, weekStart: null })).toBe(
+      'payslip-PAY-0012-2026-12.pdf',
+    );
+  });
+
+  it('says "1 day" and "0.5 days" for unpaid leave', () => {
+    const base = { ...PAYSLIP, unpaidLeavePaise: 10_000 };
+    expect(
+      payslipPdf({ ...base, unpaidLeaveDays: 1 }).toString('latin1'),
+    ).toContain('(Unpaid leave \\(1 day\\))');
+    expect(
+      payslipPdf({ ...base, unpaidLeaveDays: 0.5 }).toString('latin1'),
+    ).toContain('(Unpaid leave \\(0.5 days\\))');
+  });
+
+  it('prints no unpaid leave row when the pay taken off is zero', () => {
+    expect(
+      payslipPdf({
+        ...PAYSLIP,
+        unpaidLeaveDays: 0.5,
+        unpaidLeavePaise: 0,
+      }).toString('latin1'),
+    ).not.toContain('Unpaid leave');
   });
 });
