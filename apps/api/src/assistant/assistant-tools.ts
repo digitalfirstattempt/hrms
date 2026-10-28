@@ -7,6 +7,7 @@ import { Injectable } from '@nestjs/common';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { candidateScope, requirementScope } from '../common/data-scope.js';
+import { isRealDay } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { formatRupees } from '../payments/rupees.js';
 import { ReportsService } from '../reports/reports.service.js';
@@ -20,6 +21,10 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 export const TOOL_ROW_LIMIT = 20;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const INT_MAX = 2_147_483_647;
+
+/** What `pipeline_summary` counts as a joining, for the model to repeat in its answer. */
+export const JOININGS_MEANS =
+  'joinings with a joining date in the window, whatever stage the candidate is at now';
 
 /** A model-supplied input that does not fit. The sentence goes back to the model to correct itself. */
 export class ToolInputError extends Error {}
@@ -43,8 +48,8 @@ function optionalText(
 
 function optionalDay(input: Input, key: string): string | undefined {
   const value = optionalText(input, key, 40);
-  if (value !== undefined && !DAY.test(value)) {
-    throw new ToolInputError(`${key} must be a day written YYYY-MM-DD.`);
+  if (value !== undefined && !(DAY.test(value) && isRealDay(value))) {
+    throw new ToolInputError(`${key} must be a real day written YYYY-MM-DD.`);
   }
   return value;
 }
@@ -193,12 +198,14 @@ export class AssistantTools {
       typeof input === 'object' && input !== null ? (input as Input) : {};
     switch (name) {
       case 'pipeline_summary':
-        return JSON.stringify(
-          await this.reports.summary(user, {
+        return JSON.stringify({
+          ...(await this.reports.summary(user, {
             from: optionalDay(args, 'from'),
             to: optionalDay(args, 'to'),
-          }),
-        );
+          })),
+          // So the answer can say what the number counts (D-046; Performance counts moves to Joined, D-055).
+          joinings_means: JOININGS_MEANS,
+        });
       case 'run_report':
         return JSON.stringify(await this.report(user, args));
       case 'find_requirements':

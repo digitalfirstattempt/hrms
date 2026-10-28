@@ -9420,11 +9420,17 @@
           "400": {
             "description": "The conversation is not valid."
           },
+          "429": {
+            "description": "Too many questions, or the last one is still running. `Retry-After` gives the wait in seconds."
+          },
           "502": {
             "description": "The AI service did not answer."
           },
           "503": {
             "description": "No ANTHROPIC_API_KEY is set on the server."
+          },
+          "504": {
+            "description": "The question took longer than its deadline."
           }
         },
         "tags": [

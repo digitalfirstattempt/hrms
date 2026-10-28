@@ -1,6 +1,9 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ApiBadGatewayResponse,
+  ApiGatewayTimeoutResponse,
+  ApiTooManyRequestsResponse,
   ApiBadRequestResponse,
   ApiOkResponse,
   ApiServiceUnavailableResponse,
@@ -10,6 +13,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { AssistantService } from './assistant.service.js';
+import { TooManyQuestionsException } from './assistant-throttle.js';
 import { AskAssistantDto } from './dto/ask-assistant.dto.js';
 import {
   AssistantReplyResponse,
@@ -35,10 +39,30 @@ export class AssistantController {
     description: 'No ANTHROPIC_API_KEY is set on the server.',
   })
   @ApiBadGatewayResponse({ description: 'The AI service did not answer.' })
-  ask(
+  @ApiGatewayTimeoutResponse({
+    description: 'The question took longer than its deadline.',
+  })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Too many questions, or the last one is still running. `Retry-After` gives the wait in seconds.',
+  })
+  async ask(
     @CurrentUser() user: SessionUser,
     @Body() body: AskAssistantDto,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<AssistantReplyResponse> {
-    return this.assistant.ask(user, body);
+    // A browser that goes away before the answer was sent stops the question and its spending.
+    const gone = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) gone.abort();
+    });
+    try {
+      return await this.assistant.ask(user, body, new Date(), gone.signal);
+    } catch (err) {
+      if (err instanceof TooManyQuestionsException) {
+        res.setHeader('Retry-After', String(err.retryAfterSeconds));
+      }
+      throw err;
+    }
   }
 }

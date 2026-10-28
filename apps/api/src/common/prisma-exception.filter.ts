@@ -98,7 +98,7 @@ function toHttp(error: PrismaError): HttpException {
 }
 
 /** The stack without its message line(s), which can hold query arguments. */
-function frames(error: Error): string | undefined {
+export function frames(error: Error): string | undefined {
   return error.stack
     ?.split('\n')
     .filter((line) => line.trimStart().startsWith('at '))

@@ -4,11 +4,19 @@ import { assistantModelProvider } from './assistant-model.js';
 import { AssistantController } from './assistant.controller.js';
 import { AssistantService } from './assistant.service.js';
 import { AssistantTools } from './assistant-tools.js';
+import { AssistantThrottle } from './assistant-throttle.js';
+import { Clock } from '../auth/login-throttle.js';
 
 /** The AI assistant (T-603, D-084): read-only lookups over other modules' data, run as the caller. */
 @Module({
   imports: [ReportsModule],
   controllers: [AssistantController],
-  providers: [assistantModelProvider, AssistantService, AssistantTools],
+  providers: [
+    assistantModelProvider,
+    AssistantService,
+    AssistantTools,
+    AssistantThrottle,
+    Clock,
+  ],
 })
 export class AssistantModule {}

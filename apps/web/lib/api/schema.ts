@@ -12011,6 +12011,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Too many questions, or the last one is still running. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The AI service did not answer. */
             502: {
                 headers: {
@@ -12020,6 +12027,13 @@ export interface operations {
             };
             /** @description No ANTHROPIC_API_KEY is set on the server. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The question took longer than its deadline. */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

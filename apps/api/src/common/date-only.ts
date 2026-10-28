@@ -12,6 +12,15 @@ export function toDbDate(
   return new Date(`${value}T00:00:00.000Z`);
 }
 
+/**
+ * True when `value` is a real calendar day written `YYYY-MM-DD`. `new Date` rolls `2026-02-31` over to
+ * 3 March and gives Invalid Date for `2026-13-01`, so a day is real only if it reads back the same.
+ */
+export function isRealDay(value: string): boolean {
+  const date = toDbDate(value);
+  return !Number.isNaN(date.getTime()) && fromDbDate(date) === value;
+}
+
 /** A `@db.Date` value as `YYYY-MM-DD`; `null` passes through. */
 export function fromDbDate(value: Date): string;
 export function fromDbDate(value: Date | null): string | null;

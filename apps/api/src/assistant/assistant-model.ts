@@ -6,13 +6,20 @@ export const ASSISTANT_MODEL = 'ASSISTANT_MODEL';
 
 /** The one model the assistant talks to (D-084). Changing it is a decision, not a setting. */
 const MODEL = 'claude-opus-5-5';
-const MAX_OUTPUT_TOKENS = 16_000;
+/** An answer is a few sentences or a short list; thinking at effort `low` is small too (D-084). */
+const MAX_OUTPUT_TOKENS = 4_000;
 const REQUEST_TIMEOUT_MS = 60_000;
+/** One retry of a request the SDK may repeat (429, 5xx, a dropped connection); the question's own deadline bounds the rest. */
+const MAX_RETRIES = 1;
 
 export type AssistantRequest = {
   system: string;
   messages: Anthropic.MessageParam[];
   tools: Anthropic.Tool[];
+  /** `none` still names the tools (the history holds tool calls) but forbids another call: the last round. */
+  toolChoice?: 'none';
+  /** Ends the request when the question's deadline passes or the browser has gone. */
+  signal?: AbortSignal;
 };
 
 /**
@@ -41,16 +48,24 @@ export const assistantModelProvider: Provider = {
           Promise.reject(new Error('ANTHROPIC_API_KEY is not set.')),
       };
     }
-    const client = new Anthropic({ apiKey, timeout: REQUEST_TIMEOUT_MS });
+    const client = new Anthropic({
+      apiKey,
+      timeout: REQUEST_TIMEOUT_MS,
+      maxRetries: MAX_RETRIES,
+    });
     return {
       enabled: true,
-      create: (request) =>
-        client.messages.create({
-          model: MODEL,
-          max_tokens: MAX_OUTPUT_TOKENS,
-          output_config: { effort: 'low' },
-          ...request,
-        }),
+      create: ({ toolChoice, signal, ...request }) =>
+        client.messages.create(
+          {
+            model: MODEL,
+            max_tokens: MAX_OUTPUT_TOKENS,
+            output_config: { effort: 'low' },
+            ...request,
+            ...(toolChoice && { tool_choice: { type: toolChoice } }),
+          },
+          { signal },
+        ),
     };
   },
 };

@@ -72,8 +72,10 @@ function AssistantBody({ title, purpose }: { title: string; purpose: string }) {
       description={purpose}
       actions={
         turns.length > 0 ? (
+          // Not while a question runs: its answer would put the cleared conversation back.
           <Button
             variant="outline"
+            disabled={ask.isPending}
             onClick={() => {
               setTurns([]);
               ask.reset();
