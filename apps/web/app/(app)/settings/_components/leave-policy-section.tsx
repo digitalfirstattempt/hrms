@@ -1,13 +1,14 @@
 "use client";
 
 import { HolidaysCard } from "./holidays-card";
+import { LeavePolicyLogCard } from "./leave-policy-log-card";
 import { LeaveTypesCard } from "./leave-types-card";
 import { WeeklyOffsCard } from "./weekly-offs-card";
 
 /**
  * Owner-only "Leave policy" (T-419, D-078): the leave types, the holidays and the weekly offs the rest of the
  * agency's leave follows. It sits beside Configuration because these are lists, not single values. Every
- * change is logged by the API.
+ * change is logged by the API and shown in the change log card at the end (T-762).
  */
 export function LeavePolicySection() {
   return (
@@ -23,6 +24,7 @@ export function LeavePolicySection() {
       <WeeklyOffsCard />
       <LeaveTypesCard />
       <HolidaysCard />
+      <LeavePolicyLogCard />
     </section>
   );
 }

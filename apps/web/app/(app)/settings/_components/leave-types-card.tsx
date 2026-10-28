@@ -1,9 +1,10 @@
 "use client";
 
-import { MAX_LEAVE_NAME_LENGTH } from "@fa/shared";
+import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABEL, MAX_LEAVE_NAME_LENGTH, type EmployeeType } from "@fa/shared";
 import { CalendarCheck, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ChoiceGroup } from "@/components/patterns/choice-group";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -20,7 +21,14 @@ import { useLeaveTypes, useSaveLeaveType, type LeaveType } from "./leave-policy-
 
 const PAGE_SIZE = 10;
 
-/** The Owner's leave types: name, paid or unpaid, yearly allowance. A type is retired, never deleted. */
+/** What a type's allowance rules say, for its table cell: "12 days a year", plus carry-forward and pro-rating when set (T-762, D-087). */
+function allowanceText(type: LeaveType) {
+  if (type.yearlyAllowanceDays === null) return "No limit";
+  const rules = [type.carryForwardDays > 0 ? `carry up to ${type.carryForwardDays}` : "", type.prorateFirstYear ? "pro-rated first year" : ""].filter(Boolean);
+  return rules.length === 0 ? String(type.yearlyAllowanceDays) : `${type.yearlyAllowanceDays} (${rules.join(", ")})`;
+}
+
+/** The Owner's leave types: name, paid or unpaid, yearly allowance, who it is for. A type is retired, never deleted. */
 export function LeaveTypesCard() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<LeaveType | "new" | null>(null);
@@ -32,7 +40,7 @@ export function LeaveTypesCard() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-base font-semibold">Leave types</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Staff pick one when they ask for leave. A paid type can have a yearly allowance in days; with none there is no limit.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Staff pick one when they ask for leave. A paid type can have a yearly allowance in days (with none there is no limit), carry unused days into the next year, and be limited to one employee type.</p>
         </div>
         <Button size="sm" onClick={() => setEditing("new")}>
           <Plus /> Add leave type
@@ -54,6 +62,7 @@ export function LeaveTypesCard() {
                     <TableHead className="text-overline uppercase">Name</TableHead>
                     <TableHead className="text-overline uppercase">Pay</TableHead>
                     <TableHead className="text-overline text-right uppercase">Days a year</TableHead>
+                    <TableHead className="text-overline uppercase">For</TableHead>
                     <TableHead className="text-overline uppercase">Status</TableHead>
                     <TableHead className="text-overline text-right uppercase">
                       <span className="sr-only">Actions</span>
@@ -65,7 +74,8 @@ export function LeaveTypesCard() {
                     <TableRow key={type.id}>
                       <TableCell className="font-medium">{type.name}</TableCell>
                       <TableCell>{type.paid ? "Paid" : "Unpaid"}</TableCell>
-                      <TableCell className="tabular text-right">{type.yearlyAllowanceDays ?? "No limit"}</TableCell>
+                      <TableCell className="tabular text-right">{allowanceText(type)}</TableCell>
+                      <TableCell>{type.appliesToEmployeeTypes.length === 0 ? "Everyone" : type.appliesToEmployeeTypes.map((t) => EMPLOYEE_TYPE_LABEL[t]).join(", ")}</TableCell>
                       <TableCell>
                         <StatusBadge tone={type.active ? "success" : "neutral"}>{type.active ? "In use" : "Retired"}</StatusBadge>
                       </TableCell>
@@ -120,13 +130,21 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
   const save = useSaveLeaveType();
   const [paid, setPaid] = useState(type?.paid ?? true);
   const [allowance, setAllowance] = useState(type?.yearlyAllowanceDays?.toString() ?? "");
+  const [carry, setCarry] = useState(type?.carryForwardDays ? String(type.carryForwardDays) : "");
+  const [prorate, setProrate] = useState(type?.prorateFirstYear ?? false);
+  const [employeeTypes, setEmployeeTypes] = useState<EmployeeType[]>(type?.appliesToEmployeeTypes ?? []);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
     const days = paid && allowance.trim() !== "" ? Number(allowance) : null;
+    // Carry-forward and pro-rating belong to an allowance: without one they are sent off, not left to fail.
+    const capped = days !== null;
     save.mutate(
-      { id: type?.id ?? null, body: { name, paid, yearlyAllowanceDays: days } },
+      {
+        id: type?.id ?? null,
+        body: { name, paid, yearlyAllowanceDays: days, carryForwardDays: capped && carry.trim() !== "" ? Number(carry) : 0, prorateFirstYear: capped && prorate, appliesToEmployeeTypes: employeeTypes },
+      },
       {
         onSuccess: () => {
           toast.success(`${name} saved.`);
@@ -170,9 +188,26 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
             step={1}
             disabled={!paid}
             value={allowance}
-            onChange={(e) => setAllowance(e.target.value)}
+            onChange={(e) => {
+              setAllowance(e.target.value);
+              if (e.target.value.trim() === "") {
+                setCarry("");
+                setProrate(false);
+              }
+            }}
           />
         </Field>
+        <Field id="carryForwardDays" label="Carry forward (days)" hint="The most unused days of last year that add to this year. Leave empty for none. Needs a yearly allowance.">
+          <Input id="carryForwardDays" name="carryForwardDays" type="number" inputMode="numeric" min={0} max={366} step={1} disabled={allowance.trim() === ""} value={carry} onChange={(e) => setCarry(e.target.value)} />
+        </Field>
+        <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={allowance.trim() === ""} checked={prorate} onChange={(e) => setProrate(e.target.checked)} />
+          <span>
+            Pro-rate the first year
+            <span className="block text-xs text-muted-foreground">A person who joins during the year gets the allowance by the months left, joining month included.</span>
+          </span>
+        </label>
+        <ChoiceGroup legend="For employee types" hint="Tick none for every type." options={EMPLOYEE_TYPES} labels={EMPLOYEE_TYPE_LABEL} chosen={employeeTypes} onChange={setEmployeeTypes} />
         <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
