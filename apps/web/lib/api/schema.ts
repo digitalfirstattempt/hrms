@@ -1028,6 +1028,22 @@ export interface paths {
         patch: operations["LeavePolicyController_updateType"];
         trace?: never;
     };
+    "/leave-policy/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeavePolicyController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leave-policy/holidays": {
         parameters: {
             query?: never;
@@ -3453,6 +3469,9 @@ export interface components {
             name: string;
             paid: boolean;
             yearlyAllowanceDays: number | null;
+            carryForwardDays: number;
+            prorateFirstYear: boolean;
+            appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
             active: boolean;
         };
         LeaveTypePage: {
@@ -3467,13 +3486,44 @@ export interface components {
             paid: boolean;
             /** @description Days per India calendar year; empty for no cap. */
             yearlyAllowanceDays?: number | null;
+            /** @description Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087). */
+            carryForwardDays?: number;
+            /** @description A person who joined this year gets the allowance by the months left. Needs an allowance. */
+            prorateFirstYear?: boolean;
+            /** @description Only these employee types may ask for it. Empty for every type. */
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
         };
         UpdateLeaveTypeDto: {
             name?: string;
             paid?: boolean;
             yearlyAllowanceDays?: number | null;
+            /** @description Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087). */
+            carryForwardDays?: number;
+            /** @description A person who joined this year gets the allowance by the months left. Needs an allowance. */
+            prorateFirstYear?: boolean;
+            /** @description Only these employee types may ask for it. Empty for every type. */
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
             /** @description Off keeps old requests and hides it from new ones. */
             active?: boolean;
+        };
+        LeavePolicyChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            subject: "LEAVE_TYPE" | "HOLIDAY" | "WEEKLY_OFF";
+            /** @enum {string} */
+            action: "CREATED" | "UPDATED" | "DELETED";
+            label: string;
+            details: string[];
+            changedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        LeavePolicyChangePage: {
+            items: components["schemas"]["LeavePolicyChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         HolidayResponse: {
             /** Format: uuid */
@@ -3895,6 +3945,8 @@ export interface components {
             leaveType: components["schemas"]["LeaveTypeSummary"];
             year: number;
             allowanceDays: number | null;
+            /** @example 2 */
+            carriedDays: number;
             /** @example 2.5 */
             usedDays: number;
             /** @example 7.5 */
@@ -7729,6 +7781,38 @@ export interface operations {
             };
             /** @description The name is taken. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                subject?: "LEAVE_TYPE" | "HOLIDAY" | "WEEKLY_OFF";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeavePolicyChangePage"];
+                };
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

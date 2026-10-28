@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DEFAULT_WEEKLY_OFF_DAYS, WEEKDAY_LABEL } from '@fa/shared';
+import {
+  DEFAULT_WEEKLY_OFF_DAYS,
+  EMPLOYEE_TYPES,
+  WEEKDAY_LABEL,
+  type EmployeeType,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { fromDbDate, sentenceDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -20,10 +25,13 @@ import type {
 import type {
   HolidayPage,
   HolidayResponse,
+  LeavePolicyChangePage,
   LeaveTypePage,
   LeaveTypeResponse,
   WeeklyOffsResponse,
 } from './dto/leave-policy.response.js';
+import { actionOf, describeChange } from './change-lines.js';
+import type { ListLeavePolicyChangesQuery } from './dto/leave-policy-change.query.js';
 import type { DayRules } from './working-days.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
@@ -34,6 +42,9 @@ const TYPE_SELECT = {
   name: true,
   paid: true,
   yearlyAllowanceDays: true,
+  carryForwardDays: true,
+  prorateFirstYear: true,
+  appliesToEmployeeTypes: true,
   active: true,
 } satisfies Prisma.LeaveTypeSelect;
 
@@ -51,8 +62,36 @@ function typeValue(type: LeaveTypeResponse): Prisma.InputJsonObject {
     name: type.name,
     paid: type.paid,
     yearlyAllowanceDays: type.yearlyAllowanceDays,
+    carryForwardDays: type.carryForwardDays,
+    prorateFirstYear: type.prorateFirstYear,
+    appliesToEmployeeTypes: type.appliesToEmployeeTypes,
     active: type.active,
   };
+}
+
+/** The allowance rules need an allowance to work on (the database CHECKs say the same). */
+function assertExtras(type: LeaveTypeResponse): void {
+  if (
+    type.yearlyAllowanceDays === null &&
+    (type.carryForwardDays > 0 || type.prorateFirstYear)
+  ) {
+    throw new BadRequestException(
+      'Carry-forward and pro-rating need a yearly allowance. Set one, or turn them off.',
+    );
+  }
+  if (
+    type.yearlyAllowanceDays !== null &&
+    type.carryForwardDays > type.yearlyAllowanceDays
+  ) {
+    throw new BadRequestException(
+      'Carry-forward can not be more than the yearly allowance.',
+    );
+  }
+}
+
+/** Employee types in the order of `EMPLOYEE_TYPES`, so the same set always compares and stores the same. */
+function sortedTypes(types: readonly EmployeeType[]): EmployeeType[] {
+  return EMPLOYEE_TYPES.filter((t) => types.includes(t));
 }
 
 function holidayResponse(row: {
@@ -97,6 +136,19 @@ export class LeavePolicyService {
   ): Promise<LeaveTypeResponse> {
     const allowance = dto.yearlyAllowanceDays ?? null;
     this.assertAllowance(dto.paid, allowance);
+    const extras = {
+      carryForwardDays: dto.carryForwardDays ?? 0,
+      prorateFirstYear: dto.prorateFirstYear ?? false,
+      appliesToEmployeeTypes: sortedTypes(dto.appliesToEmployeeTypes ?? []),
+    };
+    assertExtras({
+      id: '',
+      name: dto.name,
+      paid: dto.paid,
+      yearlyAllowanceDays: allowance,
+      active: true,
+      ...extras,
+    });
     return this.prisma.$transaction(async (tx) => {
       await this.lockTypes(tx);
       await this.assertNameFree(tx, dto.name, null);
@@ -105,6 +157,7 @@ export class LeavePolicyService {
           name: dto.name,
           paid: dto.paid,
           yearlyAllowanceDays: allowance,
+          ...extras,
         },
         select: TYPE_SELECT,
       });
@@ -135,20 +188,31 @@ export class LeavePolicyService {
         select: TYPE_SELECT,
       });
       if (!current) throw new NotFoundException(NO_TYPE);
+      // Making a type unpaid drops its cap unless the same edit sets one (which is then refused).
+      const allowance =
+        dto.yearlyAllowanceDays !== undefined
+          ? dto.yearlyAllowanceDays
+          : dto.paid === false
+            ? null
+            : current.yearlyAllowanceDays;
+      // Without a cap there is nothing to carry or pro-rate, so they go with it unless the edit sets them (then refused).
+      const capless = allowance === null;
       const next: LeaveTypeResponse = {
         name: dto.name ?? current.name,
         paid: dto.paid ?? current.paid,
-        // Making a type unpaid drops its cap unless the same edit sets one (which is then refused).
-        yearlyAllowanceDays:
-          dto.yearlyAllowanceDays !== undefined
-            ? dto.yearlyAllowanceDays
-            : dto.paid === false
-              ? null
-              : current.yearlyAllowanceDays,
+        yearlyAllowanceDays: allowance,
+        carryForwardDays:
+          dto.carryForwardDays ?? (capless ? 0 : current.carryForwardDays),
+        prorateFirstYear:
+          dto.prorateFirstYear ?? (capless ? false : current.prorateFirstYear),
+        appliesToEmployeeTypes: sortedTypes(
+          dto.appliesToEmployeeTypes ?? current.appliesToEmployeeTypes,
+        ),
         active: dto.active ?? current.active,
         id,
       };
       this.assertAllowance(next.paid, next.yearlyAllowanceDays);
+      assertExtras(next);
       if (
         JSON.stringify(typeValue(next)) === JSON.stringify(typeValue(current))
       ) {
@@ -163,6 +227,9 @@ export class LeavePolicyService {
           name: next.name,
           paid: next.paid,
           yearlyAllowanceDays: next.yearlyAllowanceDays,
+          carryForwardDays: next.carryForwardDays,
+          prorateFirstYear: next.prorateFirstYear,
+          appliesToEmployeeTypes: next.appliesToEmployeeTypes,
           active: next.active,
         },
         select: TYPE_SELECT,
@@ -361,6 +428,48 @@ export class LeavePolicyService {
       }
     });
     return this.getWeeklyOffs();
+  }
+
+  // ---- the change log ----
+
+  /** Every edit of a type, a holiday or the weekly offs, newest first (T-762, D-087); `subject` keeps one kind. */
+  async changes(
+    query: ListLeavePolicyChangesQuery,
+  ): Promise<LeavePolicyChangePage> {
+    const where: Prisma.LeavePolicyChangeWhereInput = query.subject
+      ? { subject: query.subject }
+      : {};
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.leavePolicyChange.findMany({
+        where,
+        select: {
+          id: true,
+          subject: true,
+          label: true,
+          fromValue: true,
+          toValue: true,
+          changedBy: { select: PERSON_SELECT },
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.leavePolicyChange.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        subject: row.subject,
+        action: actionOf(row.fromValue, row.toValue),
+        label: row.label,
+        details: describeChange(row.subject, row.fromValue, row.toValue),
+        changedBy: row.changedBy,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   // ---- what leave requests read ----

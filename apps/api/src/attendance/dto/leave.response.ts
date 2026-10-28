@@ -116,9 +116,16 @@ export class LeaveBalanceResponse {
   @ApiProperty()
   year: number;
 
-  /** Days allowed per year (whole); null = no cap (always null on an unpaid type). */
+  /**
+   * Days allowed this year: the type's allowance, pro-rated for a first year and plus `carriedDays`
+   * (T-762, D-087). Null = no cap (always null on an unpaid type). Can end in .5.
+   */
   @ApiProperty({ type: Number, nullable: true })
   allowanceDays: number | null;
+
+  /** The part of `allowanceDays` carried over from last year's unused days; 0 when none. */
+  @ApiProperty({ example: 2 })
+  carriedDays: number;
 
   /** Approved days that start this year; a half day counts 0.5. */
   @ApiProperty({ example: 2.5 })

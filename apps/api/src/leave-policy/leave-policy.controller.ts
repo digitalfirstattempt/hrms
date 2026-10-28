@@ -25,9 +25,11 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { CreateHolidayDto, ListHolidaysQuery } from './dto/holiday.dto.js';
+import { ListLeavePolicyChangesQuery } from './dto/leave-policy-change.query.js';
 import {
   HolidayPage,
   HolidayResponse,
+  LeavePolicyChangePage,
   LeaveTypePage,
   LeaveTypeResponse,
   WeeklyOffsResponse,
@@ -80,6 +82,15 @@ export class LeavePolicyController {
     @Body() body: UpdateLeaveTypeDto,
   ): Promise<LeaveTypeResponse> {
     return this.policy.updateType(user, id, body);
+  }
+
+  /** Who changed a type, a holiday or the weekly offs, and when (T-762, D-087). */
+  @Get('changes')
+  @ApiOkResponse({ type: LeavePolicyChangePage })
+  changes(
+    @Query() query: ListLeavePolicyChangesQuery,
+  ): Promise<LeavePolicyChangePage> {
+    return this.policy.changes(query);
   }
 
   @Get('holidays')

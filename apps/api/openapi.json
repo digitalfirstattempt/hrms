@@ -3673,6 +3673,75 @@
         ]
       }
     },
+    "/leave-policy/changes": {
+      "get": {
+        "operationId": "LeavePolicyController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LEAVE_TYPE",
+                "HOLIDAY",
+                "WEEKLY_OFF"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeavePolicyChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
     "/leave-policy/holidays": {
       "get": {
         "operationId": "LeavePolicyController_listHolidays",
@@ -12960,6 +13029,22 @@
             "type": "number",
             "nullable": true
           },
+          "carryForwardDays": {
+            "type": "number"
+          },
+          "prorateFirstYear": {
+            "type": "boolean"
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
           "active": {
             "type": "boolean"
           }
@@ -12969,6 +13054,9 @@
           "name",
           "paid",
           "yearlyAllowanceDays",
+          "carryForwardDays",
+          "prorateFirstYear",
+          "appliesToEmployeeTypes",
           "active"
         ]
       },
@@ -13014,6 +13102,27 @@
             "minimum": 1,
             "maximum": 366,
             "description": "Days per India calendar year; empty for no cap."
+          },
+          "carryForwardDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 366,
+            "description": "Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087)."
+          },
+          "prorateFirstYear": {
+            "type": "boolean",
+            "description": "A person who joined this year gets the allowance by the months left. Needs an allowance."
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "description": "Only these employee types may ask for it. Empty for every type.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
           }
         },
         "required": [
@@ -13036,11 +13145,108 @@
             "minimum": 1,
             "maximum": 366
           },
+          "carryForwardDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 366,
+            "description": "Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087)."
+          },
+          "prorateFirstYear": {
+            "type": "boolean",
+            "description": "A person who joined this year gets the allowance by the months left. Needs an allowance."
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "description": "Only these employee types may ask for it. Empty for every type.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
           "active": {
             "type": "boolean",
             "description": "Off keeps old requests and hides it from new ones."
           }
         }
+      },
+      "LeavePolicyChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject": {
+            "type": "string",
+            "enum": [
+              "LEAVE_TYPE",
+              "HOLIDAY",
+              "WEEKLY_OFF"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "UPDATED",
+              "DELETED"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "action",
+          "label",
+          "details",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "LeavePolicyChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeavePolicyChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
       },
       "HolidayResponse": {
         "type": "object",
@@ -14505,6 +14711,10 @@
             "type": "number",
             "nullable": true
           },
+          "carriedDays": {
+            "type": "number",
+            "example": 2
+          },
           "usedDays": {
             "type": "number",
             "example": 2.5
@@ -14519,6 +14729,7 @@
           "leaveType",
           "year",
           "allowanceDays",
+          "carriedDays",
           "usedDays",
           "remainingDays"
         ]
