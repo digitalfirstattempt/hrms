@@ -29,6 +29,7 @@ import {
   carriedDays,
   type AllowanceRule,
 } from '../leave-policy/allowance.js';
+import { lockLeaveTypes } from '../leave-policy/type-lock.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { countLeaveHalfDays } from '../leave-policy/working-days.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -424,6 +425,8 @@ export class LeavesService {
           reportsTo: { select: { id: true, archivedAt: true } },
         },
       });
+      // Shared lock: an Owner edit of the types that is committing finishes first, so the rules read next are current.
+      await lockLeaveTypes(tx, 'shared');
       const type = await tx.leaveType.findFirst({
         where: { id: dto.leaveTypeId, active: true },
         select: LEAVE_TYPE_RULES,
@@ -757,20 +760,27 @@ export class LeavesService {
     leave: LeaveRow,
   ): Promise<void> {
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${leave.user.id} FOR UPDATE`;
+    // The type was read before this transaction began: read its rules again under the shared lock, so
+    // an Owner edit that committed in between (or is committing now) is the one the balance follows.
+    await lockLeaveTypes(tx, 'shared');
+    const type = await tx.leaveType.findUniqueOrThrow({
+      where: { id: leave.leaveType.id },
+      select: LEAVE_TYPE_RULES,
+    });
     const year = Number(fromDbDate(leave.startDate).slice(0, 4));
     const allowance = (
       await this.allowancesFor(
         tx,
         leave.user.id,
         leave.user.joiningDate,
-        [leave.leaveType],
+        [type],
         year,
       )
-    ).get(leave.leaveType.id);
+    ).get(type.id);
     const over = overBalanceMessage(
-      leave.leaveType,
+      type,
       allowance?.allowanceDays ?? null,
-      await this.approvedDays(tx, leave.user.id, leave.leaveType.id, year),
+      await this.approvedDays(tx, leave.user.id, type.id, year),
       halvesToDays(leave.halfDays),
       year,
     );

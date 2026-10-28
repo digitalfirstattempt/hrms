@@ -31,6 +31,7 @@ import type {
   WeeklyOffsResponse,
 } from './dto/leave-policy.response.js';
 import { actionOf, describeChange } from './change-lines.js';
+import { lockLeaveTypes } from './type-lock.js';
 import type { ListLeavePolicyChangesQuery } from './dto/leave-policy-change.query.js';
 import type { DayRules } from './working-days.js';
 
@@ -201,12 +202,23 @@ export class LeavePolicyService {
         name: dto.name ?? current.name,
         paid: dto.paid ?? current.paid,
         yearlyAllowanceDays: allowance,
+        // `null` clears (0, off, every type); a field left out keeps its value.
         carryForwardDays:
-          dto.carryForwardDays ?? (capless ? 0 : current.carryForwardDays),
+          dto.carryForwardDays !== undefined
+            ? (dto.carryForwardDays ?? 0)
+            : capless
+              ? 0
+              : current.carryForwardDays,
         prorateFirstYear:
-          dto.prorateFirstYear ?? (capless ? false : current.prorateFirstYear),
+          dto.prorateFirstYear !== undefined
+            ? (dto.prorateFirstYear ?? false)
+            : capless
+              ? false
+              : current.prorateFirstYear,
         appliesToEmployeeTypes: sortedTypes(
-          dto.appliesToEmployeeTypes ?? current.appliesToEmployeeTypes,
+          dto.appliesToEmployeeTypes !== undefined
+            ? (dto.appliesToEmployeeTypes ?? [])
+            : current.appliesToEmployeeTypes,
         ),
         active: dto.active ?? current.active,
         id,
@@ -256,9 +268,9 @@ export class LeavePolicyService {
     }
   }
 
-  /** Two edits at once can't both pass the name check. */
+  /** Two edits at once can't both pass the name check; leave requests hold the shared side while they read a type. */
   private async lockTypes(tx: Tx): Promise<void> {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('leave_types'))`;
+    await lockLeaveTypes(tx, 'exclusive');
   }
 
   private async assertNameFree(
@@ -436,9 +448,9 @@ export class LeavePolicyService {
   async changes(
     query: ListLeavePolicyChangesQuery,
   ): Promise<LeavePolicyChangePage> {
-    const where: Prisma.LeavePolicyChangeWhereInput = query.subject
-      ? { subject: query.subject }
-      : {};
+    const where: Prisma.LeavePolicyChangeWhereInput = {};
+    if (query.subject) where.subject = query.subject;
+    if (query.q) where.label = { contains: query.q, mode: 'insensitive' };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.leavePolicyChange.findMany({
         where,
