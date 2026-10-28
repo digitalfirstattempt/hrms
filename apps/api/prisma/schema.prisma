@@ -989,9 +989,12 @@ model Payslip {
   /// Human code, shown as PAY-0001.
   code          Int       @unique @default(autoincrement())
   userId        String
-  /// First day of the month paid for (business date, `@db.Date`).
+  /// First day of the month paid for (business date, `@db.Date`). A weekly payslip (T-506, D-093) holds the month its week starts in.
   month         DateTime  @db.Date
-  /// Gross pay for the month, integer paise, always > 0. Net pay = gross - `deductionsPaise` (D-077).
+  /// The Monday of the week paid for, a business date; null on a monthly payslip. A weekly payslip is gross only: the weekly
+  /// salary (`users.salaryPaise` of a WEEKLY person), no earnings, deductions, unpaid leave or employer contributions (T-506, D-093).
+  weekStart     DateTime? @db.Date
+  /// Gross pay for the month (or week), integer paise, always > 0. Net pay = gross - `deductionsPaise` (D-077).
   grossPaise    Int
   /// Sum of the payslip's `earnings` lines (incentives, allowances) added to gross, integer paise, 0 when none (D-083).
   earningsPaise Int       @default(0)
@@ -1023,7 +1026,8 @@ model Payslip {
   /// The agency's own statutory share, one line per employer contribution component as it stood when the payslip was written (D-086).
   employerContributions PayslipEmployerContribution[]
 
-  @@unique([userId, month], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([userId, month], where: raw("\"archivedAt\" IS NULL AND \"weekStart\" IS NULL"))
+  @@unique([userId, weekStart], where: raw("\"archivedAt\" IS NULL AND \"weekStart\" IS NOT NULL"))
   @@index([month])
   @@index([generatedById])
   @@map("payslips")

@@ -13,8 +13,8 @@ import {
 
 // T-508 (D-072): staff open their own payslips while `payslip.selfService` is on; off by default.
 const KEY = 'payslip.selfService';
-/** A month long past with no payroll run in other spec files (they use 2001-01 and 2001-03). */
-const MONTH_DATE = new Date('2001-05-01T00:00:00.000Z');
+/** A month no other spec file runs payroll for: payroll.e2e-spec deletes other people's payslips in every month it uses (2001 and 2002). */
+const MONTH_DATE = new Date('2003-05-01T00:00:00.000Z');
 
 describe('My payslips (e2e)', () => {
   let app: INestApplication;
@@ -71,7 +71,7 @@ describe('My payslips (e2e)', () => {
     // A voided payslip of the recruiter's own, for another month so the in-force one stays unique.
     voidedId = (
       await make(recruiter.id, {
-        month: new Date('2001-06-01T00:00:00.000Z'),
+        month: new Date('2003-06-01T00:00:00.000Z'),
         archivedAt: new Date(),
       })
     ).id;

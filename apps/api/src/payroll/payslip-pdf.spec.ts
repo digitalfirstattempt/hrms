@@ -5,6 +5,7 @@ const PAYSLIP: PayslipResponse = {
   id: '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e',
   code: 12,
   month: '2026-10',
+  weekStart: null,
   grossPaise: 3_512_345,
   earningsPaise: 0,
   earnings: [],
@@ -204,5 +205,28 @@ describe('payslipPdf with unpaid leave', () => {
     expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
       'Unpaid leave',
     );
+  });
+});
+
+describe('payslipPdf for a week (T-506)', () => {
+  const WEEKLY: PayslipResponse = {
+    ...PAYSLIP,
+    month: '2026-09',
+    weekStart: '2026-09-28',
+    grossPaise: 900_000,
+    totalEarningsPaise: 900_000,
+    netPaise: 900_000,
+  };
+
+  it('names the week, prints the Monday to Sunday period and the weekly pay', () => {
+    const text = payslipPdf(WEEKLY).toString('latin1');
+    expect(text).toContain('(Payslip for the week of 28 Sept 2026)');
+    expect(text).toContain('(28 Sept 2026 to 4 Oct 2026)');
+    expect(text).toContain('(INR 9,000.00)');
+    expect(text).not.toContain('(Payslip for September 2026)');
+  });
+
+  it('files it under the Monday', () => {
+    expect(payslipFileName(WEEKLY)).toBe('payslip-PAY-0012-2026-09-28.pdf');
   });
 });

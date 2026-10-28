@@ -19,7 +19,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { payslipCode } from "./format";
+import { payslipCode, payslipPeriod, payslipPeriodPhrase } from "./format";
 import { useDownloadPayslip, usePayslips, type Payslip } from "./queries";
 import { PayrollCostCard } from "./payroll-cost-card";
 import { PayslipDetailDialog } from "./payslip-detail-dialog";
@@ -108,7 +108,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-overline uppercase">Employee</TableHead>
-                  <TableHead className="text-overline uppercase">Month</TableHead>
+                  <TableHead className="text-overline uppercase">Period</TableHead>
                   <TableHead className="text-overline text-right uppercase">Gross pay</TableHead>
                   <TableHead className="text-overline text-right uppercase">Earnings</TableHead>
                   <TableHead className="text-overline text-right uppercase">Deductions</TableHead>
@@ -130,7 +130,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{formatMonth(payslip.month)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{payslipPeriod(payslip)}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{payslip.earningsPaise > 0 ? `+ ${formatPaise(payslip.earningsPaise)}` : "–"}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{payslip.deductionsPaise > 0 ? `− ${formatPaise(payslip.deductionsPaise)}` : "–"}</TableCell>
@@ -141,7 +141,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                           variant="outline"
                           size="sm"
                           onClick={() => setViewing(payslip)}
-                          aria-label={`View payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${formatMonth(payslip.month)}`}
+                          aria-label={`View payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${payslipPeriodPhrase(payslip)}`}
                         >
                           <Eye /> View
                         </Button>
@@ -150,7 +150,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                           size="sm"
                           onClick={() => onDownload(payslip)}
                           disabled={download.isPending && download.variables?.id === payslip.id}
-                          aria-label={`Download payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${formatMonth(payslip.month)}`}
+                          aria-label={`Download payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${payslipPeriodPhrase(payslip)}`}
                         >
                           <Download /> PDF
                         </Button>
@@ -158,7 +158,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
                           variant="ghost"
                           size="sm"
                           onClick={() => setVoiding(payslip)}
-                          aria-label={`Void payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${formatMonth(payslip.month)}`}
+                          aria-label={`Void payslip ${payslipCode(payslip.code)} for ${payslip.employee.name}, ${payslipPeriodPhrase(payslip)}`}
                         >
                           <Ban /> Void
                         </Button>

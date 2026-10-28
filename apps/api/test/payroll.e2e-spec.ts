@@ -41,6 +41,10 @@ const OVR_MONTH_DATE = new Date('2001-11-01T00:00:00.000Z');
 /** The employer contribution tests (T-754, D-086) run payroll for their own month. */
 const EMP_MONTH = '2001-12';
 const EMP_MONTH_DATE = new Date('2001-12-01T00:00:00.000Z');
+/** The weekly payroll tests (T-506, D-093): two Mondays of one month, 7 and 14 January 2002. */
+const WEEK_MONTH_DATE = new Date('2002-01-01T00:00:00.000Z');
+const WEEK_1 = '2002-01-07';
+const WEEK_2 = '2002-01-14';
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -67,6 +71,7 @@ describe('Payroll (e2e)', () => {
           LEAVE_MONTH_DATE,
           OVR_MONTH_DATE,
           EMP_MONTH_DATE,
+          WEEK_MONTH_DATE,
         ],
       },
       userId: { notIn: userIds },
@@ -1264,7 +1269,12 @@ describe('Payroll (e2e)', () => {
         await post({ exempt: false, kind: 'PERCENT_OF_GROSS', value: 10_001 }),
       ).toBe(400);
       expect(
-        await post({ exempt: false, kind: 'FLAT_PAISE', value: 1, capPaise: 5 }),
+        await post({
+          exempt: false,
+          kind: 'FLAT_PAISE',
+          value: 1,
+          capPaise: 5,
+        }),
       ).toBe(400);
       expect(await post({ exempt: true, userId: randomUUID() })).toBe(404);
       expect(await post({ exempt: true, componentId: randomUUID() })).toBe(404);
@@ -1492,6 +1502,155 @@ describe('Payroll (e2e)', () => {
         agencyCostPaise: 0,
         contributions: [],
       });
+    });
+  });
+  describe('weekly payroll (T-506, D-093)', () => {
+    const post = async (user: TestUser, body: object) => run(user, body);
+
+    it('writes one payslip per weekly person per week, from the weekly salary, and none for monthly staff', async () => {
+      const res = await post(accounts, { week: WEEK_1 });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        month: '2002-01',
+        weekStart: WEEK_1,
+        negativeNet: 0,
+      });
+      const slips = await prisma.payslip.findMany({
+        where: { userId: { in: userIds }, weekStart: { not: null } },
+        select: {
+          userId: true,
+          grossPaise: true,
+          month: true,
+          weekStart: true,
+        },
+      });
+      expect(slips).toEqual([
+        {
+          userId: weekly.id,
+          grossPaise: 500_000,
+          month: WEEK_MONTH_DATE,
+          weekStart: new Date(`${WEEK_1}T00:00:00.000Z`),
+        },
+      ]);
+    });
+
+    it('running the week again adds nothing; the next week is a second payslip in the same month', async () => {
+      const again = await post(boss, { week: WEEK_1 });
+      expect(again.body).toMatchObject({
+        weekStart: WEEK_1,
+        alreadyGenerated: 1,
+      });
+      expect(
+        await prisma.payslip.count({
+          where: { userId: weekly.id, weekStart: { not: null } },
+        }),
+      ).toBe(1);
+      const next = await post(boss, { week: WEEK_2 });
+      expect(next.status).toBe(200);
+      expect(
+        await prisma.payslip.count({
+          where: { userId: weekly.id, weekStart: { not: null } },
+        }),
+      ).toBe(2);
+    });
+
+    it('lists, reads and downloads a weekly payslip, found by the month its week starts in', async () => {
+      const cookie = await sessionFor(accounts);
+      const list = await http()
+        .get('/api/v1/payslips')
+        .query({ month: '2002-01', q: weekly.email.slice(6, 42) })
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(
+        list.body.items.map((i: { weekStart: string }) => i.weekStart).sort(),
+      ).toEqual([WEEK_1, WEEK_2]);
+      const slip = list.body.items.find(
+        (i: { weekStart: string }) => i.weekStart === WEEK_1,
+      );
+      expect(slip).toMatchObject({
+        month: '2002-01',
+        grossPaise: 500_000,
+        netPaise: 500_000,
+        earnings: [],
+        deductions: [],
+        employee: { paymentFrequency: 'WEEKLY' },
+      });
+      const pdf = await http()
+        .get(`/api/v1/payslips/${slip.id}/pdf`)
+        .set('Cookie', cookie)
+        .responseType('blob')
+        .expect(200);
+      expect(pdf.headers['content-disposition']).toMatch(
+        /filename="payslip-PAY-\d{4,}-2002-01-07\.pdf"/,
+      );
+      const text = (pdf.body as Buffer).toString('latin1');
+      expect(text).toContain('(Payslip for the week of 7 Jan 2002)');
+      expect(text).toContain('(INR 5,000.00)');
+    });
+
+    it('a voided week is written again by the next weekly run', async () => {
+      const slip = await prisma.payslip.findFirstOrThrow({
+        where: {
+          userId: weekly.id,
+          weekStart: new Date(`${WEEK_1}T00:00:00.000Z`),
+          archivedAt: null,
+        },
+      });
+      await http()
+        .post(`/api/v1/payslips/${slip.id}/void`)
+        .set('Cookie', await sessionFor(accounts))
+        .set('X-Requested-With', 'fetch')
+        .send({ reason: 'Weekly salary was wrong.' })
+        .expect(200);
+      await prisma.user.update({
+        where: { id: weekly.id },
+        data: { salaryPaise: 600_000 },
+      });
+      const res = await post(accounts, { week: WEEK_1 });
+      expect(res.body).toMatchObject({ created: 1, grossPaise: 600_000 });
+      const fresh = await prisma.payslip.findFirstOrThrow({
+        where: {
+          userId: weekly.id,
+          weekStart: new Date(`${WEEK_1}T00:00:00.000Z`),
+          archivedAt: null,
+        },
+        select: { id: true, grossPaise: true },
+      });
+      expect(fresh.grossPaise).toBe(600_000);
+      const audit = await prisma.payslipVoid.findUniqueOrThrow({
+        where: { payslipId: slip.id },
+        select: { replacementId: true },
+      });
+      expect(audit.replacementId).toBe(fresh.id);
+    });
+
+    it('refuses a day that is not a Monday, a week not started, both or neither of month and week (400)', async () => {
+      for (const body of [
+        { week: '2002-01-08' },
+        { week: '2999-01-04' },
+        { week: 'next week' },
+        { week: WEEK_1, month: MONTH },
+        {},
+      ]) {
+        const res = await post(accounts, body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+      }
+    });
+
+    it('is closed to everyone but the Owner and Accounts (403)', async () => {
+      for (const who of [manager, recruiter]) {
+        expect((await post(who, { week: WEEK_1 })).status).toBe(403);
+      }
+    });
+
+    it('the monthly run still skips weekly staff', async () => {
+      const res = await post(accounts, { month: MONTH });
+      expect(res.status).toBe(200);
+      expect(
+        await prisma.payslip.count({
+          where: { userId: weekly.id, weekStart: null },
+        }),
+      ).toBe(0);
     });
   });
 });

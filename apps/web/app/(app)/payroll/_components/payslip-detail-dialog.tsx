@@ -2,10 +2,9 @@
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { formatMonth } from "@/lib/datetime";
 import { describeRate } from "@/lib/deductions";
 import { formatPaiseFixed } from "@/lib/money";
-import { payslipCode } from "./format";
+import { payslipCode, payslipPeriodPhrase } from "./format";
 import type { Payslip } from "./queries";
 
 /**
@@ -22,7 +21,7 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
               <DialogTitle>
                 <span className="font-mono">{payslipCode(payslip.code)}</span> · {payslip.employee.name}
               </DialogTitle>
-              <DialogDescription>Pay for {formatMonth(payslip.month)}.</DialogDescription>
+              <DialogDescription>Pay for {payslipPeriodPhrase(payslip)}.</DialogDescription>
             </DialogHeader>
             <dl className="grid gap-2 text-sm">
               <Row label="Gross pay" amount={formatPaiseFixed(payslip.grossPaise)} />

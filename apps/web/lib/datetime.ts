@@ -69,6 +69,18 @@ export function formatMonth(month: string) {
   return MONTH_LABEL.format(new Date(`${month}-01T00:00:00Z`));
 }
 
+/** The Monday on or before `day` (`YYYY-MM-DD`), the start of its week (T-506). */
+export function mondayOf(day: string) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  return date.toISOString().slice(0, 10);
+}
+
+/** Whether `day` (`YYYY-MM-DD`) is a Monday. */
+export function isMonday(day: string) {
+  return new Date(`${day}T00:00:00Z`).getUTCDay() === 1;
+}
+
 /** `month` moved by `delta` months (negative goes back), as `YYYY-MM`. */
 export function shiftMonth(month: string, delta: number) {
   const date = new Date(`${month}-01T00:00:00Z`);

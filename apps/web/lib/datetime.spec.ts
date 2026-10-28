@@ -10,6 +10,8 @@ import {
   formatDay,
   formatMonth,
   formatTime,
+  isMonday,
+  mondayOf,
   shiftMonth,
   isoToKolkataLocal,
   kolkataDay,
@@ -163,5 +165,20 @@ describe("shiftMonth", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
     expect(shiftMonth("2026-03", -13)).toBe("2025-02");
+  });
+});
+
+describe("mondayOf and isMonday (T-506)", () => {
+  it("finds the Monday on or before a day, across a month end", () => {
+    expect(mondayOf("2026-10-05")).toBe("2026-10-05");
+    expect(mondayOf("2026-10-10")).toBe("2026-10-05");
+    expect(mondayOf("2026-10-11")).toBe("2026-10-05");
+    expect(mondayOf("2026-10-01")).toBe("2026-09-28");
+  });
+
+  it("tells a Monday from any other day", () => {
+    expect(isMonday("2026-10-05")).toBe(true);
+    expect(isMonday("2026-10-06")).toBe(false);
+    expect(isMonday("2026-10-04")).toBe(false);
   });
 });

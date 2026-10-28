@@ -42,6 +42,7 @@ describe('PayrollService', () => {
     id: SLIP,
     code: 3,
     month: new Date('2026-10-01T00:00:00.000Z'),
+    weekStart: null,
     grossPaise: 3_500_000,
     earningsPaise: 0,
     earnings: [],
@@ -69,6 +70,7 @@ describe('PayrollService', () => {
     id: SLIP,
     code: 3,
     month: '2026-10',
+    weekStart: null,
     grossPaise: 3_500_000,
     earningsPaise: 0,
     earnings: [],
@@ -92,12 +94,14 @@ describe('PayrollService', () => {
     payslip: {
       code: 2,
       month: new Date('2026-10-01T00:00:00.000Z'),
+      weekStart: null,
       grossPaise: 3_000_000,
     },
   };
   const voidResponse = {
     code: 2,
     month: '2026-10',
+    weekStart: null,
     grossPaise: 3_000_000,
     reason: 'Salary was raised before the run.',
     voidedBy: voidRow.voidedBy,
@@ -416,6 +420,7 @@ describe('PayrollService', () => {
       expect(prisma.payslipVoid.update).not.toHaveBeenCalled();
       expect(result).toEqual({
         month: '2026-10',
+        weekStart: null,
         created: 1,
         alreadyGenerated: 1,
         missingSalary: 2,
@@ -619,15 +624,32 @@ describe('PayrollService', () => {
 
       it('skips a component that does not apply to the person, and honours an override (T-752, D-085)', async () => {
         const MANAGERS_ONLY = { ...FLAT, appliesToRoles: ['MANAGER'] };
-        prisma.deductionComponent.findMany.mockResolvedValue([PF, MANAGERS_ONLY]);
+        prisma.deductionComponent.findMany.mockResolvedValue([
+          PF,
+          MANAGERS_ONLY,
+        ]);
         prisma.user.findMany.mockResolvedValue([
           person('a', 1_000_000),
           person('b', 1_000_000),
         ]);
         prisma.deductionOverride.findMany.mockResolvedValue([
           // a is exempt from PF; b is forced onto the manager-only flat amount at a different rate.
-          { userId: 'a', componentId: 'c-pf', exempt: true, kind: null, value: null, capPaise: null },
-          { userId: 'b', componentId: 'c-flat', exempt: false, kind: 'FLAT_PAISE', value: 5_000, capPaise: null },
+          {
+            userId: 'a',
+            componentId: 'c-pf',
+            exempt: true,
+            kind: null,
+            value: null,
+            capPaise: null,
+          },
+          {
+            userId: 'b',
+            componentId: 'c-flat',
+            exempt: false,
+            kind: 'FLAT_PAISE',
+            value: 5_000,
+            capPaise: null,
+          },
         ]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a', 'b'));
         await service.run(as('BOSS'), '2026-10', NOW);
@@ -635,14 +657,26 @@ describe('PayrollService', () => {
           expect.objectContaining({
             data: [
               expect.objectContaining({ userId: 'a', deductionsPaise: 0 }),
-              expect.objectContaining({ userId: 'b', deductionsPaise: 125_000 }),
+              expect.objectContaining({
+                userId: 'b',
+                deductionsPaise: 125_000,
+              }),
             ],
           }),
         );
         expect(prisma.payslipDeduction.createMany).toHaveBeenCalledWith({
           data: [
-            expect.objectContaining({ payslipId: 'slip-b', componentId: 'c-pf', amountPaise: 120_000 }),
-            expect.objectContaining({ payslipId: 'slip-b', componentId: 'c-flat', value: 5_000, amountPaise: 5_000 }),
+            expect.objectContaining({
+              payslipId: 'slip-b',
+              componentId: 'c-pf',
+              amountPaise: 120_000,
+            }),
+            expect.objectContaining({
+              payslipId: 'slip-b',
+              componentId: 'c-flat',
+              value: 5_000,
+              amountPaise: 5_000,
+            }),
           ],
         });
       });
@@ -686,6 +720,7 @@ describe('PayrollService', () => {
         expect(prisma.$transaction).not.toHaveBeenCalled();
         expect(result).toEqual({
           month: '2026-10',
+          weekStart: null,
           created: 0,
           alreadyGenerated: 0,
           missingSalary: 0,
@@ -1091,6 +1126,7 @@ describe('PayrollService', () => {
       expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
       expect(result).toEqual({
         month: '2026-10',
+        weekStart: null,
         created: 0,
         alreadyGenerated: 1,
         missingSalary: 0,
@@ -1227,6 +1263,160 @@ describe('PayrollService', () => {
         agencyCostPaise: 0,
         contributions: [],
       });
+    });
+  });
+
+  describe('runWeekly (T-506, D-093)', () => {
+    const WEEK = '2026-10-05';
+    const WEEK_DATE = new Date('2026-10-05T00:00:00.000Z');
+    const slip = (
+      archivedAt: Date | null,
+      voided: { id: string; replacementId: string | null } | null = null,
+    ) => ({ archivedAt, voided });
+    const weekly = (
+      id: string,
+      salaryPaise: number | null,
+      ...payslips: ReturnType<typeof slip>[]
+    ) => ({ id, salaryPaise, payslips });
+    const written = (...userIds: string[]) =>
+      userIds.map((userId) => ({ id: `slip-${userId}`, userId }));
+
+    it('reads active weekly staff who joined by the Sunday of the week', async () => {
+      await service.runWeekly(as('ACCOUNTS'), WEEK, NOW);
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            archivedAt: null,
+            paymentFrequency: 'WEEKLY',
+            OR: [
+              { joiningDate: null },
+              { joiningDate: { lte: new Date('2026-10-11T00:00:00.000Z') } },
+            ],
+          },
+          take: PAYROLL_RUN_MAX + 1,
+        }),
+      );
+    });
+
+    it('writes one gross-only payslip per person from the weekly salary, for the Monday and its month', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        weekly('a', 900_000),
+        weekly('b', null),
+        weekly('c', 700_000, slip(null)),
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: 'a',
+            month: new Date('2026-10-01T00:00:00.000Z'),
+            weekStart: WEEK_DATE,
+            grossPaise: 900_000,
+            generatedById: ME,
+          },
+        ],
+        skipDuplicates: true,
+        select: { id: true, userId: true },
+      });
+      expect(result).toEqual({
+        month: '2026-10',
+        weekStart: WEEK,
+        created: 1,
+        alreadyGenerated: 1,
+        missingSalary: 1,
+        negativeNet: 0,
+        negativeNetPeople: [],
+        grossPaise: 900_000,
+        earningsPaise: 0,
+        unpaidLeavePaise: 0,
+        employerContributionsPaise: 0,
+        agencyCostPaise: 900_000,
+      });
+      // It never reads the monthly components.
+      expect(prisma.deductionComponent.findMany).not.toHaveBeenCalled();
+    });
+
+    it('puts a week that starts in September in September', async () => {
+      prisma.user.findMany.mockResolvedValue([weekly('a', 900_000)]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      const result = await service.runWeekly(as('BOSS'), '2026-09-28', NOW);
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              month: new Date('2026-09-01T00:00:00.000Z'),
+              weekStart: new Date('2026-09-28T00:00:00.000Z'),
+            }),
+          ],
+        }),
+      );
+      expect(result.month).toBe('2026-09');
+    });
+
+    it('writes a voided week again and links it to the void', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        weekly('a', 900_000, slip(CREATED, { id: 'v1', replacementId: null })),
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      await service.runWeekly(as('ACCOUNTS'), WEEK, NOW);
+      expect(prisma.payslipVoid.update).toHaveBeenCalledWith({
+        where: { id: 'v1' },
+        data: { replacementId: 'slip-a' },
+      });
+    });
+
+    it('counts a payslip a racing run wrote as already generated', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        weekly('a', 100),
+        weekly('b', 200),
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
+      expect(result).toMatchObject({
+        created: 1,
+        alreadyGenerated: 1,
+        grossPaise: 100,
+      });
+    });
+
+    it('writes nothing when nobody is due', async () => {
+      const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ created: 0, weekStart: WEEK });
+    });
+
+    it('refuses a day that is not a Monday (400)', async () => {
+      await expect(
+        service.runWeekly(as('BOSS'), '2026-10-06', NOW),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses a week that has not started in India (400), but takes the current one', async () => {
+      await expect(
+        service.runWeekly(as('BOSS'), '2026-10-12', NOW),
+      ).rejects.toThrow(BadRequestException);
+      // 10 Oct 2026 is a Saturday: the week of Monday the 5th is the current one.
+      await expect(
+        service.runWeekly(as('BOSS'), WEEK, NOW),
+      ).resolves.toBeDefined();
+    });
+
+    it('fails rather than paying only some people past the cap', async () => {
+      prisma.user.findMany.mockResolvedValue(
+        Array.from({ length: PAYROLL_RUN_MAX + 1 }, (_, i) =>
+          weekly(`u${i}`, 100),
+        ),
+      );
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      await expect(service.runWeekly(as('BOSS'), WEEK, NOW)).rejects.toThrow(
+        UnprocessableEntityException,
+      );
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 

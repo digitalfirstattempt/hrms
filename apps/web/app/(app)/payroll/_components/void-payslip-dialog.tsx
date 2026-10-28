@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatMonth } from "@/lib/datetime";
-import { payslipCode } from "./format";
+import { payslipCode, payslipPeriodPhrase } from "./format";
 import { useVoidPayslip, type Payslip } from "./queries";
 
 /**
@@ -30,7 +29,7 @@ function VoidForm({ payslip, onDone }: { payslip: Payslip; onDone: () => void })
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const code = payslipCode(payslip.code);
-  const month = formatMonth(payslip.month);
+  const month = payslipPeriodPhrase(payslip);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

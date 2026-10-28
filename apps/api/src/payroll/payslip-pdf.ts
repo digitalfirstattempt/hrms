@@ -1,5 +1,10 @@
 import { EMPLOYEE_TYPE_LABEL, ROLE_LABEL } from '@fa/shared';
-import { monthEndOf, monthLabel, sentenceDay } from '../common/date-only.js';
+import {
+  addDays,
+  monthEndOf,
+  monthLabel,
+  sentenceDay,
+} from '../common/date-only.js';
 import type { PayslipResponse } from './dto/payslip.response.js';
 import {
   A4,
@@ -18,9 +23,12 @@ const KOLKATA_DAY = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
 });
 
-/** `YYYY-MM` as "1 Oct 2026 to 31 Oct 2026". */
-function periodLabel(month: string): string {
-  const first = `${month}-01`;
+/** The pay period as "1 Oct 2026 to 31 Oct 2026", or for a weekly payslip (T-506) the Monday to the Sunday. */
+function periodLabel(payslip: PayslipResponse): string {
+  if (payslip.weekStart) {
+    return `${sentenceDay(payslip.weekStart)} to ${sentenceDay(addDays(payslip.weekStart, 6))}`;
+  }
+  const first = `${payslip.month}-01`;
   return `${sentenceDay(first)} to ${sentenceDay(monthEndOf(first))}`;
 }
 
@@ -29,9 +37,9 @@ export function payslipCode(code: number): string {
   return `PAY-${String(code).padStart(4, '0')}`;
 }
 
-/** The download name: "payslip-PAY-0001-2026-10.pdf". */
+/** The download name: "payslip-PAY-0001-2026-10.pdf", or for a weekly payslip "payslip-PAY-0001-2026-10-05.pdf". */
 export function payslipFileName(payslip: PayslipResponse): string {
-  return `payslip-${payslipCode(payslip.code)}-${payslip.month}.pdf`;
+  return `payslip-${payslipCode(payslip.code)}-${payslip.weekStart ?? payslip.month}.pdf`;
 }
 
 /** The payslip as a one-page A4 PDF. */
@@ -58,7 +66,9 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
     x: left,
     y,
     size: 13,
-    text: `Payslip for ${monthLabel(payslip.month)}`,
+    text: payslip.weekStart
+      ? `Payslip for the week of ${sentenceDay(payslip.weekStart)}`
+      : `Payslip for ${monthLabel(payslip.month)}`,
   });
   y -= 18;
   rule(y);
@@ -72,7 +82,7 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
     ['Department', e.department ?? '-'],
     ['Employee type', EMPLOYEE_TYPE_LABEL[e.employeeType]],
     ['Joining date', e.joiningDate ? sentenceDay(e.joiningDate) : '-'],
-    ['Pay period', periodLabel(payslip.month)],
+    ['Pay period', periodLabel(payslip)],
   ];
   y -= 24;
   for (const [label, value] of details) {

@@ -60,6 +60,10 @@ export class PayslipVoidResponse {
   @ApiProperty({ example: '2026-10' })
   month: string;
 
+  /** The Monday of the week it paid for, `YYYY-MM-DD`, when it was a weekly payslip (T-506); null otherwise. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  weekStart: string | null;
+
   /** The voided payslip's gross pay, integer paise. */
   @ApiProperty()
   grossPaise: number;
@@ -156,11 +160,15 @@ export class PayslipResponse {
   @ApiProperty()
   code: number;
 
-  /** The month paid for, `YYYY-MM`. */
+  /** The month paid for, `YYYY-MM`. A weekly payslip holds the month its week starts in. */
   @ApiProperty({ example: '2026-10' })
   month: string;
 
-  /** Gross pay (the salary) for the month, integer paise. */
+  /** The Monday of the week paid for, `YYYY-MM-DD`, for a weekly payslip (T-506, D-093); null for a monthly one. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  weekStart: string | null;
+
+  /** Gross pay (the salary) for the month (or week), integer paise. */
   @ApiProperty()
   grossPaise: number;
 
@@ -238,9 +246,13 @@ export class PayslipPage implements Page<PayslipResponse> {
 
 /** What a payroll run did. Counts only; the list shows the payslips. */
 export class PayrollRunResponse {
-  /** `YYYY-MM`. */
+  /** `YYYY-MM`; for a weekly run, the month the week starts in. */
   @ApiProperty({ example: '2026-10' })
   month: string;
+
+  /** The Monday of the week a weekly run paid, `YYYY-MM-DD`; null for a monthly run (T-506, D-093). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  weekStart: string | null;
 
   /** Payslips written by this run. */
   @ApiProperty()
