@@ -1,4 +1,5 @@
 import { inflateRawSync } from 'node:zlib';
+import { attachmentDisposition } from '../common/content-disposition.js';
 import { jdFileName, jdText, jdZip, NO_JOB_TEXT } from './jd-file.js';
 
 describe('jdText', () => {
@@ -28,6 +29,10 @@ describe('jdText', () => {
   });
 });
 
+/** A UTF-16 surrogate with no partner: what a cut through an emoji leaves behind. */
+const LONE_SURROGATE =
+  /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
 describe('jdFileName', () => {
   it('keeps the title and adds -JD.txt, without path characters', () => {
     expect(jdFileName('Sales executive')).toBe('Sales executive-JD.txt');
@@ -45,6 +50,23 @@ describe('jdFileName', () => {
     for (const title of ['a/b', 'a\\b', '../x', 'C:\\Windows\\x']) {
       expect(jdFileName(title)).not.toMatch(/[\\/:]/);
     }
+  });
+
+  it('cuts a long title by characters, so an emoji at the limit is kept whole or dropped, never split', () => {
+    // The emoji is code points 119-120 (UTF-16 units 119-120): a unit-based cut would split it.
+    const straddling = jdFileName(`${'x'.repeat(119)}😀tail`);
+    expect(straddling).toBe(`${'x'.repeat(119)}😀-JD.txt`);
+    const dropped = jdFileName(`${'x'.repeat(120)}😀tail`);
+    expect(dropped).toBe(`${'x'.repeat(120)}-JD.txt`);
+    for (const name of [straddling, dropped]) {
+      // A lone surrogate makes `encodeURIComponent` throw: the download would be a 500.
+      expect(() => encodeURIComponent(name)).not.toThrow();
+      expect(() => attachmentDisposition(name)).not.toThrow();
+      expect(name).not.toMatch(LONE_SURROGATE);
+    }
+    expect([...jdFileName('😀'.repeat(200))].length).toBe(
+      120 + '-JD.txt'.length,
+    );
   });
 
   it('falls back when nothing is left and caps a long title', () => {

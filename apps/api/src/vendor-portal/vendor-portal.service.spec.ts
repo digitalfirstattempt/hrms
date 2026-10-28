@@ -498,4 +498,51 @@ describe('VendorPortalService', () => {
     expect(owner.id).toBe(vendor.ownerId);
     expect(origin.vendorId).toBe(vendor.id);
   });
+
+  it('submit lets a 400 from the candidate create through unchanged, even with a requirement chosen', async () => {
+    requirement.findFirst.mockResolvedValue({ id: 'req-1' });
+    const bad = new BadRequestException('The phone number is not valid.');
+    create.mockRejectedValueOnce(bad);
+    await expect(
+      service.submit(vendor, { ...dto, requirementId: 'req-1' }),
+    ).rejects.toBe(bad);
+    expect(createSubmission).not.toHaveBeenCalled();
+  });
+
+  it('submit does not turn a 409 from the pipeline entry into the duplicate-candidate sentence', async () => {
+    requirement.findFirst.mockResolvedValue({ id: 'req-1' });
+    create.mockResolvedValue({ id: 'cand-1' });
+    const clash = new ConflictException('Already in the pipeline.');
+    createSubmission.mockRejectedValueOnce(clash);
+    const error = await service
+      .submit(vendor, { ...dto, requirementId: 'req-1' })
+      .catch((e: unknown) => e);
+    expect(error).toBe(clash);
+    expect((error as ConflictException).message).not.toBe(ALREADY_IN_DATABASE);
+  });
+
+  it('submit rethrows any other error from the pipeline entry unchanged', async () => {
+    requirement.findFirst.mockResolvedValue({ id: 'req-1' });
+    create.mockResolvedValue({ id: 'cand-1' });
+    const boom = new Error('db down');
+    createSubmission.mockRejectedValueOnce(boom);
+    await expect(
+      service.submit(vendor, { ...dto, requirementId: 'req-1' }),
+    ).rejects.toBe(boom);
+  });
+
+  it.each([null, undefined, ''])(
+    'submit treats requirementId %j as no requirement: nothing is checked or linked',
+    async (requirementId) => {
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, {
+        ...dto,
+        requirementId,
+      } as unknown as SubmitCandidateDto);
+      expect(requirement.findFirst).not.toHaveBeenCalled();
+      expect(createSubmission).not.toHaveBeenCalled();
+      expect(create.mock.calls[0][1]).not.toHaveProperty('requirementId');
+    },
+  );
 });

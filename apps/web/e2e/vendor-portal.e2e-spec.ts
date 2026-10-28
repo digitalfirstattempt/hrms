@@ -234,6 +234,86 @@ test("a vendor submits against an assigned requirement and downloads every JD as
   await context.close();
 });
 
+test("a vendor with no assigned requirement gets no zip button and no picker; a search with no match keeps the button (T-708)", async ({ page, browser }) => {
+  await signInAs(page, "MANAGER");
+  const tag = randomUUID().slice(0, 8);
+  const empty = await createVendorWithLogin(page, "E1");
+  const some = await createVendorWithLogin(page, "E2");
+  const client = (await (await page.request.post(`${API_URL}/clients`, { data: { name: `Deepa Textiles ${tag}` }, headers: WRITE_HEADERS })).json()) as { id: string };
+  const title = `Sales executive ${tag}`;
+  const job = (await (await page.request.post(`${API_URL}/requirements`, { data: { clientId: client.id, title, openings: 1, location: "Surat" }, headers: WRITE_HEADERS })).json()) as { id: string };
+  expect((await page.request.post(`${API_URL}/vendors/${some.id}/requirements`, { data: { requirementId: job.id }, headers: WRITE_HEADERS })).ok()).toBe(true);
+
+  const { context: emptyContext, page: nothing } = await vendorPage(browser, empty);
+  await expect(nothing.getByText("No requirements assigned yet")).toBeVisible();
+  await expect(nothing.getByRole("button", { name: "Download all JDs" })).toHaveCount(0);
+  await expect(nothing.getByRole("combobox", { name: "Requirement" })).toHaveCount(0);
+  // Typing a search does not make a zip of nothing appear (it would be a 404).
+  await nothing.goto("/vendor?rq=sales");
+  await expect(nothing.getByText("No requirements match this search")).toBeVisible();
+  await expect(nothing.getByRole("button", { name: "Download all JDs" })).toHaveCount(0);
+
+  const { context, page: portal } = await vendorPage(browser, some);
+  await expect(portal.getByRole("button", { name: "Download all JDs" })).toBeVisible();
+  await portal.goto("/vendor?rq=zzz-no-match");
+  await expect(portal.getByText("No requirements match this search")).toBeVisible();
+  // The zip holds every assigned job, not the searched page, so the button stays.
+  await expect(portal.getByRole("button", { name: "Download all JDs" })).toBeVisible();
+  const [zip] = await Promise.all([portal.waitForEvent("download"), portal.getByRole("button", { name: "Download all JDs" }).click()]);
+  expect(zip.suggestedFilename()).toBe("Assigned-JDs.zip");
+
+  await emptyContext.close();
+  await context.close();
+});
+
+test("with more than a page of assigned requirements the picker gets a search, and a job beyond the first page can be chosen (T-708)", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await signInAs(page, "MANAGER");
+  const tag = randomUUID().slice(0, 8);
+  const client = (await (await page.request.post(`${API_URL}/clients`, { data: { name: `Deepa Textiles ${tag}` }, headers: WRITE_HEADERS })).json()) as { id: string };
+  const vendor = await createVendorWithLogin(page, "P1");
+  const titles = Array.from({ length: 101 }, (_, i) => `Picker ${tag} ${String(i + 1).padStart(3, "0")}`);
+  // Oldest first, so the first title is the 101st newest: past the picker's page of 100.
+  for (let at = 0; at < titles.length; at += 1) {
+    const created = await page.request.post(`${API_URL}/requirements`, { data: { clientId: client.id, title: titles[at], openings: 1, location: "Surat" }, headers: WRITE_HEADERS });
+    expect(created.ok(), titles[at]).toBe(true);
+    const { id } = (await created.json()) as { id: string };
+    const shared = await page.request.post(`${API_URL}/vendors/${vendor.id}/requirements`, { data: { requirementId: id }, headers: WRITE_HEADERS });
+    expect(shared.ok(), titles[at]).toBe(true);
+  }
+
+  const { context, page: portal } = await vendorPage(browser, vendor);
+  const form = portal.getByRole("form", { name: "Submit a candidate" });
+  await form.getByRole("combobox", { name: "Requirement" }).click();
+  await expect(portal.getByRole("option", { name: new RegExp(titles[0]) })).toHaveCount(0);
+  await portal.keyboard.press("Escape");
+  // A search box now sits above the picker; searching reaches the job that was not in the first page.
+  await form.getByRole("searchbox", { name: "Search your requirements" }).fill(titles[0]);
+  await form.getByRole("combobox", { name: "Requirement" }).click();
+  await portal.getByRole("option", { name: `${titles[0]} · Surat` }).click();
+  await expect(form.getByRole("combobox", { name: "Requirement" })).toContainText(titles[0]);
+  // The choice survives a search that no longer lists it.
+  await form.getByRole("searchbox", { name: "Search your requirements" }).fill(titles[1]);
+  await expect(form.getByRole("combobox", { name: "Requirement" })).toContainText(titles[0]);
+
+  const name = `Deepa Candidate ${tag}`;
+  await form.getByLabel("Full name").fill(name);
+  await form.getByLabel("Mobile").fill(randomPhone());
+  await form.getByLabel("Current location").fill("Pune");
+  await form.getByLabel("Experience in years").fill("2");
+  await form.getByRole("combobox", { name: "Notice period" }).click();
+  await portal.getByRole("option", { name: "30 days" }).click();
+  await form.getByLabel("Current CTC").fill("240000");
+  await form.getByLabel("Resume").setInputFiles({ name: "deepa-cv.pdf", mimeType: "application/pdf", buffer: PDF });
+  await form.getByRole("checkbox").check();
+  await form.getByRole("button", { name: "Submit candidate" }).click();
+  await expect(portal.getByText(`${name} submitted.`)).toBeVisible();
+
+  await page.goto(`/candidates/pipeline?q=${encodeURIComponent(name)}`);
+  await expect(page.getByRole("region", { name: "Interested", exact: true })).toContainText(titles[0]);
+  await context.close();
+});
+
 test("a signed-in staff member is sent to the vendor sign-in, and the vendor sign-in says what is wrong", async ({ page }) => {
   await signInAs(page, "BOSS");
   await page.goto("/vendor");

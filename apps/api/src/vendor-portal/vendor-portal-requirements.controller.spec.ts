@@ -1,6 +1,7 @@
 import { StreamableFile } from '@nestjs/common';
 import { AUDIENCE_KEY } from '../auth/audience.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
+import { jdFileName } from './jd-file.js';
 import { VendorPortalRequirementsController } from './vendor-portal-requirements.controller.js';
 import type { VendorPortalRequirementsService } from './vendor-portal-requirements.service.js';
 
@@ -95,5 +96,15 @@ describe('VendorPortalRequirementsController', () => {
     const refusal = new Error('none shared');
     service.jdZip.mockRejectedValue(refusal);
     await expect(controller.jdZip(vendor)).rejects.toBe(refusal);
+  });
+
+  it('still sends a JD whose title has an emoji at the file name limit (no 500 from the header)', async () => {
+    const { controller, service } = setup();
+    service.jd.mockResolvedValue({
+      fileName: jdFileName(`${'x'.repeat(119)}😀tail`),
+      content: Buffer.from('JD'),
+    });
+    const file = await controller.jd(vendor, ID);
+    expect(file.getHeaders().disposition).toContain('%F0%9F%98%80-JD.txt');
   });
 });

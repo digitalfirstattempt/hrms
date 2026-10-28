@@ -1,6 +1,6 @@
 import { crc32, inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildZip } from './zip.js';
+import { buildZip, ZIP_MAX_CONTENT_BYTES, ZIP_MAX_ENTRIES } from './zip.js';
 
 /** Reads the archive back through its central directory, checking each entry's sizes and CRC-32. */
 function readZip(zip: Buffer): Map<string, Buffer> {
@@ -57,5 +57,75 @@ describe('buildZip', () => {
       new Date(1970, 0, 1),
     );
     expect(zip.readUInt16LE(12) >> 9).toBe(0);
+  });
+
+  it('stores an empty file', () => {
+    const files = readZip(
+      buildZip([{ name: 'empty.txt', content: Buffer.alloc(0) }]),
+    );
+    expect(files.get('empty.txt')?.length).toBe(0);
+  });
+
+  it('clamps a year after 2107 to the last the DOS date can hold', () => {
+    const zip = buildZip(
+      [{ name: 'a.txt', content: Buffer.from('x') }],
+      new Date(2200, 5, 15),
+    );
+    // Local header: time at 10, date at 12; year is the top 7 bits, offset from 1980.
+    expect(zip.readUInt16LE(12) >> 9).toBe(2107 - 1980);
+    expect(zip.readUInt16LE(12) & 0x1f).toBe(15);
+  });
+
+  describe('refuses what a classic archive cannot hold or what is unsafe to unpack', () => {
+    const file = (name: string) => ({ name, content: Buffer.from('x') });
+
+    it.each(['a/b.txt', 'a\\b.txt', '../up.txt', '/abs.txt', 'dir/'])(
+      'a name with a path separator: %s',
+      (name) => {
+        expect(() => buildZip([file(name)])).toThrow(/not a valid file name/);
+      },
+    );
+
+    it('an empty name', () => {
+      expect(() => buildZip([file('')])).toThrow(/not a valid file name/);
+    });
+
+    it('two names that differ only by case, but not two different names', () => {
+      expect(() =>
+        buildZip([file('Sales-JD.txt'), file('sales-jd.TXT')]),
+      ).toThrow(/Two zip entries/);
+      expect(() =>
+        buildZip([file('Sales-JD.txt'), file('Sales (2)-JD.txt')]),
+      ).not.toThrow();
+    });
+
+    it('more entries than a classic archive lists, before compressing any', () => {
+      const entries = Array.from({ length: ZIP_MAX_ENTRIES + 1 }, (_, i) =>
+        file(`f${i}.txt`),
+      );
+      expect(() => buildZip(entries)).toThrow(/at most 65535 files/);
+    });
+
+    it('accepts the largest entry count', () => {
+      const entries = Array.from({ length: ZIP_MAX_ENTRIES }, (_, i) =>
+        file(`f${i}.txt`),
+      );
+      expect(readZip(buildZip(entries)).size).toBe(ZIP_MAX_ENTRIES);
+    });
+
+    it('more content than the 32-bit offsets can address, before compressing any', () => {
+      // A Buffer that long cannot be allocated in a test; only its length is read before the check.
+      const huge = { length: ZIP_MAX_CONTENT_BYTES + 1 } as Buffer;
+      expect(() => buildZip([{ name: 'big.bin', content: huge }])).toThrow(
+        /too large/,
+      );
+      const split = { length: ZIP_MAX_CONTENT_BYTES / 2 + 1 } as Buffer;
+      expect(() =>
+        buildZip([
+          { name: 'a.bin', content: split },
+          { name: 'b.bin', content: split },
+        ]),
+      ).toThrow(/too large/);
+    });
   });
 });

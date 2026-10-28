@@ -390,6 +390,54 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       ).toBe(1);
     });
 
+    it('is the same 400, and no candidate, for a job whose client is archived, and the job leaves the list and the zip', async () => {
+      const v = await vendor('ArchivedClient');
+      const archivedClient = await prisma.client.create({
+        data: {
+          name: `Deepa ${run} Archived`,
+          managerId: manager.id,
+          createdById: boss.id,
+        },
+        select: { id: true },
+      });
+      clientIds.push(archivedClient.id);
+      const r = await job(archivedClient.id, 'Archived client job');
+      const open = await job(clientMine, 'Open client job');
+      await share(v, r);
+      await share(v, open);
+      const cookie = await vendorCookie(v);
+      await get(cookie, '/vendor-portal/requirements')
+        .expect(200)
+        .expect((res) => expect(res.body.total).toBe(2));
+      await prisma.client.update({
+        where: { id: archivedClient.id },
+        data: { archivedAt: new Date() },
+      });
+      const input = body({ requirementId: r });
+      const res = await submit(cookie, input);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        'Choose one of your assigned requirements.',
+      );
+      expect(
+        await prisma.candidate.count({ where: { phone: input.phone } }),
+      ).toBe(0);
+      const list = await get(cookie, '/vendor-portal/requirements').expect(200);
+      expect((list.body.items as { id: string }[]).map((i) => i.id)).toEqual([
+        open,
+      ]);
+      await get(cookie, `/vendor-portal/requirements/${r}`).expect(404);
+      const zip = await http()
+        .get('/api/v1/vendor-portal/requirements/jds.zip')
+        .set('Cookie', cookie)
+        .buffer(true)
+        .parse(binaryBody)
+        .expect(200);
+      expect(Object.keys(unzip(zip.body as Buffer))).toEqual([
+        `Open client job ${run}-JD.txt`,
+      ]);
+    });
+
     it('a staff session cannot submit through the portal (401)', async () => {
       const r = await job(clientMine, 'Staff job');
       await http()
@@ -473,6 +521,41 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       expect((single.body as Buffer).toString('utf8')).toBe(
         files[`Accounts assistant ${run}-JD.txt`],
       );
+    });
+
+    it('downloads one JD whose title has an emoji at the file name limit (200, not a 500)', async () => {
+      const v = await vendor('Emoji');
+      const row = await prisma.requirement.create({
+        data: {
+          clientId: clientMine,
+          title: `${'x'.repeat(119)}😀tail`,
+          createdById: manager.id,
+          status: 'OPEN',
+          description: 'Emoji job.',
+        },
+        select: { id: true },
+      });
+      await share(v, row.id);
+      const cookie = await vendorCookie(v);
+      const single = await get(
+        cookie,
+        `/vendor-portal/requirements/${row.id}/jd`,
+      )
+        .buffer(true)
+        .parse(binaryBody)
+        .expect(200);
+      expect(single.headers['content-disposition']).toContain(
+        `filename*=UTF-8''${'x'.repeat(119)}%F0%9F%98%80-JD.txt`,
+      );
+      const zip = await http()
+        .get('/api/v1/vendor-portal/requirements/jds.zip')
+        .set('Cookie', cookie)
+        .buffer(true)
+        .parse(binaryBody)
+        .expect(200);
+      expect(Object.keys(unzip(zip.body as Buffer))).toEqual([
+        `${'x'.repeat(119)}😀-JD.txt`,
+      ]);
     });
 
     it('is 404 when nothing is shared, and 401 for no session, a staff session or a staff route', async () => {

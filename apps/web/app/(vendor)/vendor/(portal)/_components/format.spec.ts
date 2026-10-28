@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_JDS_FILE_NAME, experienceToMonths, formatExperienceMonths, jdFileName, noticeLabel } from "./format";
+import { ALL_JDS_FILE_NAME, experienceToMonths, formatExperienceMonths, jdFileName, noticeLabel, requirementLabel, withSelected } from "./format";
 
 describe("ALL_JDS_FILE_NAME", () => {
   it("is the zip name the API sends in its Content-Disposition, so both sides agree", () => {
@@ -13,6 +13,27 @@ describe("jdFileName", () => {
     expect(jdFileName('QA: "lead"\t?')).toBe("QA lead-JD.txt");
     expect(jdFileName("///")).toBe("Job description-JD.txt");
     expect(jdFileName("x".repeat(300))).toBe(`${"x".repeat(120)}-JD.txt`);
+  });
+
+  it("caps at 120 characters exactly and trims a space left at the cut", () => {
+    expect(jdFileName("x".repeat(120))).toBe(`${"x".repeat(120)}-JD.txt`);
+    expect(jdFileName(`${"x".repeat(119)} yz`)).toBe(`${"x".repeat(119)}-JD.txt`);
+  });
+
+  it("never splits an emoji at the cut, so the name stays well formed", () => {
+    const straddling = jdFileName(`${"x".repeat(119)}😀tail`);
+    expect(straddling).toBe(`${"x".repeat(119)}😀-JD.txt`);
+    const dropped = jdFileName(`${"x".repeat(120)}😀tail`);
+    expect(dropped).toBe(`${"x".repeat(120)}-JD.txt`);
+    for (const name of [straddling, dropped]) {
+      expect(name.isWellFormed()).toBe(true);
+      expect(() => encodeURIComponent(name)).not.toThrow();
+    }
+  });
+
+  it("turns control characters into spaces and falls back when nothing is left", () => {
+    expect(jdFileName("a\u0000b\nc")).toBe("a b c-JD.txt");
+    expect(jdFileName("\t\n  ")).toBe("Job description-JD.txt");
   });
 });
 
@@ -48,5 +69,31 @@ describe("noticeLabel", () => {
   it("names zero days as joining at once", () => {
     expect(noticeLabel(0)).toBe("Can join at once");
     expect(noticeLabel(30)).toBe("30 days");
+  });
+});
+
+describe("requirementLabel", () => {
+  it("is the title and the location, and the title alone without a location", () => {
+    expect(requirementLabel({ title: "Sales executive", location: "Surat" })).toBe("Sales executive · Surat");
+    expect(requirementLabel({ title: "Sales executive", location: null })).toBe("Sales executive");
+    expect(requirementLabel({ title: "Sales executive", location: "" })).toBe("Sales executive");
+  });
+});
+
+describe("withSelected", () => {
+  const a = { id: "a", label: "A" };
+  const b = { id: "b", label: "B" };
+
+  it("puts a chosen item that this page of choices lacks first, so the select can still show it", () => {
+    expect(withSelected([a], b)).toEqual([b, a]);
+  });
+
+  it("does not repeat a chosen item the choices already hold", () => {
+    expect(withSelected([a, b], { id: "b", label: "B" })).toEqual([a, b]);
+  });
+
+  it("leaves the choices alone when nothing is chosen", () => {
+    expect(withSelected([a, b], null)).toEqual([a, b]);
+    expect(withSelected([], null)).toEqual([]);
   });
 });
