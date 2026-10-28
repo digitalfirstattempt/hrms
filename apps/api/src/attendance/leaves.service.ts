@@ -6,9 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  EMPLOYEE_TYPE_LABEL,
   isOwner,
   LEAVE_STATUS_LABEL,
   MAX_LEAVE_DAYS,
+  type EmployeeType,
   type LeaveStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -22,6 +24,12 @@ import {
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  baseAllowance,
+  carriedDays,
+  type AllowanceRule,
+} from '../leave-policy/allowance.js';
+import { lockLeaveTypes } from '../leave-policy/type-lock.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { countLeaveHalfDays } from '../leave-policy/working-days.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -43,6 +51,21 @@ const halvesToDays = (halves: number) => halves / 2;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** A leave type with the rules a request is checked against: its allowance, carry-forward, pro-rating and who it is for (T-419, T-762, D-087). */
+const LEAVE_TYPE_RULES = {
+  id: true,
+  name: true,
+  paid: true,
+  yearlyAllowanceDays: true,
+  carryForwardDays: true,
+  prorateFirstYear: true,
+  appliesToEmployeeTypes: true,
+} satisfies Prisma.LeaveTypeSelect;
+
+type LeaveTypeRules = Prisma.LeaveTypeGetPayload<{
+  select: typeof LEAVE_TYPE_RULES;
+}>;
+
 /** The fields of `LeaveResponse`, plus the person's line for `canDecideLeave`. */
 const LEAVE_SELECT = {
   id: true,
@@ -55,10 +78,10 @@ const LEAVE_SELECT = {
   endHalf: true,
   status: true,
   createdAt: true,
-  leaveType: {
-    select: { id: true, name: true, paid: true, yearlyAllowanceDays: true },
+  leaveType: { select: LEAVE_TYPE_RULES },
+  user: {
+    select: { ...PERSON_SELECT, reportsToId: true, joiningDate: true },
   },
-  user: { select: { ...PERSON_SELECT, reportsToId: true } },
   // Bounded by the status rules: asked, at most one decision, at most one cancel.
   statusChanges: {
     select: {
@@ -122,20 +145,44 @@ export function calendarDays(start: Date, end: Date): number {
   return Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1;
 }
 
+/** Whether a person of `employeeType` may ask for this type: no list = every type (T-762, D-087). */
+function isForEmployeeType(
+  type: { appliesToEmployeeTypes: EmployeeType[] },
+  employeeType: EmployeeType,
+): boolean {
+  return (
+    type.appliesToEmployeeTypes.length === 0 ||
+    type.appliesToEmployeeTypes.includes(employeeType)
+  );
+}
+
+function notForYouMessage(type: {
+  name: string;
+  appliesToEmployeeTypes: EmployeeType[];
+}): string {
+  const who = type.appliesToEmployeeTypes
+    .map((t) => EMPLOYEE_TYPE_LABEL[t])
+    .join(' and ');
+  return `${type.name} is only for ${who} staff. Choose another leave type.`;
+}
+
 /**
  * The sentence that refuses a request over the yearly allowance, or null when it fits (T-419,
- * D-078). Only a paid type with an allowance has a cap; unpaid and uncapped types never refuse.
+ * D-078). `allowanceDays` is the person's allowance for the year with carry-forward and pro-rating
+ * applied (`allowancesFor`). Only a paid type with an allowance has a cap; unpaid and uncapped
+ * types never refuse.
  */
 export function overBalanceMessage(
-  type: { name: string; paid: boolean; yearlyAllowanceDays: number | null },
+  type: { name: string; paid: boolean },
+  allowanceDays: number | null,
   usedDays: number,
   askedDays: number,
   year: number,
 ): string | null {
-  if (!type.paid || type.yearlyAllowanceDays === null) return null;
-  if (usedDays + askedDays <= type.yearlyAllowanceDays) return null;
-  const left = Math.max(type.yearlyAllowanceDays - usedDays, 0);
-  return `You have ${left} of ${type.yearlyAllowanceDays} days of ${type.name} left for ${year}, and this leave needs ${askedDays}.`;
+  if (!type.paid || allowanceDays === null) return null;
+  if (usedDays + askedDays <= allowanceDays) return null;
+  const left = Math.max(allowanceDays - usedDays, 0);
+  return `You have ${left} of ${allowanceDays} days of ${type.name} left for ${year}, and this leave needs ${askedDays}.`;
 }
 
 /** "14 Oct 2026", or "14 Oct 2026 to 16 Oct 2026" for several days. */
@@ -226,11 +273,22 @@ export class LeavesService {
     now = new Date(),
   ): Promise<LeaveBalancePage> {
     const year = Number(indiaDay(now).slice(0, 4));
-    const where = { active: true };
+    const me = await this.prisma.user.findUniqueOrThrow({
+      where: { id: caller.id },
+      select: { employeeType: true, joiningDate: true },
+    });
+    // A type limited to other employee types is not the caller's to ask for.
+    const where: Prisma.LeaveTypeWhereInput = {
+      active: true,
+      OR: [
+        { appliesToEmployeeTypes: { isEmpty: true } },
+        { appliesToEmployeeTypes: { has: me.employeeType } },
+      ],
+    };
     const [types, total] = await this.prisma.$transaction([
       this.prisma.leaveType.findMany({
         where,
-        select: { id: true, name: true, paid: true, yearlyAllowanceDays: true },
+        select: LEAVE_TYPE_RULES,
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
@@ -249,14 +307,25 @@ export class LeavesService {
     const usedBy = new Map(
       used.map((u) => [u.leaveTypeId, halvesToDays(u._sum.halfDays ?? 0)]),
     );
+    const allowances = await this.allowancesFor(
+      this.prisma,
+      caller.id,
+      me.joiningDate,
+      types,
+      year,
+    );
     return {
       items: types.map((type) => {
         const usedDays = usedBy.get(type.id) ?? 0;
-        const cap = type.paid ? type.yearlyAllowanceDays : null;
+        const { allowanceDays: cap, carriedDays } = allowances.get(type.id) ?? {
+          allowanceDays: null,
+          carriedDays: 0,
+        };
         return {
           leaveType: { id: type.id, name: type.name, paid: type.paid },
           year,
           allowanceDays: cap,
+          carriedDays,
           usedDays,
           remainingDays: cap === null ? null : Math.max(cap - usedDays, 0),
         };
@@ -348,12 +417,25 @@ export class LeavesService {
     const id = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE.
       await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${caller.id} FOR UPDATE`;
+      const me = await tx.user.findUniqueOrThrow({
+        where: { id: caller.id },
+        select: {
+          employeeType: true,
+          joiningDate: true,
+          reportsTo: { select: { id: true, archivedAt: true } },
+        },
+      });
+      // Shared lock: an Owner edit of the types that is committing finishes first, so the rules read next are current.
+      await lockLeaveTypes(tx, 'shared');
       const type = await tx.leaveType.findFirst({
         where: { id: dto.leaveTypeId, active: true },
-        select: { id: true, name: true, paid: true, yearlyAllowanceDays: true },
+        select: LEAVE_TYPE_RULES,
       });
       if (!type) {
         throw new BadRequestException('Choose a leave type that is in use.');
+      }
+      if (!isForEmployeeType(type, me.employeeType)) {
+        throw new BadRequestException(notForYouMessage(type));
       }
       const halfDays = countLeaveHalfDays(
         dto.startDate,
@@ -368,8 +450,12 @@ export class LeavesService {
         );
       }
       const year = Number(dto.startDate.slice(0, 4));
+      const allowance = (
+        await this.allowancesFor(tx, caller.id, me.joiningDate, [type], year)
+      ).get(type.id);
       const over = overBalanceMessage(
         type,
+        allowance?.allowanceDays ?? null,
         await this.approvedDays(tx, caller.id, type.id, year),
         days,
         year,
@@ -389,10 +475,6 @@ export class LeavesService {
           'You already have leave asked for or approved on some of these days.',
         );
       }
-      const me = await tx.user.findUniqueOrThrow({
-        where: { id: caller.id },
-        select: { reportsTo: { select: { id: true, archivedAt: true } } },
-      });
       const row = await tx.leaveRequest.create({
         data: {
           userId: caller.id,
@@ -596,6 +678,64 @@ export class LeavesService {
     });
   }
 
+  /**
+   * The person's allowance for each type in `year` (T-762, D-087): the yearly allowance, pro-rated
+   * for a first year when the type says so, plus what the type carries over from the unused
+   * part of the year before. `allowanceDays` is null without a cap; `carriedDays` is the part that
+   * came from last year. Read, never stored: a policy change applies to the balance at once.
+   */
+  private async allowancesFor(
+    db: Prisma.TransactionClient,
+    userId: string,
+    joiningDate: Date | null,
+    types: LeaveTypeRules[],
+    year: number,
+  ): Promise<
+    Map<string, { allowanceDays: number | null; carriedDays: number }>
+  > {
+    const joined = joiningDate ? fromDbDate(joiningDate) : null;
+    const carrying = types.filter(
+      (t) => t.paid && t.yearlyAllowanceDays !== null && t.carryForwardDays > 0,
+    );
+    const usedLast =
+      carrying.length === 0
+        ? []
+        : await db.leaveRequest.groupBy({
+            by: ['leaveTypeId'],
+            where: {
+              userId,
+              status: 'APPROVED',
+              leaveTypeId: { in: carrying.map((t) => t.id) },
+              ...yearOf(year - 1),
+            },
+            _sum: { halfDays: true },
+          });
+    const usedLastBy = new Map(
+      usedLast.map((u) => [u.leaveTypeId, halvesToDays(u._sum.halfDays ?? 0)]),
+    );
+    return new Map(
+      types.map((type) => {
+        const rule: AllowanceRule = type.paid
+          ? type
+          : { ...type, yearlyAllowanceDays: null };
+        const base = baseAllowance(rule, year, joined);
+        const carried = carriedDays(
+          rule,
+          year,
+          joined,
+          usedLastBy.get(type.id) ?? 0,
+        );
+        return [
+          type.id,
+          {
+            allowanceDays: base === null ? null : base + carried,
+            carriedDays: carried,
+          },
+        ];
+      }),
+    );
+  }
+
   /** Approved days of one type that start in `year`, for one person. */
   private async approvedDays(
     tx: Prisma.TransactionClient,
@@ -620,10 +760,27 @@ export class LeavesService {
     leave: LeaveRow,
   ): Promise<void> {
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${leave.user.id} FOR UPDATE`;
+    // The type was read before this transaction began: read its rules again under the shared lock, so
+    // an Owner edit that committed in between (or is committing now) is the one the balance follows.
+    await lockLeaveTypes(tx, 'shared');
+    const type = await tx.leaveType.findUniqueOrThrow({
+      where: { id: leave.leaveType.id },
+      select: LEAVE_TYPE_RULES,
+    });
     const year = Number(fromDbDate(leave.startDate).slice(0, 4));
+    const allowance = (
+      await this.allowancesFor(
+        tx,
+        leave.user.id,
+        leave.user.joiningDate,
+        [type],
+        year,
+      )
+    ).get(type.id);
     const over = overBalanceMessage(
-      leave.leaveType,
-      await this.approvedDays(tx, leave.user.id, leave.leaveType.id, year),
+      type,
+      allowance?.allowanceDays ?? null,
+      await this.approvedDays(tx, leave.user.id, type.id, year),
       halvesToDays(leave.halfDays),
       year,
     );

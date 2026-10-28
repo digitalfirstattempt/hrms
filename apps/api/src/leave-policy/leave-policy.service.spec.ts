@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import type { EmployeeType } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { LeavePolicyService } from './leave-policy.service.js';
 
@@ -16,6 +17,9 @@ const casual = {
   name: 'Casual',
   paid: true,
   yearlyAllowanceDays: 10,
+  carryForwardDays: 0,
+  prorateFirstYear: false,
+  appliesToEmployeeTypes: [] as EmployeeType[],
   active: true,
 };
 
@@ -26,6 +30,7 @@ function setup(
     nameTaken?: boolean;
     policy?: { weeklyOffDays: number[] } | null;
     holiday?: { id: string; date: Date; name: string } | null;
+    changes?: unknown[];
   } = {},
 ) {
   const tx = {
@@ -68,7 +73,9 @@ function setup(
   };
   const prisma = {
     $transaction: vi.fn((arg: unknown) =>
-      Array.isArray(arg) ? Promise.all(arg) : (arg as (t: typeof tx) => unknown)(tx),
+      Array.isArray(arg)
+        ? Promise.all(arg)
+        : (arg as (t: typeof tx) => unknown)(tx),
     ),
     leavePolicy: tx.leavePolicy,
     leaveType: {
@@ -78,6 +85,10 @@ function setup(
     holiday: {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
+    },
+    leavePolicyChange: {
+      findMany: vi.fn().mockResolvedValue(over.changes ?? []),
+      count: vi.fn().mockResolvedValue((over.changes ?? []).length),
     },
   };
   return {
@@ -152,6 +163,122 @@ describe('LeavePolicyService leave types', () => {
     });
   });
 
+  it('creates a type with carry-forward, first-year pro-rating and employee types, sorted', async () => {
+    const { service, tx } = setup();
+    await service.createType(OWNER, {
+      name: 'Casual',
+      paid: true,
+      yearlyAllowanceDays: 12,
+      carryForwardDays: 5,
+      prorateFirstYear: true,
+      appliesToEmployeeTypes: ['INTERN', 'FULL_TIME'],
+    });
+    const data = tx.leaveType.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      carryForwardDays: 5,
+      prorateFirstYear: true,
+      appliesToEmployeeTypes: ['FULL_TIME', 'INTERN'],
+    });
+    expect(
+      tx.leavePolicyChange.create.mock.calls[0][0].data.toValue,
+    ).toMatchObject({
+      carryForwardDays: 5,
+      prorateFirstYear: true,
+      appliesToEmployeeTypes: ['FULL_TIME', 'INTERN'],
+    });
+  });
+
+  it('defaults a new type to no carry-forward, no pro-rating, every employee type', async () => {
+    const { service, tx } = setup();
+    await service.createType(OWNER, { name: 'Casual', paid: true });
+    expect(tx.leaveType.create.mock.calls[0][0].data).toMatchObject({
+      carryForwardDays: 0,
+      prorateFirstYear: false,
+      appliesToEmployeeTypes: [],
+    });
+  });
+
+  it('refuses carry-forward or pro-rating without an allowance (400)', async () => {
+    const { service, tx } = setup();
+    await expect(
+      service.createType(OWNER, {
+        name: 'Casual',
+        paid: true,
+        carryForwardDays: 2,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.createType(OWNER, {
+        name: 'Casual',
+        paid: true,
+        prorateFirstYear: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.leaveType.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a carry-forward over the allowance (400)', async () => {
+    const { service, tx } = setup();
+    await expect(
+      service.createType(OWNER, {
+        name: 'Casual',
+        paid: true,
+        yearlyAllowanceDays: 5,
+        carryForwardDays: 6,
+      }),
+    ).rejects.toThrow(
+      'Carry-forward can not be more than the yearly allowance.',
+    );
+    expect(tx.leaveType.create).not.toHaveBeenCalled();
+  });
+
+  it('drops carry-forward and pro-rating with the allowance, and refuses setting them without one', async () => {
+    const withExtras = {
+      ...casual,
+      carryForwardDays: 4,
+      prorateFirstYear: true,
+    };
+    const { service, tx } = setup({ type: withExtras });
+    await service.updateType(OWNER, TYPE, { yearlyAllowanceDays: null });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      yearlyAllowanceDays: null,
+      carryForwardDays: 0,
+      prorateFirstYear: false,
+    });
+    const second = setup({ type: withExtras });
+    await expect(
+      second.service.updateType(OWNER, TYPE, {
+        yearlyAllowanceDays: null,
+        carryForwardDays: 2,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('refuses lowering the allowance under the carry-forward (400)', async () => {
+    const { service, tx } = setup({ type: { ...casual, carryForwardDays: 8 } });
+    await expect(
+      service.updateType(OWNER, TYPE, { yearlyAllowanceDays: 5 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+  });
+
+  it('logs a change of the extras and only that', async () => {
+    const { service, tx } = setup({ type: casual });
+    await service.updateType(OWNER, TYPE, {
+      carryForwardDays: 3,
+      appliesToEmployeeTypes: ['INTERN'],
+    });
+    const data = tx.leavePolicyChange.create.mock.calls[0][0].data;
+    expect(data.fromValue).toMatchObject({
+      carryForwardDays: 0,
+      appliesToEmployeeTypes: [],
+    });
+    expect(data.toValue).toMatchObject({
+      carryForwardDays: 3,
+      appliesToEmployeeTypes: ['INTERN'],
+    });
+  });
+
   it('answers 404 for an unknown type', async () => {
     const { service } = setup({ type: null });
     await expect(
@@ -191,7 +318,12 @@ describe('LeavePolicyService leave types', () => {
 
   it('lists leave types with pagination and optional active/q filters', async () => {
     const { service, prisma } = setup();
-    const res = await service.listTypes({ page: 1, pageSize: 20, active: true, q: 'Cas' });
+    const res = await service.listTypes({
+      page: 1,
+      pageSize: 20,
+      active: true,
+      q: 'Cas',
+    });
     expect(res.total).toBe(1);
     expect(res.items).toHaveLength(1);
     expect(prisma.leaveType.findMany).toHaveBeenCalledWith(
@@ -230,11 +362,20 @@ describe('LeavePolicyService holidays', () => {
   it('lists holidays filtered by year and query', async () => {
     const { service, prisma } = setup();
     prisma.holiday.findMany = vi.fn().mockResolvedValue([
-      { id: 'h1', date: new Date('2026-01-26T00:00:00Z'), name: 'Republic Day' },
+      {
+        id: 'h1',
+        date: new Date('2026-01-26T00:00:00Z'),
+        name: 'Republic Day',
+      },
     ]);
     prisma.holiday.count = vi.fn().mockResolvedValue(1);
 
-    const res = await service.listHolidays({ page: 1, pageSize: 20, year: 2026, q: 'Republic' });
+    const res = await service.listHolidays({
+      page: 1,
+      pageSize: 20,
+      year: 2026,
+      q: 'Republic',
+    });
     expect(res.total).toBe(1);
     expect(res.items[0]).toEqual({
       id: 'h1',
@@ -354,12 +495,277 @@ describe('LeavePolicyService rules and holiday calendar exceptions', () => {
   it('rules uses tx client when provided', async () => {
     const { service } = setup();
     const customTx = {
-      leavePolicy: { findFirst: vi.fn().mockResolvedValue({ weeklyOffDays: [0] }) },
+      leavePolicy: {
+        findFirst: vi.fn().mockResolvedValue({ weeklyOffDays: [0] }),
+      },
       holiday: { findMany: vi.fn().mockResolvedValue([]) },
     };
-    const rules = await service.rules('2026-12-01', '2026-12-31', customTx as never);
+    const rules = await service.rules(
+      '2026-12-01',
+      '2026-12-31',
+      customTx as never,
+    );
     expect(customTx.leavePolicy.findFirst).toHaveBeenCalled();
     expect(customTx.holiday.findMany).toHaveBeenCalled();
     expect(rules.weeklyOffs).toEqual([0]);
+  });
+});
+
+describe('LeavePolicyService change log (T-762)', () => {
+  const row = (over: Record<string, unknown>) => ({
+    id: 'c1',
+    subject: 'LEAVE_TYPE',
+    label: 'Casual',
+    fromValue: null,
+    toValue: null,
+    changedBy: { id: OWNER.id, name: 'Deepa', role: 'BOSS' },
+    createdAt: new Date('2026-10-17T05:00:00Z'),
+    ...over,
+  });
+
+  it('lists the changes newest first, each with its action and what moved', async () => {
+    const { service, prisma } = setup({
+      changes: [
+        row({
+          id: 'c2',
+          fromValue: {
+            name: 'Casual',
+            paid: true,
+            yearlyAllowanceDays: 10,
+            active: true,
+          },
+          toValue: {
+            name: 'Casual',
+            paid: true,
+            yearlyAllowanceDays: 12,
+            active: true,
+          },
+        }),
+        row({
+          id: 'c1',
+          subject: 'HOLIDAY',
+          label: '1 Jan 2040: New Year',
+          toValue: { date: '2040-01-01', name: 'New Year' },
+        }),
+      ],
+    });
+    const page = await service.changes({ page: 1, pageSize: 20 });
+    expect(page).toMatchObject({ total: 2, page: 1, pageSize: 20 });
+    expect(page.items).toEqual([
+      {
+        id: 'c2',
+        subject: 'LEAVE_TYPE',
+        action: 'UPDATED',
+        label: 'Casual',
+        details: ['Yearly allowance changed from 10 days to 12 days'],
+        changedBy: { id: OWNER.id, name: 'Deepa', role: 'BOSS' },
+        createdAt: '2026-10-17T05:00:00.000Z',
+      },
+      expect.objectContaining({
+        id: 'c1',
+        subject: 'HOLIDAY',
+        action: 'CREATED',
+        details: [],
+      }),
+    ]);
+    expect(prisma.leavePolicyChange.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {},
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
+    );
+  });
+
+  it('keeps one subject when asked and reads a removal as DELETED', async () => {
+    const { service, prisma } = setup({
+      changes: [
+        row({
+          subject: 'HOLIDAY',
+          fromValue: { date: '2040-01-01', name: 'New Year' },
+        }),
+      ],
+    });
+    const page = await service.changes({
+      page: 1,
+      pageSize: 20,
+      subject: 'HOLIDAY',
+    });
+    expect(page.items[0].action).toBe('DELETED');
+    expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
+      where: { subject: 'HOLIDAY' },
+    });
+  });
+});
+
+describe('LeavePolicyService lists and edge edits (T-762)', () => {
+  it('lists every type when no filter is given', async () => {
+    const { service, prisma } = setup();
+    await service.listTypes({ page: 2, pageSize: 5 });
+    expect(prisma.leaveType.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: {}, skip: 5, take: 5 }),
+    );
+    expect(prisma.leaveType.count).toHaveBeenCalledWith({ where: {} });
+  });
+
+  it('lists holidays of one year, narrowed by name', async () => {
+    const { service, prisma } = setup();
+    await service.listHolidays({ page: 1, pageSize: 20, year: 2040, q: 'new' });
+    const where = prisma.holiday.findMany.mock.calls[0][0].where;
+    expect(where.name).toEqual({ contains: 'new', mode: 'insensitive' });
+    expect(where.date.gte.toISOString()).toBe('2040-01-01T00:00:00.000Z');
+    expect(where.date.lte.toISOString()).toBe('2040-12-31T00:00:00.000Z');
+  });
+
+  it('lists every holiday when no year is given', async () => {
+    const { service, prisma } = setup();
+    await service.listHolidays({ page: 1, pageSize: 20 });
+    expect(prisma.holiday.findMany.mock.calls[0][0].where).toEqual({});
+  });
+
+  it('stores the first weekly-off set even when it equals the Sunday default, with no log row', async () => {
+    const { service, tx } = setup({ policy: null });
+    await service.setWeeklyOffs(OWNER, [0]);
+    expect(tx.leavePolicy.upsert).toHaveBeenCalledTimes(1);
+    expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when an edit only reorders the employee types it already has', async () => {
+    const { service, tx } = setup({
+      type: { ...casual, appliesToEmployeeTypes: ['FULL_TIME', 'INTERN'] },
+    });
+    await service.updateType(OWNER, TYPE, {
+      appliesToEmployeeTypes: ['INTERN', 'FULL_TIME'],
+    });
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+    expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+
+  it('turns carry-forward and pro-rating on and off on a type that has an allowance', async () => {
+    const { service, tx } = setup({ type: casual });
+    await service.updateType(OWNER, TYPE, {
+      carryForwardDays: 10,
+      prorateFirstYear: true,
+    });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      yearlyAllowanceDays: 10,
+      carryForwardDays: 10,
+      prorateFirstYear: true,
+    });
+    const off = setup({
+      type: { ...casual, carryForwardDays: 10, prorateFirstYear: true },
+    });
+    await off.service.updateType(OWNER, TYPE, {
+      carryForwardDays: 0,
+      prorateFirstYear: false,
+    });
+    expect(off.tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      carryForwardDays: 0,
+      prorateFirstYear: false,
+    });
+  });
+
+  it('keeps an old type as it is when an edit names only its use', async () => {
+    const { service, tx } = setup({
+      type: { ...casual, carryForwardDays: 3, prorateFirstYear: true },
+    });
+    await service.updateType(OWNER, TYPE, { active: false });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      carryForwardDays: 3,
+      prorateFirstYear: true,
+      active: false,
+    });
+  });
+
+  it('refuses a carry-forward over the allowance in one edit (400)', async () => {
+    const { service, tx } = setup({ type: casual });
+    await expect(
+      service.updateType(OWNER, TYPE, { carryForwardDays: 11 }),
+    ).rejects.toThrow(
+      'Carry-forward can not be more than the yearly allowance.',
+    );
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses an allowance on an unpaid type that also carries (400), writing nothing', async () => {
+    const { service, tx } = setup({ type: casual });
+    await expect(
+      service.updateType(OWNER, TYPE, { paid: false, yearlyAllowanceDays: 5 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('LeavePolicyService null clears and the log search (T-762)', () => {
+  const loaded = {
+    ...casual,
+    carryForwardDays: 4,
+    prorateFirstYear: true,
+    appliesToEmployeeTypes: ['INTERN'] as EmployeeType[],
+  };
+
+  it.each([
+    ['carry-forward', { carryForwardDays: null }, { carryForwardDays: 0 }],
+    ['pro-rating', { prorateFirstYear: null }, { prorateFirstYear: false }],
+    [
+      'employee types',
+      { appliesToEmployeeTypes: null },
+      { appliesToEmployeeTypes: [] },
+    ],
+  ])(
+    'clears %s with null instead of ignoring it',
+    async (_what, dto, written) => {
+      const { service, tx } = setup({ type: loaded });
+      await service.updateType(OWNER, TYPE, dto as never);
+      expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject(written);
+      expect(tx.leavePolicyChange.create).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps what a field left out already had', async () => {
+    const { service, tx } = setup({ type: loaded });
+    await service.updateType(OWNER, TYPE, { name: 'Casual 2' });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      carryForwardDays: 4,
+      prorateFirstYear: true,
+      appliesToEmployeeTypes: ['INTERN'],
+    });
+  });
+
+  it('writes nothing when null clears what was already clear', async () => {
+    const { service, tx } = setup({ type: casual });
+    await service.updateType(OWNER, TYPE, {
+      carryForwardDays: null,
+      prorateFirstYear: null,
+      appliesToEmployeeTypes: null,
+    } as never);
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+  });
+
+  it('searches the change log by label, ignoring case, with its subject', async () => {
+    const { service, prisma } = setup();
+    await service.changes({
+      page: 1,
+      pageSize: 20,
+      q: 'casual',
+      subject: 'LEAVE_TYPE',
+    });
+    expect(prisma.leavePolicyChange.findMany.mock.calls[0][0].where).toEqual({
+      subject: 'LEAVE_TYPE',
+      label: { contains: 'casual', mode: 'insensitive' },
+    });
+    expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
+      where: {
+        subject: 'LEAVE_TYPE',
+        label: { contains: 'casual', mode: 'insensitive' },
+      },
+    });
+  });
+
+  it('takes the exclusive type lock for every type edit', async () => {
+    const { service, tx } = setup({ type: casual });
+    await service.updateType(OWNER, TYPE, { active: false });
+    expect(String(tx.$executeRaw.mock.calls[0][0])).toContain(
+      'pg_advisory_xact_lock(hashtext',
+    );
   });
 });

@@ -51,5 +51,25 @@ export const WEEKDAY_LABEL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thurs
 /** The weekly off until the Owner sets one (T-419, D-078): Sunday. */
 export const DEFAULT_WEEKLY_OFF_DAYS: readonly number[] = [0];
 
+/** What a leave policy change is about (T-419, T-762). The API's Prisma enum `LeavePolicySubject` uses this list. */
+export const LEAVE_POLICY_SUBJECTS = ["LEAVE_TYPE", "HOLIDAY", "WEEKLY_OFF"] as const;
+export type LeavePolicySubject = (typeof LEAVE_POLICY_SUBJECTS)[number];
+
+export const LEAVE_POLICY_SUBJECT_LABEL: Record<LeavePolicySubject, string> = {
+  LEAVE_TYPE: "Leave types",
+  HOLIDAY: "Holidays",
+  WEEKLY_OFF: "Weekly offs",
+};
+
+/** What a leave policy change did (T-762, D-087): derived from the audit row, not stored (no old value = added, no new value = removed). */
+export const LEAVE_POLICY_ACTIONS = ["CREATED", "UPDATED", "DELETED"] as const;
+export type LeavePolicyAction = (typeof LEAVE_POLICY_ACTIONS)[number];
+
+export const LEAVE_POLICY_ACTION_LABEL: Record<LeavePolicyAction, string> = {
+  CREATED: "Added",
+  UPDATED: "Changed",
+  DELETED: "Removed",
+};
+
 /** Longest leave type name and holiday name, in characters. */
 export const MAX_LEAVE_NAME_LENGTH = 60;

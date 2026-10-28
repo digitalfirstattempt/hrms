@@ -1,8 +1,15 @@
-import { MAX_LEAVE_NAME_LENGTH } from '@fa/shared';
+import {
+  EMPLOYEE_TYPES,
+  MAX_LEAVE_NAME_LENGTH,
+  type EmployeeType,
+} from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayUnique,
+  IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -16,6 +23,11 @@ import { trim } from '../../common/text.js';
 
 const NAME = 'Enter a name for the leave type.';
 const ALLOWANCE = 'The yearly allowance is a whole number of days, 1 to 366.';
+const CARRY = 'Carry-forward is a whole number of days, 0 to 366.';
+const PRORATE = 'Say whether the first year is pro-rated.';
+const TYPES_LIST = 'Employee types must be a list.';
+const TYPES_EACH = 'List each employee type once.';
+const TYPES_VALID = 'Choose valid employee types.';
 
 /**
  * `POST /leave-policy/types`: a new leave type, in use at once. Only a paid type has an allowance;
@@ -45,6 +57,38 @@ export class CreateLeaveTypeDto {
   @Min(1, { message: ALLOWANCE })
   @Max(366, { message: ALLOWANCE })
   yearlyAllowanceDays?: number | null;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 366,
+    description:
+      'Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087).',
+  })
+  @IsOptional()
+  @IsInt({ message: CARRY })
+  @Min(0, { message: CARRY })
+  @Max(366, { message: CARRY })
+  carryForwardDays?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'A person who joined this year gets the allowance by the months left. Needs an allowance.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: PRORATE })
+  prorateFirstYear?: boolean;
+
+  @ApiPropertyOptional({
+    enum: EMPLOYEE_TYPES,
+    isArray: true,
+    description:
+      'Only these employee types may ask for it. Empty for every type.',
+  })
+  @IsOptional()
+  @IsArray({ message: TYPES_LIST })
+  @ArrayUnique({ message: TYPES_EACH })
+  @IsIn(EMPLOYEE_TYPES, { each: true, message: TYPES_VALID })
+  appliesToEmployeeTypes?: EmployeeType[];
 }
 
 /** `PATCH /leave-policy/types/:id`: any of the fields; `yearlyAllowanceDays: null` removes the cap. */
@@ -73,6 +117,38 @@ export class UpdateLeaveTypeDto {
   @Min(1, { message: ALLOWANCE })
   @Max(366, { message: ALLOWANCE })
   yearlyAllowanceDays?: number | null;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 366,
+    description:
+      'Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087).',
+  })
+  @IsOptional()
+  @IsInt({ message: CARRY })
+  @Min(0, { message: CARRY })
+  @Max(366, { message: CARRY })
+  carryForwardDays?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'A person who joined this year gets the allowance by the months left. Needs an allowance.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: PRORATE })
+  prorateFirstYear?: boolean;
+
+  @ApiPropertyOptional({
+    enum: EMPLOYEE_TYPES,
+    isArray: true,
+    description:
+      'Only these employee types may ask for it. Empty for every type.',
+  })
+  @IsOptional()
+  @IsArray({ message: TYPES_LIST })
+  @ArrayUnique({ message: TYPES_EACH })
+  @IsIn(EMPLOYEE_TYPES, { each: true, message: TYPES_VALID })
+  appliesToEmployeeTypes?: EmployeeType[];
 
   @ApiPropertyOptional({
     description: 'Off keeps old requests and hides it from new ones.',

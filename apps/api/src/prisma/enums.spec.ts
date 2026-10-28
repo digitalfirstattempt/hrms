@@ -22,6 +22,7 @@ import {
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
   ROLES,
+  LEAVE_POLICY_SUBJECTS,
   STAGES,
   TASK_KINDS,
   TASK_STATUSES,
@@ -44,6 +45,7 @@ import {
   DeductionKind,
   InvoiceStatus,
   LeadSource,
+  LeavePolicySubject,
   LeaveStatus,
   NotificationKind,
   PaymentFrequency,
@@ -85,6 +87,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['NotificationKind', NotificationKind, NOTIFICATION_KINDS],
     ['LeadSource', LeadSource, LEAD_SOURCES],
     ['DeductionKind', DeductionKind, DEDUCTION_KINDS],
+    ['LeavePolicySubject', LeavePolicySubject, LEAVE_POLICY_SUBJECTS],
     ['ShiftChangeAction', ShiftChangeAction, SHIFT_CHANGE_ACTIONS],
     ['EarningKind', EarningKind, EARNING_KINDS],
     [

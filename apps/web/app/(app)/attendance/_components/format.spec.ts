@@ -50,5 +50,7 @@ describe("attendance format", () => {
     expect(balanceLabel({ year: 2026, allowanceDays: null, remainingDays: null, leaveType: { paid: true } })).toBe("No yearly limit.");
     expect(balanceLabel({ year: 2026, allowanceDays: null, remainingDays: null, leaveType: { paid: false } })).toBe("Unpaid leave, no yearly limit.");
     expect(balanceLabel({ year: 2026, allowanceDays: 12, remainingDays: 7, leaveType: { paid: true } })).toBe("7 of 12 days left in 2026.");
+    expect(balanceLabel({ year: 2026, allowanceDays: 15, remainingDays: 12.5, carriedDays: 3, leaveType: { paid: true } })).toBe("12.5 of 15 days left in 2026 (3 days carried over from 2025).");
+    expect(balanceLabel({ year: 2026, allowanceDays: 12, remainingDays: 7, carriedDays: 0, leaveType: { paid: true } })).toBe("7 of 12 days left in 2026.");
   });
 });

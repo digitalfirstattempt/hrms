@@ -1490,6 +1490,14 @@ model LeaveType {
   paid                Boolean  @default(true)
   /// Days a person may take per India calendar year; null = no cap. CHECK: null, or 1 to 366 on a paid type.
   yearlyAllowanceDays Int?
+  /// Unused days of the previous year that add to this year's allowance, at most this many (T-762, D-087). 0 = none.
+  /// CHECK: 0 to the allowance, so only a type with an allowance may carry forward.
+  carryForwardDays    Int      @default(0)
+  /// A person who joined this year gets the allowance by the months left in it, not all of it (T-762, D-087).
+  /// CHECK: only on a type with an allowance.
+  prorateFirstYear    Boolean  @default(false)
+  /// Only people of one of these employee types may ask for it; empty = every type (T-762, D-087).
+  appliesToEmployeeTypes EmployeeType[] @default([])
   active              Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt

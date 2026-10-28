@@ -5,7 +5,8 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     root: "./",
-    include: ["**/*.spec.ts"],
+    // Component specs (`.spec.tsx`) opt into jsdom with a `@vitest-environment jsdom` docblock (T-762).
+    include: ["**/*.spec.{ts,tsx}"],
     exclude: ["node_modules/**", ".next/**"],
   },
 });

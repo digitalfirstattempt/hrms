@@ -61,9 +61,10 @@ export function halfNote(leave: { startDate: string; endDate: string; startHalf:
 }
 
 /** What is left of a leave type for the year, in the leave form: "6 of 10 days left in 2026", or that it has no limit. */
-export function balanceLabel(balance: { year: number; allowanceDays: number | null; remainingDays: number | null; leaveType: { paid: boolean } }) {
+export function balanceLabel(balance: { year: number; allowanceDays: number | null; remainingDays: number | null; carriedDays?: number; leaveType: { paid: boolean } }) {
   if (balance.allowanceDays === null || balance.remainingDays === null) {
     return balance.leaveType.paid ? "No yearly limit." : "Unpaid leave, no yearly limit.";
   }
-  return `${balance.remainingDays} of ${formatLeaveDays(balance.allowanceDays)} left in ${balance.year}.`;
+  const carried = balance.carriedDays ? ` (${formatLeaveDays(balance.carriedDays)} carried over from ${balance.year - 1})` : "";
+  return `${balance.remainingDays} of ${formatLeaveDays(balance.allowanceDays)} left in ${balance.year}${carried}.`;
 }

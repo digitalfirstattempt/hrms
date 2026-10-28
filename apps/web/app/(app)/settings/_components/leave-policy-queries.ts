@@ -8,6 +8,7 @@ export type Holiday = components["schemas"]["HolidayResponse"];
 export type WeeklyOffs = components["schemas"]["WeeklyOffsResponse"];
 export type CreateLeaveTypeBody = components["schemas"]["CreateLeaveTypeDto"];
 export type UpdateLeaveTypeBody = components["schemas"]["UpdateLeaveTypeDto"];
+export type LeavePolicyChange = components["schemas"]["LeavePolicyChangeResponse"];
 export type HolidayParams = NonNullable<operations["LeavePolicyController_listHolidays"]["parameters"]["query"]>;
 
 /** Every key of the leave policy panel starts with this, so one invalidation refreshes all three lists. */
@@ -70,5 +71,14 @@ export function useSetWeeklyOffs() {
   return useMutation({
     mutationFn: (days: number[]) => unwrap(api.PUT("/leave-policy/weekly-offs", { body: { days } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [LEAVE_POLICY] }),
+  });
+}
+
+/** One page of the change log (`GET /leave-policy/changes`, Owner only), newest first; `subject` keeps one kind. */
+export function useLeavePolicyChanges(subject: LeavePolicyChange["subject"] | undefined, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [LEAVE_POLICY, "changes", subject ?? "all", page, pageSize],
+    queryFn: () => unwrap(api.GET("/leave-policy/changes", { params: { query: { subject, page, pageSize } } })),
+    placeholderData: keepPreviousData,
   });
 }
