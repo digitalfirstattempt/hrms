@@ -1,3 +1,4 @@
+import { ASSISTANT_ROLES } from "./assistant.js";
 import { SALARY_ROLES } from "./employees.js";
 import { JOINING_READ_ROLES } from "./joinings.js";
 import { MANAGEMENT_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
@@ -88,7 +89,7 @@ export const NAV: NavSection[] = [
     title: "Insights",
     items: [
       { slug: "reports", title: "Reports", icon: "BarChart3", purpose: "Recruitment performance and finance reports you can filter and export.", roles: LEADERSHIP_TL_ACCOUNTS },
-      { slug: "ai", title: "AI assistant", icon: "Sparkles", purpose: "Ask questions about your data, match candidates and draft messages.", roles: LEADERSHIP_TL },
+      { slug: "ai", title: "AI assistant", icon: "Sparkles", purpose: "Ask questions about your data, match candidates and draft messages.", roles: [...ASSISTANT_ROLES] },
     ],
   },
 ];

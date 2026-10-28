@@ -1,0 +1,56 @@
+import Anthropic from '@anthropic-ai/sdk';
+import type { Provider } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+export const ASSISTANT_MODEL = 'ASSISTANT_MODEL';
+
+/** The one model the assistant talks to (D-084). Changing it is a decision, not a setting. */
+const MODEL = 'claude-opus-5-5';
+const MAX_OUTPUT_TOKENS = 16_000;
+const REQUEST_TIMEOUT_MS = 60_000;
+
+export type AssistantRequest = {
+  system: string;
+  messages: Anthropic.MessageParam[];
+  tools: Anthropic.Tool[];
+};
+
+/**
+ * What the assistant needs from a model: whether a key is set, and one request. A fixed value in
+ * the e2e specs (`bootApp({ overrides })`), so no test calls the provider.
+ */
+export type AssistantModel = {
+  enabled: boolean;
+  create(request: AssistantRequest): Promise<Anthropic.Message>;
+};
+
+/**
+ * `ANTHROPIC_API_KEY` is read with `getOrThrow` like every deployment value, but an empty value is
+ * allowed and means "not set up": the assistant answers 503 with a sentence and nothing is sent
+ * to the provider (D-084). The API itself never fails to start because of it.
+ */
+export const assistantModelProvider: Provider = {
+  provide: ASSISTANT_MODEL,
+  inject: [ConfigService],
+  useFactory: (config: ConfigService): AssistantModel => {
+    const apiKey = config.getOrThrow<string>('ANTHROPIC_API_KEY').trim();
+    if (apiKey === '') {
+      return {
+        enabled: false,
+        create: () =>
+          Promise.reject(new Error('ANTHROPIC_API_KEY is not set.')),
+      };
+    }
+    const client = new Anthropic({ apiKey, timeout: REQUEST_TIMEOUT_MS });
+    return {
+      enabled: true,
+      create: (request) =>
+        client.messages.create({
+          model: MODEL,
+          max_tokens: MAX_OUTPUT_TOKENS,
+          output_config: { effort: 'low' },
+          ...request,
+        }),
+    };
+  },
+};

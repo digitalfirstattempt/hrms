@@ -18,9 +18,21 @@ import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import type { ReportResponse } from './dto/report.response.js';
 import { reportCsv } from './report-csv.js';
 import { REPORTS, type ReportFilters } from './report-defs.js';
-import type { Caller } from './report-metrics.js';
+import {
+  pipelineMetrics,
+  successPercent,
+  type Caller,
+  type Metrics,
+} from './report-metrics.js';
 
 export type ReportExport = { fileName: string; csv: string };
+
+/** The four pipeline counts and the success rate over a window, for everything the caller may see. */
+export type PipelineSummary = Metrics & {
+  from: string;
+  to: string;
+  successPercent: number | null;
+};
 
 /**
  * The standard reports (T-602, D-046). Every number is counted here, in one repeatable-read
@@ -96,6 +108,39 @@ export class ReportsService {
     };
   }
 
+  /**
+   * The pipeline counts of the whole caller's scope over a window, with the numbers and rules of
+   * the reports and the dashboard (T-603). The window defaults like a report's: this month so far.
+   */
+  async summary(
+    user: Caller,
+    query: { from?: string; to?: string },
+    now = new Date(),
+  ): Promise<PipelineSummary> {
+    const { from, to } = this.window(query, now);
+    const metrics = await this.prisma.$transaction(
+      (db) => pipelineMetrics(db, user, { from, to }, {}),
+      READ_TRANSACTION,
+    );
+    return { from, to, ...metrics, successPercent: successPercent(metrics) };
+  }
+
+  /** The window of a report: this month so far when `from` or `to` is left out. */
+  private window(
+    query: { from?: string; to?: string },
+    now: Date,
+  ): { from: string; to: string } {
+    const today = indiaDay(now);
+    const from = query.from ?? monthStartOf(today);
+    const to = query.to ?? today;
+    if (from > to) {
+      throw new BadRequestException(
+        'The from date must be on or before the to date.',
+      );
+    }
+    return { from, to };
+  }
+
   /** Checks the role and the filters; fills the window with this month so far when it is left out. */
   private filters(
     user: Caller,
@@ -106,14 +151,7 @@ export class ReportsService {
     if (!canOpenReport(user.role, kind)) {
       throw new ForbiddenException('You do not have permission to do this.');
     }
-    const today = indiaDay(now);
-    const from = query.from ?? monthStartOf(today);
-    const to = query.to ?? today;
-    if (from > to) {
-      throw new BadRequestException(
-        'The from date must be on or before the to date.',
-      );
-    }
+    const { from, to } = this.window(query, now);
     const status = query.status || undefined;
     if (status !== undefined) {
       const allowed = REPORT_STATUS_FILTER[kind];

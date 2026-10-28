@@ -1,5 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AssistantModule } from './assistant/assistant.module.js';
 import { AnnouncementsModule } from './announcements/announcements.module.js';
 import { EarningComponentsModule } from './earning-components/earning-components.module.js';
 import { EmployerContributionComponentsModule } from './employer-contribution-components/employer-contribution-components.module.js';
@@ -76,6 +77,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     VendorPortalModule,
     ReportsModule,
     PerformanceModule,
+    AssistantModule,
   ],
 })
 export class AppModule implements NestModule {
