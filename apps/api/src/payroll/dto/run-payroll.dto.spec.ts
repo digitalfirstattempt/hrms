@@ -52,6 +52,43 @@ describe('RunPayrollDto (T-506)', () => {
     expect(errors.map((e) => e.property)).toEqual(['week']);
   });
 
+  it.each(['month', 'week'])(
+    'rejects %s: null (it must never reach the service)',
+    async (field) => {
+      const { errors } = await check({ [field]: null });
+      expect(errors.map((e) => e.property)).toEqual([field]);
+    },
+  );
+
+  it('rejects a null beside a valid other field, so the controller never sees null', async () => {
+    expect(
+      (await check({ month: '2026-10', week: null })).errors.map(
+        (e) => e.property,
+      ),
+    ).toEqual(['week']);
+    expect(
+      (await check({ month: null, week: '2026-10-05' })).errors.map(
+        (e) => e.property,
+      ),
+    ).toEqual(['month']);
+  });
+
+  it.each(['0000-01-03', '0000-12-28'])(
+    'rejects the week %j: the database has no year 0000',
+    async (week) => {
+      const { errors } = await check({ week });
+      expect(errors.map((e) => e.property)).toEqual(['week']);
+      expect(errors[0].constraints).toHaveProperty('matches');
+    },
+  );
+
+  it.each(['1999-01-04', '9999-12-27'])(
+    'still accepts the real date %j',
+    async (week) => {
+      expect((await check({ week })).errors).toEqual([]);
+    },
+  );
+
   it('rejects a week that is not a string', async () => {
     const { errors } = await check({ week: 20261005 });
     expect(errors.map((e) => e.property)).toEqual(['week']);

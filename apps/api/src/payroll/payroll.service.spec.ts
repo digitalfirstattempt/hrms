@@ -290,6 +290,78 @@ describe('PayrollService', () => {
     });
   });
 
+  describe('weekly payslips in the responses (T-506)', () => {
+    const weeklyRow = {
+      ...row,
+      month: new Date('2026-12-01T00:00:00.000Z'),
+      weekStart: new Date('2026-12-28T00:00:00.000Z'),
+      user: { ...row.user, paymentFrequency: 'WEEKLY' },
+    };
+
+    it('shows the Monday as a date and the month it is filed under, with net = gross', async () => {
+      prisma.payslip.findMany.mockResolvedValue([weeklyRow]);
+      const page = await service.list(as('ACCOUNTS'), {
+        page: 1,
+        pageSize: 20,
+      });
+      expect(page.items[0]).toMatchObject({
+        month: '2026-12',
+        weekStart: '2026-12-28',
+        grossPaise: 3_500_000,
+        netPaise: 3_500_000,
+        employee: { paymentFrequency: 'WEEKLY' },
+      });
+    });
+
+    it('shows a weekly payslip to its owner in self-service, and a monthly one with no week', async () => {
+      prisma.payslip.findMany.mockResolvedValue([weeklyRow, row]);
+      const page = await service.listOwn(as('RECRUITER'), {
+        page: 1,
+        pageSize: 20,
+      });
+      expect(page.items.map((i) => i.weekStart)).toEqual(['2026-12-28', null]);
+    });
+
+    it('reads one by id with its week, in scope', async () => {
+      prisma.payslip.findFirst.mockResolvedValue(weeklyRow);
+      expect(await service.findOne(as('BOSS'), SLIP)).toMatchObject({
+        weekStart: '2026-12-28',
+      });
+      expect(prisma.payslip.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({ weekStart: true }),
+        }),
+      );
+    });
+
+    it('answers a void with the week of the voided payslip', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({ archivedAt: null });
+      prisma.payslipVoid.findUniqueOrThrow.mockResolvedValue({
+        ...voidRow,
+        payslip: {
+          ...voidRow.payslip,
+          month: new Date('2026-12-01T00:00:00.000Z'),
+          weekStart: new Date('2026-12-28T00:00:00.000Z'),
+        },
+      });
+      expect(
+        await service.void(as('ACCOUNTS'), SLIP, 'Wrong week.'),
+      ).toMatchObject({
+        month: '2026-12',
+        weekStart: '2026-12-28',
+      });
+      expect(prisma.payslipVoid.findUniqueOrThrow).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            payslip: {
+              select: expect.objectContaining({ weekStart: true }),
+            },
+          }),
+        }),
+      );
+    });
+  });
+
   describe('self-service (T-508)', () => {
     it("lists only the caller's own payslips in force when the setting is on", async () => {
       await service.listOwn(as('RECRUITER'), { page: 1, pageSize: 20 });
@@ -1611,6 +1683,89 @@ describe('PayrollService', () => {
           new Date('2026-10-11T19:00:00Z'),
         ),
       ).resolves.toBeDefined();
+    });
+
+    it('counts everyone as already generated, and costs nothing, when a racing run wrote every payslip first', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        weekly('a', 900_000),
+        weekly('b', 800_000),
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue([]);
+      const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
+      expect(result).toMatchObject({
+        created: 0,
+        alreadyGenerated: 2,
+        grossPaise: 0,
+        agencyCostPaise: 0,
+        missingSalary: 0,
+      });
+      // Nothing was written, so no void is linked either.
+      expect(prisma.payslipVoid.update).not.toHaveBeenCalled();
+    });
+
+    it('does not link a void that already has its replacement', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        weekly('a', 900_000, slip(CREATED, { id: 'v', replacementId: 'old' })),
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
+      expect(result.created).toBe(1);
+      expect(prisma.payslipVoid.update).not.toHaveBeenCalled();
+    });
+
+    it('links only the void that is still open when a week was voided twice', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        weekly(
+          'a',
+          900_000,
+          slip(CREATED, { id: 'v1', replacementId: 'old' }),
+          slip(CREATED, { id: 'v2', replacementId: null }),
+        ),
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      await service.runWeekly(as('BOSS'), WEEK, NOW);
+      expect(prisma.payslipVoid.update).toHaveBeenCalledTimes(1);
+      expect(prisma.payslipVoid.update).toHaveBeenCalledWith({
+        where: { id: 'v2' },
+        data: { replacementId: 'slip-a' },
+      });
+    });
+
+    it('treats a negative salary as missing, like none or zero, and writes nothing for it', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        weekly('neg', -500),
+        weekly('none', null),
+      ]);
+      const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
+      expect(result).toMatchObject({ created: 0, missingSalary: 2 });
+      expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('takes the Monday of this week on the very minute India reaches it, not a minute before', async () => {
+      // Sunday 18:30 UTC is Monday 00:00 in India.
+      await expect(
+        service.runWeekly(
+          as('BOSS'),
+          '2026-10-12',
+          new Date('2026-10-11T18:30:00Z'),
+        ),
+      ).resolves.toBeDefined();
+      await expect(
+        service.runWeekly(
+          as('BOSS'),
+          '2026-10-12',
+          new Date('2026-10-11T18:29:59Z'),
+        ),
+      ).rejects.toThrow(
+        "You can't run payroll for a week that hasn't started.",
+      );
+    });
+
+    it('takes a week that starts today when today is a Monday in India', async () => {
+      const mondayNoon = new Date('2026-10-12T06:30:00Z');
+      await expect(
+        service.runWeekly(as('BOSS'), '2026-10-12', mondayNoon),
+      ).resolves.toMatchObject({ weekStart: '2026-10-12' });
     });
 
     it('says why a non-Monday is refused', async () => {

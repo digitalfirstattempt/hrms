@@ -191,6 +191,12 @@ describe("mondayOf and isMonday (T-506)", () => {
     }
   });
 
+  it("is false for an empty or partial date, never a Monday by accident", () => {
+    expect(isMonday("")).toBe(false);
+    expect(isMonday("2026-10")).toBe(false);
+    expect(isMonday("not a date")).toBe(false);
+  });
+
   it("tells a Monday from any other day", () => {
     expect(isMonday("2026-10-05")).toBe(true);
     expect(isMonday("2026-10-06")).toBe(false);
