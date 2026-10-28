@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { currentMonthInIndia, formatBusinessDate, formatMonth, isMonday, mondayOf, todayInIndia } from "@/lib/datetime";
-import { formatPaise } from "@/lib/money";
-import { useRunPayroll, type PayrollRun } from "./queries";
+import { currentMonthInIndia, isMonday, mondayOf, todayInIndia } from "@/lib/datetime";
+import { useRunPayroll } from "./queries";
+import { canRun, runSummary } from "./run-payroll";
 
 /** "Run payroll" (T-504): writes a month's payslips from each monthly employee's salary (D-027), or a week's from each weekly employee's (T-506, D-093). */
 export function RunPayrollDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenChange: (open: boolean) => void; onDone: (month: string) => void }) {
@@ -36,22 +36,6 @@ export function RunPayrollDialog({ open, onOpenChange, onDone }: { open: boolean
   );
 }
 
-/** The toast after a run: what was written, and who still needs a salary. */
-function summary(result: PayrollRun) {
-  const period = result.weekStart ? `the week of ${formatBusinessDate(result.weekStart)}` : formatMonth(result.month);
-  const created = result.created === 1 ? "1 payslip" : `${result.created} payslips`;
-  const parts = [result.created > 0 ? `Wrote ${created} for ${period}.` : `No new payslips for ${period}.`];
-  if (result.created > 0 && result.employerContributionsPaise > 0) parts.push(`Cost to the agency: ${formatPaise(result.agencyCostPaise)} (pay plus employer contributions).`);
-  if (result.alreadyGenerated > 0) parts.push(`${result.alreadyGenerated} already had one.`);
-  if (result.missingSalary > 0) parts.push(`${result.missingSalary} without a salary were skipped.`);
-  if (result.negativeNet > 0) {
-    const names = result.negativeNetPeople.join(", ");
-    const more = result.negativeNet > result.negativeNetPeople.length ? " and others" : "";
-    parts.push(`${result.negativeNet} skipped because their deductions are more than their pay and earnings (${names}${more}). Lower a deduction in Settings or raise their salary, then run again.`);
-  }
-  return parts.join(" ");
-}
-
 function RunForm({ onCancel, onDone }: { onCancel: () => void; onDone: (month: string) => void }) {
   const run = useRunPayroll();
   const latest = currentMonthInIndia();
@@ -59,13 +43,13 @@ function RunForm({ onCancel, onDone }: { onCancel: () => void; onDone: (month: s
   const [month, setMonth] = useState(latest);
   const today = todayInIndia();
   const [week, setWeek] = useState(mondayOf(today));
-  const ready = weekly ? isMonday(week) && week <= today : month !== "";
+  const ready = canRun({ weekly, month, week, today });
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     run.mutate(weekly ? { week } : { month }, {
       onSuccess: (result) => {
-        toast.success(summary(result));
+        toast.success(runSummary(result));
         onDone(result.month);
       },
     });
