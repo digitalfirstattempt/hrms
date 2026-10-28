@@ -256,6 +256,19 @@ describe("asking a question", () => {
 });
 
 describe("New chat", () => {
+  it("is off while a question runs, so its answer cannot put the cleared conversation back", () => {
+    world.pending = true;
+    show([{ role: "user", text: "asked" }]);
+    const button = world.elements.find((e) => e.props.children === "New chat");
+    expect(button?.props.disabled).toBe(true);
+  });
+
+  it("is on when nothing is running", () => {
+    show([{ role: "user", text: "asked" }]);
+    const button = world.elements.find((e) => e.props.children === "New chat");
+    expect(button?.props.disabled).toBe(false);
+  });
+
   it("clears the conversation and any error from the last question", () => {
     const r = show([{ role: "user", text: "hi" }]);
     const button = world.elements.find((e) => e.props.children === "New chat");

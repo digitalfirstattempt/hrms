@@ -1,0 +1,117 @@
+import type { Clock } from '../auth/login-throttle.js';
+import {
+  AssistantThrottle,
+  MAX_TRACKED_USERS,
+  QUESTIONS_PER_WINDOW,
+  QUESTION_WINDOW_MS,
+  TooManyQuestionsException,
+} from './assistant-throttle.js';
+
+function build() {
+  const time = { at: 5_000_000 };
+  const throttle = new AssistantThrottle({
+    now: () => time.at,
+  } as unknown as Clock);
+  /** Asks and finishes at once. */
+  const ask = (id: string) => throttle.reserve(id)();
+  return { time, throttle, ask };
+}
+
+describe('AssistantThrottle', () => {
+  it(`allows ${QUESTIONS_PER_WINDOW} questions in a window and refuses the next with the wait`, () => {
+    const { ask, throttle, time } = build();
+    for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) ask('u1');
+    time.at += 90_000;
+    let thrown: unknown;
+    try {
+      throttle.reserve('u1');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(TooManyQuestionsException);
+    // 10 minutes less the 90 seconds that have passed.
+    expect(thrown).toMatchObject({ retryAfterSeconds: 510 });
+    expect((thrown as Error).message).toBe(
+      'You have asked 20 questions in the last 10 minutes. Try again in 9 minutes.',
+    );
+  });
+
+  it('says "1 minute" in the singular', () => {
+    const { ask, throttle, time } = build();
+    for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) ask('u1');
+    time.at += QUESTION_WINDOW_MS - 30_000;
+    expect(() => throttle.reserve('u1')).toThrow(/Try again in 1 minute\./);
+  });
+
+  it('starts a new window once the old one is over', () => {
+    const { ask, throttle, time } = build();
+    for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) ask('u1');
+    time.at += QUESTION_WINDOW_MS;
+    expect(() => ask('u1')).not.toThrow();
+    // The new window counts from this question: 19 more fit, the 21st does not.
+    for (let i = 0; i < QUESTIONS_PER_WINDOW - 1; i++) ask('u1');
+    expect(() => throttle.reserve('u1')).toThrow(TooManyQuestionsException);
+  });
+
+  it('keeps people apart', () => {
+    const { ask, throttle } = build();
+    for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) ask('u1');
+    expect(() => ask('u2')).not.toThrow();
+    expect(throttle.trackedUsers).toBe(2);
+  });
+
+  it('allows one question at a time per person, with a short Retry-After', () => {
+    const { throttle } = build();
+    const free = throttle.reserve('u1');
+    let thrown: unknown;
+    try {
+      throttle.reserve('u1');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ retryAfterSeconds: 5 });
+    expect((thrown as Error).message).toMatch(/still being answered/);
+    // Another person is not held up by it.
+    expect(() => throttle.reserve('u2')).not.toThrow();
+    free();
+    expect(() => throttle.reserve('u1')).not.toThrow();
+  });
+
+  it('does not count a question it refused because one was running', () => {
+    const { throttle } = build();
+    const free = throttle.reserve('u1');
+    for (let i = 0; i < 50; i++) expect(() => throttle.reserve('u1')).toThrow();
+    free();
+    // One counted so far: 19 more fit.
+    for (let i = 0; i < QUESTIONS_PER_WINDOW - 1; i++) throttle.reserve('u1')();
+    expect(() => throttle.reserve('u1')).toThrow(/20 questions/);
+  });
+
+  it('frees the slot once however often the release is called, and never frees a later question', () => {
+    const { throttle } = build();
+    const first = throttle.reserve('u1');
+    first();
+    const second = throttle.reserve('u1');
+    first();
+    expect(() => throttle.reserve('u1')).toThrow(/still being answered/);
+    second();
+  });
+
+  it('forgets expired windows, and keeps memory bounded', () => {
+    const { throttle, time } = build();
+    for (let i = 0; i < MAX_TRACKED_USERS + 5; i++) throttle.reserve(`u${i}`)();
+    expect(throttle.trackedUsers).toBe(MAX_TRACKED_USERS);
+    time.at += QUESTION_WINDOW_MS;
+    throttle.reserve('fresh')();
+    expect(throttle.trackedUsers).toBe(1);
+  });
+
+  it('drops the oldest person when full of live windows, so a new one still gets in', () => {
+    const { throttle } = build();
+    for (let i = 0; i < MAX_TRACKED_USERS; i++) throttle.reserve(`u${i}`)();
+    throttle.reserve('newcomer')();
+    expect(throttle.trackedUsers).toBe(MAX_TRACKED_USERS);
+    // u0 was dropped, so it starts afresh instead of being counted.
+    for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) throttle.reserve('u0')();
+  });
+});

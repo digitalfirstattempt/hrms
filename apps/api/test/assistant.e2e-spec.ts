@@ -17,6 +17,7 @@ import {
   MAX_ROUNDS,
   NOT_SET_UP,
 } from './../src/assistant/assistant.service.js';
+import { AssistantThrottle } from './../src/assistant/assistant-throttle.js';
 import { toDbDate, indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
@@ -220,7 +221,14 @@ describe('AI assistant (e2e, T-603)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp({
-      overrides: [{ provide: ASSISTANT_MODEL, useValue: model }],
+      overrides: [
+        { provide: ASSISTANT_MODEL, useValue: model },
+        // These specs ask more often than a person may; the limit has its own spec.
+        {
+          provide: AssistantThrottle,
+          useValue: { reserve: () => () => undefined },
+        },
+      ],
     }));
     fx = await fixture();
     // Two joinings this month and one 40 days ago in the Manager's client, one in the other Manager's.

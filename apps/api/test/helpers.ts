@@ -44,7 +44,7 @@ let hash: Promise<string> | undefined;
 export async function bootApp(
   options: {
     controllers?: Type<unknown>[];
-    overrides?: { provide: string; useValue: unknown }[];
+    overrides?: { provide: string | Type<unknown>; useValue: unknown }[];
   } = {},
 ): Promise<{ app: INestApplication; prisma: PrismaService }> {
   const builder = Test.createTestingModule({

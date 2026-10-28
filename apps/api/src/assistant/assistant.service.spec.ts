@@ -3,17 +3,29 @@ import {
   BadGatewayException,
   BadRequestException,
   ForbiddenException,
+  GatewayTimeoutException,
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Clock } from '../auth/login-throttle.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { MAX_ASSISTANT_MESSAGES } from '@fa/shared';
 import type { AssistantModel } from './assistant-model.js';
 import {
   AssistantService,
+  LOOKUP_CONCURRENCY,
+  MAX_CALLS_PER_REPLY,
   MAX_ROUNDS,
   NOT_SET_UP,
+  QUESTION_DEADLINE_MS,
   systemPrompt,
 } from './assistant.service.js';
+import {
+  AssistantThrottle,
+  QUESTIONS_PER_WINDOW,
+  QUESTION_WINDOW_MS,
+  TooManyQuestionsException,
+} from './assistant-throttle.js';
 import {
   ASSISTANT_TOOLS,
   AssistantTools,
@@ -69,21 +81,29 @@ describe('systemPrompt', () => {
 });
 
 describe('AssistantService', () => {
+  /** A clock the tests move by hand, for the throttle. */
+  const clock = { at: 1_000_000 };
   function build(
     create: AssistantModel['create'] = () => Promise.resolve(text('Hello.')),
     enabled = true,
   ) {
     const run = vi.fn<AssistantTools['run']>();
     const model = { enabled, create: vi.fn(create) };
-    const service = new AssistantService(model, {
-      run,
-    } as unknown as AssistantTools);
-    return { service, run, model };
+    const throttle = new AssistantThrottle({
+      now: () => clock.at,
+    } as unknown as Clock);
+    const service = new AssistantService(
+      model,
+      { run } as unknown as AssistantTools,
+      throttle,
+    );
+    return { service, run, model, throttle };
   }
 
   /** The errors the service logs, as one string each. */
   let logged: string[];
   beforeEach(() => {
+    clock.at = 1_000_000;
     logged = [];
     vi.spyOn(Logger.prototype, 'error').mockImplementation((...args) => {
       logged.push(args.map(String).join(' '));
@@ -336,27 +356,158 @@ describe('AssistantService', () => {
       expect(logged.join('\n')).toContain('run_report');
     });
 
-    it('logs a failure that is not an Error too', async () => {
+    it('logs a thrown string as "not an Error", never the string itself', async () => {
       const create = vi
         .fn<AssistantModel['create']>()
         .mockResolvedValueOnce(toolTurn(call('run_report')))
         .mockResolvedValueOnce(text('Sorry.'));
       const { service, run } = build(create);
-      run.mockRejectedValue('plain string');
+      run.mockRejectedValue('search for Deepa Secret 9876543210');
       await service.ask(user, ask('hi'));
-      expect(logged.join('\n')).toContain('plain string');
+      expect(logged.join('\n')).toContain('not an Error');
+      expect(logged.join('\n')).not.toContain('Deepa Secret');
     });
 
-    it('stops after MAX_ROUNDS model calls, however many lookups it keeps asking for', async () => {
+    it('logs a Prisma failure by name, code and stack frames, never its message', async () => {
+      const create = vi
+        .fn<AssistantModel['create']>()
+        .mockResolvedValueOnce(toolTurn(call('find_candidates')))
+        .mockResolvedValueOnce(text('Sorry.'));
+      const { service, run } = build(create);
+      const query =
+        'Invalid `prisma.candidate.findMany()` invocation: where: { education: { contains: "Deepa Secret 9876543210" } }';
+      run.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError(query, {
+          code: 'P2010',
+          clientVersion: 'test',
+        }),
+      );
+      await service.ask(user, ask('hi'));
+      const all = logged.join('\n');
+      expect(all).toContain('PrismaClientKnownRequestError P2010');
+      expect(all).toContain('find_candidates');
+      expect(all).toMatch(/\bat /);
+      for (const leaked of [
+        'Deepa Secret',
+        '9876543210',
+        'findMany',
+        'contains',
+      ]) {
+        expect(all).not.toContain(leaked);
+      }
+    });
+
+    it('logs an error without a code by its name only', async () => {
+      const create = vi
+        .fn<AssistantModel['create']>()
+        .mockResolvedValueOnce(toolTurn(call('run_report')))
+        .mockResolvedValueOnce(text('Sorry.'));
+      const { service, run } = build(create);
+      run.mockRejectedValue(new TypeError('cannot read secret'));
+      await service.ask(user, ask('hi'));
+      expect(logged.join('\n')).toContain('(TypeError)');
+      expect(logged.join('\n')).not.toContain('cannot read secret');
+    });
+
+    it('stops after MAX_ROUNDS model calls, however many lookups it keeps asking for, and runs none after the last', async () => {
       const { service, run, model } = build(() =>
         Promise.resolve(toolTurn(call('pipeline_summary'))),
       );
       run.mockResolvedValue('{}');
       const reply = await service.ask(user, ask('loop'));
       expect(model.create).toHaveBeenCalledTimes(MAX_ROUNDS);
-      expect(run).toHaveBeenCalledTimes(MAX_ROUNDS);
+      // The last reply is only an answer: its lookups are not run and then thrown away.
+      expect(run).toHaveBeenCalledTimes(MAX_ROUNDS - 1);
       expect(reply.answer).toMatch(/smaller parts/);
-      expect(reply.lookups).toHaveLength(MAX_ROUNDS);
+      expect(reply.lookups).toHaveLength(MAX_ROUNDS - 1);
+    });
+
+    it('forbids another lookup on the last round and only then', async () => {
+      const { service, run, model } = build(() =>
+        Promise.resolve(toolTurn(call('pipeline_summary'))),
+      );
+      run.mockResolvedValue('{}');
+      await service.ask(user, ask('loop'));
+      const choices = model.create.mock.calls.map(([r]) => r.toolChoice);
+      expect(choices).toEqual([
+        ...Array<undefined>(MAX_ROUNDS - 1).fill(undefined),
+        'none',
+      ]);
+      // The tools are still named: the history holds tool calls the provider must be able to read.
+      expect(model.create.mock.calls.at(-1)?.[0].tools).toBe(ASSISTANT_TOOLS);
+    });
+
+    it('takes the answer of the last round when it is one', async () => {
+      let n = 0;
+      const { service } = build(() =>
+        Promise.resolve(
+          ++n < MAX_ROUNDS
+            ? toolTurn(call('pipeline_summary'))
+            : text('At last.'),
+        ),
+      );
+      const reply = await service.ask(user, ask('loop'));
+      expect(reply.answer).toBe('At last.');
+    });
+
+    it(`runs at most ${MAX_CALLS_PER_REPLY} lookups of one reply and answers the rest with an error`, async () => {
+      const many = Array.from({ length: 50 }, (_, i) =>
+        call('pipeline_summary', {}, `id${i}`),
+      );
+      const create = vi
+        .fn<AssistantModel['create']>()
+        .mockResolvedValueOnce(toolTurn(...many))
+        .mockResolvedValueOnce(text('Done.'));
+      const { service, run } = build(create);
+      run.mockResolvedValue('{}');
+      const reply = await service.ask(user, ask('hi'));
+      expect(run).toHaveBeenCalledTimes(MAX_CALLS_PER_REPLY);
+      expect(reply.lookups).toHaveLength(MAX_CALLS_PER_REPLY);
+      const results = create.mock.calls[1]?.[0].messages.at(-1)
+        ?.content as Anthropic.ToolResultBlockParam[];
+      // Every call gets a result, in order, or the provider refuses the next request.
+      expect(results.map((r) => r.tool_use_id)).toEqual(many.map((c) => c.id));
+      expect(
+        results.slice(0, MAX_CALLS_PER_REPLY).every((r) => !r.is_error),
+      ).toBe(true);
+      expect(results.slice(MAX_CALLS_PER_REPLY).every((r) => r.is_error)).toBe(
+        true,
+      );
+      expect(results.at(-1)?.content).toMatch(/Only 5 lookups run/);
+    });
+
+    it(`runs the lookups of one reply ${LOOKUP_CONCURRENCY} at a time and keeps their order`, async () => {
+      let running = 0;
+      let most = 0;
+      const create = vi
+        .fn<AssistantModel['create']>()
+        .mockResolvedValueOnce(
+          toolTurn(
+            ...Array.from({ length: 5 }, (_, i) =>
+              call('pipeline_summary', {}, `id${i}`),
+            ),
+          ),
+        )
+        .mockResolvedValueOnce(text('Done.'));
+      const { service, run } = build(create);
+      run.mockImplementation(async () => {
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        running -= 1;
+        return `r${most}`;
+      });
+      await service.ask(user, ask('hi'));
+      expect(most).toBe(LOOKUP_CONCURRENCY);
+      const results = create.mock.calls[1]?.[0].messages.at(-1)
+        ?.content as Anthropic.ToolResultBlockParam[];
+      expect(results.map((r) => r.tool_use_id)).toEqual([
+        'id0',
+        'id1',
+        'id2',
+        'id3',
+        'id4',
+      ]);
     });
 
     it('runs the lookup the model names even when the name is not one it was offered, and lets the tool layer refuse it', async () => {
@@ -373,6 +524,192 @@ describe('AssistantService', () => {
       expect(create.mock.calls[1]?.[0].messages.at(-1)?.content).toMatchObject([
         { is_error: true, content: 'There is no tool called drop_everything.' },
       ]);
+    });
+  });
+
+  describe('how much one person may ask', () => {
+    it(`lets one person ask ${QUESTIONS_PER_WINDOW} questions in 10 minutes, then answers 429 without calling the model`, async () => {
+      const { service, model } = build();
+      for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) {
+        await service.ask(user, ask('hi'));
+      }
+      const refused = service.ask(user, ask('one too many'));
+      await expect(refused).rejects.toBeInstanceOf(TooManyQuestionsException);
+      await expect(refused).rejects.toMatchObject({
+        retryAfterSeconds: QUESTION_WINDOW_MS / 1000,
+      });
+      expect(model.create).toHaveBeenCalledTimes(QUESTIONS_PER_WINDOW);
+    });
+
+    it('lets them ask again when the window is over', async () => {
+      const { service } = build();
+      for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) {
+        await service.ask(user, ask('hi'));
+      }
+      clock.at += QUESTION_WINDOW_MS;
+      await expect(service.ask(user, ask('again'))).resolves.toMatchObject({
+        answer: 'Hello.',
+      });
+    });
+
+    it('counts a question that failed, so a broken provider cannot be hammered', async () => {
+      const { service } = build(() => Promise.reject(new Error('down')));
+      for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) {
+        await expect(service.ask(user, ask('hi'))).rejects.toBeInstanceOf(
+          BadGatewayException,
+        );
+      }
+      await expect(service.ask(user, ask('hi'))).rejects.toBeInstanceOf(
+        TooManyQuestionsException,
+      );
+    });
+
+    it('does not count one person against another', async () => {
+      const { service } = build();
+      for (let i = 0; i < QUESTIONS_PER_WINDOW; i++) {
+        await service.ask(user, ask('hi'));
+      }
+      await expect(
+        service.ask({ ...user, id: 'u2' }, ask('hi')),
+      ).resolves.toMatchObject({ answer: 'Hello.' });
+    });
+
+    it('lets only one question run at a time per person, and frees the slot afterwards', async () => {
+      let finish: (m: Anthropic.Message) => void = () => undefined;
+      const { service, model } = build(
+        () => new Promise<Anthropic.Message>((resolve) => (finish = resolve)),
+      );
+      const first = service.ask(user, ask('slow'));
+      const second = service.ask(user, ask('impatient'));
+      await expect(second).rejects.toMatchObject({
+        retryAfterSeconds: 5,
+        message: expect.stringMatching(/still being answered/) as string,
+      });
+      expect(model.create).toHaveBeenCalledTimes(1);
+      finish(text('Done.'));
+      await expect(first).resolves.toMatchObject({ answer: 'Done.' });
+      model.create.mockImplementation(() => Promise.resolve(text('Next.')));
+      await expect(service.ask(user, ask('next'))).resolves.toMatchObject({
+        answer: 'Next.',
+      });
+    });
+
+    it('frees the slot when the question fails', async () => {
+      const { service, model } = build(() => Promise.reject(new Error('down')));
+      await expect(service.ask(user, ask('hi'))).rejects.toBeInstanceOf(
+        BadGatewayException,
+      );
+      model.create.mockImplementation(() => Promise.resolve(text('Back.')));
+      await expect(service.ask(user, ask('hi'))).resolves.toMatchObject({
+        answer: 'Back.',
+      });
+    });
+
+    it('does not count a question that is refused before it starts', async () => {
+      const off = build(undefined, false);
+      await expect(off.service.ask(user, ask('hi'))).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      const { service, throttle } = build();
+      await expect(
+        service.ask(user, { messages: [] } as unknown as AskAssistantDto),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(throttle.trackedUsers).toBe(0);
+      expect(off.throttle.trackedUsers).toBe(0);
+    });
+  });
+
+  describe('the deadline and a browser that has gone', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /** A model that never answers until its request is aborted, as the SDK does with `signal`. */
+    const hangs: AssistantModel['create'] = (request) =>
+      new Promise((_resolve, reject) => {
+        request.signal?.addEventListener('abort', () =>
+          reject(new Error('aborted')),
+        );
+      });
+
+    it('gives the question the deadline as its signal, and hands the same signal to the model', async () => {
+      const timeout = vi.spyOn(AbortSignal, 'timeout');
+      const { service, model } = build();
+      await service.ask(user, ask('hi'));
+      expect(timeout).toHaveBeenCalledWith(QUESTION_DEADLINE_MS);
+      expect(model.create.mock.calls[0]?.[0].signal).toBeInstanceOf(
+        AbortSignal,
+      );
+      expect(model.create.mock.calls[0]?.[0].signal?.aborted).toBe(false);
+    });
+
+    it('answers 504 with a sentence when the deadline passes, and logs nothing as a provider failure', async () => {
+      const deadline = new AbortController();
+      vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+      const { service } = build(hangs);
+      const pending = service.ask(user, ask('slow'));
+      deadline.abort();
+      await expect(pending).rejects.toBeInstanceOf(GatewayTimeoutException);
+      await expect(pending).rejects.toThrow(/took too long/);
+      expect(logged).toEqual([]);
+    });
+
+    it("stops when the browser has gone, and frees the person's slot", async () => {
+      const gone = new AbortController();
+      const { service, model } = build(hangs);
+      const pending = service.ask(user, ask('slow'), undefined, gone.signal);
+      gone.abort();
+      await expect(pending).rejects.toBeInstanceOf(GatewayTimeoutException);
+      model.create.mockImplementation(() => Promise.resolve(text('Back.')));
+      await expect(service.ask(user, ask('again'))).resolves.toMatchObject({
+        answer: 'Back.',
+      });
+    });
+
+    it('does not call the model at all when the browser went before the first round', async () => {
+      const gone = new AbortController();
+      gone.abort();
+      const { service, model } = build();
+      await expect(
+        service.ask(user, ask('hi'), undefined, gone.signal),
+      ).rejects.toBeInstanceOf(GatewayTimeoutException);
+      expect(model.create).not.toHaveBeenCalled();
+    });
+
+    it('stops between rounds: a lookup in flight when the browser goes ends the question', async () => {
+      const gone = new AbortController();
+      const create = vi
+        .fn<AssistantModel['create']>()
+        .mockResolvedValueOnce(toolTurn(call('pipeline_summary')))
+        .mockResolvedValue(text('never'));
+      const { service, run } = build(create);
+      run.mockImplementation(() => {
+        gone.abort();
+        return Promise.resolve('{}');
+      });
+      await expect(
+        service.ask(user, ask('hi'), undefined, gone.signal),
+      ).rejects.toBeInstanceOf(GatewayTimeoutException);
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs no lookup once the question is over', async () => {
+      const gone = new AbortController();
+      const create = vi
+        .fn<AssistantModel['create']>()
+        .mockImplementationOnce(() => {
+          const reply = toolTurn(
+            call('a', {}, '1'),
+            call('b', {}, '2'),
+            call('c', {}, '3'),
+          );
+          gone.abort();
+          return Promise.resolve(reply);
+        });
+      const { service, run } = build(create);
+      await expect(
+        service.ask(user, ask('hi'), undefined, gone.signal),
+      ).rejects.toBeInstanceOf(GatewayTimeoutException);
+      expect(run).not.toHaveBeenCalled();
+      expect(logged).toEqual([]);
     });
   });
 

@@ -6,6 +6,7 @@ import type { ReportsService } from '../reports/reports.service.js';
 import {
   ASSISTANT_TOOLS,
   AssistantTools,
+  JOININGS_MEANS,
   TOOL_ROW_LIMIT,
   ToolInputError,
 } from './assistant-tools.js';
@@ -41,8 +42,10 @@ function setup() {
 }
 
 /** The `AND` list of the first `findMany` of a model. */
-const andOf = (mock: ReturnType<typeof vi.fn>) =>
-  (mock.mock.calls[0]?.[0] as { where: { AND: unknown[] } }).where.AND;
+const andOf = (mock: ReturnType<typeof vi.fn>) => {
+  const [args] = mock.mock.calls[0] as [{ where: { AND: unknown[] } }];
+  return args.where.AND;
+};
 
 const job = (over: Record<string, unknown> = {}) => ({
   code: 7,
@@ -91,10 +94,10 @@ describe('ASSISTANT_TOOLS', () => {
 
   it('names every report kind for run_report', () => {
     const run = ASSISTANT_TOOLS.find((t) => t.name === 'run_report');
-    const kind = (
-      run?.input_schema as { properties: { kind: { enum: string[] } } }
-    ).properties.kind;
-    expect(kind.enum).toEqual([...REPORT_KINDS]);
+    const schema = run?.input_schema as {
+      properties: { kind: { enum: string[] } };
+    };
+    expect(schema.properties.kind.enum).toEqual([...REPORT_KINDS]);
   });
 });
 
@@ -139,9 +142,17 @@ describe('AssistantTools.run: the tool name and the arguments', () => {
   });
 
   it.each([
-    ['from', 'last tuesday', /from must be a day written YYYY-MM-DD/],
+    ['from', 'last tuesday', /from must be a real day written YYYY-MM-DD/],
     ['from', '2026-13-01x', /YYYY-MM-DD/],
-    ['to', '28/10/2026', /to must be a day/],
+    ['to', '28/10/2026', /to must be a real day/],
+    // Written like a day, but not one: `new Date` would roll 31 Feb over to 3 Mar, or give Invalid Date.
+    ['from', '2026-02-31', /from must be a real day/],
+    ['to', '2026-02-29', /to must be a real day/],
+    ['from', '2026-13-01', /from must be a real day/],
+    ['to', '2026-00-00', /to must be a real day/],
+    ['from', '2026-04-31', /from must be a real day/],
+    ['to', '2026-10-00', /to must be a real day/],
+    ['from', '2026-10-32', /from must be a real day/],
     ['from', 20261001, /from must be text/],
     ['from', 'x'.repeat(41), /at most 40 characters/],
   ])('refuses a %s of %j', async (key, value, message) => {
@@ -149,6 +160,35 @@ describe('AssistantTools.run: the tool name and the arguments', () => {
     await expect(
       tools.run(caller('MANAGER'), 'pipeline_summary', { [key]: value }),
     ).rejects.toThrow(message);
+  });
+
+  it.each(['2028-02-29', '2026-02-28', '2026-12-31', '2026-01-01'])(
+    'accepts the real day %s',
+    async (day) => {
+      const { tools, reports } = setup();
+      await tools.run(caller('MANAGER'), 'pipeline_summary', { from: day });
+      expect(reports.summary).toHaveBeenCalledWith(caller('MANAGER'), {
+        from: day,
+        to: undefined,
+      });
+    },
+  );
+
+  it('never reaches the report service with a day that is not real', async () => {
+    const { tools, reports } = setup();
+    for (const from of ['2026-02-31', '2026-13-01', '2026-00-00']) {
+      await expect(
+        tools.run(caller('MANAGER'), 'pipeline_summary', { from }),
+      ).rejects.toBeInstanceOf(ToolInputError);
+      await expect(
+        tools.run(caller('MANAGER'), 'run_report', {
+          kind: 'CLIENT',
+          to: from,
+        }),
+      ).rejects.toBeInstanceOf(ToolInputError);
+    }
+    expect(reports.summary).not.toHaveBeenCalled();
+    expect(reports.list).not.toHaveBeenCalled();
   });
 
   it('passes a day and drops an empty one', async () => {
@@ -163,10 +203,14 @@ describe('AssistantTools.run: the tool name and the arguments', () => {
     });
   });
 
-  it('returns the summary as JSON text', async () => {
+  it('returns the summary as JSON text, with what a joining is counted by', async () => {
     const { tools } = setup();
     const text = await tools.run(caller('MANAGER'), 'pipeline_summary', {});
-    expect(JSON.parse(text)).toEqual({ joinings: 2 });
+    expect(JSON.parse(text)).toEqual({
+      joinings: 2,
+      joinings_means: JOININGS_MEANS,
+    });
+    expect(JOININGS_MEANS).toMatch(/joining date in the window/);
   });
 });
 

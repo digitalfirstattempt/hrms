@@ -1,6 +1,6 @@
 import { Logger, type ArgumentsHost } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
-import { PrismaExceptionFilter } from './prisma-exception.filter.js';
+import { frames, PrismaExceptionFilter } from './prisma-exception.filter.js';
 import { isUniqueViolation } from './prisma-errors.js';
 
 const known = (code: string) =>
@@ -158,5 +158,20 @@ describe('isUniqueViolation', () => {
     expect(isUniqueViolation(known('P2002'))).toBe(true);
     expect(isUniqueViolation(known('P2025'))).toBe(false);
     expect(isUniqueViolation(new Error('P2002'))).toBe(false);
+  });
+});
+
+describe('frames', () => {
+  it('keeps the stack frames and drops the message lines, which can hold query arguments', () => {
+    const out = frames(known('P2002')) ?? '';
+    expect(out).toMatch(/^\s*at /);
+    expect(out).not.toContain('secret');
+    expect(out).not.toContain('invocation');
+  });
+
+  it('is undefined for an error without a stack', () => {
+    const error = new Error('x');
+    error.stack = undefined;
+    expect(frames(error)).toBeUndefined();
   });
 });

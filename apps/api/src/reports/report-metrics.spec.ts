@@ -1,0 +1,193 @@
+import { ROLES, type Role } from '@fa/shared';
+import {
+  interviewScope,
+  joiningScope,
+  submissionScope,
+} from '../common/data-scope.js';
+import { toDbDate } from '../common/date-only.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import {
+  instants,
+  metricCells,
+  pipelineMetrics,
+  successPercent,
+  type Db,
+} from './report-metrics.js';
+
+const caller = (role: Role) => ({ id: `${role}-1`, role, reportsToId: null });
+const RANGE = { from: '2026-10-01', to: '2026-10-28' };
+
+/** A database whose counts are the numbers given, and that remembers what it was asked. */
+function setup(
+  counts: Partial<
+    Record<'submission' | 'interview' | 'joining', number[]>
+  > = {},
+) {
+  const make = (rows: number[] = [0]) => {
+    const queue = [...rows];
+    return {
+      count: vi.fn((_args?: unknown) =>
+        Promise.resolve(
+          queue.length > 1 ? (queue.shift() as number) : (queue[0] as number),
+        ),
+      ),
+    };
+  };
+  const db = {
+    submission: make(counts.submission),
+    interview: make(counts.interview),
+    joining: make(counts.joining),
+  };
+  return db;
+}
+
+/** The `AND` list of the `n`th count of a model. */
+const andOf = (model: { count: ReturnType<typeof vi.fn> }, n = 0) => {
+  const [args] = model.count.mock.calls[n] as [{ where: { AND: unknown[] } }];
+  return args.where.AND;
+};
+
+describe('instants', () => {
+  it('runs from 00:00 India time on the first day to 00:00 on the day after the last', () => {
+    expect(instants(RANGE)).toEqual({
+      gte: new Date('2026-09-30T18:30:00.000Z'),
+      lt: new Date('2026-10-28T18:30:00.000Z'),
+    });
+  });
+});
+
+describe('pipelineMetrics', () => {
+  it('counts joinings by joining date in the window, inclusive at both ends, whatever the stage', async () => {
+    const db = setup({ joining: [2] });
+    const metrics = await pipelineMetrics(
+      db as unknown as Db,
+      caller('MANAGER'),
+      RANGE,
+      {},
+    );
+    expect(metrics.joinings).toBe(2);
+    expect(db.joining.count).toHaveBeenCalledTimes(1);
+    expect(db.joining.count).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          joiningScope(caller('MANAGER')),
+          { submission: { AND: [LIVE_SUBMISSION, {}] } },
+          {
+            joiningDate: {
+              gte: toDbDate('2026-10-01'),
+              lte: toDbDate('2026-10-28'),
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it.each(ROLES)(
+    'applies the data scope of %s to the joinings, submissions and interviews',
+    async (role) => {
+      const db = setup();
+      await pipelineMetrics(db as unknown as Db, caller(role), RANGE, {});
+      const and = (model: { count: ReturnType<typeof vi.fn> }) => andOf(model);
+      expect(and(db.joining)[0]).toEqual(joiningScope(caller(role)));
+      expect(and(db.submission)[0]).toEqual(submissionScope(caller(role)));
+      expect(and(db.interview)[0]).toEqual(interviewScope(caller(role)));
+    },
+  );
+
+  it("narrows every count to the row's own slice, on top of the live rule", async () => {
+    const db = setup();
+    const slice = { ownerId: 'recruiter-9' };
+    await pipelineMetrics(db as unknown as Db, caller('BOSS'), RANGE, slice);
+    const expected = { AND: [LIVE_SUBMISSION, slice] };
+    const first = (model: { count: ReturnType<typeof vi.fn> }) =>
+      JSON.stringify(model.count.mock.calls[0]?.[0]);
+    expect(first(db.submission)).toContain(JSON.stringify(expected));
+    expect(first(db.interview)).toContain(JSON.stringify(expected));
+    expect(first(db.joining)).toContain(JSON.stringify(expected));
+  });
+
+  it('counts submissions by creation time and leaves cancelled interviews out', async () => {
+    const db = setup({ submission: [8, 3] });
+    await pipelineMetrics(db as unknown as Db, caller('BOSS'), RANGE, {});
+    const at = instants(RANGE);
+    expect(andOf(db.submission, 0)).toContainEqual({
+      createdAt: at,
+    });
+    expect(andOf(db.interview, 0)).toContainEqual({
+      status: { not: 'CANCELLED' },
+    });
+    expect(andOf(db.interview, 0)).toContainEqual({
+      scheduledAt: at,
+    });
+  });
+
+  it('counts a selection once, by its move to Selected in the window', async () => {
+    const db = setup({ submission: [8, 3] });
+    const metrics = await pipelineMetrics(
+      db as unknown as Db,
+      caller('BOSS'),
+      RANGE,
+      {},
+    );
+    expect(metrics).toEqual({
+      submissions: 8,
+      interviews: 0,
+      selections: 3,
+      joinings: 0,
+    });
+    expect(andOf(db.submission, 1)).toContainEqual({
+      stageChanges: {
+        some: { toStage: 'SELECTED', createdAt: instants(RANGE) },
+      },
+    });
+  });
+});
+
+describe('successPercent and metricCells', () => {
+  it('is joinings over submissions to one decimal, and nothing over no submissions', () => {
+    expect(
+      successPercent({
+        submissions: 3,
+        interviews: 0,
+        selections: 0,
+        joinings: 1,
+      }),
+    ).toBe(33.3);
+    expect(
+      successPercent({
+        submissions: 8,
+        interviews: 0,
+        selections: 0,
+        joinings: 2,
+      }),
+    ).toBe(25);
+    expect(
+      successPercent({
+        submissions: 0,
+        interviews: 4,
+        selections: 2,
+        joinings: 2,
+      }),
+    ).toBeNull();
+  });
+
+  it('lists the cells in column order', () => {
+    expect(
+      metricCells({
+        submissions: 8,
+        interviews: 5,
+        selections: 3,
+        joinings: 2,
+      }),
+    ).toEqual([8, 5, 3, 2, 25]);
+    expect(
+      metricCells({
+        submissions: 0,
+        interviews: 0,
+        selections: 0,
+        joinings: 0,
+      }),
+    ).toEqual([0, 0, 0, 0, null]);
+  });
+});
