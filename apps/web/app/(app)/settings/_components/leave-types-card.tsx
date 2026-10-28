@@ -22,7 +22,7 @@ import { useLeaveTypes, useSaveLeaveType, type LeaveType } from "./leave-policy-
 const PAGE_SIZE = 10;
 
 /** What a type's allowance rules say, for its table cell: "12 days a year", plus carry-forward and pro-rating when set (T-762, D-087). */
-function allowanceText(type: LeaveType) {
+export function allowanceText(type: Pick<LeaveType, "yearlyAllowanceDays" | "carryForwardDays" | "prorateFirstYear">) {
   if (type.yearlyAllowanceDays === null) return "No limit";
   const rules = [type.carryForwardDays > 0 ? `carry up to ${type.carryForwardDays}` : "", type.prorateFirstYear ? "pro-rated first year" : ""].filter(Boolean);
   return rules.length === 0 ? String(type.yearlyAllowanceDays) : `${type.yearlyAllowanceDays} (${rules.join(", ")})`;
@@ -165,7 +165,12 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
             value={paid ? "paid" : "unpaid"}
             onValueChange={(v) => {
               setPaid(v === "paid");
-              if (v === "unpaid") setAllowance("");
+              // Unpaid leave has no allowance, so nothing to carry or pro-rate either.
+              if (v === "unpaid") {
+                setAllowance("");
+                setCarry("");
+                setProrate(false);
+              }
             }}
           >
             <SelectTrigger id="paid" className="w-full">
@@ -198,10 +203,10 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
           />
         </Field>
         <Field id="carryForwardDays" label="Carry forward (days)" hint="The most unused days of last year that add to this year. Leave empty for none. Needs a yearly allowance.">
-          <Input id="carryForwardDays" name="carryForwardDays" type="number" inputMode="numeric" min={0} max={366} step={1} disabled={allowance.trim() === ""} value={carry} onChange={(e) => setCarry(e.target.value)} />
+          <Input id="carryForwardDays" name="carryForwardDays" type="number" inputMode="numeric" min={0} max={366} step={1} disabled={!paid || allowance.trim() === ""} value={carry} onChange={(e) => setCarry(e.target.value)} />
         </Field>
         <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={allowance.trim() === ""} checked={prorate} onChange={(e) => setProrate(e.target.checked)} />
+          <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={!paid || allowance.trim() === ""} checked={prorate} onChange={(e) => setProrate(e.target.checked)} />
           <span>
             Pro-rate the first year
             <span className="block text-xs text-muted-foreground">A person who joins during the year gets the allowance by the months left, joining month included.</span>
