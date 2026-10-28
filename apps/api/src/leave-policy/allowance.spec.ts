@@ -87,4 +87,26 @@ describe('carriedDays', () => {
       ),
     ).toBe(0);
   });
+
+  it('carries nothing when the type has carry-forward but no allowance to measure against', () => {
+    expect(
+      carriedDays(
+        rule({ yearlyAllowanceDays: null, carryForwardDays: 5 }),
+        2027,
+        '2020-01-01',
+        0,
+      ),
+    ).toBe(0);
+  });
+
+  it('measures a joiner of last 31 December against one month of last year', () => {
+    const r = rule({ carryForwardDays: 5, prorateFirstYear: true });
+    expect(baseAllowance(r, 2026, '2026-12-31')).toBe(1);
+    expect(carriedDays(r, 2027, '2026-12-31', 0)).toBe(1);
+    expect(carriedDays(r, 2027, '2026-12-31', 1)).toBe(0);
+  });
+
+  it('never carries a negative number when more was used than allowed', () => {
+    expect(carriedDays(rule({ carryForwardDays: 5 }), 2027, null, 40)).toBe(0);
+  });
 });

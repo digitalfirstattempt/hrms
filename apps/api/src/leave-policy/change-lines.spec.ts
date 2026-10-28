@@ -106,4 +106,78 @@ describe('describeChange', () => {
     expect(describeChange('LEAVE_TYPE', null, 'x')).toEqual([]);
     expect(describeChange('LEAVE_TYPE', null, ['x'])).toEqual([]);
   });
+
+  it('says what changed the other way round: unpaid to paid, a limit set, carry dropped, pro-rating ended', () => {
+    expect(
+      describeChange(
+        'LEAVE_TYPE',
+        type({ paid: false, yearlyAllowanceDays: null }),
+        type({ paid: true, yearlyAllowanceDays: 1 }),
+      ),
+    ).toEqual([
+      'Changed from unpaid to paid',
+      'Yearly allowance changed from no limit to 1 day',
+    ]);
+    expect(
+      describeChange(
+        'LEAVE_TYPE',
+        type({ carryForwardDays: 4, prorateFirstYear: true }),
+        type({ carryForwardDays: 0, prorateFirstYear: false }),
+      ),
+    ).toEqual([
+      'Carry-forward changed from up to 4 days to none',
+      'First year is no longer pro-rated',
+    ]);
+  });
+
+  it('shows the employee types in a fixed order and drops values it does not know', () => {
+    expect(
+      describeChange(
+        'LEAVE_TYPE',
+        null,
+        type({ appliesToEmployeeTypes: ['INTERN', 'FULL_TIME', 'ALIEN'] }),
+      ),
+    ).toContain('For Full time, Intern only');
+    expect(
+      describeChange(
+        'LEAVE_TYPE',
+        type({ appliesToEmployeeTypes: ['INTERN'] }),
+        type({ appliesToEmployeeTypes: [] }),
+      ),
+    ).toEqual(['Available to every employee type (was Intern)']);
+  });
+
+  it('reads a damaged row as the defaults instead of failing', () => {
+    expect(
+      describeChange('LEAVE_TYPE', null, {
+        name: 42,
+        paid: 'yes',
+        yearlyAllowanceDays: '12',
+        carryForwardDays: '5',
+        prorateFirstYear: 'true',
+        appliesToEmployeeTypes: 'INTERN',
+      }),
+    ).toEqual(['Unpaid', 'No yearly limit']);
+  });
+
+  it('reads a retired type as retired and a row with no active flag as in use', () => {
+    expect(
+      describeChange('LEAVE_TYPE', type(), type({ active: undefined })),
+    ).toEqual([]);
+    expect(
+      describeChange('LEAVE_TYPE', type(), type({ active: false })),
+    ).toEqual(['Retired']);
+  });
+
+  it('has nothing to say about a weekly-off row with no new value or odd names', () => {
+    expect(describeChange('WEEKLY_OFF', { days: [0] }, null)).toEqual([]);
+    expect(
+      describeChange('WEEKLY_OFF', { names: [1] }, { names: ['Sunday'] }),
+    ).toEqual(['Now Sunday']);
+    expect(describeChange('WEEKLY_OFF', null, { names: 'Sunday' })).toEqual([]);
+  });
+
+  it('describes a removed leave type as nothing: types are retired, never deleted', () => {
+    expect(describeChange('LEAVE_TYPE', type(), null)).toEqual([]);
+  });
 });

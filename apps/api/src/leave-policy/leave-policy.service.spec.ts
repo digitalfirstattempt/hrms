@@ -361,15 +361,13 @@ describe('LeavePolicyService holidays', () => {
 
   it('lists holidays filtered by year and query', async () => {
     const { service, prisma } = setup();
-    prisma.holiday.findMany = vi
-      .fn()
-      .mockResolvedValue([
-        {
-          id: 'h1',
-          date: new Date('2026-01-26T00:00:00Z'),
-          name: 'Republic Day',
-        },
-      ]);
+    prisma.holiday.findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'h1',
+        date: new Date('2026-01-26T00:00:00Z'),
+        name: 'Republic Day',
+      },
+    ]);
     prisma.holiday.count = vi.fn().mockResolvedValue(1);
 
     const res = await service.listHolidays({
@@ -596,5 +594,103 @@ describe('LeavePolicyService change log (T-762)', () => {
     expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
       where: { subject: 'HOLIDAY' },
     });
+  });
+});
+
+describe('LeavePolicyService lists and edge edits (T-762)', () => {
+  it('lists every type when no filter is given', async () => {
+    const { service, prisma } = setup();
+    await service.listTypes({ page: 2, pageSize: 5 });
+    expect(prisma.leaveType.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: {}, skip: 5, take: 5 }),
+    );
+    expect(prisma.leaveType.count).toHaveBeenCalledWith({ where: {} });
+  });
+
+  it('lists holidays of one year, narrowed by name', async () => {
+    const { service, prisma } = setup();
+    await service.listHolidays({ page: 1, pageSize: 20, year: 2040, q: 'new' });
+    const where = prisma.holiday.findMany.mock.calls[0][0].where;
+    expect(where.name).toEqual({ contains: 'new', mode: 'insensitive' });
+    expect(where.date.gte.toISOString()).toBe('2040-01-01T00:00:00.000Z');
+    expect(where.date.lte.toISOString()).toBe('2040-12-31T00:00:00.000Z');
+  });
+
+  it('lists every holiday when no year is given', async () => {
+    const { service, prisma } = setup();
+    await service.listHolidays({ page: 1, pageSize: 20 });
+    expect(prisma.holiday.findMany.mock.calls[0][0].where).toEqual({});
+  });
+
+  it('stores the first weekly-off set even when it equals the Sunday default, with no log row', async () => {
+    const { service, tx } = setup({ policy: null });
+    await service.setWeeklyOffs(OWNER, [0]);
+    expect(tx.leavePolicy.upsert).toHaveBeenCalledTimes(1);
+    expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when an edit only reorders the employee types it already has', async () => {
+    const { service, tx } = setup({
+      type: { ...casual, appliesToEmployeeTypes: ['FULL_TIME', 'INTERN'] },
+    });
+    await service.updateType(OWNER, TYPE, {
+      appliesToEmployeeTypes: ['INTERN', 'FULL_TIME'],
+    });
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+    expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+
+  it('turns carry-forward and pro-rating on and off on a type that has an allowance', async () => {
+    const { service, tx } = setup({ type: casual });
+    await service.updateType(OWNER, TYPE, {
+      carryForwardDays: 10,
+      prorateFirstYear: true,
+    });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      yearlyAllowanceDays: 10,
+      carryForwardDays: 10,
+      prorateFirstYear: true,
+    });
+    const off = setup({
+      type: { ...casual, carryForwardDays: 10, prorateFirstYear: true },
+    });
+    await off.service.updateType(OWNER, TYPE, {
+      carryForwardDays: 0,
+      prorateFirstYear: false,
+    });
+    expect(off.tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      carryForwardDays: 0,
+      prorateFirstYear: false,
+    });
+  });
+
+  it('keeps an old type as it is when an edit names only its use', async () => {
+    const { service, tx } = setup({
+      type: { ...casual, carryForwardDays: 3, prorateFirstYear: true },
+    });
+    await service.updateType(OWNER, TYPE, { active: false });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      carryForwardDays: 3,
+      prorateFirstYear: true,
+      active: false,
+    });
+  });
+
+  it('refuses a carry-forward over the allowance in one edit (400)', async () => {
+    const { service, tx } = setup({ type: casual });
+    await expect(
+      service.updateType(OWNER, TYPE, { carryForwardDays: 11 }),
+    ).rejects.toThrow(
+      'Carry-forward can not be more than the yearly allowance.',
+    );
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses an allowance on an unpaid type that also carries (400), writing nothing', async () => {
+    const { service, tx } = setup({ type: casual });
+    await expect(
+      service.updateType(OWNER, TYPE, { paid: false, yearlyAllowanceDays: 5 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
   });
 });

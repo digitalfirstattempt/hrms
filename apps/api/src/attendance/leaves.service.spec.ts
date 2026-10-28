@@ -313,6 +313,7 @@ describe('LeavesService flows', () => {
       leaveType: { findFirst: vi.fn().mockResolvedValue(leaveType) },
       leaveRequest: {
         aggregate: vi.fn().mockResolvedValue({ _sum: { halfDays: 0 } }),
+        groupBy: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: LEAVE }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -735,6 +736,331 @@ describe('LeavesService flows', () => {
         leaves.create(as('RECRUITER'), ask, NOW),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('allowance rules in requests and approvals (T-762)', () => {
+    const carryType = {
+      ...leaveType,
+      yearlyAllowanceDays: 12,
+      carryForwardDays: 5,
+    };
+    const veteran = {
+      employeeType: 'FULL_TIME',
+      joiningDate: new Date('2020-01-01T00:00:00.000Z'),
+      reportsTo: null,
+    };
+    /** `groupBy` on last year's leave, in half days. */
+    const lastYearUsed = (halfDays: number | null) =>
+      vi
+        .fn()
+        .mockResolvedValue(
+          halfDays === null ? [] : [{ leaveTypeId: TYPE, _sum: { halfDays } }],
+        );
+    /** A pending 2-day request (halfDays 4) of someone with the given type and joining date. */
+    const pending = (type: typeof carryType, joiningDate: Date | null) => ({
+      ...row('PENDING'),
+      leaveType: type,
+      user: { ...row('PENDING').user, joiningDate },
+    });
+
+    it('lets an approval use carried-over days and refuses one past them (409)', async () => {
+      // 10 of 12 used last year: 2 unused, under the carry limit of 5, so 14 days this year
+      const fits = build(pending(carryType, veteran.joiningDate));
+      fits.tx.leaveRequest.groupBy = lastYearUsed(20);
+      fits.tx.leaveRequest.aggregate.mockResolvedValue({
+        _sum: { halfDays: 24 },
+      });
+      await fits.leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW);
+      expect(fits.tx.leaveRequest.updateMany).toHaveBeenCalled();
+
+      const over = build(pending(carryType, veteran.joiningDate));
+      over.tx.leaveRequest.groupBy = lastYearUsed(20);
+      over.tx.leaveRequest.aggregate.mockResolvedValue({
+        _sum: { halfDays: 26 },
+      });
+      await expect(
+        over.leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
+      ).rejects.toThrow(
+        'You have 1 of 14 days of Casual left for 2026, and this leave needs 2.',
+      );
+      expect(over.tx.leaveRequest.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('holds an approval to the pro-rated allowance of a person who joined this year', async () => {
+      const type = { ...carryType, prorateFirstYear: true };
+      // joined 1 Jul 2026: 6 of 12 days; 5 approved + this 2 = 7
+      const { tx, leaves } = build(
+        pending(type, new Date('2026-07-01T00:00:00.000Z')),
+      );
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { halfDays: 10 } });
+      await expect(
+        leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
+      ).rejects.toThrow(
+        'You have 1 of 6 days of Casual left for 2026, and this leave needs 2.',
+      );
+      expect(tx.leaveRequest.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('does not look at the employee type when approving', async () => {
+      const type = {
+        ...leaveType,
+        appliesToEmployeeTypes: ['INTERN' as const],
+      };
+      const { tx, leaves } = build(pending(type as typeof carryType, null));
+      await leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW);
+      expect(tx.leaveRequest.updateMany).toHaveBeenCalled();
+    });
+
+    it('reads the year before the request starts, at the year boundary', async () => {
+      const { tx, leaves } = build(row('PENDING', { userId: ME }));
+      tx.leaveType.findFirst.mockResolvedValue(carryType);
+      tx.user.findUniqueOrThrow.mockResolvedValue(veteran);
+      // Monday 28 and Tuesday 29 December 2026: balance year 2026, carried from 2025
+      await leaves.create(
+        as('RECRUITER'),
+        { ...ask, startDate: '2026-12-28', endDate: '2026-12-29' },
+        NOW,
+      );
+      const where = tx.leaveRequest.groupBy.mock.calls[0][0].where;
+      expect(where.startDate.gte.toISOString()).toBe(
+        '2025-01-01T00:00:00.000Z',
+      );
+      expect(where.startDate.lte.toISOString()).toBe(
+        '2025-12-31T00:00:00.000Z',
+      );
+      expect(where.leaveTypeId).toEqual({ in: [TYPE] });
+      expect(where).toMatchObject({ userId: ME, status: 'APPROVED' });
+    });
+
+    it('does not read last year for a type that carries nothing', async () => {
+      const { tx, leaves } = build(row('PENDING', { userId: ME }));
+      await leaves.create(as('RECRUITER'), ask, NOW);
+      expect(tx.leaveRequest.groupBy).not.toHaveBeenCalled();
+    });
+
+    it('counts a half day against an allowance that ends in .5', async () => {
+      const type = { ...carryType, yearlyAllowanceDays: 12 };
+      const make = () => {
+        const b = build(row('PENDING', { userId: ME }));
+        b.tx.leaveType.findFirst.mockResolvedValue(type);
+        b.tx.user.findUniqueOrThrow.mockResolvedValue(veteran);
+        // 11.5 of 12 used last year: 0.5 carried, so 12.5 this year, 12 already approved
+        b.tx.leaveRequest.groupBy = lastYearUsed(23);
+        b.tx.leaveRequest.aggregate.mockResolvedValue({
+          _sum: { halfDays: 24 },
+        });
+        return b;
+      };
+      const half = make();
+      await half.leaves.create(
+        as('RECRUITER'),
+        {
+          ...ask,
+          startDate: '2026-10-20',
+          endDate: '2026-10-20',
+          startHalf: true,
+        },
+        NOW,
+      );
+      expect(half.tx.leaveRequest.create).toHaveBeenCalled();
+      const whole = make();
+      await expect(
+        whole.leaves.create(
+          as('RECRUITER'),
+          { ...ask, startDate: '2026-10-20', endDate: '2026-10-20' },
+          NOW,
+        ),
+      ).rejects.toThrow(
+        'You have 0.5 of 12.5 days of Casual left for 2026, and this leave needs 1.',
+      );
+    });
+
+    it('refuses a last-day half on a one-day request (400) before touching the database', async () => {
+      const { prisma, leaves } = build(null);
+      await expect(
+        leaves.create(
+          as('RECRUITER'),
+          {
+            ...ask,
+            startDate: '2026-10-20',
+            endDate: '2026-10-20',
+            endHalf: true,
+          },
+          NOW,
+        ),
+      ).rejects.toThrow(
+        'For one day, ask for a half day with "Half day only".',
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses a retired or unknown leave type (400) and writes nothing', async () => {
+      const { tx, leaves } = build(null);
+      tx.leaveType.findFirst.mockResolvedValue(null);
+      await expect(leaves.create(as('RECRUITER'), ask, NOW)).rejects.toThrow(
+        'Choose a leave type that is in use.',
+      );
+      expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+    });
+
+    it('never refuses an unpaid type, however much is already used', async () => {
+      const { tx, leaves } = build(row('PENDING', { userId: ME }));
+      tx.leaveType.findFirst.mockResolvedValue({
+        ...leaveType,
+        paid: false,
+        yearlyAllowanceDays: null,
+      });
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { halfDays: 400 } });
+      await leaves.create(as('RECRUITER'), ask, NOW);
+      expect(tx.leaveRequest.create).toHaveBeenCalled();
+    });
+
+    it('names every employee type a limited leave type is for', async () => {
+      const { tx, leaves } = build(null);
+      tx.leaveType.findFirst.mockResolvedValue({
+        ...leaveType,
+        name: 'Study leave',
+        appliesToEmployeeTypes: ['FULL_TIME', 'INTERN'],
+      });
+      tx.user.findUniqueOrThrow.mockResolvedValue({
+        employeeType: 'CONTRACTOR',
+        joiningDate: null,
+        reportsTo: null,
+      });
+      await expect(leaves.create(as('RECRUITER'), ask, NOW)).rejects.toThrow(
+        'Study leave is only for Full time and Intern staff. Choose another leave type.',
+      );
+      expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('balances and the joining date (T-762)', () => {
+    const types = (...rows: Record<string, unknown>[]) => [
+      rows.map((r) => rules(r)),
+      rows.length,
+    ];
+
+    it('reads last year only for the types that carry, once', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce(
+        types(
+          { id: 'a', yearlyAllowanceDays: 12, carryForwardDays: 5 },
+          { id: 'b', yearlyAllowanceDays: 12 },
+        ),
+      );
+      prisma.leaveRequest.groupBy.mockResolvedValue([]);
+      await leaves.balances(as('RECRUITER'), { page: 1, pageSize: 20 }, NOW);
+      // this year's used days, then last year's for 'a' alone
+      expect(prisma.leaveRequest.groupBy).toHaveBeenCalledTimes(2);
+      expect(
+        prisma.leaveRequest.groupBy.mock.calls[1][0].where.leaveTypeId,
+      ).toEqual({ in: ['a'] });
+    });
+
+    it('gives a joiner of last 31 December one month of last year to carry from', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce(
+        types({
+          id: 'a',
+          yearlyAllowanceDays: 12,
+          carryForwardDays: 5,
+          prorateFirstYear: true,
+        }),
+      );
+      prisma.user.findUniqueOrThrow.mockResolvedValue({
+        employeeType: 'FULL_TIME',
+        joiningDate: new Date('2025-12-31T00:00:00.000Z'),
+      });
+      prisma.leaveRequest.groupBy.mockResolvedValue([]);
+      const res = await leaves.balances(
+        as('RECRUITER'),
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      // 2025 allowance was 1 day (December only), none used: 1 carried into 2026's full 12
+      expect(res.items[0]).toMatchObject({
+        allowanceDays: 13,
+        carriedDays: 1,
+      });
+    });
+
+    it('pro-rates a joiner of 1 January in full and carries nothing to them', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce(
+        types({
+          id: 'a',
+          yearlyAllowanceDays: 12,
+          carryForwardDays: 5,
+          prorateFirstYear: true,
+        }),
+      );
+      prisma.user.findUniqueOrThrow.mockResolvedValue({
+        employeeType: 'FULL_TIME',
+        joiningDate: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      prisma.leaveRequest.groupBy.mockResolvedValue([]);
+      const res = await leaves.balances(
+        as('RECRUITER'),
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(res.items[0]).toMatchObject({ allowanceDays: 12, carriedDays: 0 });
+    });
+
+    it('ignores carry-forward and pro-rating on an unpaid type', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce(
+        types({
+          id: 'u',
+          paid: false,
+          yearlyAllowanceDays: 12,
+          carryForwardDays: 5,
+          prorateFirstYear: true,
+        }),
+      );
+      prisma.leaveRequest.groupBy.mockResolvedValue([]);
+      const res = await leaves.balances(
+        as('RECRUITER'),
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(res.items[0]).toMatchObject({
+        allowanceDays: null,
+        carriedDays: 0,
+        remainingDays: null,
+      });
+      // an unpaid type never carries, so there is no read of last year
+      expect(prisma.leaveRequest.groupBy).toHaveBeenCalledTimes(1);
+    });
+
+    it('carries nothing from a year the person used up', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce(
+        types({ id: 'a', yearlyAllowanceDays: 12, carryForwardDays: 5 }),
+      );
+      prisma.user.findUniqueOrThrow.mockResolvedValue({
+        employeeType: 'FULL_TIME',
+        joiningDate: null,
+      });
+      prisma.leaveRequest.groupBy.mockImplementation(
+        (args: { where: { startDate: { gte: Date } } }) =>
+          Promise.resolve([
+            {
+              leaveTypeId: 'a',
+              _sum: {
+                halfDays:
+                  args.where.startDate.gte.getUTCFullYear() === 2026 ? 0 : 30,
+              },
+            },
+          ]),
+      );
+      const res = await leaves.balances(
+        as('RECRUITER'),
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(res.items[0]).toMatchObject({ allowanceDays: 12, carriedDays: 0 });
     });
   });
 
