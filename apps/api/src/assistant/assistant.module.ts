@@ -7,7 +7,7 @@ import { AssistantTools } from './assistant-tools.js';
 import { AssistantThrottle } from './assistant-throttle.js';
 import { Clock } from '../auth/login-throttle.js';
 
-/** The AI assistant (T-603, D-084): read-only lookups over other modules' data, run as the caller. */
+/** The AI assistant (T-603, D-094): read-only lookups over other modules' data, run as the caller. */
 @Module({
   imports: [ReportsModule],
   controllers: [AssistantController],

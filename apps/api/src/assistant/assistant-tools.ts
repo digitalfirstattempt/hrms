@@ -104,7 +104,7 @@ const WINDOW = {
 } as const;
 
 /**
- * What the model may look up (T-603, D-084). Each tool is read-only and runs as the signed-in
+ * What the model may look up (T-603, D-094). Each tool is read-only and runs as the signed-in
  * user: the report tools go through `ReportsService` (the reports' own roles, counts and data
  * scope), the other two `AND` `requirementScope` / `candidateScope` into the query. The model
  * names filters only; it never names a user, a role, an owner or a scope, and there is no

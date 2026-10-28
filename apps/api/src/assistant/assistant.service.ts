@@ -31,7 +31,7 @@ export const MAX_ROUNDS = 6;
 export const MAX_CALLS_PER_REPLY = 5;
 /** Lookups of one reply running at the same time, so one question holds few database transactions. */
 export const LOOKUP_CONCURRENCY = 2;
-/** How long one question may take in all, whatever the provider does (D-084). */
+/** How long one question may take in all, whatever the provider does (D-094). */
 export const QUESTION_DEADLINE_MS = 120_000;
 
 export const NOT_SET_UP =
@@ -65,7 +65,7 @@ export function systemPrompt(user: Caller, now: Date): string {
 }
 
 /**
- * The AI assistant (T-603, D-084): a loop of model call, lookups, model call. The model only
+ * The AI assistant (T-603, D-094): a loop of model call, lookups, model call. The model only
  * picks among the read-only lookups in `assistant-tools.ts`; each runs as the signed-in user, so
  * the data scope of every query is the caller's. The user, role and scope are never an input the
  * model or the client can set.

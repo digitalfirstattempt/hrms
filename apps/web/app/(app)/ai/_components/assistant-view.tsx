@@ -19,7 +19,7 @@ import { useAskAssistant, useAssistantStatus, type AssistantMessage } from "./qu
 type Turn = AssistantMessage & { lookups?: string[] };
 
 /**
- * AI assistant (T-603, D-084): ask questions about your own data and match candidates to jobs. The
+ * AI assistant (T-603, D-094): ask questions about your own data and match candidates to jobs. The
  * API runs every lookup with the signed-in user's data scope, so an answer only ever holds what that
  * person may see. The conversation lives in this component only; reload or "New chat" clears it.
  */

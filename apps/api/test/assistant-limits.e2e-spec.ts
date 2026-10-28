@@ -18,7 +18,7 @@ import {
 } from './helpers.js';
 
 /**
- * What one person may spend on the assistant (T-603, D-084): the real throttle, a scripted
+ * What one person may spend on the assistant (T-603, D-094): the real throttle, a scripted
  * model. One question at a time and a number per ten minutes, both answered 429 with
  * `Retry-After`; and a browser that goes away stops its question.
  */

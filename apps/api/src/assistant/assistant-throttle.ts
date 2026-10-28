@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Clock } from '../auth/login-throttle.js';
 
-/** Questions one person may ask in one window (T-603, D-084). */
+/** Questions one person may ask in one window (T-603, D-094). */
 export const QUESTIONS_PER_WINDOW = 20;
 /** Length of a counting window, in milliseconds (10 minutes). */
 export const QUESTION_WINDOW_MS = 10 * 60 * 1000;
@@ -30,7 +30,7 @@ export class TooManyQuestionsException extends HttpException {
 type Window = { count: number; windowStart: number };
 
 /**
- * Limits what the assistant can spend per person (T-603, D-084): one question being answered at a
+ * Limits what the assistant can spend per person (T-603, D-094): one question being answered at a
  * time and `QUESTIONS_PER_WINDOW` per 10 minutes, counted when a question starts, so a failed one
  * counts too. In memory, like the sign-in throttle (D-020): one API instance, and it resets when
  * the API restarts. Not a spend cap: that needs a number from the Owner.

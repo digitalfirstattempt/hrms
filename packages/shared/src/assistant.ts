@@ -1,7 +1,7 @@
 import { SCHEDULING_ROLES, type Role } from "./roles.js";
 
 /**
- * AI assistant (T-603, D-084): questions over the caller's own data and candidate matching. The API runs every
+ * AI assistant (T-603, D-094): questions over the caller's own data and candidate matching. The API runs every
  * lookup with the caller's data scope; the web app only shows what it returns.
  */
 

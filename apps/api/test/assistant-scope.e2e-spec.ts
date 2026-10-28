@@ -27,7 +27,7 @@ import {
 } from './helpers.js';
 
 /**
- * The assistant's lookups for every role against real rows (T-603, D-084): what each role gets
+ * The assistant's lookups for every role against real rows (T-603, D-094): what each role gets
  * from `AssistantTools` itself, so a route that forgot `@Roles` would still hand a role nothing
  * outside its scope; the size caps; text written into the data that tries to widen a lookup; and
  * the number "how many joinings this month" against the numbers Reports and the dashboard show.

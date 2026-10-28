@@ -20,7 +20,7 @@ import {
   AssistantStatusResponse,
 } from './dto/assistant.response.js';
 
-/** The AI assistant (T-603, D-084). Roles are the `ai` NavItem's; what it can read is the caller's data scope. */
+/** The AI assistant (T-603, D-094). Roles are the `ai` NavItem's; what it can read is the caller's data scope. */
 @Controller('assistant')
 @Roles(...ASSISTANT_ROLES)
 export class AssistantController {

@@ -29,7 +29,7 @@ import {
 } from './helpers.js';
 
 /**
- * The AI assistant (T-603, D-084). The model is a script: it asks for the lookups a real model
+ * The AI assistant (T-603, D-094). The model is a script: it asks for the lookups a real model
  * would and reads what they return, so no test calls the provider, and the data the lookups hand
  * back is the real thing: the real services, the real database, the caller's real data scope.
  * Acceptance: "how many joinings this month" is answered with the number the database holds.

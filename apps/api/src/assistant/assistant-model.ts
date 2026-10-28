@@ -4,9 +4,9 @@ import { ConfigService } from '@nestjs/config';
 
 export const ASSISTANT_MODEL = 'ASSISTANT_MODEL';
 
-/** The one model the assistant talks to (D-084). Changing it is a decision, not a setting. */
+/** The one model the assistant talks to (D-094). Changing it is a decision, not a setting. */
 const MODEL = 'claude-opus-5-5';
-/** An answer is a few sentences or a short list; thinking at effort `low` is small too (D-084). */
+/** An answer is a few sentences or a short list; thinking at effort `low` is small too (D-094). */
 const MAX_OUTPUT_TOKENS = 4_000;
 const REQUEST_TIMEOUT_MS = 60_000;
 /** One retry of a request the SDK may repeat (429, 5xx, a dropped connection); the question's own deadline bounds the rest. */
@@ -34,7 +34,7 @@ export type AssistantModel = {
 /**
  * `ANTHROPIC_API_KEY` is read with `getOrThrow` like every deployment value, but an empty value is
  * allowed and means "not set up": the assistant answers 503 with a sentence and nothing is sent
- * to the provider (D-084). The API itself never fails to start because of it.
+ * to the provider (D-094). The API itself never fails to start because of it.
  */
 export const assistantModelProvider: Provider = {
   provide: ASSISTANT_MODEL,
