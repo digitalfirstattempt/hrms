@@ -8,6 +8,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  PASSWORD,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -175,6 +176,137 @@ describe('Leave policy extras (e2e, T-762)', () => {
       await send('patch', ownerCookie, `/leave-policy/types/${type.id}`, {
         carryForwardDays: 1,
       }).expect(400);
+    });
+  });
+
+  describe('editing the extras', () => {
+    it('clears carry-forward, pro-rating and the employee types with null', async () => {
+      const type = await makeType('Clear', {
+        yearlyAllowanceDays: 10,
+        carryForwardDays: 4,
+        prorateFirstYear: true,
+        appliesToEmployeeTypes: ['INTERN'],
+      });
+      const res = await send(
+        'patch',
+        ownerCookie,
+        `/leave-policy/types/${type.id}`,
+        {
+          carryForwardDays: null,
+          prorateFirstYear: null,
+          appliesToEmployeeTypes: null,
+        },
+      ).expect(200);
+      expect(res.body).toMatchObject({
+        yearlyAllowanceDays: 10,
+        carryForwardDays: 0,
+        prorateFirstYear: false,
+        appliesToEmployeeTypes: [],
+      });
+      const logged = await prisma.leavePolicyChange.findFirst({
+        where: { subjectId: type.id },
+        orderBy: { createdAt: 'desc' },
+        select: { fromValue: true, toValue: true },
+      });
+      expect(logged?.fromValue).toMatchObject({ carryForwardDays: 4 });
+      expect(logged?.toValue).toMatchObject({ carryForwardDays: 0 });
+    });
+
+    it('leaves the extras alone when an edit does not name them', async () => {
+      const type = await makeType('Keep', {
+        yearlyAllowanceDays: 10,
+        carryForwardDays: 4,
+        appliesToEmployeeTypes: ['INTERN'],
+      });
+      const res = await send(
+        'patch',
+        ownerCookie,
+        `/leave-policy/types/${type.id}`,
+        { active: false },
+      ).expect(200);
+      expect(res.body).toMatchObject({
+        carryForwardDays: 4,
+        appliesToEmployeeTypes: ['INTERN'],
+        active: false,
+      });
+    });
+
+    it('refuses unknown, repeated and non-list employee types on create and edit (400)', async () => {
+      const type = await makeType('Types', { yearlyAllowanceDays: 3 });
+      for (const appliesToEmployeeTypes of [
+        ['BOSS'],
+        ['INTERN', 'INTERN'],
+        'INTERN',
+        [1],
+      ]) {
+        const create = await send('post', ownerCookie, '/leave-policy/types', {
+          name: `Bad types ${TAG}`,
+          paid: true,
+          appliesToEmployeeTypes,
+        }).expect(400);
+        expect(create.body.fields.appliesToEmployeeTypes).toBeDefined();
+        await send('patch', ownerCookie, `/leave-policy/types/${type.id}`, {
+          appliesToEmployeeTypes,
+        }).expect(400);
+      }
+    });
+
+    it('refuses a carry-forward that is negative, fractional or over 366 on an edit (400)', async () => {
+      const type = await makeType('Carry bad', { yearlyAllowanceDays: 3 });
+      for (const carryForwardDays of [-1, 1.5, 367, '2']) {
+        await send('patch', ownerCookie, `/leave-policy/types/${type.id}`, {
+          carryForwardDays,
+        }).expect(400);
+      }
+      await send('patch', ownerCookie, `/leave-policy/types/${type.id}`, {
+        prorateFirstYear: 'yes',
+      }).expect(400);
+    });
+
+    it('is refused by the database too: carry-forward or pro-rating on a type with no allowance', async () => {
+      await expect(
+        prisma.leaveType.create({
+          data: { name: `Raw carry ${TAG}`, paid: true, carryForwardDays: 2 },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.leaveType.create({
+          data: {
+            name: `Raw unpaid ${TAG}`,
+            paid: false,
+            carryForwardDays: 1,
+          },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.leaveType.create({
+          data: {
+            name: `Raw prorate ${TAG}`,
+            paid: true,
+            prorateFirstYear: true,
+          },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.leaveType.create({
+          data: {
+            name: `Raw over ${TAG}`,
+            paid: true,
+            yearlyAllowanceDays: 3,
+            carryForwardDays: 4,
+          },
+        }),
+      ).rejects.toThrow();
+      // the same rules with an allowance are fine
+      await prisma.leaveType.create({
+        data: {
+          name: `Raw ok ${TAG}`,
+          paid: true,
+          yearlyAllowanceDays: 3,
+          carryForwardDays: 3,
+          prorateFirstYear: true,
+        },
+      });
     });
   });
 
@@ -408,5 +540,62 @@ describe('Leave policy extras (e2e, T-762)', () => {
         await get(await sessionFor(user), '/leave-policy/changes').expect(403);
       },
     );
+  });
+
+  describe('the change log search and the Indian year', () => {
+    it('finds changes by the label, ignoring case', async () => {
+      const type = await makeType('Findable', { yearlyAllowanceDays: 2 });
+      const res = await get(
+        ownerCookie,
+        `/leave-policy/changes?q=${encodeURIComponent(type.name.toUpperCase())}`,
+      ).expect(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.items[0]).toMatchObject({
+        label: type.name,
+        action: 'CREATED',
+      });
+      const none = await get(
+        ownerCookie,
+        `/leave-policy/changes?q=no-such-label-${TAG}`,
+      ).expect(200);
+      expect(none.body).toMatchObject({ total: 0, items: [] });
+      const wrongSubject = await get(
+        ownerCookie,
+        `/leave-policy/changes?q=${encodeURIComponent(type.name)}&subject=HOLIDAY`,
+      ).expect(200);
+      expect(wrongSubject.body.total).toBe(0);
+    });
+
+    it('counts the balance year in India: 00:30 on 1 January IST is 2027', async () => {
+      const { user } = await person('FULL_TIME', null);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-12-31T19:00:00.000Z'));
+        const login = await send('post', '', '/auth/login', {
+          email: user.email,
+          password: PASSWORD,
+        });
+        const cookie = (login.headers['set-cookie'] as unknown as string[])
+          .find((c) => c.startsWith('fa_session='))!
+          .split(';')[0];
+        const after = await get(cookie, '/leaves/balances?pageSize=100').expect(
+          200,
+        );
+        expect(after.body.items.length).toBeGreaterThan(0);
+        expect(
+          after.body.items.every((b: { year: number }) => b.year === 2027),
+        ).toBe(true);
+        vi.setSystemTime(new Date('2026-12-31T18:29:00.000Z'));
+        const before = await get(
+          cookie,
+          '/leaves/balances?pageSize=100',
+        ).expect(200);
+        expect(
+          before.body.items.every((b: { year: number }) => b.year === 2026),
+        ).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

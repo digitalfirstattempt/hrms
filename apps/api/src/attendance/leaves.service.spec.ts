@@ -310,7 +310,14 @@ describe('LeavesService flows', () => {
   function build(found: ReturnType<typeof row> | null) {
     const tx = {
       $queryRaw: vi.fn().mockResolvedValue([]),
-      leaveType: { findFirst: vi.fn().mockResolvedValue(leaveType) },
+      $executeRaw: vi.fn().mockResolvedValue(1),
+      leaveType: {
+        findFirst: vi.fn().mockResolvedValue(leaveType),
+        // what an approval reads again under the lock: by default the rules the row was read with
+        findUniqueOrThrow: vi
+          .fn()
+          .mockResolvedValue(found ? found.leaveType : leaveType),
+      },
       leaveRequest: {
         aggregate: vi.fn().mockResolvedValue({ _sum: { halfDays: 0 } }),
         groupBy: vi.fn().mockResolvedValue([]),
@@ -802,6 +809,41 @@ describe('LeavesService flows', () => {
       expect(tx.leaveRequest.updateMany).not.toHaveBeenCalled();
     });
 
+    it('follows the rules as they are when the approval runs, not as they were when the leave was read', async () => {
+      // read with 12 days a year; the Owner cut it to 3 (and 2 are used) before the approval's transaction
+      const { tx, leaves } = build(pending(carryType, veteran.joiningDate));
+      tx.leaveType.findUniqueOrThrow.mockResolvedValue({
+        ...carryType,
+        yearlyAllowanceDays: 3,
+        carryForwardDays: 0,
+      });
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { halfDays: 4 } });
+      await expect(
+        leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
+      ).rejects.toThrow(
+        'You have 1 of 3 days of Casual left for 2026, and this leave needs 2.',
+      );
+      expect(tx.leaveRequest.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('takes the shared type lock before it reads the rules, in create and in an approval', async () => {
+      const made = build(row('PENDING', { userId: ME }));
+      await made.leaves.create(as('RECRUITER'), ask, NOW);
+      const lockCall = made.tx.$executeRaw.mock.invocationCallOrder[0];
+      expect(lockCall).toBeLessThan(
+        made.tx.leaveType.findFirst.mock.invocationCallOrder[0],
+      );
+      expect(String(made.tx.$executeRaw.mock.calls[0][0])).toContain(
+        'pg_advisory_xact_lock_shared',
+      );
+
+      const decided = build(pending(carryType, veteran.joiningDate));
+      await decided.leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW);
+      expect(decided.tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        decided.tx.leaveType.findUniqueOrThrow.mock.invocationCallOrder[0],
+      );
+    });
+
     it('does not look at the employee type when approving', async () => {
       const type = {
         ...leaveType,
@@ -893,6 +935,21 @@ describe('LeavesService flows', () => {
         'For one day, ask for a half day with "Half day only".',
       );
       expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('lets a person ask for a type that lists several employee types, their own among them', async () => {
+      const { tx, leaves } = build(row('PENDING', { userId: ME }));
+      tx.leaveType.findFirst.mockResolvedValue({
+        ...leaveType,
+        appliesToEmployeeTypes: ['FULL_TIME', 'INTERN'],
+      });
+      tx.user.findUniqueOrThrow.mockResolvedValue({
+        employeeType: 'INTERN',
+        joiningDate: null,
+        reportsTo: null,
+      });
+      await leaves.create(as('RECRUITER'), ask, NOW);
+      expect(tx.leaveRequest.create).toHaveBeenCalled();
     });
 
     it('refuses a retired or unknown leave type (400) and writes nothing', async () => {
@@ -1032,6 +1089,35 @@ describe('LeavesService flows', () => {
       });
       // an unpaid type never carries, so there is no read of last year
       expect(prisma.leaveRequest.groupBy).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts the year in India: 00:30 on 1 January IST is still 31 December in UTC', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce(
+        types({ id: 'a', yearlyAllowanceDays: 12, carryForwardDays: 5 }),
+      );
+      prisma.leaveRequest.groupBy.mockResolvedValue([]);
+      const res = await leaves.balances(
+        as('RECRUITER'),
+        { page: 1, pageSize: 20 },
+        new Date('2026-12-31T19:00:00.000Z'),
+      );
+      expect(res.items[0].year).toBe(2027);
+      const [used, lastYear] = prisma.leaveRequest.groupBy.mock.calls.map((c) =>
+        c[0].where.startDate.gte.toISOString(),
+      );
+      expect(used).toBe('2027-01-01T00:00:00.000Z');
+      expect(lastYear).toBe('2026-01-01T00:00:00.000Z');
+      // and 23:59 IST on 31 December is still the old year
+      prisma.$transaction.mockResolvedValueOnce(
+        types({ id: 'a', yearlyAllowanceDays: 12, carryForwardDays: 5 }),
+      );
+      const before = await leaves.balances(
+        as('RECRUITER'),
+        { page: 1, pageSize: 20 },
+        new Date('2026-12-31T18:29:00.000Z'),
+      );
+      expect(before.items[0].year).toBe(2026);
     });
 
     it('carries nothing from a year the person used up', async () => {

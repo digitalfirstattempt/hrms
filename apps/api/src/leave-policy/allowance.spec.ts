@@ -48,6 +48,21 @@ describe('baseAllowance', () => {
   });
 });
 
+describe('baseAllowance edge cases', () => {
+  it('gives the whole allowance for a year before the joining year', () => {
+    const r = rule({ prorateFirstYear: true });
+    expect(baseAllowance(r, 2025, '2026-07-01')).toBe(12);
+  });
+
+  it('can be 0 when the months left are too few for half a day', () => {
+    const r = rule({ yearlyAllowanceDays: 1, prorateFirstYear: true });
+    // 1 x 5 / 12 = 0.42 -> rounded down to a half day: 0
+    expect(baseAllowance(r, 2026, '2026-08-01')).toBe(0);
+    // 1 x 6 / 12 = 0.5 stays half a day
+    expect(baseAllowance(r, 2026, '2026-07-01')).toBe(0.5);
+  });
+});
+
 describe('carriedDays', () => {
   const carry = rule({ carryForwardDays: 5 });
 

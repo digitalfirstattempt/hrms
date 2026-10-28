@@ -694,3 +694,78 @@ describe('LeavePolicyService lists and edge edits (T-762)', () => {
     expect(tx.leaveType.update).not.toHaveBeenCalled();
   });
 });
+
+describe('LeavePolicyService null clears and the log search (T-762)', () => {
+  const loaded = {
+    ...casual,
+    carryForwardDays: 4,
+    prorateFirstYear: true,
+    appliesToEmployeeTypes: ['INTERN'] as EmployeeType[],
+  };
+
+  it.each([
+    ['carry-forward', { carryForwardDays: null }, { carryForwardDays: 0 }],
+    ['pro-rating', { prorateFirstYear: null }, { prorateFirstYear: false }],
+    [
+      'employee types',
+      { appliesToEmployeeTypes: null },
+      { appliesToEmployeeTypes: [] },
+    ],
+  ])(
+    'clears %s with null instead of ignoring it',
+    async (_what, dto, written) => {
+      const { service, tx } = setup({ type: loaded });
+      await service.updateType(OWNER, TYPE, dto as never);
+      expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject(written);
+      expect(tx.leavePolicyChange.create).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps what a field left out already had', async () => {
+    const { service, tx } = setup({ type: loaded });
+    await service.updateType(OWNER, TYPE, { name: 'Casual 2' });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      carryForwardDays: 4,
+      prorateFirstYear: true,
+      appliesToEmployeeTypes: ['INTERN'],
+    });
+  });
+
+  it('writes nothing when null clears what was already clear', async () => {
+    const { service, tx } = setup({ type: casual });
+    await service.updateType(OWNER, TYPE, {
+      carryForwardDays: null,
+      prorateFirstYear: null,
+      appliesToEmployeeTypes: null,
+    } as never);
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+  });
+
+  it('searches the change log by label, ignoring case, with its subject', async () => {
+    const { service, prisma } = setup();
+    await service.changes({
+      page: 1,
+      pageSize: 20,
+      q: 'casual',
+      subject: 'LEAVE_TYPE',
+    });
+    expect(prisma.leavePolicyChange.findMany.mock.calls[0][0].where).toEqual({
+      subject: 'LEAVE_TYPE',
+      label: { contains: 'casual', mode: 'insensitive' },
+    });
+    expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
+      where: {
+        subject: 'LEAVE_TYPE',
+        label: { contains: 'casual', mode: 'insensitive' },
+      },
+    });
+  });
+
+  it('takes the exclusive type lock for every type edit', async () => {
+    const { service, tx } = setup({ type: casual });
+    await service.updateType(OWNER, TYPE, { active: false });
+    expect(String(tx.$executeRaw.mock.calls[0][0])).toContain(
+      'pg_advisory_xact_lock(hashtext',
+    );
+  });
+});
