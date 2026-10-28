@@ -176,6 +176,21 @@ describe("mondayOf and isMonday (T-506)", () => {
     expect(mondayOf("2026-10-01")).toBe("2026-09-28");
   });
 
+  it("steps back a whole week from a Sunday and across year ends and leap days", () => {
+    expect(mondayOf("2026-10-04")).toBe("2026-09-28");
+    expect(mondayOf("2027-01-01")).toBe("2026-12-28");
+    expect(mondayOf("2024-03-01")).toBe("2024-02-26");
+    expect(mondayOf("2024-02-29")).toBe("2024-02-26");
+  });
+
+  it("gives a day that isMonday as the Monday of its own week", () => {
+    for (const day of ["2026-10-05", "2026-10-07", "2026-10-11", "2028-02-29"]) {
+      const monday = mondayOf(day);
+      expect(isMonday(monday)).toBe(true);
+      expect(monday <= day).toBe(true);
+    }
+  });
+
   it("tells a Monday from any other day", () => {
     expect(isMonday("2026-10-05")).toBe(true);
     expect(isMonday("2026-10-06")).toBe(false);

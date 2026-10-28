@@ -162,6 +162,48 @@ describe('My payslips (e2e)', () => {
     expect((await get(boss, `/${ownId}/pdf`)).status).toBe(404);
   });
 
+  it("on: a weekly payslip is the person's own like any other, named by its Monday; a colleague's is 404", async () => {
+    const week = (userId: string) =>
+      prisma.payslip.create({
+        data: {
+          userId,
+          month: MONTH_DATE,
+          weekStart: new Date('2003-05-05T00:00:00.000Z'),
+          grossPaise: 900_000,
+          generatedById: accounts.id,
+        },
+        select: { id: true },
+      });
+    const mine = await week(recruiter.id);
+    const theirs = await week(colleague.id);
+
+    const list = await get(recruiter, '?month=2003-05');
+    expect(list.status).toBe(200);
+    expect(
+      list.body.items
+        .map((p: { id: string; weekStart: string | null }) => [
+          p.id,
+          p.weekStart,
+        ])
+        .sort(),
+    ).toEqual(
+      [
+        [ownId, null],
+        [mine.id, '2003-05-05'],
+      ].sort(),
+    );
+    expect(list.body.total).toBe(2);
+    expect(list.body.totalGrossPaise).toBe(3_400_000);
+
+    const pdf = await get(recruiter, `/${mine.id}/pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-disposition']).toMatch(
+      /filename="payslip-PAY-\d{4,}-2003-05-05\.pdf"/,
+    );
+    expect((await get(recruiter, `/${theirs.id}/pdf`)).status).toBe(404);
+    expect((await get(manager, `/${mine.id}/pdf`)).status).toBe(404);
+  });
+
   it('turning it off again closes it and writes one more change row', async () => {
     expect((await setting(false)).status).toBe(200);
     expect(await changeRows()).toBe(2);

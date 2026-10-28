@@ -45,6 +45,8 @@ const EMP_MONTH_DATE = new Date('2001-12-01T00:00:00.000Z');
 const WEEK_MONTH_DATE = new Date('2002-01-01T00:00:00.000Z');
 const WEEK_1 = '2002-01-07';
 const WEEK_2 = '2002-01-14';
+/** A third Monday, for the joiner and leaver tests, and the month that has weekly payslips beside monthly ones. */
+const WEEK_3 = '2002-01-21';
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -1641,6 +1643,185 @@ describe('Payroll (e2e)', () => {
       for (const who of [manager, recruiter]) {
         expect((await post(who, { week: WEEK_1 })).status).toBe(403);
       }
+    });
+
+    it('pays a mid-week joiner (joined by the Sunday), not one who joins the Monday after, and not a leaver', async () => {
+      const sundayJoiner = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 123_457,
+        joiningDate: toDbDate('2002-01-27'),
+        paymentFrequency: 'WEEKLY',
+      });
+      const midWeek = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 700_000,
+        joiningDate: toDbDate('2002-01-23'),
+        paymentFrequency: 'WEEKLY',
+      });
+      const nextMonday = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 700_000,
+        joiningDate: toDbDate('2002-01-28'),
+        paymentFrequency: 'WEEKLY',
+      });
+      const leaver = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 700_000,
+        joiningDate: toDbDate('2000-06-01'),
+        paymentFrequency: 'WEEKLY',
+        archivedAt: new Date(),
+      });
+      const res = await post(accounts, { week: WEEK_3 });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const paid = await prisma.payslip.findMany({
+        where: {
+          userId: {
+            in: [sundayJoiner.id, midWeek.id, nextMonday.id, leaver.id],
+          },
+          weekStart: new Date(`${WEEK_3}T00:00:00.000Z`),
+        },
+        select: { userId: true, grossPaise: true },
+        orderBy: { userId: 'asc' },
+      });
+      expect(paid.sort((a, b) => a.userId.localeCompare(b.userId))).toEqual(
+        [
+          { userId: sundayJoiner.id, grossPaise: 123_457 },
+          { userId: midWeek.id, grossPaise: 700_000 },
+        ].sort((a, b) => a.userId.localeCompare(b.userId)),
+      );
+    });
+
+    it('a weekly payslip carries no component, unpaid leave or employer line even when components exist', async () => {
+      await http()
+        .post('/api/v1/deduction-components')
+        .set('Cookie', await sessionFor(boss))
+        .set('X-Requested-With', 'fetch')
+        .send({
+          name: 'Provident fund',
+          kind: 'PERCENT_OF_GROSS',
+          value: 1200,
+        })
+        .expect(201);
+      const hand = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 800_000,
+        joiningDate: toDbDate('2000-06-01'),
+        paymentFrequency: 'WEEKLY',
+      });
+      try {
+        const res = await post(accounts, { week: '2002-01-28' });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        const slip = await prisma.payslip.findFirstOrThrow({
+          where: {
+            userId: hand.id,
+            weekStart: new Date('2002-01-28T00:00:00.000Z'),
+          },
+          include: {
+            deductions: true,
+            earnings: true,
+            employerContributions: true,
+          },
+        });
+        expect(slip).toMatchObject({
+          grossPaise: 800_000,
+          deductionsPaise: 0,
+          earningsPaise: 0,
+          unpaidLeavePaise: 0,
+          employerContributionsPaise: 0,
+        });
+        expect(slip.deductions).toEqual([]);
+        expect(slip.earnings).toEqual([]);
+        expect(slip.employerContributions).toEqual([]);
+      } finally {
+        await prisma.deductionComponent.updateMany({
+          where: { createdById: { in: userIds }, archivedAt: null },
+          data: { archivedAt: new Date() },
+        });
+      }
+    });
+
+    it("a person who changed from weekly to monthly keeps the weekly payslips and still gets the month's monthly one", async () => {
+      const changed = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: 600_000,
+        joiningDate: toDbDate('2000-06-01'),
+        paymentFrequency: 'WEEKLY',
+      });
+      await post(accounts, { week: '2002-02-04' });
+      await prisma.user.update({
+        where: { id: changed.id },
+        data: { paymentFrequency: 'MONTHLY' },
+      });
+      const monthly = await post(accounts, { month: '2002-02' });
+      expect(monthly.status, JSON.stringify(monthly.body)).toBe(200);
+      const slips = await prisma.payslip.findMany({
+        where: { userId: changed.id },
+        select: { weekStart: true, month: true },
+        orderBy: { weekStart: 'asc' },
+      });
+      expect(slips).toEqual([
+        {
+          weekStart: new Date('2002-02-04T00:00:00.000Z'),
+          month: new Date('2002-02-01T00:00:00.000Z'),
+        },
+        { weekStart: null, month: new Date('2002-02-01T00:00:00.000Z') },
+      ]);
+      // A second monthly run adds nothing: the monthly payslip is the one in force.
+      const again = await post(accounts, { month: '2002-02' });
+      expect(again.body.created).toBe(0);
+      await prisma.payslip.deleteMany({ where: { userId: changed.id } });
+    });
+
+    it('lists weekly payslips newest month first and filters by the month the week starts in', async () => {
+      const cookie = await sessionFor(accounts);
+      const res = await http()
+        .get('/api/v1/payslips')
+        .query({ month: '2002-01', pageSize: 100 })
+        .set('Cookie', cookie)
+        .expect(200);
+      const mine = res.body.items.filter((i: { employee: { id: string } }) =>
+        userIds.includes(i.employee.id),
+      );
+      expect(mine.length).toBeGreaterThanOrEqual(3);
+      for (const slip of mine) {
+        expect(slip.month).toBe('2002-01');
+        expect(slip.weekStart).toMatch(/^2002-01-\d{2}$/);
+        expect(slip.netPaise).toBe(slip.grossPaise);
+      }
+      const other = await http()
+        .get('/api/v1/payslips')
+        .query({ month: '2002-03', pageSize: 100 })
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(
+        other.body.items.filter((i: { employee: { id: string } }) =>
+          userIds.includes(i.employee.id),
+        ),
+      ).toEqual([]);
+    });
+
+    it('is hidden from a Manager and a Recruiter on every payslip route (403) and needs a session (401)', async () => {
+      const slip = await prisma.payslip.findFirstOrThrow({
+        where: {
+          userId: weekly.id,
+          weekStart: { not: null },
+          archivedAt: null,
+        },
+        select: { id: true },
+      });
+      for (const who of [manager, recruiter]) {
+        const cookie = await sessionFor(who);
+        for (const path of [
+          '/api/v1/payslips',
+          `/api/v1/payslips/${slip.id}`,
+          `/api/v1/payslips/${slip.id}/pdf`,
+          '/api/v1/payslips/cost-report?month=2002-01',
+        ]) {
+          expect(
+            (await http().get(path).set('Cookie', cookie)).status,
+            path,
+          ).toBe(403);
+        }
+      }
+      await http()
+        .post('/api/v1/payslips/run')
+        .set('X-Requested-With', 'fetch')
+        .send({ week: WEEK_1 })
+        .expect(401);
     });
 
     it('the monthly run still skips weekly staff', async () => {

@@ -208,16 +208,91 @@ describe('componentsFor (T-752, D-085)', () => {
   });
 
   it('drops an exempt component and swaps in an override rate, keeping the yearly ceiling', () => {
-    const pf = component('pf', { ...percent(1200, 180_000), id: 'pf', yearlyCapPaise: 500_000 });
+    const pf = component('pf', {
+      ...percent(1200, 180_000),
+      id: 'pf',
+      yearlyCapPaise: 500_000,
+    });
     const [only] = componentsFor([pf], recruiter, [
-      { componentId: 'pf', exempt: false, kind: 'PERCENT_OF_GROSS', value: 600, capPaise: null },
+      {
+        componentId: 'pf',
+        exempt: false,
+        kind: 'PERCENT_OF_GROSS',
+        value: 600,
+        capPaise: null,
+      },
     ]);
-    expect(only).toMatchObject({ value: 600, capPaise: null, yearlyCapPaise: 500_000 });
+    expect(only).toMatchObject({
+      value: 600,
+      capPaise: null,
+      yearlyCapPaise: 500_000,
+    });
     expect(
       componentsFor([pf], recruiter, [
-        { componentId: 'pf', exempt: true, kind: null, value: null, capPaise: null },
+        {
+          componentId: 'pf',
+          exempt: true,
+          kind: null,
+          value: null,
+          capPaise: null,
+        },
       ]),
     ).toEqual([]);
+  });
+
+  it('falls back to applicability for an override that neither exempts nor gives a rate', () => {
+    const mgr = component('mgr', { appliesToRoles: ['MANAGER'] });
+    const everyone = component('all');
+    const blank = (componentId: string) => ({
+      componentId,
+      exempt: false,
+      kind: null,
+      value: null,
+      capPaise: null,
+    });
+    expect(
+      ids(
+        componentsFor([mgr, everyone], recruiter, [blank('mgr'), blank('all')]),
+      ),
+    ).toEqual(['all']);
+    // A rate with no value is not a rate either.
+    expect(
+      ids(
+        componentsFor([mgr], recruiter, [
+          {
+            componentId: 'mgr',
+            exempt: false,
+            kind: 'FLAT_PAISE',
+            value: null,
+            capPaise: null,
+          },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it('only reads an override of its own component and keeps the order of the rest', () => {
+    const list = [component('a'), component('b'), component('c')];
+    expect(
+      ids(
+        componentsFor(list, recruiter, [
+          {
+            componentId: 'b',
+            exempt: true,
+            kind: null,
+            value: null,
+            capPaise: null,
+          },
+          {
+            componentId: 'zzz',
+            exempt: true,
+            kind: null,
+            value: null,
+            capPaise: null,
+          },
+        ]),
+      ),
+    ).toEqual(['a', 'c']);
   });
 
   it('lets an override beat applicability', () => {
@@ -225,7 +300,13 @@ describe('componentsFor (T-752, D-085)', () => {
     expect(
       ids(
         componentsFor([mgr], recruiter, [
-          { componentId: 'mgr', exempt: false, kind: 'FLAT_PAISE', value: 1, capPaise: null },
+          {
+            componentId: 'mgr',
+            exempt: false,
+            kind: 'FLAT_PAISE',
+            value: 1,
+            capPaise: null,
+          },
         ]),
       ),
     ).toEqual(['mgr']);

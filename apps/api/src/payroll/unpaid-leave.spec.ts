@@ -82,6 +82,54 @@ describe('unpaidHalfDaysInMonth', () => {
     ).toBe(3);
   });
 
+  it('recounts only the part before the month end for a request that runs into the next month', () => {
+    // Tue 29 Sep to Mon 5 Oct, Sunday off and the 20 Oct holiday: 29, 30 Sep and 1, 2, 3, 5 Oct count.
+    const request = leave('2026-10-29', '2026-11-03', 8);
+    // In October: 29, 30, 31 Oct (Thu, Fri, Sat) = 3 days.
+    expect(
+      unpaidHalfDaysInMonth([request], '2026-10-01', '2026-10-31', RULES),
+    ).toBe(6);
+    // The same request in November: 2 and 3 Nov (1 Nov is a Sunday) = 2 days.
+    expect(
+      unpaidHalfDaysInMonth([request], '2026-11-01', '2026-11-30', RULES),
+    ).toBe(4);
+  });
+
+  it('keeps a half last day only in the month that holds it', () => {
+    const request = leave('2026-10-30', '2026-11-02', 5, { endHalf: true });
+    expect(
+      unpaidHalfDaysInMonth([request], '2026-10-01', '2026-10-31', RULES),
+    ).toBe(4);
+    expect(
+      unpaidHalfDaysInMonth([request], '2026-11-01', '2026-11-30', RULES),
+    ).toBe(1);
+  });
+
+  it('counts a request that spans the whole month as its working days, and ignores one after it', () => {
+    expect(
+      unpaidHalfDaysInMonth(
+        [leave('2026-09-15', '2026-11-15', 99)],
+        '2026-10-01',
+        '2026-10-31',
+        RULES,
+      ),
+    ).toBe(52);
+    expect(
+      unpaidHalfDaysInMonth(
+        [leave('2026-11-02', '2026-11-03', 4)],
+        '2026-10-01',
+        '2026-10-31',
+        RULES,
+      ),
+    ).toBe(0);
+  });
+
+  it('is zero for no requests', () => {
+    expect(unpaidHalfDaysInMonth([], '2026-10-01', '2026-10-31', RULES)).toBe(
+      0,
+    );
+  });
+
   it('adds several requests', () => {
     expect(
       unpaidHalfDaysInMonth(
@@ -114,6 +162,22 @@ describe('unpaidLeaveAmount', () => {
   it('is zero without unpaid days or without a working day', () => {
     expect(unpaidLeaveAmount(2_600_000, 0, 26)).toBe(0);
     expect(unpaidLeaveAmount(2_600_000, 4, 0)).toBe(0);
+  });
+
+  it('rounds exactly at the half paisa and places no remainder beyond one paisa', () => {
+    // 100 x 1 / (2 x 4) = 12.5 -> 13; 100 x 3 / 8 = 37.5 -> 38; 101 x 1 / 8 = 12.625 -> 13.
+    expect(unpaidLeaveAmount(100, 1, 4)).toBe(13);
+    expect(unpaidLeaveAmount(100, 3, 4)).toBe(38);
+    expect(unpaidLeaveAmount(101, 1, 4)).toBe(13);
+    // 99 x 1 / 8 = 12.375 -> 12.
+    expect(unpaidLeaveAmount(99, 1, 4)).toBe(12);
+  });
+
+  it('adds up to the salary when every working day is unpaid, with no paisa lost to rounding', () => {
+    // 26 working days, each day 2 half days: the whole month is salary exactly.
+    for (const salary of [2_600_001, 1_234_567, 2_147_483_647]) {
+      expect(unpaidLeaveAmount(salary, 52, 26)).toBe(salary);
+    }
   });
 
   it('never passes the salary', () => {
