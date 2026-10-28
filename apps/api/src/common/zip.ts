@@ -9,6 +9,15 @@ const END = 0x06054b50;
 /** General purpose flag bit 11: the names are UTF-8. */
 const UTF8_NAMES = 0x0800;
 const DEFLATE = 8;
+/** Most entries a classic (non-ZIP64) archive can list: the entry count is 16 bits. */
+export const ZIP_MAX_ENTRIES = 0xffff;
+/**
+ * Most content bytes one archive takes. A classic archive's sizes and offsets are 32 bits (4 GiB);
+ * the 16 MiB left over covers the headers and deflate's worst-case growth on incompressible data
+ * (about 0.03%), so an archive that passes this check never overflows an offset.
+ */
+export const ZIP_MAX_CONTENT_BYTES = 0xffffffff - 16 * 1024 * 1024;
+
 /** Version needed to extract: 2.0 (deflate, no ZIP64). */
 const VERSION = 20;
 
@@ -24,10 +33,32 @@ function dosDateTime(at: Date): { time: number; date: number } {
 
 /**
  * A zip archive of these files, each deflated, with UTF-8 names. Written by hand because Node has
- * no zip writer and the archive is small (a handful of text files): no ZIP64, so the caller keeps
- * it under 4 GB and 65,535 entries. Names must be unique and without path separators.
+ * no zip writer and the archive is small (a handful of text files): no ZIP64. It throws, before it
+ * compresses anything, on what a classic archive cannot hold or would make unsafe to unpack: more
+ * than `ZIP_MAX_ENTRIES` entries, more than `ZIP_MAX_CONTENT_BYTES` of content, an empty name, a
+ * name with a path separator (`/` or `\`, which an unzipper could turn into a folder or an escape
+ * from one), or two names that differ only by case (they would overwrite each other on Windows
+ * and macOS).
  */
 export function buildZip(entries: ZipEntry[], at: Date = new Date()): Buffer {
+  if (entries.length > ZIP_MAX_ENTRIES) {
+    throw new Error(`A zip holds at most ${ZIP_MAX_ENTRIES} files.`);
+  }
+  const seen = new Set<string>();
+  let total = 0;
+  for (const { name, content } of entries) {
+    if (name === '' || /[/\\]/.test(name)) {
+      throw new Error(`"${name}" is not a valid file name for a zip entry.`);
+    }
+    if (seen.has(name.toLowerCase())) {
+      throw new Error(`Two zip entries are named "${name}".`);
+    }
+    seen.add(name.toLowerCase());
+    total += content.length;
+  }
+  if (total > ZIP_MAX_CONTENT_BYTES) {
+    throw new Error('The files are too large for one zip.');
+  }
   const { time, date } = dosDateTime(at);
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];

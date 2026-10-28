@@ -24,15 +24,16 @@ export function jdText(job: {
 
 /** A file name for the download: the title without path or control characters, plus `-JD.txt`. */
 export function jdFileName(title: string): string {
-  const base = [...title]
+  const spaced = [...title]
     .map((ch) =>
       ch.charCodeAt(0) < 0x20 || /[\\/:*?"<>|]/.test(ch) ? ' ' : ch,
     )
     .join('')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 120)
     .trim();
+  // Cut by characters, not UTF-16 units: a cut inside an emoji would leave a lone surrogate, which
+  // `encodeURIComponent` in the download header rejects.
+  const base = [...spaced].slice(0, 120).join('').trim();
   return `${base || 'Job description'}-JD.txt`;
 }
 

@@ -43,6 +43,16 @@ export function useRequirementChoices(q: string) {
   });
 }
 
+/**
+ * Whether the vendor has any open assigned requirement at all, whatever is searched or paged. It reads the
+ * unfiltered choices (the same cache entry as the submit form's picker), so a search with no match never
+ * hides "Download all JDs" and an empty set never shows it.
+ */
+export function useHasAssignedRequirements() {
+  const { data } = useRequirementChoices("");
+  return (data?.total ?? 0) > 0;
+}
+
 /** Every assigned JD as one zip blob (`GET /vendor-portal/requirements/jds.zip`, T-708). */
 export function useDownloadAllJds() {
   return useMutation({

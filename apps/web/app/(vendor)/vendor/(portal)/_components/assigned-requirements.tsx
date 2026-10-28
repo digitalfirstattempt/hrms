@@ -15,7 +15,7 @@ import { pageParam, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { ALL_JDS_FILE_NAME, jdFileName } from "./format";
-import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, type AssignedRequirement } from "./queries";
+import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useHasAssignedRequirements, type AssignedRequirement } from "./queries";
 
 /**
  * "Assigned requirements" (T-705, D-051): the open jobs First Attempt shared with this vendor, each
@@ -38,8 +38,8 @@ export function AssignedRequirements() {
       onError: (e) => toast.error(errorMessage(e)),
     });
   };
-  // The zip holds every open assigned job, not just the searched page, so it is offered whenever any exists.
-  const hasAny = data !== undefined && (data.total > 0 || q !== "");
+  // The zip holds every open assigned job, not just the searched page, so it follows "any exist", not the search.
+  const hasAny = useHasAssignedRequirements();
 
   return (
     <Card>

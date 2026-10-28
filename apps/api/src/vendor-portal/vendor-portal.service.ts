@@ -198,42 +198,48 @@ export class VendorPortalService {
     });
     if (!owner) throw new ConflictException(SUBMISSIONS_UNAVAILABLE);
     const candidate: CreateCandidateDto = fields;
-    let created: { id: string };
-    try {
-      created = await this.prisma.$transaction(async (tx) => {
-        if (requirementId) {
-          const shared = await tx.requirement.findFirst({
-            where: { AND: [{ id: requirementId }, visibleTo(vendor.id)] },
-            select: { id: true },
-          });
-          if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
-        }
-        const saved = await this.candidates.create(owner, candidate, tx, {
+    const created = await this.prisma.$transaction(async (tx) => {
+      if (requirementId) {
+        const shared = await tx.requirement.findFirst({
+          where: { AND: [{ id: requirementId }, visibleTo(vendor.id)] },
+          select: { id: true },
+        });
+        if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
+      }
+      // Each refusal is translated where it can come from and nowhere else, so an unrelated 400 or
+      // 409 from the other call is never rewritten into the wrong vendor-safe sentence.
+      let saved: { id: string };
+      try {
+        saved = await this.candidates.create(owner, candidate, tx, {
           vendorId: vendor.id,
           vendorConsentAt: new Date(),
         });
-        // The vendor's manager (or the Owner) is the submission's owner, so it shows on their
-        // pipeline; the stage log says where it came from. `SubmissionsService` re-checks that the
-        // job is open, its client active and in the manager's scope (any refusal is a 400 here).
-        if (requirementId) {
+      } catch (error) {
+        if (error instanceof ConflictException) {
+          throw new ConflictException(ALREADY_IN_DATABASE);
+        }
+        throw error;
+      }
+      // The vendor's manager (or the Owner) is the submission's owner, so it shows on their
+      // pipeline; the stage log says where it came from. `SubmissionsService` re-checks that the
+      // job is open, its client active and in the manager's scope (any such refusal is a 400).
+      if (requirementId) {
+        try {
           await this.submissions.create(
             owner,
             { candidateId: saved.id, requirementId },
             tx,
             `Submitted by vendor ${vendor.name}.`,
           );
+        } catch (error) {
+          if (error instanceof BadRequestException) {
+            throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
+          }
+          throw error;
         }
-        return saved;
-      });
-    } catch (error) {
-      if (error instanceof ConflictException) {
-        throw new ConflictException(ALREADY_IN_DATABASE);
       }
-      if (requirementId && error instanceof BadRequestException) {
-        throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
-      }
-      throw error;
-    }
+      return saved;
+    });
     return this.findOwn(vendor, created.id);
   }
 

@@ -11,15 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
-import { experienceToMonths, noticeLabel, NOTICE_CHOICES } from "./format";
-import { PICKER_SIZE, type AssignedRequirement, ResumeNotUploaded, useRequirementChoices, useSubmitCandidate } from "./queries";
+import { experienceToMonths, noticeLabel, NOTICE_CHOICES, requirementLabel, withSelected } from "./format";
+import { PICKER_SIZE, ResumeNotUploaded, useRequirementChoices, useSubmitCandidate } from "./queries";
 
 type Errors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent", string>>;
-
-/** A requirement in the picker: its title and location, never a client. */
-function requirementLabel(requirement: AssignedRequirement) {
-  return requirement.location ? `${requirement.title} · ${requirement.location}` : requirement.title;
-}
 
 /** The picker's value for "none": a Select item cannot have an empty value. */
 const NO_REQUIREMENT = "none";
@@ -36,8 +31,10 @@ export function SubmitCandidateForm() {
   const search = useSettledSearch();
   const requirements = useRequirementChoices(search.q);
   const [requirement, setRequirement] = useState<{ id: string; label: string } | null>(null);
-  const choices = (requirements.data?.items ?? []).map((item) => ({ id: item.id, label: requirementLabel(item) }));
-  if (requirement && !choices.some((choice) => choice.id === requirement.id)) choices.unshift(requirement);
+  const choices = withSelected(
+    (requirements.data?.items ?? []).map((item) => ({ id: item.id, label: requirementLabel(item) })),
+    requirement,
+  );
   const showPicker = requirements.data !== undefined && (requirements.data.total > 0 || search.typed !== "");
   const showSearch = search.typed !== "" || (requirements.data?.total ?? 0) > PICKER_SIZE;
   // A new key remounts the form, which clears every uncontrolled field after a submission.

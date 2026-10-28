@@ -27,12 +27,12 @@ export const ALL_JDS_FILE_NAME = "Assigned-JDs.zip";
 
 /** The file name for a downloaded JD: the title without characters a file name cannot hold, plus "-JD.txt" (as the API's header). */
 export function jdFileName(title: string): string {
-  const base = Array.from(title, (ch) => (ch.charCodeAt(0) < 0x20 || /[\\/:*?"<>|]/.test(ch) ? " " : ch))
+  const spaced = Array.from(title, (ch) => (ch.charCodeAt(0) < 0x20 || /[\\/:*?"<>|]/.test(ch) ? " " : ch))
     .join("")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120)
     .trim();
+  // Cut by characters, not UTF-16 units, so an emoji is never split into a lone surrogate.
+  const base = Array.from(spaced).slice(0, 120).join("").trim();
   return `${base || "Job description"}-JD.txt`;
 }
 
@@ -45,4 +45,17 @@ export function formatExperienceMonths(months: number | null) {
   const y = years > 0 ? `${years} ${years === 1 ? "yr" : "yrs"}` : "";
   const m = rest > 0 ? `${rest} ${rest === 1 ? "mo" : "mos"}` : "";
   return [y, m].filter(Boolean).join(" ");
+}
+
+/** A requirement in the submit form's picker: its title and location, never a client. */
+export function requirementLabel(requirement: { title: string; location: string | null }) {
+  return requirement.location ? `${requirement.title} · ${requirement.location}` : requirement.title;
+}
+
+/**
+ * The picker's choices with the chosen one always present: a search or a later page can drop it from the
+ * list, and the select could then no longer show what is chosen.
+ */
+export function withSelected<T extends { id: string }>(choices: T[], selected: T | null): T[] {
+  return selected && !choices.some((choice) => choice.id === selected.id) ? [selected, ...choices] : choices;
 }
