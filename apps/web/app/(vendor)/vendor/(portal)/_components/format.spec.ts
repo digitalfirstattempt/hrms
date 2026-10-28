@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { experienceToMonths, formatExperienceMonths, jdFileName, noticeLabel } from "./format";
+import { ALL_JDS_FILE_NAME, experienceToMonths, formatExperienceMonths, jdFileName, noticeLabel } from "./format";
+
+describe("ALL_JDS_FILE_NAME", () => {
+  it("is the zip name the API sends in its Content-Disposition, so both sides agree", () => {
+    expect(ALL_JDS_FILE_NAME).toBe("Assigned-JDs.zip");
+  });
+});
 
 describe("jdFileName", () => {
   it("keeps the title, drops characters a file name cannot hold, and adds -JD.txt", () => {

@@ -6,6 +6,7 @@ import { inflateRawSync } from 'node:zlib';
 import {
   TOO_MANY_FOR_ZIP,
   VendorPortalRequirementsService,
+  visibleTo,
 } from './vendor-portal-requirements.service.js';
 
 const VENDOR_ID = '00000000-0000-4000-8000-0000000000a1';
@@ -183,5 +184,101 @@ describe('VendorPortalRequirementsService.jdZip', () => {
     const error = await service.jdZip(vendor).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BadRequestException);
     expect((error as BadRequestException).message).toBe(TOO_MANY_FOR_ZIP);
+  });
+});
+
+describe('visibleTo (the requirement-assignment guard)', () => {
+  it('needs all four: shared with this vendor, not archived, open, client not archived', () => {
+    expect(visibleTo(VENDOR_ID)).toEqual({ AND: visible });
+  });
+
+  it('is keyed on the vendor it is given, so another vendor’s id gives a different guard', () => {
+    const other = '00000000-0000-4000-8000-0000000000a2';
+    expect(JSON.stringify(visibleTo(other))).toContain(other);
+    expect(JSON.stringify(visibleTo(other))).not.toContain(VENDOR_ID);
+  });
+
+  it('never admits a closed, on-hold or archived job or one of an archived client', () => {
+    const rules = (visibleTo(VENDOR_ID).AND as object[]).map((r) =>
+      JSON.stringify(r),
+    );
+    expect(rules).toContain(JSON.stringify({ status: 'OPEN' }));
+    expect(rules).toContain(JSON.stringify({ archivedAt: null }));
+    expect(rules).toContain(JSON.stringify({ client: { archivedAt: null } }));
+  });
+});
+
+describe('VendorPortalRequirementsService.jdZip contents', () => {
+  /** Names and texts of the entries, read through the central directory. */
+  function entries(zip: Buffer): Record<string, string> {
+    const out: Record<string, string> = {};
+    let at = zip.readUInt32LE(zip.length - 6);
+    for (let i = 0; i < zip.readUInt16LE(zip.length - 12); i++) {
+      const size = zip.readUInt32LE(at + 20);
+      const nameLength = zip.readUInt16LE(at + 28);
+      const local = zip.readUInt32LE(at + 42);
+      const start = local + 30 + zip.readUInt16LE(local + 26);
+      out[zip.toString('utf8', at + 46, at + 46 + nameLength)] = inflateRawSync(
+        zip.subarray(start, start + size),
+      ).toString('utf8');
+      at += 46 + nameLength;
+    }
+    return out;
+  }
+
+  it('carries nothing of the client or the requirement ids even if a row held them', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findMany.mockResolvedValue([
+      {
+        ...job,
+        client: { name: 'Deepa Textiles', contactPhone: '9876543210' },
+        feePaise: 5_000_000,
+        code: 77,
+        clientId: 'client-secret-id',
+      },
+    ]);
+    const file = await service.jdZip(vendor);
+    const everything =
+      file.content.toString('latin1') +
+      Object.entries(entries(file.content)).flat().join('\n');
+    for (const secret of [
+      'Deepa Textiles',
+      '9876543210',
+      'client-secret-id',
+      JOB_ID,
+      '5000000',
+    ]) {
+      expect(everything).not.toContain(secret);
+    }
+  });
+
+  it('names each file by a sanitised title, never with a path', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findMany.mockResolvedValue([
+      { ...job, title: '../../etc/passwd' },
+      { ...job, title: 'QA: "lead"?' },
+    ]);
+    const names = Object.keys(entries((await service.jdZip(vendor)).content));
+    expect(names).toEqual(['.. .. etc passwd-JD.txt', 'QA lead-JD.txt']);
+    for (const name of names) expect(name).not.toMatch(/[\\/:*?"<>|]/);
+  });
+
+  it('holds exactly one file when exactly one job is shared', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findMany.mockResolvedValue([job]);
+    const names = Object.keys(entries((await service.jdZip(vendor)).content));
+    expect(names).toEqual(['Java Backend-JD.txt']);
+  });
+
+  it('accepts exactly the largest archive size (100) and refuses 101', async () => {
+    const { prisma, service } = setup();
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...job, title: `Job ${i}` }));
+    prisma.requirement.findMany.mockResolvedValue(many(100));
+    expect(
+      Object.keys(entries((await service.jdZip(vendor)).content)),
+    ).toHaveLength(100);
+    prisma.requirement.findMany.mockResolvedValue(many(101));
+    await expect(service.jdZip(vendor)).rejects.toThrow(TOO_MANY_FOR_ZIP);
   });
 });

@@ -368,4 +368,134 @@ describe('VendorPortalService', () => {
       new NotFoundException('This submission was not found.'),
     );
   });
+
+  it('maps a stored resume to its metadata', async () => {
+    candidate.findMany.mockResolvedValue([
+      {
+        ...row,
+        resumeFileName: 'deepa-cv.pdf',
+        resumeMimeType: 'application/pdf',
+        resumeSizeBytes: 2048,
+        resumeUploadedAt: new Date('2026-10-11T08:00:00.000Z'),
+      },
+    ]);
+    candidate.count.mockResolvedValue(1);
+    const { items } = await service.list(vendor, query());
+    expect(items[0].resume).toEqual({
+      fileName: 'deepa-cv.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 2048,
+      uploadedAt: '2026-10-11T08:00:00.000Z',
+    });
+  });
+
+  it('refuses to map a resume whose stored type is not a known one', async () => {
+    candidate.findMany.mockResolvedValue([
+      {
+        ...row,
+        resumeFileName: 'x.exe',
+        resumeMimeType: 'application/x-msdownload',
+        resumeSizeBytes: 10,
+        resumeUploadedAt: new Date('2026-10-11T08:00:00.000Z'),
+      },
+    ]);
+    candidate.count.mockResolvedValue(1);
+    await expect(service.list(vendor, query())).rejects.toThrow(
+      'Candidate cand-1 has an unknown resume type.',
+    );
+  });
+
+  describe('search', () => {
+    async function filters(q: string) {
+      candidate.findMany.mockResolvedValue([]);
+      candidate.count.mockResolvedValue(0);
+      await service.list(vendor, query({ q }));
+      const where = candidate.findMany.mock.calls[0][0].where;
+      // Scope first, then the search: a search can never widen what the vendor sees.
+      expect(where.AND.slice(0, 2)).toEqual([
+        { vendorId: vendor.id },
+        { archivedAt: null },
+      ]);
+      return where.AND[2].OR as object[];
+    }
+
+    it('matches name and email for any text, and the phone only for a phone-like one', async () => {
+      const name = { name: { contains: 'deepa', mode: 'insensitive' } };
+      const email = { email: { contains: 'deepa', mode: 'insensitive' } };
+      expect(await filters('deepa')).toEqual([name, email]);
+    });
+
+    it('adds the phone digits for a typed number, formatting stripped', async () => {
+      const or = await filters('+91 98765-43210');
+      expect(or).toHaveLength(3);
+      const phone = or[2] as { phone: { contains: string } };
+      // The normalised ten digits, not the typed punctuation.
+      expect(phone.phone.contains).toMatch(/^\d{10}$/);
+      expect(phone.phone.contains).toBe('9876543210');
+    });
+
+    it('leaves the phone out for fewer than three digits or digits mixed with letters', async () => {
+      expect(await filters('12')).toHaveLength(2);
+      expect(await filters('deepa1234')).toHaveLength(2);
+    });
+
+    it('adds no search at all for an empty one', async () => {
+      candidate.findMany.mockResolvedValue([]);
+      candidate.count.mockResolvedValue(0);
+      await service.list(vendor, query({ q: '' }));
+      expect(candidate.findMany.mock.calls[0][0].where.AND).toHaveLength(2);
+    });
+  });
+
+  it('stores a resume only after the candidate is shown to be the vendor’s own', async () => {
+    candidate.findFirst.mockResolvedValue(row);
+    storeResume.mockResolvedValue({ fileName: 'cv.pdf' });
+    const file = { originalname: 'cv.pdf', buffer: Buffer.from('%PDF') };
+    await expect(
+      service.uploadResume(vendor, 'cand-1', file as never),
+    ).resolves.toEqual({ fileName: 'cv.pdf' });
+    expect(candidate.findFirst.mock.calls[0][0].where).toEqual({
+      AND: [{ id: 'cand-1' }, { vendorId: vendor.id }, { archivedAt: null }],
+    });
+    expect(storeResume).toHaveBeenCalledWith('cand-1', file);
+  });
+
+  it('submit with a requirement: a duplicate candidate is the one 409 and no pipeline entry is made', async () => {
+    requirement.findFirst.mockResolvedValue({ id: 'req-1' });
+    create.mockRejectedValueOnce(
+      new ConflictException('A candidate with this email already exists.'),
+    );
+    const error = await service
+      .submit(vendor, { ...dto, requirementId: 'req-1' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).message).toBe(ALREADY_IN_DATABASE);
+    expect(createSubmission).not.toHaveBeenCalled();
+  });
+
+  it('submit puts the pipeline entry under the Owner when the Owner manages the vendor', async () => {
+    user.findFirst.mockResolvedValueOnce({ id: vendor.ownerId, role: 'BOSS' });
+    create.mockResolvedValue({ id: 'cand-1' });
+    requirement.findFirst.mockResolvedValue({ id: 'req-1' });
+    candidate.findFirst.mockResolvedValue(row);
+    await service.submit(vendor, { ...dto, requirementId: 'req-1' });
+    expect(createSubmission.mock.calls[0][0]).toEqual({
+      id: vendor.ownerId,
+      role: 'BOSS',
+    });
+  });
+
+  it('submit never lets the body choose the owner, vendor or stage', async () => {
+    create.mockResolvedValue({ id: 'cand-1' });
+    candidate.findFirst.mockResolvedValue(row);
+    await service.submit(vendor, {
+      ...dto,
+      ownerId: 'someone-else',
+      vendorId: 'vendor-2',
+      stage: 'JOINED',
+    } as unknown as SubmitCandidateDto);
+    const [owner, , , origin] = create.mock.calls[0];
+    expect(owner.id).toBe(vendor.ownerId);
+    expect(origin.vendorId).toBe(vendor.id);
+  });
 });

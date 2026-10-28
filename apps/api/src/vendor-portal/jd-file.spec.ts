@@ -35,6 +35,18 @@ describe('jdFileName', () => {
     expect(jdFileName('QA: "lead"\t?')).toBe('QA lead-JD.txt');
   });
 
+  it('turns control characters and every reserved character into a space and keeps other scripts', () => {
+    expect(jdFileName('a\u0000b\nc\u001fd')).toBe('a b c d-JD.txt');
+    expect(jdFileName('a\\b*c<d>e|f')).toBe('a b c d e f-JD.txt');
+    expect(jdFileName('  सेल्स   executive  ')).toBe('सेल्स executive-JD.txt');
+  });
+
+  it('never leaves a path separator in the name', () => {
+    for (const title of ['a/b', 'a\\b', '../x', 'C:\\Windows\\x']) {
+      expect(jdFileName(title)).not.toMatch(/[\\/:]/);
+    }
+  });
+
   it('falls back when nothing is left and caps a long title', () => {
     expect(jdFileName('///')).toBe('Job description-JD.txt');
     expect(jdFileName('x'.repeat(300))).toBe(`${'x'.repeat(120)}-JD.txt`);
