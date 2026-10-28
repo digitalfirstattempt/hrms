@@ -124,3 +124,77 @@ describe('ReportsService', () => {
     expect(file.csv.startsWith('﻿Recruiter,Team lead,Submissions')).toBe(true);
   });
 });
+
+describe('ReportsService.summary (T-603)', () => {
+  it("counts the caller's whole scope over this India month so far by default", async () => {
+    const { service, db, prisma } = setup();
+    db.submission.count.mockResolvedValue(8);
+    db.joining.count.mockResolvedValue(2);
+    const summary = await service.summary(caller('MANAGER'), {}, NOW);
+    expect(summary).toEqual({
+      from: '2026-10-01',
+      to: '2026-10-15',
+      submissions: 8,
+      interviews: 0,
+      selections: 8,
+      joinings: 2,
+      successPercent: 25,
+    });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction.mock.calls[0][1]).toMatchObject({
+      isolationLevel: 'RepeatableRead',
+    });
+  });
+
+  it('counts joinings by joining date, the same call a report row makes', async () => {
+    const { service, db } = setup();
+    await service.summary(
+      caller('MANAGER'),
+      { from: '2026-10-05', to: '2026-10-10' },
+      NOW,
+    );
+    const where = db.joining.count.mock.calls[0][0].where.AND;
+    expect(where).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-10-05T00:00:00.000Z'),
+        lte: new Date('2026-10-10T00:00:00.000Z'),
+      },
+    });
+  });
+
+  it("applies the caller's scope to every count", async () => {
+    const { service, db } = setup();
+    await service.summary(caller('TL'), {}, NOW);
+    for (const model of [db.submission, db.interview, db.joining]) {
+      expect(JSON.stringify(model.count.mock.calls[0][0])).toContain('u1');
+    }
+  });
+
+  it('has no success rate when nothing was submitted', async () => {
+    const { service } = setup();
+    const summary = await service.summary(caller('BOSS'), {}, NOW);
+    expect(summary.successPercent).toBeNull();
+  });
+
+  it('refuses a window that ends before it starts', async () => {
+    const { service, prisma } = setup();
+    await expect(
+      service.summary(
+        caller('BOSS'),
+        { from: '2026-10-10', to: '2026-10-01' },
+        NOW,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('uses this month for a missing end and today for a missing start', async () => {
+    const { service } = setup();
+    expect(
+      await service.summary(caller('BOSS'), { from: '2026-09-01' }, NOW),
+    ).toMatchObject({ from: '2026-09-01', to: '2026-10-15' });
+    expect(
+      await service.summary(caller('BOSS'), { to: '2026-10-20' }, NOW),
+    ).toMatchObject({ from: '2026-10-01', to: '2026-10-20' });
+  });
+});
