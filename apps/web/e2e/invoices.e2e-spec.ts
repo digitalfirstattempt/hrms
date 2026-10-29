@@ -94,6 +94,11 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   expect(pdf).toContain(`(GSTIN ${CLIENT_GSTIN})`);
   expect(pdf).toContain(`(INR ${(TOTAL / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })})`);
 
+  // Emailing it needs the client's primary contact: this client has none, so the API names the client in a toast (T-511).
+  await invoice.getByRole("button", { name: "Send by email" }).click();
+  await page.getByRole("dialog", { name: `Email invoice ${code}?` }).getByRole("button", { name: "Send email" }).click();
+  await expect(page.getByText(`${clientName} has no primary contact with a valid email address.`)).toBeVisible();
+
   // Record a part payment with TDS from the invoice: the form opens on this invoice with the balance as the amount.
   await invoice.getByRole("link", { name: "Record payment" }).click();
   await expect(page).toHaveURL(/\/payments\?record=/);
