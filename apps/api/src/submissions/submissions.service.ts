@@ -35,6 +35,7 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 export const NO_CANDIDATE = 'Choose one of your candidates.';
 export const NO_REQUIREMENT = 'Choose a requirement you work on.';
+export const NO_JOINING_DATE = 'Set the joining date first.';
 export const NOT_OPEN = 'This requirement is not open.';
 export const CLIENT_ARCHIVED = 'This job’s client is archived.';
 export const ALREADY_SUBMITTED =
@@ -194,9 +195,10 @@ export class SubmissionsService {
 
   /**
    * Moves a submission to another stage and logs who, when, from, to and the note, together.
-   * Any stage may follow any other (corrections included); the same stage is a 400. 404 outside
-   * the caller's scope. A move racing another one gets 409: the update only applies while the
-   * stage is still the one this request read.
+   * Any stage may follow any other (corrections included); the same stage is a 400, and so is a
+   * move to Joined before the submission has a joining row (T-432, D-095: a joining counts on its
+   * date, so Joined needs one). 404 outside the caller's scope. A move racing another one gets
+   * 409: the update only applies while the stage is still the one this request read.
    */
   async move(
     caller: Caller,
@@ -208,6 +210,13 @@ export class SubmissionsService {
       throw new BadRequestException(
         `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
       );
+    }
+    if (dto.stage === 'JOINED') {
+      const joining = await this.prisma.joining.findUnique({
+        where: { submissionId: id },
+        select: { id: true },
+      });
+      if (!joining) throw new BadRequestException(NO_JOINING_DATE);
     }
     await this.prisma.$transaction(async (tx) => {
       await moveStage(tx, {

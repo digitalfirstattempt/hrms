@@ -211,13 +211,14 @@ describe('Dashboard (e2e, T-601)', () => {
     await interview(interested.id, new Date(now.getTime() + 86_400_000));
     await interview(selected.id, now, 'CANCELLED');
 
-    // Joinings: this month (today) and next month.
+    // Joinings: one at Joined dated today (counts), one still at Selected dated next month (a
+    // scheduled joining counts for nothing, T-432, D-095).
     const joining = (submissionId: string, joiningDate: Date) =>
       prisma.joining.create({
         data: { submissionId, joiningDate, createdById: manager.id },
       });
-    await joining(selected.id, today);
-    await joining(old.id, toDbDate(nextMonthStartOf(periods.today)));
+    await joining(old.id, today);
+    await joining(selected.id, toDbDate(nextMonthStartOf(periods.today)));
 
     // Tasks and follow-ups: an overdue task, a task due later, a done task, a follow-up due today.
     const task = (
@@ -571,7 +572,7 @@ describe('Dashboard (e2e, T-601)', () => {
         expect(value(body, 'joiningsThisMonth')).toBe(
           await prisma.joining.count({
             where: {
-              submission: live,
+              submission: { ...live, stage: 'JOINED' },
               joiningDate: {
                 gte: toDbDate(periods.monthStart),
                 lt: toDbDate(nextMonthStartOf(periods.today)),

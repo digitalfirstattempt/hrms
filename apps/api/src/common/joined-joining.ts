@@ -1,0 +1,21 @@
+import type { Prisma } from '../generated/prisma/client.js';
+import { LIVE_SUBMISSION } from './live-submission.js';
+
+/**
+ * The submissions that count as a joining (T-432, D-095): live (D-032) and at stage Joined now.
+ * Use it as a `Submission` filter (`AND` it with the caller's scope, never inside `OR`).
+ */
+export const JOINED_SUBMISSION: Prisma.SubmissionWhereInput = {
+  AND: [LIVE_SUBMISSION, { stage: 'JOINED' }],
+};
+
+/**
+ * The one definition of a joining that counts (T-432, D-095): a `joinings` row whose submission is
+ * live and at Joined now. Which month it falls in is the row's `joiningDate`, in the India
+ * calendar. A scheduled joining, a candidate moved back out of Joined and a dropped one do not
+ * count. Performance, Reports and the dashboard all filter with it; none reads the stage log.
+ * Compose it with `AND` next to the caller's `joiningScope`.
+ */
+export const JOINED_JOINING: Prisma.JoiningWhereInput = {
+  submission: JOINED_SUBMISSION,
+};

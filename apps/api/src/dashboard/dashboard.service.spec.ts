@@ -1,4 +1,5 @@
 import type { Role } from '@fa/shared';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DashboardService } from './dashboard.service.js';
 
@@ -62,6 +63,22 @@ describe('DashboardService', () => {
       timeout: 60_000,
       maxWait: 10_000,
     });
+  });
+
+  it('counts joinings this month by joining date for live submissions at Joined now (T-432, D-095)', async () => {
+    for (const role of ['BOSS', 'RECRUITER'] as const) {
+      const { service, db } = setup();
+      await service.get({ id: ME, role }, NOW);
+      const and = db.joining.count.mock.calls[0][0].where.AND;
+      expect(and).toContainEqual(JOINED_JOINING);
+      expect(and).toContainEqual({
+        joiningDate: {
+          gte: new Date('2026-10-01T00:00:00.000Z'),
+          lt: new Date('2026-11-01T00:00:00.000Z'),
+        },
+      });
+      expect(JSON.stringify(and)).not.toContain('stageChanges');
+    }
   });
 
   it('stamps the India periods', async () => {

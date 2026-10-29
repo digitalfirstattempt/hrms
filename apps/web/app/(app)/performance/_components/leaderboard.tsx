@@ -106,7 +106,7 @@ export function Leaderboard({
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        Submissions are candidates put forward in the month. Joinings are candidates who moved to Joined in the month and are still there. Ranked by joinings, then submissions;
+        Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. Ranked by joinings, then submissions;
         a tie shares a rank. Months are counted in India time.
       </p>
       <TargetSheet row={editing} month={month} onOpenChange={(open) => !open && setEditing(null)} />

@@ -2364,7 +2364,7 @@
             }
           },
           "400": {
-            "description": "Invalid stage, or the same stage."
+            "description": "Invalid stage, the same stage, or Joined before the joining date is set."
           },
           "404": {
             "description": "Not found or outside your scope."

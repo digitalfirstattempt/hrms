@@ -3,6 +3,7 @@ import {
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import { JOINED_SUBMISSION } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -33,8 +34,9 @@ function monthInstants(month: string): { gte: Date; lt: Date } {
  * Each person's month, counted from the pipeline and nothing else (T-405, D-055):
  *
  * - Submissions: live submissions the person owns that were created in the month.
- * - Joinings: live submissions the person owns that are at Joined now and whose stage log has a
- *   move to Joined in the month, each counted once.
+ * - Joinings: live submissions the person owns that are at Joined now and whose joining date is in
+ *   the month (T-432, D-095: `JOINED_SUBMISSION`, the same rule as Reports and the dashboard,
+ *   never the stage log), each counted once. A past month is counted from dates too.
  *
  * "Live" is `LIVE_SUBMISSION` (D-032), so a count matches the board and the reports. The count is
  * the person's own (`ownerId`), whoever asks: the caller's scope decides which people they may
@@ -47,6 +49,11 @@ export async function monthScores(
   month: string,
 ): Promise<Map<string, MonthScore>> {
   const at = monthInstants(month);
+  const first = monthFirstDay(month);
+  const joiningDate = {
+    gte: toDbDate(first),
+    lt: toDbDate(nextMonthStartOf(first)),
+  };
   const owned: Prisma.SubmissionWhereInput = {
     AND: [LIVE_SUBMISSION, { ownerId: { in: userIds } }],
   };
@@ -60,9 +67,9 @@ export async function monthScores(
       by: ['ownerId'],
       where: {
         AND: [
-          owned,
-          { stage: 'JOINED' },
-          { stageChanges: { some: { toStage: 'JOINED', createdAt: at } } },
+          JOINED_SUBMISSION,
+          { ownerId: { in: userIds } },
+          { joining: { joiningDate } },
         ],
       },
       _count: { _all: true },

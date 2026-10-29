@@ -12,6 +12,7 @@ import {
   CLIENT_ARCHIVED,
   MOVED_MEANWHILE,
   NO_CANDIDATE,
+  NO_JOINING_DATE,
   NO_REQUIREMENT,
   NOT_OPEN,
   SubmissionsService,
@@ -63,6 +64,7 @@ describe('SubmissionsService', () => {
       ReturnType<typeof vi.fn>
     >;
     candidate: { findFirst: ReturnType<typeof vi.fn> };
+    joining: { findUnique: ReturnType<typeof vi.fn> };
     requirement: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -89,6 +91,9 @@ describe('SubmissionsService', () => {
         count: vi.fn().mockResolvedValue(0),
       },
       candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
+      joining: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'joining-1' }),
+      },
       requirement: {
         findFirst: vi.fn().mockResolvedValue({
           id: REQUIREMENT,
@@ -340,6 +345,41 @@ describe('SubmissionsService', () => {
           note: null,
         }),
       });
+    });
+
+    it('moves to Joined once the submission has a joining row (T-432, D-095)', async () => {
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(row('SELECTED'))
+        .mockResolvedValueOnce(row('JOINED'));
+      const res = await service.move(as('BOSS'), SUBMISSION, {
+        stage: 'JOINED',
+      });
+      expect(prisma.joining.findUnique).toHaveBeenCalledWith({
+        where: { submissionId: SUBMISSION },
+        select: { id: true },
+      });
+      expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStage: 'SELECTED',
+          toStage: 'JOINED',
+        }),
+      });
+      expect(res.stage).toBe('JOINED');
+    });
+
+    it('refuses Joined without a joining row (400) and writes nothing', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(row('SELECTED'));
+      prisma.joining.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.move(as('BOSS'), SUBMISSION, { stage: 'JOINED' }),
+      ).rejects.toThrow(new BadRequestException(NO_JOINING_DATE));
+      expect(NO_JOINING_DATE).toBe('Set the joining date first.');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('does not look for a joining row on any other stage', async () => {
+      await service.move(as('BOSS'), SUBMISSION, { stage: 'SCREENING' });
+      expect(prisma.joining.findUnique).not.toHaveBeenCalled();
     });
 
     it('refuses the stage it is already at (400) and writes nothing', async () => {

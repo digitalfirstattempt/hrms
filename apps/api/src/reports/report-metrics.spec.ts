@@ -5,6 +5,7 @@ import {
   submissionScope,
 } from '../common/data-scope.js';
 import { toDbDate } from '../common/date-only.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   instants,
@@ -57,7 +58,7 @@ describe('instants', () => {
 });
 
 describe('pipelineMetrics', () => {
-  it('counts joinings by joining date in the window, inclusive at both ends, whatever the stage', async () => {
+  it('counts joinings by joining date in the window, inclusive at both ends, for submissions live and at Joined now (T-432, D-095)', async () => {
     const db = setup({ joining: [2] });
     const metrics = await pipelineMetrics(
       db as unknown as Db,
@@ -71,6 +72,7 @@ describe('pipelineMetrics', () => {
       where: {
         AND: [
           joiningScope(caller('MANAGER')),
+          JOINED_JOINING,
           { submission: { AND: [LIVE_SUBMISSION, {}] } },
           {
             joiningDate: {
@@ -81,6 +83,14 @@ describe('pipelineMetrics', () => {
         ],
       },
     });
+  });
+
+  it('never reads the stage log for joinings', async () => {
+    const db = setup();
+    await pipelineMetrics(db as unknown as Db, caller('BOSS'), RANGE, {});
+    const joining = JSON.stringify(db.joining.count.mock.calls[0]?.[0]);
+    expect(joining).toContain('"stage":"JOINED"');
+    expect(joining).not.toContain('stageChanges');
   });
 
   it.each(ROLES)(
