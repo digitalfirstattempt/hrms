@@ -144,3 +144,42 @@ test("Accounts reads vendors but sees no add button", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Vendors" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
 });
+
+test("a Manager sets payout terms in the vendor form, sees them in the list and the sheet, and a missing amount shows next to the field", async ({ page }) => {
+  const name = `Deepa Payout ${Date.now().toString(36)}`;
+  await signInAs(page, "MANAGER");
+  await page.goto("/vendors");
+
+  await page.getByRole("button", { name: "Add vendor" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  await sheet.getByLabel("Agency name").fill(name);
+  await sheet.getByLabel("City").fill("Pune");
+  await sheet.getByLabel("Contact person").fill("Deepa");
+  await sheet.getByLabel("Phone").fill("+91 98765 43210");
+
+  // A flat payout with no amount is refused by the API, and its sentence shows by the amount field.
+  await sheet.getByRole("combobox", { name: "How the vendor is paid" }).click();
+  await page.getByRole("option", { name: "Flat amount" }).click();
+  await sheet.getByLabel("Due after joining (days)").fill("30");
+  await sheet.getByRole("button", { name: "Add vendor" }).click();
+  await expect(sheet.getByText("Enter the flat amount the vendor is paid.")).toBeVisible();
+
+  // Switching to a percentage starts with an empty field, not the old text.
+  await sheet.getByRole("combobox", { name: "How the vendor is paid" }).click();
+  await page.getByRole("option", { name: "Percent of CTC" }).click();
+  await expect(sheet.getByLabel("Percentage of CTC (%)")).toHaveValue("");
+  await sheet.getByLabel("Percentage of CTC (%)").fill("8.33");
+  await sheet.getByRole("button", { name: "Add vendor" }).click();
+  await expect(page.getByText(`${name} added.`)).toBeVisible();
+
+  // The sheet that opens after the save words the terms and has an empty Payouts section.
+  const detail = page.getByRole("dialog");
+  await expect(detail.getByText("8.33% of CTC, due 30 days after joining")).toBeVisible();
+  await expect(detail.getByText("No payouts yet.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("textbox", { name: "Search vendors" }).fill(name);
+  await page.getByRole("textbox", { name: "Search vendors" }).press("Enter");
+  const row = page.getByRole("row").filter({ hasText: name });
+  await expect(row).toContainText("8.33% of CTC, due 30 days after joining");
+});

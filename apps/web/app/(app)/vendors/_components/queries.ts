@@ -8,6 +8,7 @@ export type Vendor = components["schemas"]["VendorResponse"];
 export type CreateVendorBody = components["schemas"]["CreateVendorDto"];
 export type UpdateVendorBody = components["schemas"]["UpdateVendorDto"];
 export type CreateVendorLoginBody = components["schemas"]["CreateVendorLoginDto"];
+export type VendorPayout = components["schemas"]["VendorPayoutResponse"];
 export type VendorListParams = NonNullable<operations["VendorsController_list"]["parameters"]["query"]>;
 
 export type VendorPerformanceParams = NonNullable<operations["VendorsController_performanceList"]["parameters"]["query"]>;
@@ -32,6 +33,18 @@ export function useVendorPerformance(params: VendorPerformanceParams) {
   return useQuery({
     queryKey: [VENDORS, "performance", params],
     queryFn: () => unwrap(api.GET("/vendors/performance", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Shown at once in the vendor sheet's Payouts section. */
+const PAYOUTS_PAGE_SIZE = 5;
+
+/** One page of one vendor's payouts, latest due day first, with its totals (`GET /vendor-payouts?vendorId=`, T-702). */
+export function useVendorPayouts(vendorId: string, page: number) {
+  return useQuery({
+    queryKey: [VENDORS, "payouts", vendorId, page],
+    queryFn: () => unwrap(api.GET("/vendor-payouts", { params: { query: { vendorId, page, pageSize: PAYOUTS_PAGE_SIZE } } })),
     placeholderData: keepPreviousData,
   });
 }

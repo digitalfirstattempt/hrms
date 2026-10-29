@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, isOwner, type VendorStatus } from "@fa/shared";
+import { MAX_PAYOUT_DAYS, ROLE_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_STATUS_LABEL, VENDOR_STATUSES, isOwner, type VendorPayoutKind, type VendorStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -9,8 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deductions";
+import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
 import { useCreateVendor, useManagerOptions, useUpdateVendor, type Vendor } from "./queries";
+
+/** The select's value for "no terms" (`null` cannot be a Select value). */
+const NO_TERMS = "none";
 
 /** Add vendor (`vendor` null) or edit vendor, in a right-hand sheet. Owner and Managers only. */
 export function VendorFormSheet({
@@ -46,6 +52,8 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   const managers = useManagerOptions(meIsOwner);
 
   const [status, setStatus] = useState<VendorStatus>(vendor?.status ?? "ACTIVE");
+  // How the vendor is paid per placement; `null` = no terms, so no payout is raised (T-702, D-100).
+  const [payoutKind, setPayoutKind] = useState<VendorPayoutKind | null>(vendor?.payoutKind ?? null);
   // The Owner manages a vendor they leave unassigned, so "Me" is the default.
   const [ownerId, setOwnerId] = useState(vendor?.owner.id ?? me.id);
 
@@ -67,6 +75,11 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
       contactEmail: text("contactEmail") || null,
       gstin: text("gstin") || null,
       payoutTerms: text("payoutTerms") || null,
+      // Only the chosen kind's amount is sent; the others are cleared. The API checks the pair and says what is missing.
+      payoutKind,
+      payoutBasisPoints: payoutKind === "PERCENT_OF_CTC" ? percentTextToBasisPoints(text("payoutPercent")) : null,
+      payoutFlatPaise: payoutKind === "FLAT" ? (rupeeInputToPaise(text("payoutFlat")) ?? null) : null,
+      payoutDays: payoutKind === null ? null : wholeOrNull(text("payoutDays")),
       // Empty clears it; a number the API refuses (negative, fractional) shows next to the field.
       replacementDays: text("replacementDays") === "" ? null : Number(text("replacementDays")),
       status,
@@ -142,8 +155,68 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             />
           </Field>
         </div>
-        <Field id="payoutTerms" label="Payout terms">
-          <Input id="payoutTerms" name="payoutTerms" maxLength={200} defaultValue={vendor?.payoutTerms ?? ""} placeholder="8.33% of CTC, 30 days after joining" />
+        <p className="text-overline text-muted-foreground uppercase">Payout per placement</p>
+        <Field id="payoutKind" label="How the vendor is paid" hint="A payout is raised when a candidate this vendor sent is marked Joined. With no terms, none is raised.">
+          <Select value={payoutKind ?? NO_TERMS} onValueChange={(v) => setPayoutKind(VENDOR_PAYOUT_KINDS.find((k) => k === v) ?? null)}>
+            <SelectTrigger id="payoutKind" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_TERMS}>No payout terms</SelectItem>
+              {VENDOR_PAYOUT_KINDS.map((k) => (
+                <SelectItem key={k} value={k}>
+                  {VENDOR_PAYOUT_KIND_LABEL[k]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {payoutKind !== null && (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+            {/* The keys make the two inputs separate elements, so switching kind never carries the old text over. */}
+            {payoutKind === "PERCENT_OF_CTC" ? (
+              <Field key="percent" id="payoutPercent" name="payoutBasisPoints" label="Percentage of CTC (%)" required hint="Of the annual CTC entered on the joining, such as 8.33.">
+                <Input
+                  id="payoutPercent"
+                  name="payoutPercent"
+                  inputMode="decimal"
+                  defaultValue={vendor?.payoutBasisPoints != null ? basisPointsToPercentText(vendor.payoutBasisPoints) : ""}
+                  placeholder="8.33"
+                  autoComplete="off"
+                  className="tabular"
+                />
+              </Field>
+            ) : (
+              <Field key="flat" id="payoutFlat" name="payoutFlatPaise" label="Flat amount (₹)" required>
+                <Input
+                  id="payoutFlat"
+                  name="payoutFlat"
+                  inputMode="decimal"
+                  defaultValue={vendor?.payoutFlatPaise != null ? paiseToRupeeInput(vendor.payoutFlatPaise) : ""}
+                  placeholder="50000"
+                  autoComplete="off"
+                  className="tabular"
+                />
+              </Field>
+            )}
+            <Field id="payoutDays" label="Due after joining (days)" required hint="0 = due on the joining day.">
+              <Input
+                id="payoutDays"
+                name="payoutDays"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={MAX_PAYOUT_DAYS}
+                step={1}
+                defaultValue={vendor?.payoutDays ?? ""}
+                placeholder="30"
+                className="tabular"
+              />
+            </Field>
+          </div>
+        )}
+        <Field id="payoutTerms" label="Payout note">
+          <Input id="payoutTerms" name="payoutTerms" maxLength={200} defaultValue={vendor?.payoutTerms ?? ""} placeholder="Anything else agreed about payouts" />
         </Field>
         <Field id="replacementDays" label="Replacement period (days)" hint="Days after joining within which the vendor replaces a candidate who leaves. Leave empty if not agreed.">
           <Input

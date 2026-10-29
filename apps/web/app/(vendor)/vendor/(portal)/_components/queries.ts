@@ -8,6 +8,8 @@ export type VendorSubmission = components["schemas"]["VendorSubmissionResponse"]
 export type SubmitCandidateBody = components["schemas"]["SubmitCandidateDto"];
 export type AssignedRequirement = components["schemas"]["PortalRequirementResponse"];
 export type RequirementListParams = NonNullable<operations["VendorPortalRequirementsController_list"]["parameters"]["query"]>;
+export type PortalPayout = components["schemas"]["PortalPayoutResponse"];
+export type PayoutListParams = NonNullable<operations["VendorPortalPayoutsController_list"]["parameters"]["query"]>;
 export type SubmissionListParams = NonNullable<operations["VendorPortalController_list"]["parameters"]["query"]>;
 
 /** Every key of the vendor portal starts with this slug; `lib/vendor-session.ts` owns the session key under it. */
@@ -18,6 +20,15 @@ export function useSubmissions(params: SubmissionListParams) {
   return useQuery({
     queryKey: [...SUBMISSIONS, "list", params],
     queryFn: () => unwrap(api.GET("/vendor-portal/submissions", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the signed-in vendor's own payouts, with its totals (`GET /vendor-portal/payouts`, T-702). */
+export function usePortalPayouts(params: PayoutListParams) {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "payouts", "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-portal/payouts", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

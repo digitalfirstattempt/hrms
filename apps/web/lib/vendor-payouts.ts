@@ -1,0 +1,22 @@
+import type { VendorPayoutKind } from "@fa/shared";
+import { basisPointsToPercentText } from "@/lib/deductions";
+import { formatPaise } from "@/lib/money";
+
+/** When a payout falls due, in words: "due on the joining day", "due 1 day after joining", "due 30 days after joining". */
+export function describePayoutDays(days: number): string {
+  if (days === 0) return "due on the joining day";
+  return `due ${days} ${days === 1 ? "day" : "days"} after joining`;
+}
+
+/**
+ * A vendor's payout terms, or the terms a payout was raised under, in words: "8.33% of CTC, due 30
+ * days after joining" or "₹5,000 flat, due on the joining day". `null` when none are agreed. The
+ * web only words them; every amount is the API's (T-702, D-100).
+ */
+export function describePayoutTerms(terms: { kind: VendorPayoutKind | null; basisPoints: number | null; flatPaise: number | null; days: number | null }): string | null {
+  const { kind, basisPoints, flatPaise, days } = terms;
+  if (kind === null) return null;
+  const rate = kind === "PERCENT_OF_CTC" ? (basisPoints === null ? null : `${basisPointsToPercentText(basisPoints)}% of CTC`) : flatPaise === null ? null : `${formatPaise(flatPaise)} flat`;
+  if (rate === null) return null;
+  return days === null ? rate : `${rate}, ${describePayoutDays(days)}`;
+}

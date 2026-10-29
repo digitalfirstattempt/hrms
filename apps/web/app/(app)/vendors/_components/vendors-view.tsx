@@ -14,7 +14,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { vendorCode } from "@/lib/codes";
 import { useListParams } from "@/lib/list-params";
+import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { useCurrentUser } from "@/lib/session";
 import { VendorDetailSheet } from "./vendor-detail-sheet";
 import { VendorFormSheet } from "./vendor-form-sheet";
@@ -144,6 +146,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Manager</TableHead>
                   <TableHead className="text-overline text-right uppercase">Candidates</TableHead>
                   <TableHead className="text-overline uppercase">Payout terms</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Payout due</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -167,7 +170,19 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                     <TableCell>{vendor.city}</TableCell>
                     <TableCell>{vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name}</TableCell>
                     <TableCell className="tabular text-right">{vendor.candidatesCount}</TableCell>
-                    <TableCell className="max-w-56 truncate">{vendor.payoutTerms ?? NONE}</TableCell>
+                    <TableCell className="max-w-56 truncate">
+                      {describePayoutTerms({ kind: vendor.payoutKind, basisPoints: vendor.payoutBasisPoints, flatPaise: vendor.payoutFlatPaise, days: vendor.payoutDays }) ?? NONE}
+                    </TableCell>
+                    <TableCell className="tabular text-right">
+                      {vendor.payoutDueCount > 0 ? (
+                        <>
+                          <span className="block">{formatPaise(vendor.payoutDuePaise)}</span>
+                          <span className="block text-xs text-muted-foreground">{vendor.payoutDueCount === 1 ? "1 payout" : `${vendor.payoutDueCount} payouts`}</span>
+                        </>
+                      ) : (
+                        NONE
+                      )}
+                    </TableCell>
                     <TableCell>
                       <VendorStatusBadge status={vendor.status} />
                     </TableCell>

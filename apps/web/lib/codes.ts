@@ -32,3 +32,8 @@ export function paymentCode(code: number) {
 export function vendorCode(code: number) {
   return padded("VEN", code);
 }
+
+/** Vendor payout code, "VPY-0001" (T-702). */
+export function vendorPayoutCode(code: number) {
+  return padded("VPY", code);
+}

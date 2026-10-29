@@ -13,10 +13,12 @@ import { vendorCode } from "@/lib/codes";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { formatReplacementDays } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
 import { VendorAgreement } from "./vendor-agreement";
 import { VendorLogin } from "./vendor-login";
+import { VendorPayouts } from "./vendor-payouts";
 import { VendorRequirements } from "./vendor-requirements";
 import { VendorStatusBadge } from "./vendor-status-badge";
 
@@ -95,7 +97,12 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
     ["Email", vendor.contactEmail],
     ["City", vendor.city],
     ["GSTIN", vendor.gstin && <span className="font-mono">{vendor.gstin}</span>],
-    ["Payout terms", vendor.payoutTerms],
+    [
+      "Payout terms",
+      describePayoutTerms({ kind: vendor.payoutKind, basisPoints: vendor.payoutBasisPoints, flatPaise: vendor.payoutFlatPaise, days: vendor.payoutDays }) ??
+        "No payout terms yet. Edit the vendor to set them; until then no payout is raised.",
+    ],
+    ["Payout note", vendor.payoutTerms],
     ["Replacement period", formatReplacementDays(vendor.replacementDays)],
     ["Manager", vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name],
     ["Candidates", <span key="count" className="tabular">{vendor.candidatesCount}</span>],
@@ -136,6 +143,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
             </div>
           ))}
         </dl>
+        <VendorPayouts vendorId={vendor.id} />
         <VendorAgreement vendor={vendor} canWrite={canWrite} />
         {/* Shared jobs name their clients, and Accounts has no requirements to see: Owner and Managers only. */}
         {canWriteVendors(me.role) && <VendorRequirements vendor={vendor} canWrite={canWrite} />}

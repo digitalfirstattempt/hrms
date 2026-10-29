@@ -1,0 +1,88 @@
+"use client";
+
+import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL } from "@fa/shared";
+import { Wallet } from "lucide-react";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadError } from "@/components/patterns/load-error";
+import { Pager } from "@/components/patterns/pager";
+import { PayoutTiles } from "@/components/patterns/payout-tiles";
+import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { vendorPayoutCode } from "@/lib/codes";
+import { formatBusinessDate } from "@/lib/datetime";
+import { pageParam, useListParams } from "@/lib/list-params";
+import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
+import { describePayoutTerms } from "@/lib/vendor-payouts";
+import { usePortalPayouts, type PortalPayout } from "./queries";
+
+/**
+ * "Payouts" (T-702, D-100): what First Attempt owes this vendor and has paid, one row per candidate who
+ * joined. Read only. The vendor sees its own rows with the rate and the due day, never the offered CTC,
+ * the client or the job. The page lives in the URL (`ppage`, apart from the other lists).
+ */
+export function MyPayouts() {
+  const { searchParams, setParams } = useListParams();
+  const page = pageParam(searchParams.get("ppage"));
+  const { data, isPending, error, isFetching } = usePortalPayouts({ page, pageSize: DEFAULT_PAGE_SIZE });
+
+  useClampPage(data, (p) => setParams({ ppage: p > 1 ? String(p) : null }));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Payouts</CardTitle>
+        <CardDescription>What you are owed for candidates who joined, and what has been paid. A payout is due a set number of days after the candidate joins.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <PayoutTiles totals={data?.totals} error={Boolean(error)} />
+        {error ? (
+          <LoadError error={error} compact />
+        ) : isPending ? (
+          <Skeleton className="h-20" />
+        ) : data.items.length === 0 ? (
+          <EmptyState compact icon={Wallet} title="No payouts yet" hint="When a candidate you submitted joins, the payout shows up here with its due date." />
+        ) : (
+          <div className="grid gap-3" aria-busy={isFetching}>
+            <ul className="grid gap-2">
+              {data.items.map((payout) => (
+                <li key={payout.id}>
+                  <PayoutRow payout={payout} />
+                </li>
+              ))}
+            </ul>
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ ppage: p > 1 ? String(p) : null })} />
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function PayoutRow({ payout }: { payout: PortalPayout }) {
+  const paid = payout.status === "PAID" && payout.paidOn !== null;
+  return (
+    <article className="grid gap-1 rounded-xl border bg-card px-4 py-3 text-sm" aria-label={`Payout for ${payout.candidateName}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">{payout.candidateName}</span>
+        <VendorPayoutStatusBadge status={payout.status} />
+      </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="tabular text-base font-semibold">{formatPaise(payout.amountPaise)}</span>
+        <span className="text-xs text-muted-foreground">{paid && payout.paidOn ? `Paid ${formatBusinessDate(payout.paidOn)}` : `Due ${formatBusinessDate(payout.dueOn)}`}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · Joined {formatBusinessDate(payout.joiningDate)} ·{" "}
+        {describePayoutTerms({ kind: payout.kind, basisPoints: payout.basisPoints, flatPaise: payout.flatPaise, days: null })}
+      </p>
+      {paid && (
+        <p className="text-xs text-muted-foreground">
+          {[payout.method ? PAYMENT_METHOD_LABEL[payout.method] : null, payout.reference, payout.tdsPaise ? `TDS ${formatPaise(payout.tdsPaise)}` : null, payout.vendorInvoiceNo ? `Your invoice ${payout.vendorInvoiceNo}` : null]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
+    </article>
+  );
+}
