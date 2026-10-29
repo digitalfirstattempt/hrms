@@ -834,6 +834,135 @@
         ]
       }
     },
+    "/employees/{id}/identity": {
+      "get": {
+        "operationId": "EmployeeIdentityController_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeIdentityResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your own, and not the Owner or Accounts."
+          },
+          "404": {
+            "description": "This person was not found."
+          }
+        },
+        "tags": [
+          "EmployeeIdentity"
+        ]
+      },
+      "patch": {
+        "operationId": "EmployeeIdentityController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmployeeIdentityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeIdentityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is not in the right format."
+          },
+          "403": {
+            "description": "Only the Owner and Accounts, and never your own."
+          },
+          "404": {
+            "description": "This person was not found."
+          }
+        },
+        "tags": [
+          "EmployeeIdentity"
+        ]
+      }
+    },
+    "/employees/{id}/identity/reveal": {
+      "post": {
+        "operationId": "EmployeeIdentityController_reveal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevealIdentityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The full value. The reveal is logged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevealedIdentityResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your own, and not the Owner or Accounts."
+          },
+          "404": {
+            "description": "No such person, or nothing is stored for this field."
+          }
+        },
+        "tags": [
+          "EmployeeIdentity"
+        ]
+      }
+    },
     "/settings/app": {
       "get": {
         "operationId": "AppSettingsController_getAll",
@@ -10226,6 +10355,120 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "EmployeeIdentityResponse": {
+        "type": "object",
+        "properties": {
+          "aadhaar": {
+            "type": "string",
+            "nullable": true
+          },
+          "pan": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "ifsc": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountHolderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "aadhaar",
+          "pan",
+          "bankAccount",
+          "bankName",
+          "ifsc",
+          "accountHolderName",
+          "updatedAt"
+        ]
+      },
+      "UpdateEmployeeIdentityDto": {
+        "type": "object",
+        "properties": {
+          "aadhaar": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[2-9][0-9]{11}$"
+          },
+          "pan": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$"
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{9,18}$"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "ifsc": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{4}0[A-Z0-9]{6}$"
+          },
+          "accountHolderName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          }
+        }
+      },
+      "RevealIdentityDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "AADHAAR",
+              "PAN",
+              "BANK_ACCOUNT"
+            ]
+          }
+        },
+        "required": [
+          "field"
+        ]
+      },
+      "RevealedIdentityResponse": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "AADHAAR",
+              "PAN",
+              "BANK_ACCOUNT"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "value"
         ]
       },
       "AppSettingUpdatedBy": {

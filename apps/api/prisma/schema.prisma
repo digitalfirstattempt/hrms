@@ -184,6 +184,10 @@ model User {
   employeeDocuments      EmployeeDocument[]            @relation("EmployeeDocumentOwner")
   documentsUploaded      EmployeeDocument[]            @relation("EmployeeDocumentUploadedBy")
   documentsArchived      EmployeeDocument[]            @relation("EmployeeDocumentArchivedBy")
+  identity               EmployeeIdentity?             @relation("EmployeeIdentityOwner")
+  identitiesUpdated      EmployeeIdentity[]            @relation("EmployeeIdentityUpdatedBy")
+  identityEventsAbout    EmployeeIdentityEvent[]       @relation("EmployeeIdentityEventEmployee")
+  identityEventsMade     EmployeeIdentityEvent[]       @relation("EmployeeIdentityEventActor")
   submittedExpenses      Expense[]                     @relation("ExpenseSubmittedBy")
   expenseStatusChanges   ExpenseStatusChange[]         @relation("ExpenseStatusChangeBy")
   announcements          Announcement[]                @relation("AnnouncementCreatedBy")
@@ -302,6 +306,66 @@ model EmployeeDocument {
   @@index([uploadedById])
   @@index([archivedById])
   @@map("employee_documents")
+}
+
+/// An employee's Aadhaar, PAN and bank details (T-407, D-096), one row per person. The three `*Cipher` columns hold
+/// `keyId.iv.tag.ciphertext` (AES-256-GCM, base64) written and read only by `EmployeeIdentityService`; the plain
+/// columns are not secret. Every column but `userId` may be null: Aadhaar in particular is optional. No search or
+/// uniqueness on the values. A stolen dump holds ciphertext only.
+model EmployeeIdentity {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  aadhaarCipher     String?
+  panCipher         String?
+  bankAccountCipher String?
+  bankName          String?
+  ifsc              String?
+  accountHolderName String?
+  updatedById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user      User @relation("EmployeeIdentityOwner", fields: [userId], references: [id])
+  updatedBy User @relation("EmployeeIdentityUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("employee_identities")
+}
+
+/// Which identity field an event is about. Mirrors `IDENTITY_FIELDS` in `@fa/shared`.
+enum EmployeeIdentityField {
+  AADHAAR
+  PAN
+  BANK_ACCOUNT
+  BANK_NAME
+  IFSC
+  ACCOUNT_HOLDER_NAME
+}
+
+/// What an identity event records. Mirrors `IDENTITY_EVENT_KINDS` in `@fa/shared`.
+enum EmployeeIdentityEventKind {
+  REVEALED
+  CHANGED
+}
+
+/// Audit log of the identity and bank details (T-407, D-096): one REVEALED row per reveal (an employee's own too),
+/// written in the same transaction as the read and before the value is returned, and one CHANGED row per field a
+/// write changed. Never holds a value, old or new. Nothing updates or deletes a row.
+model EmployeeIdentityEvent {
+  id         String                    @id @default(uuid())
+  employeeId String
+  field      EmployeeIdentityField
+  kind       EmployeeIdentityEventKind
+  actorId    String
+  createdAt  DateTime                  @default(now())
+  updatedAt  DateTime                  @updatedAt
+
+  employee User @relation("EmployeeIdentityEventEmployee", fields: [employeeId], references: [id])
+  actor    User @relation("EmployeeIdentityEventActor", fields: [actorId], references: [id])
+
+  @@index([employeeId, createdAt])
+  @@index([actorId])
+  @@map("employee_identity_events")
 }
 
 /// A company First Attempt hires for, under an agreement.

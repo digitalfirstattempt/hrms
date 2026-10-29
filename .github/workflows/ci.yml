@@ -1,6 +1,6 @@
 # CI: `pnpm verify` on every PR and push to main, the API e2e suite against a throwaway Postgres,
 # and the Playwright smoke suite (D-029). Every job builds its own `.env` from `.env.example`
-# with a freshly generated JWT_SECRET (the API refuses the placeholder), because the API, Prisma,
+# with a freshly generated JWT_SECRET and field encryption key (the API refuses the placeholders), because the API, Prisma,
 # Next.js and `pnpm verify`'s openapi test all read the repo-root `.env`.
 name: CI
 
@@ -34,6 +34,9 @@ jobs:
           echo "::add-mask::$secret"
           cp .env.example .env
           sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$secret|" .env
+          fieldkey="$(openssl rand -base64 32 | tr -d '\n')"
+          echo "::add-mask::$fieldkey"
+          sed -i "s|^FIELD_ENCRYPTION_KEYS=.*|FIELD_ENCRYPTION_KEYS=1:$fieldkey|" .env
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
 
@@ -68,6 +71,9 @@ jobs:
           echo "::add-mask::$secret"
           cp .env.example .env
           sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$secret|" .env
+          fieldkey="$(openssl rand -base64 32 | tr -d '\n')"
+          echo "::add-mask::$fieldkey"
+          sed -i "s|^FIELD_ENCRYPTION_KEYS=.*|FIELD_ENCRYPTION_KEYS=1:$fieldkey|" .env
           sed -i "s|localhost:5433|localhost:5432|" .env
       - run: pnpm install --frozen-lockfile
       - name: Apply migrations
@@ -110,6 +116,9 @@ jobs:
           echo "::add-mask::$secret"
           cp .env.example .env
           sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$secret|" .env
+          fieldkey="$(openssl rand -base64 32 | tr -d '\n')"
+          echo "::add-mask::$fieldkey"
+          sed -i "s|^FIELD_ENCRYPTION_KEYS=.*|FIELD_ENCRYPTION_KEYS=1:$fieldkey|" .env
           sed -i "s|localhost:5433|localhost:5432|" .env
       - run: pnpm install --frozen-lockfile
       - name: Apply migrations
