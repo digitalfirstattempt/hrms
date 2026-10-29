@@ -1,0 +1,30 @@
+-- AlterTable
+ALTER TABLE "company_settings" ADD COLUMN     "address" TEXT,
+ADD COLUMN     "bankAccountNumber" TEXT,
+ADD COLUMN     "bankBranch" TEXT,
+ADD COLUMN     "bankHolder" TEXT,
+ADD COLUMN     "bankIfsc" TEXT,
+ADD COLUMN     "bankName" TEXT,
+ADD COLUMN     "legalName" TEXT,
+ADD COLUMN     "sacCode" TEXT,
+ADD COLUMN     "signatoryName" TEXT,
+ADD COLUMN     "signatoryTitle" TEXT,
+ADD COLUMN     "terms" TEXT;
+
+-- AlterTable
+ALTER TABLE "invoices" ADD COLUMN     "bankAccountNumber" TEXT,
+ADD COLUMN     "bankBranch" TEXT,
+ADD COLUMN     "bankHolder" TEXT,
+ADD COLUMN     "bankIfsc" TEXT,
+ADD COLUMN     "bankName" TEXT,
+ADD COLUMN     "clientAddress" TEXT,
+ADD COLUMN     "clientPan" TEXT,
+ADD COLUMN     "companyAddress" TEXT,
+ADD COLUMN     "companyName" TEXT,
+ADD COLUMN     "companyPan" TEXT,
+ADD COLUMN     "placeOfSupply" TEXT,
+ADD COLUMN     "sacCode" TEXT,
+ADD COLUMN     "signatoryName" TEXT,
+ADD COLUMN     "signatoryTitle" TEXT,
+ADD COLUMN     "terms" TEXT,
+ADD COLUMN     "totalInWords" TEXT;

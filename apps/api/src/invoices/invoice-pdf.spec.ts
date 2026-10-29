@@ -21,6 +21,46 @@ function line(i: number) {
   };
 }
 
+/** What an invoice raised before T-518 stores: none of the statutory details. */
+const NO_STATUTORY: InvoiceResponse['statutory'] = {
+  companyName: null,
+  companyAddress: null,
+  companyPan: null,
+  clientAddress: null,
+  clientPan: null,
+  placeOfSupply: null,
+  sacCode: null,
+  totalInWords: null,
+  bankHolder: null,
+  bankName: null,
+  bankBranch: null,
+  bankAccountNumber: null,
+  bankIfsc: null,
+  terms: null,
+  signatoryName: null,
+  signatoryTitle: null,
+};
+
+/** What a raise stores (fake test values). */
+const STATUTORY: InvoiceResponse['statutory'] = {
+  companyName: 'Deepa Staffing Private Limited',
+  companyAddress: '12 Test Road, Pune, Maharashtra 411001',
+  companyPan: 'AAPFU0939F',
+  clientAddress: '7 Sample Lane, Pune, Maharashtra 411002',
+  clientPan: 'BBBBB1111B',
+  placeOfSupply: 'Maharashtra (27)',
+  sacCode: '998512',
+  totalInWords: 'Rupees Forty Two Thousand Four Hundred and Eighty Only',
+  bankHolder: 'Deepa Staffing Private Limited',
+  bankName: 'Test Bank',
+  bankBranch: 'Pune Main',
+  bankAccountNumber: '000123456789',
+  bankIfsc: 'TEST0000001',
+  terms: 'Payment within 30 days of the invoice date.',
+  signatoryName: 'Deepa',
+  signatoryTitle: 'Director',
+};
+
 /** A same-state invoice for one ₹36,000 joining: ₹3,240 CGST and SGST, ₹42,480 in all. */
 function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -51,6 +91,7 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     interState: false,
     gstRatePercent: 18,
     notes: null,
+    statutory: NO_STATUTORY,
     createdBy: PERSON,
     lines: [line(1)],
     voided: null,
@@ -195,5 +236,95 @@ describe('invoicePdf', () => {
     expect(pdf.match(/\(Thank you\.\)/g)).toHaveLength(1);
     // The column titles come back on every page of the table.
     expect(pdf.match(/\(Description\)/g)).toHaveLength(pages);
+  });
+
+  it('prints no statutory lines on an invoice raised before T-518 (D-098)', () => {
+    const pdf = text(invoice());
+    for (const label of [
+      'PAN',
+      'Place of supply',
+      'Reverse charge',
+      'HSN/SAC',
+      'AMOUNT IN WORDS',
+      'PAY TO',
+      'TERMS',
+      'Authorised signatory',
+    ]) {
+      expect(pdf).not.toContain(label);
+    }
+    expect(pdf).toContain('(First Attempt)');
+    expect(pdf).toContain('(This is a computer-generated invoice');
+  });
+
+  it('prints every statutory value the invoice stored', () => {
+    const pdf = text(invoice({ statutory: STATUTORY }));
+    expect(pdf).toContain('(Deepa Staffing Private Limited)');
+    expect(pdf).toContain('(12 Test Road, Pune, Maharashtra 411001)');
+    expect(pdf).toContain('(PAN AAPFU0939F)');
+    expect(pdf).toContain('(7 Sample Lane, Pune, Maharashtra 411002)');
+    expect(pdf).toContain('(PAN BBBBB1111B)');
+    expect(pdf).toContain('(Place of supply)');
+    expect(pdf).toContain('(Maharashtra \\(27\\))');
+    expect(pdf).toContain('(Reverse charge)');
+    expect(pdf).toContain('(No)');
+    expect(pdf).toContain('(HSN/SAC)');
+    expect(pdf).toContain('(998512)');
+    expect(pdf).toContain('(AMOUNT IN WORDS)');
+    expect(pdf).toContain(
+      '(Rupees Forty Two Thousand Four Hundred and Eighty Only)',
+    );
+    expect(pdf).toContain('(PAY TO)');
+    for (const value of [
+      'Test Bank',
+      'Pune Main',
+      '000123456789',
+      'TEST0000001',
+    ]) {
+      expect(pdf).toContain(`(${value})`);
+    }
+    expect(pdf).toContain('(TERMS)');
+    expect(pdf).toContain('(Payment within 30 days of the invoice date.)');
+    expect(pdf).toContain('(For Deepa Staffing Private Limited)');
+    expect(pdf).toContain('(Deepa)');
+    expect(pdf).toContain('(Director)');
+    expect(pdf).toContain('(Authorised signatory)');
+    // A signed invoice does not say it needs no signature.
+    expect(pdf).not.toContain('needs no signature');
+    expect(pageCount(pdf)).toBe(1);
+  });
+
+  it('wraps a long address and keeps the statutory blocks together on later pages', () => {
+    const address = 'Plot 14, Test Industrial Estate, Phase 2, '.repeat(6);
+    const pdf = text(
+      invoice({
+        statutory: { ...STATUTORY, clientAddress: address },
+        lines: Array.from({ length: 30 }, (_, i) => line(i + 1)),
+        lineCount: 30,
+        notes: 'Thank you.',
+      }),
+    );
+    expect(pdf).not.toContain(`(${address.trim()})`);
+    expect(pdf).toContain('(Plot 14, Test Industrial Estate, Phase 2,');
+    expect(pdf.match(/\(PAY TO\)/g)).toHaveLength(1);
+    expect(pdf.match(/\(Authorised signatory\)/g)).toHaveLength(1);
+    expect(pdf.match(/\(AMOUNT IN WORDS\)/g)).toHaveLength(1);
+  });
+
+  it('prints a signatory without a title, and bank lines that are stored', () => {
+    const pdf = text(
+      invoice({
+        statutory: {
+          ...STATUTORY,
+          signatoryTitle: null,
+          bankBranch: null,
+          terms: null,
+        },
+      }),
+    );
+    expect(pdf).toContain('(Authorised signatory)');
+    expect(pdf).not.toContain('(Director)');
+    expect(pdf).not.toContain('(Branch)');
+    expect(pdf).not.toContain('(TERMS)');
+    expect(pdf).toContain('(Account number)');
   });
 });

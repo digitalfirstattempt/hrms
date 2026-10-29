@@ -1605,6 +1605,20 @@ model CompanySettings {
   gstin       String
   /// State name, shown on invoices.
   state       String
+  /// Statutory values the Owner writes in Settings; a raise copies them onto the invoice (T-518, D-098). All null until set.
+  legalName         String?
+  address           String?
+  bankHolder        String?
+  bankName          String?
+  bankBranch        String?
+  bankAccountNumber String?
+  bankIfsc          String?
+  /// HSN/SAC code of the service.
+  sacCode           String?
+  /// Declaration and terms, printed in the invoice footer.
+  terms             String?
+  signatoryName     String?
+  signatoryTitle    String?
   updatedById String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1662,6 +1676,28 @@ model Invoice {
   clientName     String
   clientGstin    String
   companyGstin   String
+  /// Statutory details copied when the invoice is raised and never read from the live client or settings again (T-518, D-098).
+  /// All null on an invoice raised before T-518: its PDF prints without those lines.
+  companyName       String?
+  companyAddress    String?
+  /// Characters 3 to 12 of the company GSTIN.
+  companyPan        String?
+  clientAddress     String?
+  /// Characters 3 to 12 of the client GSTIN.
+  clientPan         String?
+  /// State name and code from the client GSTIN's first two digits, e.g. "Karnataka (29)".
+  placeOfSupply     String?
+  sacCode           String?
+  /// "Rupees Forty Two Thousand ... Only", written by the API from `totalPaise`.
+  totalInWords      String?
+  bankHolder        String?
+  bankName          String?
+  bankBranch        String?
+  bankAccountNumber String?
+  bankIfsc          String?
+  terms             String?
+  signatoryName     String?
+  signatoryTitle    String?
   /// True when the client's state differs from ours: all the tax is IGST. Otherwise CGST + SGST.
   interState     Boolean
   invoiceDate    DateTime      @db.Date

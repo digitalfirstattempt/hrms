@@ -10,6 +10,23 @@ import { PrismaService } from './../src/prisma/prisma.service.js';
  */
 export const COMPANY_GSTIN = '27AAPFU0939F1ZV';
 export const COMPANY_STATE = 'Maharashtra';
+/**
+ * The statutory values an invoice prints (T-518, D-098), fake. A raise refuses without them, so the
+ * fixture row always has them; a file that changes one gives it back.
+ */
+export const COMPANY_STATUTORY = {
+  legalName: 'Deepa Staffing Private Limited',
+  address: '12 Test Road, Pune, Maharashtra 411001',
+  bankHolder: 'Deepa Staffing Private Limited',
+  bankName: 'Test Bank',
+  bankBranch: 'Pune Main',
+  bankAccountNumber: '000123456789',
+  bankIfsc: 'TEST0000001',
+  sacCode: '998512',
+  terms: 'Payment within 30 days of the invoice date.',
+  signatoryName: 'Deepa',
+  signatoryTitle: 'Director',
+} as const;
 const FIXTURE_EMAIL = 'company-settings-fixture@example.test';
 
 /** An archived Accounts user that owns the settings row between runs. Never deleted. */
@@ -52,9 +69,17 @@ export async function ensureCompanySettings(
       singleton: true,
       gstin: COMPANY_GSTIN,
       state: COMPANY_STATE,
+      ...COMPANY_STATUTORY,
       updatedById,
     },
     update: {},
+  });
+  // A row made before T-518 has no statutory values: fill the empty ones so a raise is not refused.
+  await prisma.companySettings.updateMany({
+    where: {
+      OR: Object.keys(COMPANY_STATUTORY).map((key) => ({ [key]: null })),
+    },
+    data: { ...COMPANY_STATUTORY },
   });
 }
 
@@ -64,6 +89,11 @@ export async function restoreCompanySettings(
 ): Promise<void> {
   const updatedById = await fixtureUserId(prisma);
   await prisma.companySettings.updateMany({
-    data: { gstin: COMPANY_GSTIN, state: COMPANY_STATE, updatedById },
+    data: {
+      gstin: COMPANY_GSTIN,
+      state: COMPANY_STATE,
+      ...COMPANY_STATUTORY,
+      updatedById,
+    },
   });
 }

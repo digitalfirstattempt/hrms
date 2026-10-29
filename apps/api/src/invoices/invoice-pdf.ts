@@ -19,10 +19,15 @@ const BOTTOM = 64;
 const TOP = A4.height - 48;
 const ROW_HEIGHT = 32;
 
-// The table's columns: the description runs from its x to the joining date's x.
+// The table's columns: the description runs from its x to the joining date's x (or the SAC column's, when
+// the invoice has a SAC code).
 const DESCRIPTION_X = LEFT + 24;
+const SAC_X = 300;
 const JOINED_X = 385;
-const DESCRIPTION_WIDTH = JOINED_X - DESCRIPTION_X - 12;
+/** Where the From and Bill to blocks may not run past: the invoice's own numbers start at `META_X`. */
+const META_X = 330;
+const META_VALUE_X = 410;
+const BLOCK_WIDTH = META_X - LEFT - 16;
 
 const GRAY = 0.4;
 
@@ -48,9 +53,17 @@ export function invoiceFileName(invoice: InvoiceResponse): string {
  * joinings with their fees, the GST split (CGST and SGST within a state, IGST between states) and the
  * total. Every amount is what the invoice stored when it was raised; nothing is worked out again here.
  * More joinings than fit on a page continue on the next one. A void invoice says so at the top.
+ *
+ * Statutory details (T-518, D-098) print from the values the invoice copied when it was raised: First
+ * Attempt's name, address and PAN, the client's address and PAN, place of supply, the SAC code per line,
+ * the total in words, the bank to pay, terms and signatory. "Reverse charge: No" is a constant. An invoice
+ * raised before T-518 has none of them stored and prints without those lines.
  */
 export function invoicePdf(invoice: InvoiceResponse): Buffer {
   const code = invoiceCode(invoice.code);
+  const st = invoice.statutory;
+  const hasStatutory = st.companyName !== null;
+  const descriptionWidth = (st.sacCode ? SAC_X : JOINED_X) - DESCRIPTION_X - 12;
   const pages: PdfPage[] = [];
   let page: PdfPage = { texts: [], lines: [] };
   let y = TOP;
@@ -87,6 +100,7 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   const tableHeader = () => {
     text(LEFT, 9, '#', { bold: true });
     text(DESCRIPTION_X, 9, 'Description', { bold: true });
+    if (st.sacCode) text(SAC_X, 9, 'HSN/SAC', { bold: true });
     text(JOINED_X, 9, dateTitle, { bold: true });
     text(RIGHT, 9, 'Amount', { bold: true, right: true });
     y -= 8;
@@ -96,7 +110,7 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   /** A fresh page for what did not fit, with a short heading and (for the table) the column titles. */
   const continuePage = (withTable: boolean) => {
     startPage();
-    text(LEFT, 11, COMPANY, { bold: true });
+    text(LEFT, 11, st.companyName ?? COMPANY, { bold: true });
     text(RIGHT, 9, `Tax invoice ${code} (continued)`, {
       gray: GRAY,
       right: true,
@@ -129,34 +143,78 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   y -= 22;
 
   const meta = (label: string, value: string) => {
-    text(330, 9, label, { gray: GRAY });
-    text(410, 10, value);
+    text(META_X, 9, label, { gray: GRAY });
+    text(META_VALUE_X, 10, fitText(value, 10, RIGHT - META_VALUE_X));
     y -= 16;
   };
+  /** Writes lines down from `y`, each `gap` below the one before; leaves `y` at the last baseline. */
+  const stack = (
+    items: {
+      value: string;
+      size: number;
+      gap: number;
+      bold?: boolean;
+      gray?: number;
+    }[],
+  ) => {
+    items.forEach((item, i) => {
+      if (i > 0) y -= item.gap;
+      text(LEFT, item.size, item.value, { bold: item.bold, gray: item.gray });
+    });
+  };
+  const addressLines = (address: string | null) =>
+    address
+      ? wrapText(address, 9, BLOCK_WIDTH)
+          .filter(Boolean)
+          .map((value) => ({ value, size: 9, gap: 12 }))
+      : [];
+
   const metaTop = y;
-  text(LEFT, 8, 'FROM', { gray: GRAY });
-  y -= 15;
-  text(LEFT, 12, COMPANY, { bold: true });
-  y -= 15;
-  text(LEFT, 10, `GSTIN ${invoice.companyGstin}`);
+  stack([
+    { value: 'FROM', size: 8, gap: 0, gray: GRAY },
+    {
+      value: fitText(st.companyName ?? COMPANY, 12, BLOCK_WIDTH, true),
+      size: 12,
+      gap: 15,
+      bold: true,
+    },
+    ...addressLines(st.companyAddress),
+    { value: `GSTIN ${invoice.companyGstin}`, size: 10, gap: 14 },
+    ...(st.companyPan
+      ? [{ value: `PAN ${st.companyPan}`, size: 10, gap: 14 }]
+      : []),
+  ]);
+  const fromEnd = y;
   y = metaTop;
   meta('Invoice no', code);
   meta('Invoice date', sentenceDay(invoice.invoiceDate));
   meta('Due date', sentenceDay(invoice.dueDate));
-  y = metaTop - 62;
+  if (st.placeOfSupply) meta('Place of supply', st.placeOfSupply);
+  if (hasStatutory) meta('Reverse charge', 'No');
+  y = Math.min(fromEnd, y + 16) - 28;
   rule(y);
   y -= 22;
 
   const billTop = y;
-  text(LEFT, 8, 'BILL TO', { gray: GRAY });
-  y -= 15;
-  text(LEFT, 12, fitText(invoice.client.name, 12, 260, true), { bold: true });
-  y -= 15;
-  text(LEFT, 10, `GSTIN ${invoice.clientGstin}`);
+  stack([
+    { value: 'BILL TO', size: 8, gap: 0, gray: GRAY },
+    {
+      value: fitText(invoice.client.name, 12, BLOCK_WIDTH, true),
+      size: 12,
+      gap: 15,
+      bold: true,
+    },
+    ...addressLines(st.clientAddress),
+    { value: `GSTIN ${invoice.clientGstin}`, size: 10, gap: 14 },
+    ...(st.clientPan
+      ? [{ value: `PAN ${st.clientPan}`, size: 10, gap: 14 }]
+      : []),
+  ]);
+  const billEnd = y;
   y = billTop;
   meta('Supply', invoice.interState ? 'Between states' : 'Within the state');
   meta('Tax', invoice.interState ? 'IGST' : 'CGST + SGST');
-  y = billTop - 62;
+  y = Math.min(billEnd, y + 16) - 28;
   rule(y);
   y -= 22;
 
@@ -164,14 +222,15 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   invoice.lines.forEach((line, i) => {
     if (y - ROW_HEIGHT < BOTTOM) continuePage(true);
     text(LEFT, 9, String(i + 1), { gray: GRAY });
-    text(DESCRIPTION_X, 10, fitText(line.candidateName, 10, DESCRIPTION_WIDTH));
+    text(DESCRIPTION_X, 10, fitText(line.candidateName, 10, descriptionWidth));
     page.texts.push({
       x: DESCRIPTION_X,
       y: y - 12,
       size: 8.5,
-      text: fitText(line.requirementTitle, 8.5, DESCRIPTION_WIDTH),
+      text: fitText(line.requirementTitle, 8.5, descriptionWidth),
       gray: GRAY,
     });
+    if (st.sacCode) text(SAC_X, 9, st.sacCode);
     text(
       JOINED_X,
       9,
@@ -209,6 +268,25 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   text(RIGHT, 12, formatInr(invoice.totalPaise), { bold: true, right: true });
   y -= 30;
 
+  /** Makes room for a block `height` tall, on a new page when this one is full. */
+  const room = (height: number) => {
+    if (y - height < BOTTOM) continuePage(false);
+  };
+  /** A small gray heading, then wrapped lines of `size`, a page break allowed between lines. */
+  const paragraph = (heading: string, value: string, size: number) => {
+    room(40);
+    text(LEFT, 8, heading, { gray: GRAY });
+    y -= 14;
+    for (const line of wrapText(value, size, RIGHT - LEFT)) {
+      room(0);
+      if (line) text(LEFT, size, line);
+      y -= size + 3;
+    }
+    y -= 8;
+  };
+
+  if (st.totalInWords) paragraph('AMOUNT IN WORDS', st.totalInWords, 10);
+
   if (invoice.notes) {
     if (y < BOTTOM + 24) continuePage(false);
     text(LEFT, 8, 'NOTES', { gray: GRAY });
@@ -218,19 +296,60 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
       if (line) text(LEFT, 9, line);
       y -= 12;
     }
+    y -= 8;
+  }
+
+  const bank = [
+    ['Account holder', st.bankHolder],
+    ['Bank', st.bankName],
+    ['Branch', st.bankBranch],
+    ['Account number', st.bankAccountNumber],
+    ['IFSC', st.bankIfsc],
+  ].filter((row): row is [string, string] => row[1] !== null);
+  if (bank.length > 0) {
+    room(14 + 14 * bank.length);
+    text(LEFT, 8, 'PAY TO', { gray: GRAY });
+    y -= 14;
+    for (const [label, value] of bank) {
+      text(LEFT, 9, label, { gray: GRAY });
+      text(LEFT + 90, 10, fitText(value, 10, RIGHT - LEFT - 90));
+      y -= 14;
+    }
+    y -= 8;
+  }
+
+  if (st.terms) paragraph('TERMS', st.terms, 8.5);
+
+  if (st.signatoryName) {
+    room(90);
+    y -= 6;
+    text(RIGHT, 10, `For ${st.companyName ?? COMPANY}`, {
+      bold: true,
+      right: true,
+    });
+    y -= 40;
+    text(RIGHT, 10, st.signatoryName, { right: true });
+    y -= 13;
+    if (st.signatoryTitle) {
+      text(RIGHT, 9, st.signatoryTitle, { gray: GRAY, right: true });
+      y -= 13;
+    }
+    text(RIGHT, 8, 'Authorised signatory', { gray: GRAY, right: true });
   }
 
   pages.forEach((p, i) => {
     page = p;
     y = 34;
-    text(
-      LEFT,
-      8,
-      'This is a computer-generated invoice and needs no signature.',
-      {
-        gray: GRAY,
-      },
-    );
+    if (!st.signatoryName) {
+      text(
+        LEFT,
+        8,
+        'This is a computer-generated invoice and needs no signature.',
+        {
+          gray: GRAY,
+        },
+      );
+    }
     text(RIGHT, 8, `Page ${i + 1} of ${pages.length}`, {
       gray: GRAY,
       right: true,

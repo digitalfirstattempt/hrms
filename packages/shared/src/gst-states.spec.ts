@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { GST_STATES, gstStateName, panOfGstin, placeOfSupplyOf } from "./gst-states.js";
+
+describe("GST_STATES", () => {
+  it("has unique two-digit codes in ascending order", () => {
+    const codes = GST_STATES.map((state) => state.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(codes.every((code) => /^\d{2}$/.test(code))).toBe(true);
+    expect([...codes].sort()).toEqual(codes);
+  });
+
+  it("has unique names", () => {
+    const names = GST_STATES.map((state) => state.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("pins the codes the agency is likely to meet", () => {
+    expect(gstStateName("27")).toBe("Maharashtra");
+    expect(gstStateName("29")).toBe("Karnataka");
+    expect(gstStateName("07")).toBe("Delhi");
+    expect(gstStateName("33")).toBe("Tamil Nadu");
+    expect(gstStateName("36")).toBe("Telangana");
+    expect(gstStateName("37")).toBe("Andhra Pradesh");
+    expect(gstStateName("24")).toBe("Gujarat");
+    expect(gstStateName("19")).toBe("West Bengal");
+  });
+
+  it("leaves out the retired codes", () => {
+    expect(gstStateName("25")).toBeNull();
+    expect(gstStateName("28")).toBeNull();
+  });
+});
+
+describe("gstStateName", () => {
+  it("is null for an unknown or malformed code", () => {
+    expect(gstStateName("00")).toBeNull();
+    expect(gstStateName("55")).toBeNull();
+    expect(gstStateName("")).toBeNull();
+    expect(gstStateName("2")).toBeNull();
+  });
+});
+
+describe("placeOfSupplyOf", () => {
+  it("is the state name and code from the first two digits", () => {
+    expect(placeOfSupplyOf("29AAPFU0939F1ZV")).toBe("Karnataka (29)");
+    expect(placeOfSupplyOf("27AAPFU0939F1ZV")).toBe("Maharashtra (27)");
+    expect(placeOfSupplyOf("07AAPFU0939F1ZV")).toBe("Delhi (07)");
+  });
+
+  it("gives the code alone when it is not on the list", () => {
+    expect(placeOfSupplyOf("55AAPFU0939F1ZV")).toBe("State code 55");
+  });
+
+  it("is null when the text does not start with two digits", () => {
+    expect(placeOfSupplyOf("")).toBeNull();
+    expect(placeOfSupplyOf("AAPFU0939F")).toBeNull();
+    expect(placeOfSupplyOf("2")).toBeNull();
+  });
+});
+
+describe("panOfGstin", () => {
+  it("is characters 3 to 12", () => {
+    expect(panOfGstin("27AAPFU0939F1ZV")).toBe("AAPFU0939F");
+    expect(panOfGstin("29ABCDE1234F1Z5")).toBe("ABCDE1234F");
+  });
+
+  it("is null unless the GSTIN has 15 characters", () => {
+    expect(panOfGstin("27AAPFU0939F1Z")).toBeNull();
+    expect(panOfGstin("27AAPFU0939F1ZVX")).toBeNull();
+    expect(panOfGstin("")).toBeNull();
+  });
+});

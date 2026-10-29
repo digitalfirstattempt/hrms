@@ -93,6 +93,7 @@ describe('Payments (e2e)', () => {
       data: {
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: GSTIN_SAME_STATE,
+        address: '7 Sample Lane, Pune, Maharashtra 411002',
         feePaise: FEE,
         billingDays: 0,
         managerId: options.managerId ?? manager.id,

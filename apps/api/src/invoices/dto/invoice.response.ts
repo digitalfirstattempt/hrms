@@ -133,6 +133,76 @@ export class InvoiceVoidResponse {
   voidedAt: string;
 }
 
+/**
+ * The statutory details copied onto an invoice when it was raised (T-518, D-098). Every value is null on an
+ * invoice raised before T-518, whose PDF prints without those lines.
+ */
+export class InvoiceStatutoryResponse {
+  /** First Attempt's legal name. */
+  @ApiProperty({ type: String, nullable: true })
+  companyName: string | null;
+
+  /** First Attempt's registered address. */
+  @ApiProperty({ type: String, nullable: true })
+  companyAddress: string | null;
+
+  /** First Attempt's PAN, characters 3 to 12 of its GSTIN. */
+  @ApiProperty({ type: String, nullable: true })
+  companyPan: string | null;
+
+  /** The client's billing address. */
+  @ApiProperty({ type: String, nullable: true })
+  clientAddress: string | null;
+
+  /** The client's PAN, characters 3 to 12 of its GSTIN. */
+  @ApiProperty({ type: String, nullable: true })
+  clientPan: string | null;
+
+  /** State name and code from the client GSTIN, "Karnataka (29)". */
+  @ApiProperty({ type: String, nullable: true })
+  placeOfSupply: string | null;
+
+  /** HSN/SAC code of the service. */
+  @ApiProperty({ type: String, nullable: true })
+  sacCode: string | null;
+
+  /** The total in words, Indian grouping. */
+  @ApiProperty({ type: String, nullable: true })
+  totalInWords: string | null;
+
+  /** Bank account holder to pay. */
+  @ApiProperty({ type: String, nullable: true })
+  bankHolder: string | null;
+
+  /** Bank name. */
+  @ApiProperty({ type: String, nullable: true })
+  bankName: string | null;
+
+  /** Bank branch. */
+  @ApiProperty({ type: String, nullable: true })
+  bankBranch: string | null;
+
+  /** Bank account number. */
+  @ApiProperty({ type: String, nullable: true })
+  bankAccountNumber: string | null;
+
+  /** Bank IFSC. */
+  @ApiProperty({ type: String, nullable: true })
+  bankIfsc: string | null;
+
+  /** Declaration and terms for the footer. */
+  @ApiProperty({ type: String, nullable: true })
+  terms: string | null;
+
+  /** Authorised signatory. */
+  @ApiProperty({ type: String, nullable: true })
+  signatoryName: string | null;
+
+  /** Authorised signatory's designation. */
+  @ApiProperty({ type: String, nullable: true })
+  signatoryTitle: string | null;
+}
+
 /** One invoice with its lines: the body of every invoice route except the list. */
 export class InvoiceResponse extends InvoiceSummary {
   /** Cash received over the live payments, integer paise. */
@@ -160,6 +230,9 @@ export class InvoiceResponse extends InvoiceSummary {
 
   @ApiProperty({ type: String, nullable: true })
   notes: string | null;
+
+  @ApiProperty({ type: InvoiceStatutoryResponse })
+  statutory: InvoiceStatutoryResponse;
 
   @ApiProperty({ type: PersonSummary })
   createdBy: PersonSummary;

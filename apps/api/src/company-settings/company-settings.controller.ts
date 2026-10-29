@@ -16,7 +16,7 @@ import { CompanySettingsResponse } from './dto/company-settings.response.js';
 import { UpdateCompanySettingsDto } from './dto/update-company-settings.dto.js';
 
 /**
- * First Attempt's own GSTIN and state (T-501, D-038). The Owner and Accounts read them, only the
+ * First Attempt's own GSTIN, state and invoice statutory values (T-501, T-518, D-038, D-098). The Owner and Accounts read them, only the
  * Owner sets them. Not row-scoped: there is one row for the whole agency.
  */
 @Controller('company-settings')
