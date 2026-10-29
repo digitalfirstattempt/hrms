@@ -28,7 +28,6 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CompanySettingsSheet } from "./company-settings-sheet";
-import { invoiceCode } from "@/lib/codes";
 import { InvoiceDetailSheet } from "./invoice-detail-sheet";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
@@ -186,7 +185,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
                       >
                         <span className="block font-medium whitespace-normal hover:underline">{invoice.client.name}</span>
                         <span className="block text-xs whitespace-normal text-muted-foreground">
-                          <span className="font-mono">{invoiceCode(invoice.code)}</span>
+                          <span className="font-mono">{invoice.number}</span>
                           {invoice.firstLine && (
                             <>
                               {" · "}

@@ -67,7 +67,7 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   await raise.getByRole("checkbox", { name: new RegExp(candidateName) }).check();
   await expect(raise).toContainText(`1 candidate chosen · subtotal${rupees(FEE)}`);
   await raise.getByRole("button", { name: "Raise invoice" }).click();
-  await expect(page.getByText(new RegExp(`INV-\\d{4,} raised for ${clientName}\\.`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`FA/\\d{2}-\\d{2}/\\d{4,} raised for ${clientName}\\.`))).toBeVisible();
 
   // The invoice opens with its GST split: the same state, so CGST and SGST and no IGST, and the total is fee plus tax.
   const invoice = page.getByRole("dialog", { name: clientName });
@@ -82,11 +82,11 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   await expect(invoice).toContainText(COMPANY_GSTIN);
   await expect(invoice).toContainText(INVOICE_STANDING_LABEL.OPEN);
   const code = (await invoice.locator("p.font-mono").first().textContent())?.trim() ?? "";
-  expect(code).toMatch(/^INV-\d{4,}$/);
+  expect(code).toMatch(/^FA\/\d{2}-\d{2}\/\d{4,}$/);
 
   // The PDF downloads as a tax invoice with both GSTINs and the same total (T-510).
   const [download] = await Promise.all([page.waitForEvent("download"), invoice.getByRole("button", { name: "Download PDF" }).click()]);
-  expect(download.suggestedFilename()).toBe(`invoice-${code}.pdf`);
+  expect(download.suggestedFilename()).toBe(`invoice-${code.replaceAll("/", "-")}.pdf`);
   const pdf = (await readFile(await download.path())).toString("latin1");
   expect(pdf.startsWith("%PDF-")).toBe(true);
   expect(pdf).toContain("(TAX INVOICE)");
@@ -188,7 +188,7 @@ test("a selected candidate of a client billed per selection is invoiced once, be
   await pick.check();
   await expect(raise).toContainText(`1 candidate chosen · subtotal${rupees(FEE)}`);
   await raise.getByRole("button", { name: "Raise invoice" }).click();
-  await expect(page.getByText(new RegExp(`INV-\\d{4,} raised for ${clientName}\\.`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`FA/\\d{2}-\\d{2}/\\d{4,} raised for ${clientName}\\.`))).toBeVisible();
 
   // The invoice bills the selection: the same fee and GST, and the line says "selected".
   const invoice = page.getByRole("dialog", { name: clientName });

@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { invoiceCode, paymentCode } from "@/lib/codes";
+import { paymentCode } from "@/lib/codes";
 import { formatBusinessDate, monthRange } from "@/lib/datetime";
 import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
@@ -184,7 +184,7 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
                   <TableCell className="min-w-48 max-w-72">
                     <span className="block font-medium whitespace-normal">{payment.invoice.client.name}</span>
                     <span className="block text-xs whitespace-normal text-muted-foreground">
-                      <span className="font-mono">{paymentCode(payment.code)}</span> · <span className="font-mono">{invoiceCode(payment.invoice.code)}</span>
+                      <span className="font-mono">{paymentCode(payment.code)}</span> · <span className="font-mono">{payment.invoice.number}</span>
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{formatBusinessDate(payment.receivedOn)}</TableCell>
@@ -275,7 +275,7 @@ function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; 
                   <TableCell className="min-w-48 max-w-72">
                     <span className="block font-medium whitespace-normal">{invoice.client.name}</span>
                     <span className="block text-xs text-muted-foreground">
-                      <span className="font-mono">{invoiceCode(invoice.code)}</span>
+                      <span className="font-mono">{invoice.number}</span>
                     </span>
                   </TableCell>
                   <TableCell className={cn("whitespace-nowrap", invoice.standing === "OVERDUE" && "font-medium text-danger")}>{formatBusinessDate(invoice.dueDate)}</TableCell>
@@ -287,7 +287,7 @@ function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; 
                   </TableCell>
                   {canWrite && (
                     <TableCell className="text-right">
-                      <Button variant="outline" size="sm" onClick={() => onRecord(invoice)} aria-label={`Record a payment for ${invoiceCode(invoice.code)}, ${invoice.client.name}`}>
+                      <Button variant="outline" size="sm" onClick={() => onRecord(invoice)} aria-label={`Record a payment for ${invoice.number}, ${invoice.client.name}`}>
                         Record
                       </Button>
                     </TableCell>

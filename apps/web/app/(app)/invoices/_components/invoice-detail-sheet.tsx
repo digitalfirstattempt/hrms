@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
-import { invoiceCode, paymentCode } from "@/lib/codes";
+import { paymentCode } from "@/lib/codes";
 import { cn } from "@/lib/utils";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
@@ -75,7 +75,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
   return (
     <>
       <SheetHeader>
-        <p className="font-mono text-xs text-muted-foreground">{invoiceCode(invoice.code)}</p>
+        <p className="font-mono text-xs text-muted-foreground">{invoice.number}</p>
         <SheetTitle>{invoice.client.name}</SheetTitle>
         <SheetDescription>
           Invoiced {formatBusinessDate(invoice.invoiceDate)} · due {formatBusinessDate(invoice.dueDate)}

@@ -1,7 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
-import { invoiceCode } from "@/lib/codes";
 import type { components, operations } from "@/lib/api/schema";
 import { saveBlob } from "@/lib/save-blob";
 
@@ -59,7 +58,8 @@ export function useDownloadInvoice() {
   return useMutation({
     mutationFn: async (invoice: Invoice) => {
       const blob = await unwrap(api.GET("/invoices/{id}/pdf", { params: { path: { id: invoice.id } }, parseAs: "blob" }));
-      saveBlob(blob, `invoice-${invoiceCode(invoice.code)}.pdf`);
+      // The API names the file the same way: a slash can't be in a file name (D-097).
+      saveBlob(blob, `invoice-${invoice.number.replaceAll("/", "-")}.pdf`);
     },
   });
 }
