@@ -4566,6 +4566,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             code: number;
+            number: string;
             client: components["schemas"]["InvoiceClient"];
             /** Format: date */
             invoiceDate: string;
@@ -4661,6 +4662,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             code: number;
+            number: string;
             client: components["schemas"]["InvoiceClient"];
             /** Format: date */
             invoiceDate: string;
@@ -4718,6 +4720,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             code: number;
+            number: string;
             client: components["schemas"]["PaymentClient"];
             totalPaise: number;
             outstandingPaise: number;

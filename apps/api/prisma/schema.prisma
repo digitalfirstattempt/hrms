@@ -1655,8 +1655,16 @@ model AppSettingChange {
 /// Voided, never deleted: `status` VOID plus an `invoice_voids` row, written together.
 model Invoice {
   id             String        @id @default(uuid())
-  /// Human code, shown as INV-0001.
+  /// Internal reference, shown as INV-0001. Not the statutory number (`number`), and it may skip: a Postgres sequence
+  /// keeps a value a rolled-back raise took.
   code           Int           @unique @default(autoincrement())
+  /// The financial year (1 April to 31 March, by `invoiceDate`) the invoice belongs to, `2026-27`, `seq` counts within it.
+  financialYear  String
+  /// 1, 2, 3 ... within `financialYear`, from `invoice_series` inside the raise transaction: consecutive, no gap, never reused
+  /// (a void keeps it). T-512, D-097.
+  seq            Int
+  /// The statutory invoice number, `FA/26-27/0001` (at most 16 characters, GST Rule 46). Shown on the PDF, list and search.
+  number         String        @unique
   clientId       String
   /// The client's name, GSTIN and our GSTIN as they were when the invoice was raised.
   clientName     String
@@ -1690,12 +1698,27 @@ model Invoice {
   voided    InvoiceVoid?
   payments  Payment[]
 
+  @@unique([financialYear, seq])
   @@index([clientId])
   @@index([createdById])
   @@index([invoiceDate])
   @@index([dueDate])
   @@index([status])
   @@map("invoices")
+}
+
+/// The counter of the statutory invoice number, one row per financial year (T-512, D-097). Raising an invoice runs
+/// `INSERT ... ON CONFLICT ("financialYear") DO UPDATE SET "lastSeq" = "lastSeq" + 1 RETURNING "lastSeq"` in the raise
+/// transaction: the row lock queues raises of one year and a rollback gives the number back. The first raise of a year
+/// creates its row, so each 1 April starts again at 1 with no job.
+model InvoiceSeries {
+  /// `2026-27`.
+  financialYear String   @id
+  /// The last `seq` handed out (CHECK > 0).
+  lastSeq       Int
+  updatedAt     DateTime @updatedAt
+
+  @@map("invoice_series")
 }
 
 /// One joining billed on an invoice, with the fee agreed for it copied at raise time (T-501, D-038).

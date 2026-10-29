@@ -12,6 +12,7 @@ import {
 import type { DashboardResponse } from './../src/dashboard/dto/dashboard.response.js';
 import { periodsAt } from './../src/dashboard/periods.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { invoiceNumbering } from './invoice-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -316,14 +317,16 @@ describe('Dashboard (e2e, T-601)', () => {
     ) => {
       const half = Math.round((totalPaise * 18) / 118 / 2);
       const subtotalPaise = totalPaise - 2 * half;
+      const invoiceDate = addDays(periods.today, -40);
       await prisma.invoice.create({
         data: {
+          ...invoiceNumbering(invoiceDate),
           clientId: client.id,
           clientName: 'Deepa Textiles',
           clientGstin: '27BBBBB1111B1Z5',
           companyGstin: '27AAPFU0939F1ZV',
           interState: false,
-          invoiceDate: toDbDate(addDays(periods.today, -40)),
+          invoiceDate: toDbDate(invoiceDate),
           dueDate: toDbDate(addDays(periods.today, dueInDays)),
           subtotalPaise,
           gstRatePercent: 18,

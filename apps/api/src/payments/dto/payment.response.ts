@@ -16,9 +16,13 @@ export class PaymentInvoice {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  /** Shown as INV-0001. */
+  /** The internal reference, shown as INV-0001. */
   @ApiProperty()
   code: number;
+
+  /** The invoice's statutory number, `FA/26-27/0001` (D-097): what to show. */
+  @ApiProperty()
+  number: string;
 
   @ApiProperty({ type: PaymentClient })
   client: PaymentClient;

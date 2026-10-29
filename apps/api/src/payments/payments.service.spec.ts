@@ -31,7 +31,7 @@ function prismaWith(locked: object | undefined, extra: object = {}) {
     invoice: {
       findFirst: vi.fn().mockResolvedValue({
         id: INVOICE,
-        code: 12,
+        number: 'FA/26-27/0012',
         invoiceDate: new Date('2026-10-01T00:00:00.000Z'),
       }),
     },
@@ -137,7 +137,7 @@ describe('PaymentsService.record', () => {
     });
     await expect(service(prisma).record(ACCOUNTS, dto, NOW)).rejects.toThrow(
       new ConflictException(
-        "INV-0012 is void. A payment can't be recorded against it.",
+        "FA/26-27/0012 is void. A payment can't be recorded against it.",
       ),
     );
   });
@@ -149,7 +149,7 @@ describe('PaymentsService.record', () => {
       settledPaise: 4_248_000,
     });
     await expect(service(prisma).record(ACCOUNTS, dto, NOW)).rejects.toThrow(
-      new BadRequestException('INV-0012 is already paid in full.'),
+      new BadRequestException('FA/26-27/0012 is already paid in full.'),
     );
   });
 
@@ -168,7 +168,7 @@ describe('PaymentsService.record', () => {
       ),
     ).rejects.toThrow(
       new BadRequestException(
-        'This is more than the ₹2,480 still due on INV-0012. The payment and TDS together can be at most that.',
+        'This is more than the ₹2,480 still due on FA/26-27/0012. The payment and TDS together can be at most that.',
       ),
     );
     expect(tx.payment.create).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe('PaymentsService.record', () => {
       ),
     ).rejects.toThrow(
       new BadRequestException(
-        'This is more than the ₹2,000 still due on INV-0012. The payment and TDS together can be at most that.',
+        'This is more than the ₹2,000 still due on FA/26-27/0012. The payment and TDS together can be at most that.',
       ),
     );
     expect(tx.payment.create).not.toHaveBeenCalled();
@@ -313,7 +313,11 @@ describe('PaymentsService.reverse', () => {
     const svc = service(prisma);
     vi.spyOn(svc, 'findOne').mockResolvedValue({} as never);
 
-    await svc.reverse(ACCOUNTS, PAYMENT, 'Partial payment reallocated to INV-0015');
+    await svc.reverse(
+      ACCOUNTS,
+      PAYMENT,
+      'Partial payment reallocated to INV-0015',
+    );
 
     // Balance recalculation: invoice settledPaise decremented by exact partial amount + TDS
     expect(tx.invoice.update).toHaveBeenCalledWith({
@@ -375,6 +379,7 @@ describe('PaymentsService.findOne', () => {
     invoice: {
       id: INVOICE,
       code: 12,
+      number: 'FA/26-27/0012',
       clientId: 'client-1',
       clientName: 'Acme Corp',
       totalPaise: 5_000_000,
@@ -406,6 +411,7 @@ describe('PaymentsService.findOne', () => {
       invoice: {
         id: INVOICE,
         code: 12,
+        number: 'FA/26-27/0012',
         client: { id: 'client-1', name: 'Acme Corp' },
         totalPaise: 5_000_000,
         outstandingPaise: 3_950_000,
@@ -466,6 +472,7 @@ describe('PaymentsService.list', () => {
     invoice: {
       id: INVOICE,
       code: 10,
+      number: 'FA/26-27/0010',
       clientId: 'client-1',
       clientName: 'Beta Tech',
       totalPaise: 3_000_000,
@@ -551,12 +558,20 @@ describe('PaymentsService.list', () => {
     };
 
     // 1. Payment code search: PMT-0042
-    await service(prisma).list(ACCOUNTS, { page: 1, pageSize: 20, q: 'PMT-0042' });
+    await service(prisma).list(ACCOUNTS, {
+      page: 1,
+      pageSize: 20,
+      q: 'PMT-0042',
+    });
     const or1 = prisma.payment.findMany.mock.calls[0][0].where.AND.at(-1).OR;
     expect(or1).toContainEqual({ code: 42 });
 
     // 2. Invoice code search: INV-0010
-    await service(prisma).list(ACCOUNTS, { page: 1, pageSize: 20, q: 'INV-0010' });
+    await service(prisma).list(ACCOUNTS, {
+      page: 1,
+      pageSize: 20,
+      q: 'INV-0010',
+    });
     const or2 = prisma.payment.findMany.mock.calls[1][0].where.AND.at(-1).OR;
     expect(or2).toContainEqual({ invoice: { code: 10 } });
 
@@ -566,9 +581,25 @@ describe('PaymentsService.list', () => {
     expect(or3).toContainEqual({ code: 42 });
     expect(or3).toContainEqual({ invoice: { code: 42 } });
 
-    // 4. Free text search
-    await service(prisma).list(ACCOUNTS, { page: 1, pageSize: 20, q: 'Beta Tech' });
-    const or4 = prisma.payment.findMany.mock.calls[3][0].where.AND.at(-1).OR;
+    // 4. Statutory number search: matched as text, besides the internal code
+    await service(prisma).list(ACCOUNTS, {
+      page: 1,
+      pageSize: 20,
+      q: 'FA/26-27/0010',
+    });
+    const orNumber =
+      prisma.payment.findMany.mock.calls[3][0].where.AND.at(-1).OR;
+    expect(orNumber).toContainEqual({
+      invoice: { number: { contains: 'FA/26-27/0010', mode: 'insensitive' } },
+    });
+
+    // 5. Free text search
+    await service(prisma).list(ACCOUNTS, {
+      page: 1,
+      pageSize: 20,
+      q: 'Beta Tech',
+    });
+    const or4 = prisma.payment.findMany.mock.calls[4][0].where.AND.at(-1).OR;
     expect(or4).toContainEqual({
       invoice: { clientName: { contains: 'Beta Tech', mode: 'insensitive' } },
     });

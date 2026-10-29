@@ -37,7 +37,7 @@ import type {
 } from './dto/invoice.response.js';
 import type { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
 import type { ListInvoicesQuery } from './dto/list-invoices.query.js';
-import { invoiceCode } from './invoice-pdf.js';
+import { financialYearOf, invoiceNumber } from './invoice-number.js';
 import { type BillableRef, billablePage } from './billable-page.js';
 import { standingWhere, totalsArgs, totalsOf } from './invoice-totals.js';
 import {
@@ -52,7 +52,7 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This invoice was not found.';
 
-/** `INV-0001`, `inv 12`, `0001` or `12` → the code number; anything else → `null`. */
+/** `INV-0001`, `inv 12`, `0001` or `12` → the internal code number; anything else → `null`. */
 function codeFromSearch(q: string): number | null {
   const match = /^(?:INV[-\s]?)?(\d{1,9})$/i.exec(q);
   return match?.[1] ? Number(match[1]) : null;
@@ -61,6 +61,7 @@ function codeFromSearch(q: string): number | null {
 const SUMMARY_SELECT = {
   id: true,
   code: true,
+  number: true,
   clientId: true,
   clientName: true,
   invoiceDate: true,
@@ -135,6 +136,7 @@ function toSummary(row: SummaryRow, today: string): InvoiceSummary {
   return {
     id: row.id,
     code: row.code,
+    number: row.number,
     client: { id: row.clientId, name: row.clientName },
     invoiceDate,
     dueDate,
@@ -203,7 +205,7 @@ const BILLING_REQUIREMENT_SELECT = {
 /** The invoice a joining or submission is on, if any (at most one live line: partial unique index). */
 const LIVE_LINE_SELECT = {
   where: { archivedAt: null },
-  select: { invoice: { select: { code: true } } },
+  select: { invoice: { select: { number: true } } },
 } as const;
 
 /** What billing a joining needs, with the client and job it was placed for. */
@@ -400,6 +402,7 @@ export class InvoicesService {
       filters.push({
         OR: [
           { clientName: contains },
+          { number: contains },
           {
             lines: {
               some: {
@@ -573,7 +576,7 @@ export class InvoicesService {
       const liveLine = row.invoiceLines[0] ?? row.submission.invoiceLines[0];
       if (liveLine) {
         throw new ConflictException(
-          `${name} is already billed on ${invoiceCode(liveLine.invoice.code)}.`,
+          `${name} is already billed on ${liveLine.invoice.number}.`,
         );
       }
       return {
@@ -650,7 +653,7 @@ export class InvoicesService {
         row.invoiceLines[0] ?? row.joining?.invoiceLines[0] ?? undefined;
       if (liveLine) {
         throw new ConflictException(
-          `${name} is already billed on ${invoiceCode(liveLine.invoice.code)}.`,
+          `${name} is already billed on ${liveLine.invoice.number}.`,
         );
       }
       return {
@@ -739,27 +742,36 @@ export class InvoicesService {
       );
     }
 
+    const financialYear = financialYearOf(invoiceDate);
+    const clientGstin = client.gstin;
     try {
-      const row = await this.prisma.invoice.create({
-        data: {
-          clientId: client.id,
-          clientName: client.name,
-          clientGstin: client.gstin,
-          companyGstin: company.gstin,
-          interState,
-          invoiceDate: toDbDate(invoiceDate),
-          dueDate: toDbDate(dueDate),
-          subtotalPaise,
-          gstRatePercent: GST_RATE_PERCENT,
-          cgstPaise: gst.cgstPaise,
-          sgstPaise: gst.sgstPaise,
-          igstPaise: gst.igstPaise,
-          totalPaise: gst.totalPaise,
-          notes: dto.notes ?? null,
-          createdById: caller.id,
-          lines: { create: lines },
-        },
-        select: DETAIL_SELECT,
+      const row = await this.prisma.$transaction(async (tx) => {
+        const seq = await this.nextSeq(tx, financialYear);
+        await this.assertNotBackdated(tx, financialYear, invoiceDate);
+        return tx.invoice.create({
+          data: {
+            financialYear,
+            seq,
+            number: invoiceNumber(financialYear, seq),
+            clientId: client.id,
+            clientName: client.name,
+            clientGstin,
+            companyGstin: company.gstin,
+            interState,
+            invoiceDate: toDbDate(invoiceDate),
+            dueDate: toDbDate(dueDate),
+            subtotalPaise,
+            gstRatePercent: GST_RATE_PERCENT,
+            cgstPaise: gst.cgstPaise,
+            sgstPaise: gst.sgstPaise,
+            igstPaise: gst.igstPaise,
+            totalPaise: gst.totalPaise,
+            notes: dto.notes ?? null,
+            createdById: caller.id,
+            lines: { create: lines },
+          },
+          select: DETAIL_SELECT,
+        });
       });
       return toResponse(row, today, { receivedPaise: 0, tdsPaise: 0 });
     } catch (error) {
@@ -769,6 +781,48 @@ export class InvoicesService {
         );
       }
       throw error;
+    }
+  }
+
+  /**
+   * The next number of a financial year's series (D-097). One atomic upsert on the counter row: it
+   * creates the year's row on its first invoice and otherwise adds one, and the row lock it takes is
+   * held to the end of the raise transaction, so raises of one year queue behind each other and
+   * a rollback (any failure after this call) gives the number back: no gap.
+   */
+  private async nextSeq(
+    tx: Prisma.TransactionClient,
+    financialYear: string,
+  ): Promise<number> {
+    const [row] = await tx.$queryRaw<{ lastSeq: number }[]>`
+      INSERT INTO "invoice_series" ("financialYear", "lastSeq", "updatedAt")
+      VALUES (${financialYear}, 1, CURRENT_TIMESTAMP)
+      ON CONFLICT ("financialYear")
+      DO UPDATE SET "lastSeq" = "invoice_series"."lastSeq" + 1, "updatedAt" = CURRENT_TIMESTAMP
+      RETURNING "lastSeq"`;
+    if (!row) throw new Error('The invoice counter returned no number.');
+    return row.lastSeq;
+  }
+
+  /**
+   * Numbers and dates move together (D-097): an invoice cannot be dated before the latest invoice
+   * of its financial year, void ones included (a void keeps its number). Read after `nextSeq` has
+   * the counter row locked, so a concurrent raise's invoice is already committed and visible.
+   */
+  private async assertNotBackdated(
+    tx: Prisma.TransactionClient,
+    financialYear: string,
+    invoiceDate: string,
+  ): Promise<void> {
+    const latest = await tx.invoice.aggregate({
+      where: { financialYear },
+      _max: { invoiceDate: true },
+    });
+    const latestDay = fromDbDate(latest._max.invoiceDate);
+    if (latestDay !== null && invoiceDate < latestDay) {
+      throw new BadRequestException(
+        `The invoice date can't be before ${sentenceDay(latestDay)}, the date of the latest invoice in ${financialYear}. Invoice numbers and dates go in the same order.`,
+      );
     }
   }
 

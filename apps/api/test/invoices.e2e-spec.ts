@@ -13,6 +13,7 @@ import {
   COMPANY_GSTIN,
   ensureCompanySettings,
 } from './company-settings-fixture.js';
+import { backdatedDays } from './invoice-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -42,6 +43,7 @@ type BillableJoining = {
 type Invoice = {
   id: string;
   code: number;
+  number: string;
   client: { id: string; name: string };
   clientGstin: string;
   companyGstin: string;
@@ -81,6 +83,8 @@ describe('Invoices (e2e)', () => {
   let prisma: PrismaService;
   const clientIds: string[] = [];
   const TODAY = indiaDay(new Date());
+  /** Backdated invoice dates, in a financial year of this file's own (D-097; see `backdatedDays`). */
+  const pastDay = backdatedDays(2013);
 
   let boss: TestUser;
   let manager: TestUser;
@@ -588,12 +592,13 @@ describe('Invoices (e2e)', () => {
     it('uses the dates it is given and keeps the due date after the invoice date', async () => {
       const client = await makeClient();
       const p = await placement(client);
+      const invoiceDate = pastDay();
       const invoice = await raised(client.id, [p.joiningId], {
-        invoiceDate: addDays(TODAY, -3),
+        invoiceDate,
         dueDate: addDays(TODAY, 10),
       });
       expect(invoice).toMatchObject({
-        invoiceDate: addDays(TODAY, -3),
+        invoiceDate,
         dueDate: addDays(TODAY, 10),
       });
       const q = await placement(client);
@@ -685,7 +690,7 @@ describe('Invoices (e2e)', () => {
       const res = await raise(cookies.accounts, client.id, [p.joiningId]);
       expect(res.status).toBe(409);
       expect(res.body.message).toBe(
-        `${p.name} is already billed on INV-${String(first.code).padStart(4, '0')}.`,
+        `${p.name} is already billed on ${first.number}.`,
       );
     });
 
@@ -933,7 +938,7 @@ describe('Invoices (e2e)', () => {
       ]);
       expect(again.status).toBe(409);
       expect(again.body.message).toBe(
-        `${p.name} is already billed on INV-${String(invoice.code).padStart(4, '0')}.`,
+        `${p.name} is already billed on ${invoice.number}.`,
       );
       // The invoice reads back with its selection line, and the PDF says "Selected on".
       const read = await get(
@@ -1032,7 +1037,7 @@ describe('Invoices (e2e)', () => {
       expect(await billableOf(client.id)).toEqual([]);
       const res = await raise(cookies.accounts, client.id, [joining.id]);
       expect(res.status).toBe(409);
-      expect(res.body.message).toContain(`${p.name} is already billed on INV-`);
+      expect(res.body.message).toContain(`${p.name} is already billed on FA/`);
 
       // And the other way round: billed on joining, then billed per selection.
       const other = await makeClient();
@@ -1369,10 +1374,10 @@ describe('Invoices (e2e)', () => {
       const b = await placement(client);
       const c = await placement(client);
       const first = await raised(client.id, [a.joiningId], {
-        invoiceDate: addDays(TODAY, -2),
+        invoiceDate: pastDay(),
       });
       const second = await raised(client.id, [b.joiningId, c.joiningId], {
-        invoiceDate: addDays(TODAY, -1),
+        invoiceDate: pastDay(),
       });
       const res = await get(
         cookies.accounts,
@@ -1402,7 +1407,7 @@ describe('Invoices (e2e)', () => {
         client.id,
         [(await placement(client)).joiningId],
         {
-          invoiceDate: addDays(TODAY, -40),
+          invoiceDate: pastDay(),
           dueDate: addDays(TODAY, -10),
         },
       );
@@ -1454,6 +1459,10 @@ describe('Invoices (e2e)', () => {
             ).expect(200)
           ).body.items as Invoice[]
         ).map((i) => i.id);
+      // The statutory number (whole, in lower case, or its tail) and the internal code both find it.
+      expect(await ids(invoice.number)).toEqual([invoice.id]);
+      expect(await ids(invoice.number.toLowerCase())).toEqual([invoice.id]);
+      expect(await ids(invoice.number.slice(-9))).toEqual([invoice.id]);
       expect(await ids(`INV-${String(invoice.code).padStart(4, '0')}`)).toEqual(
         [invoice.id],
       );
@@ -1498,6 +1507,218 @@ describe('Invoices (e2e)', () => {
     });
   });
 
+  // T-512 (D-097): the statutory number. Every test takes financial years in the past that no other
+  // file raises into, and the counter rows of those years are reset around the file, because
+  // deleting a test's invoices does not rewind a counter.
+  describe('invoice numbers (D-097)', () => {
+    const OWN_YEARS = [
+      '2003-04',
+      '2007-08',
+      '2008-09',
+      '2011-12',
+      '2015-16',
+      '2016-17',
+      '2018-19',
+      '2019-20',
+    ];
+    const resetCounters = () =>
+      prisma.invoiceSeries.deleteMany({
+        where: { financialYear: { in: OWN_YEARS } },
+      });
+    beforeAll(resetCounters);
+    afterAll(resetCounters);
+
+    /** A new client with one joined candidate, raised on `invoiceDate` (default: 201 expected). */
+    async function raiseOn(invoiceDate: string, cookie = cookies.accounts) {
+      const client = await makeClient();
+      const p = await placement(client);
+      const res = await raise(cookie, client.id, [p.joiningId], {
+        invoiceDate,
+      });
+      return { res, client, p, invoice: res.body as Invoice };
+    }
+    async function raisedOn(invoiceDate: string) {
+      const out = await raiseOn(invoiceDate);
+      expect(out.res.status, JSON.stringify(out.res.body)).toBe(201);
+      return out;
+    }
+
+    it('numbers invoices FA/yy-yy/0001, 0002, 0003 within a financial year and shows the number everywhere', async () => {
+      const a = (await raisedOn('2003-05-01')).invoice;
+      const b = (await raisedOn('2003-05-02')).invoice;
+      const c = (await raisedOn('2003-05-02')).invoice;
+      expect([a.number, b.number, c.number]).toEqual([
+        'FA/03-04/0001',
+        'FA/03-04/0002',
+        'FA/03-04/0003',
+      ]);
+      expect(a.number.length).toBeLessThanOrEqual(16);
+      const stored = await prisma.invoice.findMany({
+        where: { id: { in: [a.id, b.id, c.id] } },
+        orderBy: { seq: 'asc' },
+        select: { financialYear: true, seq: true, number: true, code: true },
+      });
+      expect(stored.map((r) => [r.financialYear, r.seq, r.number])).toEqual([
+        ['2003-04', 1, 'FA/03-04/0001'],
+        ['2003-04', 2, 'FA/03-04/0002'],
+        ['2003-04', 3, 'FA/03-04/0003'],
+      ]);
+      // The internal code stays a separate reference.
+      expect(stored[0]?.code).toBe(a.code);
+      const read = await get(cookies.accounts, `/invoices/${b.id}`).expect(200);
+      expect(read.body.number).toBe('FA/03-04/0002');
+      const list = await get(
+        cookies.accounts,
+        `/invoices?clientId=${c.client.id}`,
+      ).expect(200);
+      expect(list.body.items[0].number).toBe('FA/03-04/0003');
+    });
+
+    it('starts each financial year again at 0001 on 1 April, with no job, and the years count apart', async () => {
+      const march = (await raisedOn('2008-03-31')).invoice;
+      const april = (await raisedOn('2008-04-01')).invoice;
+      const next = (await raisedOn('2008-04-02')).invoice;
+      expect(march.number).toBe('FA/07-08/0001');
+      expect(april.number).toBe('FA/08-09/0001');
+      expect(next.number).toBe('FA/08-09/0002');
+      // An old year is still open to an invoice dated in it, and carries on its own count.
+      const late = (await raisedOn('2008-03-31')).invoice;
+      expect(late.number).toBe('FA/07-08/0002');
+    });
+
+    it('keeps a void invoice number for good: it stays listed, the number is not reused, and the re-raise takes the next', async () => {
+      const first = await raisedOn('2011-05-01');
+      expect(first.invoice.number).toBe('FA/11-12/0001');
+      await post(cookies.accounts, `/invoices/${first.invoice.id}/void`, {
+        reason: 'Wrong fee.',
+      }).expect(200);
+      const read = await get(
+        cookies.accounts,
+        `/invoices/${first.invoice.id}`,
+      ).expect(200);
+      expect(read.body).toMatchObject({
+        status: 'VOID',
+        number: 'FA/11-12/0001',
+      });
+      const list = await get(
+        cookies.accounts,
+        `/invoices?clientId=${first.client.id}`,
+      ).expect(200);
+      expect(list.body.items[0]).toMatchObject({
+        number: 'FA/11-12/0001',
+        standing: 'VOID',
+      });
+      // The joining is free again; billing it again takes the next number, never 0001.
+      const again = await raise(
+        cookies.accounts,
+        first.client.id,
+        [first.p.joiningId],
+        { invoiceDate: '2011-05-01' },
+      );
+      expect(again.status, JSON.stringify(again.body)).toBe(201);
+      expect(again.body.number).toBe('FA/11-12/0002');
+    });
+
+    it('gives the number back when the raise fails: a refused backdated date and a lost race leave no gap', async () => {
+      const ok = await raisedOn('2015-05-10');
+      expect(ok.invoice.number).toBe('FA/15-16/0001');
+      // Refused after the counter was taken, inside the transaction: the number comes back.
+      const refused = await raiseOn('2015-05-09');
+      expect(refused.res.status).toBe(400);
+      expect(refused.res.body.message).toContain('10 May 2015');
+      const second = await raisedOn('2015-05-11');
+      expect(second.invoice.number).toBe('FA/15-16/0002');
+      // Two raises of one joining at once: one wins, one is 409 and rolls back.
+      const client = await makeClient();
+      const p = await placement(client);
+      const results = await Promise.all([
+        raise(cookies.accounts, client.id, [p.joiningId], {
+          invoiceDate: '2015-05-12',
+        }),
+        raise(cookies.boss, client.id, [p.joiningId], {
+          invoiceDate: '2015-05-12',
+        }),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      const third = await raisedOn('2015-05-13');
+      expect(third.invoice.number).toBe('FA/15-16/0004');
+      // 0003 belongs to the race winner: seq 1..4 all exist, none twice.
+      const seqs = await prisma.invoice.findMany({
+        where: { financialYear: '2015-16' },
+        orderBy: { seq: 'asc' },
+        select: { seq: true },
+      });
+      expect(seqs.map((r) => r.seq)).toEqual([1, 2, 3, 4]);
+      const series = await prisma.invoiceSeries.findUniqueOrThrow({
+        where: { financialYear: '2015-16' },
+      });
+      expect(series.lastSeq).toBe(4);
+    });
+
+    it('gives raises at the same moment distinct, consecutive numbers', async () => {
+      const COUNT = 8;
+      const jobs = await Promise.all(
+        Array.from({ length: COUNT }, async () => {
+          const client = await makeClient();
+          const p = await placement(client);
+          return { client, p };
+        }),
+      );
+      const results = await Promise.all(
+        jobs.map(({ client, p }) =>
+          raise(cookies.accounts, client.id, [p.joiningId], {
+            invoiceDate: '2016-05-01',
+          }),
+        ),
+      );
+      expect(
+        results.map((r) => r.status),
+        JSON.stringify(results.map((r) => r.body)),
+      ).toEqual(Array(COUNT).fill(201));
+      const seqs = results.map((r) => (r.body as Invoice).number).sort();
+      expect(seqs).toEqual(
+        Array.from(
+          { length: COUNT },
+          (_, i) => `FA/16-17/${String(i + 1).padStart(4, '0')}`,
+        ),
+      );
+    });
+
+    it('refuses an invoice date before the latest one of the year, naming that date (400), void ones included', async () => {
+      const first = await raisedOn('2019-06-10');
+      expect(first.invoice.number).toBe('FA/19-20/0001');
+      const early = await raiseOn('2019-06-09');
+      expect(early.res.status).toBe(400);
+      expect(early.res.body.message).toBe(
+        "The invoice date can't be before 10 Jun 2019, the date of the latest invoice in 2019-20. Invoice numbers and dates go in the same order.",
+      );
+      expect(
+        await prisma.invoice.count({ where: { clientId: early.client.id } }),
+      ).toBe(0);
+      // The same day and a later day are fine; a void invoice's date still counts.
+      expect((await raisedOn('2019-06-10')).invoice.number).toBe(
+        'FA/19-20/0002',
+      );
+      const later = await raisedOn('2019-07-01');
+      await post(cookies.accounts, `/invoices/${later.invoice.id}/void`, {
+        reason: 'Duplicate.',
+      }).expect(200);
+      const stillEarly = await raiseOn('2019-06-30');
+      expect(stillEarly.res.status).toBe(400);
+      expect(stillEarly.res.body.message).toContain('1 Jul 2019');
+      // An earlier financial year has its own latest date.
+      expect((await raisedOn('2019-03-31')).invoice.number).toBe(
+        'FA/18-19/0001',
+      );
+    });
+
+    it('lets the Owner raise into the same series', async () => {
+      const own = await raiseOn('2019-07-02', cookies.boss);
+      expect(own.res.status, JSON.stringify(own.res.body)).toBe(201);
+      expect(own.invoice.number).toMatch(/^FA\/19-20\/\d{4}$/);
+    });
+  });
+
   describe('GET /invoices/:id/pdf', () => {
     const pdfOf = (cookie: string, id: string) =>
       get(cookie, `/invoices/${id}/pdf`)
@@ -1509,15 +1730,20 @@ describe('Invoices (e2e)', () => {
       const p = await placement(client, { title: 'Telecaller PDF' });
       const invoice = await raised(client.id, [p.joiningId]);
       const res = await pdfOf(cookies.accounts, invoice.id).expect(200);
+      // `FA/26-27/0001` → `invoice-FA-26-27-0001.pdf`: a slash can't be in a file name.
+      const fileName = `invoice-${invoice.number.replaceAll('/', '-')}.pdf`;
+      expect(fileName).toMatch(/^invoice-FA-\d{2}-\d{2}-\d{4,}\.pdf$/);
       expect(res.headers['content-type']).toBe('application/pdf');
       expect(res.headers['content-disposition']).toBe(
-        `attachment; filename="invoice-INV-${String(invoice.code).padStart(4, '0')}.pdf"; filename*=UTF-8''invoice-INV-${String(invoice.code).padStart(4, '0')}.pdf`,
+        `attachment; filename="${fileName}"; filename*=UTF-8''${fileName}`,
       );
       const body = res.body as Buffer;
       expect(Number(res.headers['content-length'])).toBe(body.length);
       const text = body.toString('latin1');
       expect(text.startsWith('%PDF-1.4')).toBe(true);
       expect(text).toContain('(TAX INVOICE)');
+      expect(text).toContain(`(${invoice.number})`);
+      expect(text).not.toContain(`(INV-`);
       expect(text).toContain(`(GSTIN ${COMPANY_GSTIN})`);
       expect(text).toContain(`(GSTIN ${GSTIN_SAME_STATE})`);
       expect(text).toContain(`(${p.name})`);

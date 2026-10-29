@@ -1,5 +1,5 @@
 import type { InvoiceResponse } from './dto/invoice.response.js';
-import { invoiceCode, invoiceFileName, invoicePdf } from './invoice-pdf.js';
+import { invoiceFileName, invoicePdf } from './invoice-pdf.js';
 
 const PERSON = {
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
@@ -26,6 +26,7 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
     id: '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e',
     code: 7,
+    number: 'FA/26-27/0007',
     client: {
       id: '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d',
       name: 'Deepa Textiles (Pune)',
@@ -62,9 +63,8 @@ const text = (value: InvoiceResponse) => invoicePdf(value).toString('latin1');
 const pageCount = (pdf: string) => pdf.match(/\/Type \/Page /g)?.length ?? 0;
 
 describe('invoice names', () => {
-  it('pads the code and names the file', () => {
-    expect(invoiceCode(7)).toBe('INV-0007');
-    expect(invoiceFileName(invoice())).toBe('invoice-INV-0007.pdf');
+  it('names the file after the statutory number, with dashes for the slashes', () => {
+    expect(invoiceFileName(invoice())).toBe('invoice-FA-26-27-0007.pdf');
   });
 });
 
@@ -73,7 +73,8 @@ describe('invoicePdf', () => {
     const pdf = text(invoice());
     expect(pdf.startsWith('%PDF-')).toBe(true);
     expect(pdf).toContain('(TAX INVOICE)');
-    expect(pdf).toContain('(INV-0007)');
+    expect(pdf).toContain('(FA/26-27/0007)');
+    expect(pdf).not.toContain('INV-0007');
     expect(pdf).toContain('(13 Oct 2026)');
     expect(pdf).toContain('(12 Nov 2026)');
     expect(pdf).toContain('(GSTIN 27AAPFU0939F1ZV)');
@@ -188,7 +189,7 @@ describe('invoicePdf', () => {
     expect(pages).toBeGreaterThan(2);
     expect(pdf).toContain(`(Page ${pages} of ${pages})`);
     expect(pdf).toContain('(Page 1 of ' + pages + ')');
-    expect(pdf).toContain('(Tax invoice INV-0007 \\(continued\\))');
+    expect(pdf).toContain('(Tax invoice FA/26-27/0007 \\(continued\\))');
     for (const n of [1, 50, 100]) expect(pdf).toContain(`(Deepa ${n})`);
     expect(pdf.match(/\(Total\)/g)).toHaveLength(1);
     expect(pdf).toContain('(INR 42,48,000.00)');

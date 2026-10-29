@@ -37,6 +37,7 @@ import {
 } from './../src/common/data-scope.js';
 import { Prisma } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { invoiceNumbering } from './invoice-fixture.js';
 import {
   COMPANY_GSTIN,
   COMPANY_STATE,
@@ -371,6 +372,7 @@ describe('Data scope role matrix (e2e)', () => {
       (
         await prisma.invoice.create({
           data: {
+            ...invoiceNumbering(DAY_DATE),
             clientId: client.id,
             clientName: client.name,
             clientGstin: '27BBBBB1111B1Z5',
@@ -408,6 +410,7 @@ describe('Data scope role matrix (e2e)', () => {
     ) => {
       const invoice = await prisma.invoice.create({
         data: {
+          ...invoiceNumbering(DAY_DATE),
           clientId: client.id,
           clientName: client.name,
           clientGstin: '27BBBBB1111B1Z5',
