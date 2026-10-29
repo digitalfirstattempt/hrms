@@ -1,4 +1,12 @@
-import { VENDOR_STATUSES, type VendorStatus } from '@fa/shared';
+import {
+  MAX_PAYOUT_BASIS_POINTS,
+  MAX_PAYOUT_DAYS,
+  MAX_PAYOUT_PAISE,
+  VENDOR_PAYOUT_KINDS,
+  VENDOR_STATUSES,
+  type VendorPayoutKind,
+  type VendorStatus,
+} from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -90,13 +98,76 @@ export class CreateVendorDto {
   })
   gstin?: string | null;
 
-  /** Free text, e.g. "8.33% of CTC, 30 days after joining". Payouts are not tracked yet. */
+  /** A free-text note about the payout (T-702, D-100). The terms that are computed are the four `payout*` fields below. */
   @ApiPropertyOptional({ type: String, nullable: true })
   @Transform(trimOrNull)
   @IsOptional()
   @IsString()
   @MaxLength(200)
   payoutTerms?: string | null;
+
+  /**
+   * How the vendor is paid per placement (T-702, D-100), all four together or none: a kind with its
+   * own amount (`payoutBasisPoints` for a percent of CTC, `payoutFlatPaise` for a flat amount) and
+   * `payoutDays` after the joining date. `null` clears. The cross-field rule is checked in the
+   * service (`assertPayoutTerms`), against what the vendor already has on an update.
+   */
+  @ApiPropertyOptional({
+    enum: VENDOR_PAYOUT_KINDS,
+    nullable: true,
+    example: 'PERCENT_OF_CTC',
+  })
+  @IsOptional()
+  @IsIn(VENDOR_PAYOUT_KINDS, {
+    message: 'Choose a percent of CTC or a flat amount.',
+  })
+  payoutKind?: VendorPayoutKind | null;
+
+  /** The percentage of CTC in basis points: 833 = 8.33%. */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: MAX_PAYOUT_BASIS_POINTS,
+    example: 833,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the percentage with at most two decimals.' })
+  @Min(1, { message: 'The percentage must be more than 0.' })
+  @Max(MAX_PAYOUT_BASIS_POINTS, {
+    message: 'The percentage can be at most 100.',
+  })
+  payoutBasisPoints?: number | null;
+
+  /** The flat amount in integer paise. */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: MAX_PAYOUT_PAISE,
+    example: 500000,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the flat amount in whole paise.' })
+  @Min(1, { message: 'The flat amount must be more than 0.' })
+  @Max(MAX_PAYOUT_PAISE, { message: 'The flat amount is too large.' })
+  payoutFlatPaise?: number | null;
+
+  /** Days after the joining date that the payout falls due. */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 0,
+    maximum: MAX_PAYOUT_DAYS,
+    example: 30,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the payout days as a whole number.' })
+  @Min(0, { message: 'The payout days cannot be negative.' })
+  @Max(MAX_PAYOUT_DAYS, {
+    message: `The payout days can be at most ${MAX_PAYOUT_DAYS}.`,
+  })
+  payoutDays?: number | null;
 
   /** Replacement period (T-704): whole days after joining, 0 to 3650; `null` clears it. */
   @ApiPropertyOptional({

@@ -1,0 +1,222 @@
+import {
+  PAYMENT_METHODS,
+  VENDOR_PAYOUT_KINDS,
+  VENDOR_PAYOUT_STATUSES,
+  type Page,
+  type PaymentMethod,
+  type VendorPayoutKind,
+  type VendorPayoutStatus,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { PersonSummary } from '../../common/person-summary.response.js';
+
+/** What is owed and what has been paid over the payouts a list matches (cancelled ones count in neither). */
+export class VendorPayoutTotals {
+  @ApiProperty({ type: 'integer' })
+  dueCount: number;
+
+  /** The sum of the `DUE` payouts, integer paise: what is owed to the vendor. */
+  @ApiProperty({ type: 'integer' })
+  duePaise: number;
+
+  @ApiProperty({ type: 'integer' })
+  paidCount: number;
+
+  /** The sum of the `PAID` payouts, integer paise (before TDS). */
+  @ApiProperty({ type: 'integer' })
+  paidPaise: number;
+
+  /** The earliest due day among the `DUE` payouts, `YYYY-MM-DD`; null when nothing is due. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
+  nextDueOn: string | null;
+}
+
+/** The vendor a payout is for. */
+export class VendorPayoutVendor {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code; show it as `VEN-0001`. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** The candidate whose joining the payout is for. */
+export class VendorPayoutCandidate {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code; show it as `CAND-0001`. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+}
+
+/**
+ * One vendor payout (T-702, D-100) as staff see it: the terms it was raised under (a snapshot),
+ * what it comes to, when it falls due and, once paid, the payment. Every amount is integer paise.
+ */
+export class VendorPayoutResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code; show it as `VPY-0001`. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty({ type: VendorPayoutVendor })
+  vendor: VendorPayoutVendor;
+
+  @ApiProperty({ type: VendorPayoutCandidate })
+  candidate: VendorPayoutCandidate;
+
+  /** The joining the payout follows, `YYYY-MM-DD`. */
+  @ApiProperty({ example: '2026-11-03' })
+  joiningDate: string;
+
+  @ApiProperty({ enum: VENDOR_PAYOUT_KINDS })
+  kind: VendorPayoutKind;
+
+  /** The percentage of CTC, in basis points; set for `PERCENT_OF_CTC`. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  basisPoints: number | null;
+
+  /** The flat amount in paise; set for `FLAT`. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  flatPaise: number | null;
+
+  /** The offered annual CTC the amount was worked out from, in paise. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  ctcPaise: number | null;
+
+  @ApiProperty({ type: 'integer' })
+  amountPaise: number;
+
+  /** `YYYY-MM-DD`: the joining date plus the vendor's payout days at the time. */
+  @ApiProperty({ example: '2026-12-03' })
+  dueOn: string;
+
+  @ApiProperty({ enum: VENDOR_PAYOUT_STATUSES })
+  status: VendorPayoutStatus;
+
+  /** `YYYY-MM-DD`; set once paid. */
+  @ApiProperty({ type: String, nullable: true })
+  paidOn: string | null;
+
+  @ApiProperty({ enum: PAYMENT_METHODS, nullable: true })
+  method: PaymentMethod | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  reference: string | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  tdsPaise: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  vendorInvoiceNo: string | null;
+
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  paidBy: PersonSummary | null;
+
+  /** Why it was cancelled; set only on a cancelled payout. */
+  @ApiProperty({ type: String, nullable: true })
+  cancelledReason: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class VendorPayoutPage implements Page<VendorPayoutResponse> {
+  @ApiProperty({ type: [VendorPayoutResponse] })
+  items: VendorPayoutResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+
+  /** Over every payout the filters match, not just this page. */
+  @ApiProperty({ type: VendorPayoutTotals })
+  totals: VendorPayoutTotals;
+}
+
+/**
+ * One payout as the vendor itself sees it in the portal (T-702, D-041, D-100): its own candidate,
+ * the rate and what is due when. Not the offered CTC, the client, the job, who recorded it or why
+ * a payout was cancelled.
+ */
+export class PortalPayoutResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code; show it as `VPY-0001`. */
+  @ApiProperty()
+  code: number;
+
+  /** The vendor's own candidate's name. */
+  @ApiProperty()
+  candidateName: string;
+
+  @ApiProperty({ example: '2026-11-03' })
+  joiningDate: string;
+
+  @ApiProperty({ enum: VENDOR_PAYOUT_KINDS })
+  kind: VendorPayoutKind;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  basisPoints: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  flatPaise: number | null;
+
+  @ApiProperty({ type: 'integer' })
+  amountPaise: number;
+
+  @ApiProperty({ example: '2026-12-03' })
+  dueOn: string;
+
+  @ApiProperty({ enum: VENDOR_PAYOUT_STATUSES })
+  status: VendorPayoutStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  paidOn: string | null;
+
+  @ApiProperty({ enum: PAYMENT_METHODS, nullable: true })
+  method: PaymentMethod | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  reference: string | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  tdsPaise: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  vendorInvoiceNo: string | null;
+}
+
+export class PortalPayoutPage implements Page<PortalPayoutResponse> {
+  @ApiProperty({ type: [PortalPayoutResponse] })
+  items: PortalPayoutResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+
+  /** Over all the vendor's payouts, whatever page is shown. */
+  @ApiProperty({ type: VendorPayoutTotals })
+  totals: VendorPayoutTotals;
+}

@@ -47,6 +47,7 @@ const PERSON = { select: { id: true, name: true } } as const;
 const JOINING_SELECT = {
   id: true,
   joiningDate: true,
+  annualCtcPaise: true,
   submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
@@ -155,6 +156,7 @@ export class JoiningsService {
         data: {
           submissionId: submission.id,
           joiningDate,
+          annualCtcPaise: dto.annualCtcPaise,
           createdById: caller.id,
           changes: {
             create: {
@@ -176,7 +178,11 @@ export class JoiningsService {
     }
   }
 
-  /** Moves the joining date (a re-done date) and logs who, when, from, to and why. */
+  /**
+   * Moves the joining date (a re-done date) and logs who, when, from, to and why. A body may also
+   * enter or change the offered CTC (T-702, D-100); a CTC-only change keeps the date and writes no
+   * change-log row. A payout already raised keeps the CTC it was raised on.
+   */
   async update(
     caller: Caller,
     id: string,
@@ -184,15 +190,20 @@ export class JoiningsService {
   ): Promise<JoiningResponse> {
     const current = await this.visible(caller, id);
     const joiningDate = toDbDate(dto.joiningDate);
-    if (joiningDate.getTime() === current.joiningDate.getTime()) {
+    const dateMoved = joiningDate.getTime() !== current.joiningDate.getTime();
+    const ctcChanged =
+      dto.annualCtcPaise !== undefined &&
+      dto.annualCtcPaise !== current.annualCtcPaise;
+    if (!dateMoved && !ctcChanged) {
       throw new BadRequestException(SAME_DATE);
     }
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.joining.updateMany({
         where: { id, joiningDate: current.joiningDate },
-        data: { joiningDate },
+        data: { joiningDate, annualCtcPaise: dto.annualCtcPaise },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
+      if (!dateMoved) return;
       await tx.joiningChange.create({
         data: {
           joiningId: id,

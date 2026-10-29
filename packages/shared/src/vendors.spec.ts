@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { canWriteVendors, VENDOR_STATUS_LABEL, VENDOR_STATUSES, VENDOR_WRITE_ROLES } from "./vendors.js";
+import {
+  canWriteVendorPayouts,
+  canWriteVendors,
+  VENDOR_PAYOUT_EVENT_KINDS,
+  VENDOR_PAYOUT_KIND_LABEL,
+  VENDOR_PAYOUT_KINDS,
+  VENDOR_PAYOUT_READ_ROLES,
+  VENDOR_PAYOUT_STATUS_LABEL,
+  VENDOR_PAYOUT_STATUSES,
+  VENDOR_PAYOUT_WRITE_ROLES,
+  VENDOR_STATUS_LABEL,
+  VENDOR_STATUSES,
+  VENDOR_WRITE_ROLES,
+} from "./vendors.js";
 
 describe("vendors shared logic", () => {
   it("defines expected vendor statuses and labels", () => {
@@ -13,5 +26,23 @@ describe("vendors shared logic", () => {
     expect(canWriteVendors("TL")).toBe(false);
     expect(canWriteVendors("RECRUITER")).toBe(false);
     expect(canWriteVendors("ACCOUNTS")).toBe(false);
+  });
+
+  it("defines the payout kinds, statuses and events with a label for each", () => {
+    expect(VENDOR_PAYOUT_KINDS).toEqual(["PERCENT_OF_CTC", "FLAT"]);
+    expect(VENDOR_PAYOUT_STATUSES).toEqual(["DUE", "PAID", "CANCELLED"]);
+    expect(VENDOR_PAYOUT_EVENT_KINDS).toEqual(["CREATED", "PAID", "REVERSED", "CANCELLED"]);
+    for (const kind of VENDOR_PAYOUT_KINDS) expect(VENDOR_PAYOUT_KIND_LABEL[kind]).toBeTruthy();
+    for (const status of VENDOR_PAYOUT_STATUSES) expect(VENDOR_PAYOUT_STATUS_LABEL[status]).toBeTruthy();
+  });
+
+  it("lets the Owner and Accounts write payouts, and a Manager read them", () => {
+    expect([...VENDOR_PAYOUT_WRITE_ROLES]).toEqual(["BOSS", "ACCOUNTS"]);
+    expect([...VENDOR_PAYOUT_READ_ROLES]).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
+    expect(canWriteVendorPayouts("BOSS")).toBe(true);
+    expect(canWriteVendorPayouts("ACCOUNTS")).toBe(true);
+    expect(canWriteVendorPayouts("MANAGER")).toBe(false);
+    expect(canWriteVendorPayouts("TL")).toBe(false);
+    expect(canWriteVendorPayouts("RECRUITER")).toBe(false);
   });
 });

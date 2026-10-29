@@ -28,6 +28,8 @@ import {
   taskScope,
   userEditScope,
   vendorCandidateScope,
+  vendorPayoutPortalScope,
+  vendorPayoutScope,
   vendorRequirementScope,
   vendorScope,
   vendorScopeSql,
@@ -443,6 +445,22 @@ describe('data scope', () => {
       ['RECRUITER', NOTHING],
     ])('%s', (role, where) => {
       expect(vendorScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('vendorPayoutScope (T-702, D-100)', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', { vendor: { ownerId: ME } }],
+      ['TL', NOTHING],
+      ['RECRUITER', NOTHING],
+    ])('%s', (role, where) => {
+      expect(vendorPayoutScope(as(role))).toEqual(where);
+    });
+
+    it('the vendor portal sees the payouts of the signed-in vendor only', () => {
+      expect(vendorPayoutPortalScope('v-1')).toEqual({ vendorId: 'v-1' });
     });
   });
 

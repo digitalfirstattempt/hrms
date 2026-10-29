@@ -1,0 +1,188 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
+import { LEFT_JOINED_REASON, syncVendorPayout } from './payout-sync.js';
+
+const joining = (over: { ctc?: number | null; vendor?: object | null }) => ({
+  id: 'j-1',
+  joiningDate: new Date('2026-11-03T00:00:00.000Z'),
+  annualCtcPaise: over.ctc === undefined ? 60_000_000 : over.ctc,
+  submission: {
+    candidate: {
+      name: 'Deepa',
+      vendor:
+        over.vendor === undefined
+          ? {
+              id: 'v-1',
+              name: 'Deepa Staffing',
+              payoutKind: 'PERCENT_OF_CTC',
+              payoutBasisPoints: 833,
+              payoutFlatPaise: null,
+              payoutDays: 30,
+            }
+          : over.vendor,
+    },
+  },
+});
+
+describe('syncVendorPayout', () => {
+  const tx = {
+    joining: { findFirst: vi.fn() },
+    vendorPayout: {
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    vendorPayoutEvent: { create: vi.fn() },
+  };
+  const db = tx as unknown as Prisma.TransactionClient;
+  const move = (from: string, to: string) =>
+    ({ submissionId: 's-1', from, to, userId: 'u-1' }) as Parameters<
+      typeof syncVendorPayout
+    >[1];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tx.vendorPayout.findFirst.mockResolvedValue(null);
+  });
+
+  it('raises the payout of a vendor candidate who reaches Joined, with the snapshot and the due day', async () => {
+    tx.joining.findFirst.mockResolvedValue(joining({}));
+    await syncVendorPayout(db, move('SELECTED', 'JOINED'));
+
+    const where = tx.joining.findFirst.mock.calls[0][0].where;
+    expect(JSON.stringify(where)).toContain('"stage":"JOINED"');
+    expect(JSON.stringify(where)).toContain('"submissionId":"s-1"');
+    const data = tx.vendorPayout.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      vendorId: 'v-1',
+      joiningId: 'j-1',
+      kind: 'PERCENT_OF_CTC',
+      basisPoints: 833,
+      flatPaise: null,
+      ctcPaise: 60_000_000,
+      amountPaise: 4_998_000,
+    });
+    expect(data.dueOn).toEqual(new Date('2026-12-03T00:00:00.000Z'));
+    expect(data.events.create).toEqual({
+      kind: 'CREATED',
+      fromStatus: null,
+      toStatus: 'DUE',
+      byId: 'u-1',
+    });
+  });
+
+  it('raises a flat payout with no CTC', async () => {
+    tx.joining.findFirst.mockResolvedValue(
+      joining({
+        ctc: null,
+        vendor: {
+          id: 'v-1',
+          name: 'Deepa Staffing',
+          payoutKind: 'FLAT',
+          payoutBasisPoints: null,
+          payoutFlatPaise: 500_000,
+          payoutDays: 0,
+        },
+      }),
+    );
+    await syncVendorPayout(db, move('SELECTED', 'JOINED'));
+    const data = tx.vendorPayout.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      kind: 'FLAT',
+      flatPaise: 500_000,
+      ctcPaise: null,
+      amountPaise: 500_000,
+    });
+    expect(data.dueOn).toEqual(new Date('2026-11-03T00:00:00.000Z'));
+  });
+
+  it('refuses a percent payout with no CTC, naming the candidate and the vendor', async () => {
+    tx.joining.findFirst.mockResolvedValue(joining({ ctc: null }));
+    const call = syncVendorPayout(db, move('SELECTED', 'JOINED'));
+    await expect(call).rejects.toThrow(BadRequestException);
+    await expect(call).rejects.toThrow(
+      "Enter Deepa's offered CTC on the joining first: Deepa Staffing is paid a percentage of CTC, so the payout cannot be worked out without it.",
+    );
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no joining row', null],
+    ['no vendor sent the candidate', joining({ vendor: null })],
+    [
+      'the vendor has no terms',
+      joining({
+        vendor: {
+          id: 'v-1',
+          name: 'Deepa Staffing',
+          payoutKind: null,
+          payoutBasisPoints: null,
+          payoutFlatPaise: null,
+          payoutDays: null,
+        },
+      }),
+    ],
+  ])('raises nothing when there is %s', async (_name, found) => {
+    tx.joining.findFirst.mockResolvedValue(found);
+    await syncVendorPayout(db, move('SELECTED', 'JOINED'));
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a live payout (a paid one stays when the candidate is moved back to Joined)', async () => {
+    tx.joining.findFirst.mockResolvedValue(joining({}));
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
+    await syncVendorPayout(db, move('SELECTED', 'JOINED'));
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+    expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
+      joiningId: 'j-1',
+      status: { not: 'CANCELLED' },
+    });
+  });
+
+  it('cancels the payout still due when the candidate leaves Joined, with the reason and an audit row', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+    expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
+      joining: { submissionId: 's-1' },
+      status: 'DUE',
+    });
+    expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-1', status: 'DUE' },
+      data: { status: 'CANCELLED', cancelledReason: LEFT_JOINED_REASON },
+    });
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
+      data: {
+        payoutId: 'p-1',
+        kind: 'CANCELLED',
+        fromStatus: 'DUE',
+        toStatus: 'CANCELLED',
+        note: LEFT_JOINED_REASON,
+        byId: 'u-1',
+      },
+    });
+  });
+
+  it('leaves a paid payout alone and does nothing when none is due', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue(null);
+    await syncVendorPayout(db, move('JOINED', 'SELECTED'));
+    expect(tx.vendorPayout.updateMany).not.toHaveBeenCalled();
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('is a 409 when the payout was paid between the read and the cancel', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      syncVendorPayout(db, move('JOINED', 'SELECTED')),
+    ).rejects.toThrow(ConflictException);
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for any other move', async () => {
+    await syncVendorPayout(db, move('INTERESTED', 'SELECTED'));
+    await syncVendorPayout(db, move('SELECTED', 'INTERVIEW_SCHEDULED'));
+    expect(tx.joining.findFirst).not.toHaveBeenCalled();
+    expect(tx.vendorPayout.findFirst).not.toHaveBeenCalled();
+  });
+});

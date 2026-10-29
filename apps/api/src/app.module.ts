@@ -34,6 +34,7 @@ import { ReportsModule } from './reports/reports.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
 import { SubmissionsModule } from './submissions/submissions.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { VendorPayoutsModule } from './vendor-payouts/vendor-payouts.module.js';
 import { VendorPortalModule } from './vendor-portal/vendor-portal.module.js';
 import { VendorsModule } from './vendors/vendors.module.js';
 
@@ -75,6 +76,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     PaymentsModule,
     VendorsModule,
     VendorPortalModule,
+    VendorPayoutsModule,
     ReportsModule,
     PerformanceModule,
     AssistantModule,

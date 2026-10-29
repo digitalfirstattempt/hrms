@@ -1,0 +1,20 @@
+import { VENDOR_PAYOUT_STATUSES, type VendorPayoutStatus } from '@fa/shared';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { PaginationQuery } from '../../common/pagination.query.js';
+
+/**
+ * Filters of `GET /vendor-payouts` (T-702, D-100). The inherited `q` matches the candidate's or the agency's name.
+ * Newest due date first.
+ */
+export class ListVendorPayoutsQuery extends PaginationQuery {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid vendor.' })
+  vendorId?: string;
+
+  @ApiPropertyOptional({ enum: VENDOR_PAYOUT_STATUSES })
+  @IsOptional()
+  @IsIn(VENDOR_PAYOUT_STATUSES, { message: 'Choose a valid status.' })
+  status?: VendorPayoutStatus;
+}

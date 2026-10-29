@@ -27,6 +27,9 @@ import {
   TASK_KINDS,
   TASK_STATUSES,
   USER_CHANGE_KINDS,
+  VENDOR_PAYOUT_EVENT_KINDS,
+  VENDOR_PAYOUT_KINDS,
+  VENDOR_PAYOUT_STATUSES,
   VENDOR_STATUSES,
 } from '@fa/shared';
 import {
@@ -58,6 +61,9 @@ import {
   TaskKind,
   TaskStatus,
   UserChangeKind,
+  VendorPayoutEventKind,
+  VendorPayoutKind,
+  VendorPayoutStatus,
   VendorStatus,
 } from '../generated/prisma/client.js';
 
@@ -113,6 +119,9 @@ describe('Prisma enums match @fa/shared', () => {
     ['LeaveStatus', LeaveStatus, LEAVE_STATUSES],
     ['VendorStatus', VendorStatus, VENDOR_STATUSES],
     ['UserChangeKind', UserChangeKind, USER_CHANGE_KINDS],
+    ['VendorPayoutKind', VendorPayoutKind, VENDOR_PAYOUT_KINDS],
+    ['VendorPayoutStatus', VendorPayoutStatus, VENDOR_PAYOUT_STATUSES],
+    ['VendorPayoutEventKind', VendorPayoutEventKind, VENDOR_PAYOUT_EVENT_KINDS],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });

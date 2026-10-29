@@ -497,6 +497,37 @@ export function vendorScopeSql(user: Caller): Prisma.Sql {
 }
 
 /**
+ * Vendor payouts (T-702, D-100): the Owner and Accounts see every payout, a Manager the payouts of
+ * the vendors they manage (`vendorScope`, so it moves with the vendor's manager), a TL and a
+ * Recruiter none. Writes (T-514) are Owner and Accounts only, a separate rule in the service.
+ */
+export function vendorPayoutScope(user: Caller): Prisma.VendorPayoutWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return {};
+    case 'MANAGER':
+      return { vendor: { ownerId: user.id } };
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * The payouts of one vendor, for the vendor portal (T-702, D-100). Like `vendorCandidateScope`,
+ * the caller is the signed-in vendor: the id comes from the vendor session
+ * (`@CurrentVendor()`), never from the request.
+ */
+export function vendorPayoutPortalScope(
+  vendorId: string,
+): Prisma.VendorPayoutWhereInput {
+  return { vendorId };
+}
+
+/**
  * The candidates one vendor submitted (T-701, D-040). The caller is the signed-in vendor, not a
  * staff user, so it is not a role case: the vendor id comes from the vendor session
  * (`@CurrentVendor()`), never from the request. Compose with `{ archivedAt: null }` like the others.
