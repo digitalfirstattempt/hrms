@@ -4205,6 +4205,17 @@ export interface components {
         CompanySettingsResponse: {
             gstin: string | null;
             state: string | null;
+            legalName: string | null;
+            address: string | null;
+            bankHolder: string | null;
+            bankName: string | null;
+            bankBranch: string | null;
+            bankAccountNumber: string | null;
+            bankIfsc: string | null;
+            sacCode: string | null;
+            terms: string | null;
+            signatoryName: string | null;
+            signatoryTitle: string | null;
             /** Format: date-time */
             updatedAt: string | null;
         };
@@ -4213,6 +4224,28 @@ export interface components {
             gstin: string;
             /** @example Maharashtra */
             state: string;
+            /** @example Deepa Staffing Private Limited */
+            legalName?: string | null;
+            /** @example 12 Test Road, Pune, Maharashtra 411001 */
+            address?: string | null;
+            /** @example Deepa Staffing Private Limited */
+            bankHolder?: string | null;
+            /** @example Test Bank */
+            bankName?: string | null;
+            /** @example Pune Main */
+            bankBranch?: string | null;
+            /** @example 000123456789 */
+            bankAccountNumber?: string | null;
+            /** @example TEST0000001 */
+            bankIfsc?: string | null;
+            /** @example 998512 */
+            sacCode?: string | null;
+            /** @example Payment within 30 days. */
+            terms?: string | null;
+            /** @example Deepa */
+            signatoryName?: string | null;
+            /** @example Director */
+            signatoryTitle?: string | null;
         };
         DeductionComponentResponse: {
             /** Format: uuid */
@@ -4636,6 +4669,24 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        InvoiceStatutoryResponse: {
+            companyName: string | null;
+            companyAddress: string | null;
+            companyPan: string | null;
+            clientAddress: string | null;
+            clientPan: string | null;
+            placeOfSupply: string | null;
+            sacCode: string | null;
+            totalInWords: string | null;
+            bankHolder: string | null;
+            bankName: string | null;
+            bankBranch: string | null;
+            bankAccountNumber: string | null;
+            bankIfsc: string | null;
+            terms: string | null;
+            signatoryName: string | null;
+            signatoryTitle: string | null;
+        };
         InvoiceLineResponse: {
             /** Format: uuid */
             id: string;
@@ -4688,6 +4739,7 @@ export interface components {
             interState: boolean;
             gstRatePercent: number;
             notes: string | null;
+            statutory: components["schemas"]["InvoiceStatutoryResponse"];
             createdBy: components["schemas"]["PersonSummary"];
             lines: components["schemas"]["InvoiceLineResponse"][];
             voided: components["schemas"]["InvoiceVoidResponse"] | null;
