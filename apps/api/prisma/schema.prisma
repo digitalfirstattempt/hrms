@@ -195,6 +195,7 @@ model User {
   payslipsVoided         PayslipVoid[]                 @relation("PayslipVoidedBy")
   createdInvoices        Invoice[]                     @relation("InvoiceCreatedBy")
   invoicesVoided         InvoiceVoid[]                 @relation("InvoiceVoidedBy")
+  invoiceEmailsSent      InvoiceEmail[]                @relation("InvoiceEmailSentBy")
   companySettingsEdits   CompanySettings[]             @relation("CompanySettingsUpdatedBy")
   appSettingEdits        AppSetting[]                  @relation("AppSettingUpdatedBy")
   appSettingChanges      AppSettingChange[]            @relation("AppSettingChangeBy")
@@ -1689,6 +1690,7 @@ model Invoice {
   /// The void of this invoice, when it was voided.
   voided    InvoiceVoid?
   payments  Payment[]
+  emails    InvoiceEmail[]
 
   @@index([clientId])
   @@index([createdById])
@@ -1744,6 +1746,44 @@ model InvoiceVoid {
 
   @@index([voidedById])
   @@map("invoice_voids")
+}
+
+/// What an invoice mail was for (T-511, D-099). Matches `INVOICE_EMAIL_KINDS` in @fa/shared. The reminder is sent by T-517.
+enum InvoiceEmailKind {
+  INVOICE
+  REMINDER
+}
+
+/// SENT = the mail relay accepted it, not that the client got it. Matches `INVOICE_EMAIL_STATUSES` in @fa/shared.
+enum InvoiceEmailStatus {
+  SENT
+  FAILED
+}
+
+/// One attempt to mail an invoice to its client's primary contact (T-511, D-099): who, when, to which address, and
+/// whether the relay accepted it. A failed attempt is a row too. Never updated or deleted.
+model InvoiceEmail {
+  id                String             @id @default(uuid())
+  invoiceId         String
+  kind              InvoiceEmailKind
+  /// The address the mail went to, as it was on the client's primary contact then.
+  toEmail           String
+  subject           String
+  status            InvoiceEmailStatus
+  /// Why a FAILED attempt failed, cut short; never holds a credential.
+  error             String?
+  /// The `Message-ID` the relay accepted the mail under (SENT only).
+  providerMessageId String?
+  sentById          String
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+  sentBy  User    @relation("InvoiceEmailSentBy", fields: [sentById], references: [id])
+
+  @@index([invoiceId, createdAt])
+  @@index([sentById])
+  @@map("invoice_emails")
 }
 
 /// How a client paid (T-502, D-039). Matches `PAYMENT_METHODS` in @fa/shared.
