@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { MarkPayoutPaidSheet } from "./mark-payout-paid-sheet";
 import { useOwingInvoices, usePayableInvoice, usePayments, type OwingInvoice, type Payment, type VendorPayout } from "./queries";
 import { RecordPaymentSheet, type PayableInvoice } from "./record-payment-sheet";
+import { CancelPayoutDialog } from "./cancel-payout-dialog";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
 import { ReversePayoutDialog } from "./reverse-payout-dialog";
 import { VendorPaymentsTab } from "./vendor-payments-tab";
@@ -52,8 +53,8 @@ const OTHER_TABS = ["outstanding", "vendors"] as const;
  * Payments (T-502, D-039): what clients paid, and what they still owe. Three tabs: Payments (every
  * payment received, with its cash and TDS totals), Outstanding (invoices that still owe money, with
  * a Record button, and Remind on an overdue one, T-517) and Vendor payments (what vendors are owed
- * and were paid per placement, with Mark paid, T-514, D-100). The Owner and Accounts record, reverse
- * and remind; a Manager reads their own clients' and vendors'. Search, filters, tab and page live in
+ * and were paid per placement, with Mark paid, Reverse and Cancel, T-514, T-765, D-100). The Owner
+ * and Accounts record, reverse, remind and cancel; a Manager reads their own clients' and vendors'. Search, filters, tab and page live in
  * the URL; `?record=<invoice id>` opens the form for that invoice.
  */
 export function PaymentsView() {
@@ -79,6 +80,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
   const [reminding, setReminding] = useState<OwingInvoice | null>(null);
   const [paying, setPaying] = useState<VendorPayout | null>(null);
   const [reversingPayout, setReversingPayout] = useState<VendorPayout | null>(null);
+  const [cancellingPayout, setCancellingPayout] = useState<VendorPayout | null>(null);
 
   // A link from an invoice (`?record=<id>`) opens the form for it once the invoice has loaded.
   const linked = usePayableInvoice(canWrite ? recordId : null);
@@ -115,13 +117,14 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
       ) : tab === "outstanding" ? (
         <OutstandingTab canWrite={canWrite} setParams={setParams} onRecord={(invoice) => setRecording(invoice)} onRemind={setReminding} />
       ) : (
-        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} setParams={setParams} onPay={setPaying} onReverse={setReversingPayout} />
+        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} setParams={setParams} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} />
       )}
       <RecordPaymentSheet open={sheetOpen} onOpenChange={(open) => !open && closeSheet()} invoice={sheetInvoice} />
       <ReversePaymentDialog payment={reversing} onOpenChange={(open) => !open && setReversing(null)} />
       <InvoiceEmailDialog invoice={reminding} kind="REMINDER" onOpenChange={(open) => !open && setReminding(null)} />
       <MarkPayoutPaidSheet payout={paying} onOpenChange={(open) => !open && setPaying(null)} />
       <ReversePayoutDialog payout={reversingPayout} onOpenChange={(open) => !open && setReversingPayout(null)} />
+      <CancelPayoutDialog payout={cancellingPayout} onOpenChange={(open) => !open && setCancellingPayout(null)} />
     </>
   );
 }

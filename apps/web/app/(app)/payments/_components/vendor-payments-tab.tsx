@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL, VENDOR_PAYOUT_STATUSES, VENDOR_PAYOUT_STATUS_LABEL } from "@fa/shared";
-import { Ban, Check, Handshake } from "lucide-react";
+import { Ban, Check, Handshake, X } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
@@ -31,18 +31,20 @@ const STICKY_ACTION =
  * "Vendor payments" on the Payments page (T-514, D-100): one row per placement a vendor is paid for, latest due day
  * first, with what is owed and paid over every match (the API's `totals`). The client invoice that billed the
  * placement shows beside it with its standing; the payout never waits for it. The Owner and Accounts mark a due
- * payout paid and reverse a payment; a Manager reads their own vendors'.
+ * payout paid or cancel it (T-765) and reverse a payment; a Manager reads their own vendors'.
  */
 export function VendorPaymentsTab({
   canWrite,
   setParams,
   onPay,
   onReverse,
+  onCancel,
 }: {
   canWrite: boolean;
   setParams: SetParams;
   onPay: (payout: VendorPayout) => void;
   onReverse: (payout: VendorPayout) => void;
+  onCancel: (payout: VendorPayout) => void;
 }) {
   const { searchParams, page } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -142,9 +144,14 @@ export function VendorPaymentsTab({
                   {canWrite && (
                     <TableCell className={cn("text-right", STICKY_ACTION)}>
                       {payout.status === "DUE" ? (
-                        <Button variant="outline" size="sm" onClick={() => onPay(payout)} aria-label={`Mark ${vendorPayoutCode(payout.code)} to ${payout.vendor.name} paid`}>
-                          <Check /> Mark paid
-                        </Button>
+                        <div className="flex justify-end gap-1">
+                          <Button variant="outline" size="sm" onClick={() => onPay(payout)} aria-label={`Mark ${vendorPayoutCode(payout.code)} to ${payout.vendor.name} paid`}>
+                            <Check /> Mark paid
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => onCancel(payout)} aria-label={`Cancel ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <X /> Cancel
+                          </Button>
+                        </div>
                       ) : payout.status === "PAID" ? (
                         <Button variant="ghost" size="sm" onClick={() => onReverse(payout)} aria-label={`Reverse the payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                           <Ban /> Reverse
