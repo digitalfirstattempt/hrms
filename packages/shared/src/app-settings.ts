@@ -37,6 +37,15 @@ export type SettingDefinition = {
  * Never rename or reuse a key: stored values and audit rows are keyed by it.
  */
 export const APP_SETTINGS = {
+  "invoices.reminderMinDays": {
+    type: "integer",
+    default: 3,
+    min: 1,
+    max: 90,
+    label: "Days between invoice reminders",
+    description:
+      "A reminder for an overdue invoice is refused until this many days have passed since the last one was sent (India calendar days). A failed attempt does not count.",
+  },
   "payslip.selfService": {
     type: "boolean",
     default: false,

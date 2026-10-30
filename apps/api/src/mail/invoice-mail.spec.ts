@@ -1,5 +1,5 @@
 import type { InvoiceResponse } from '../invoices/dto/invoice.response.js';
-import { invoiceMail } from './invoice-mail.js';
+import { invoiceMail, reminderMail } from './invoice-mail.js';
 
 vi.mock('../invoices/invoice-pdf.js', () => ({
   invoiceFileName: (invoice: { number: string }) =>
@@ -12,6 +12,7 @@ const INVOICE = {
   number: 'FA/26-27/0007',
   dueDate: '2026-11-12',
   totalPaise: 4_248_000,
+  outstandingPaise: 1_248_000,
   client: { id: 'c', name: 'Deepa Textiles' },
   lines: [{ candidateName: 'Deepa Candidate', requirementTitle: 'Telecaller' }],
 } as unknown as InvoiceResponse;
@@ -52,5 +53,38 @@ describe('invoiceMail', () => {
       email: 'deepa@example.test',
     });
     expect(odd.text.split('\n')[0]).toBe('Hello Deepa Bcc: x@example.test,');
+  });
+});
+
+describe('reminderMail', () => {
+  const mail = reminderMail(INVOICE, {
+    name: 'Deepa',
+    email: 'deepa@example.test',
+  });
+
+  it('is addressed to the contact with a fixed subject that says it is overdue', () => {
+    expect(mail.to).toBe('deepa@example.test');
+    expect(mail.subject).toBe(
+      'Reminder: invoice FA/26-27/0007 from First Attempt is overdue',
+    );
+  });
+
+  it('names the due date, what is still owed and the total', () => {
+    expect(mail.text).toContain('Hello Deepa,');
+    expect(mail.text).toContain('was due on 12 Nov 2026');
+    expect(mail.text).toContain('INR 12,480.00 of INR 42,480.00');
+    expect(mail.text.endsWith('Thank you,\nFirst Attempt')).toBe(true);
+  });
+
+  it('attaches the PDF again and names no candidate or job', () => {
+    expect(mail.text).not.toContain('Candidate');
+    expect(mail.text).not.toContain('Telecaller');
+    expect(mail.attachments).toEqual([
+      {
+        filename: 'invoice-FA-26-27-0007.pdf',
+        content: Buffer.from('%PDF-1.4 test'),
+        contentType: 'application/pdf',
+      },
+    ]);
   });
 });
