@@ -6928,7 +6928,7 @@ export interface operations {
                     "application/json": components["schemas"]["SubmissionResponse"];
                 };
             };
-            /** @description Invalid stage, or the same stage. */
+            /** @description Invalid stage, the same stage, or Joined before the joining date is set. */
             400: {
                 headers: {
                     [name: string]: unknown;

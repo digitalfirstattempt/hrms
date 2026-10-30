@@ -1,5 +1,6 @@
 import { REPORT_EXPORT_MAX_ROWS, type Role } from '@fa/shared';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportsService } from './reports.service.js';
@@ -154,6 +155,7 @@ describe('ReportsService.summary (T-603)', () => {
       NOW,
     );
     const where = db.joining.count.mock.calls[0][0].where.AND;
+    expect(where).toContainEqual(JOINED_JOINING);
     expect(where).toContainEqual({
       joiningDate: {
         gte: new Date('2026-10-05T00:00:00.000Z'),

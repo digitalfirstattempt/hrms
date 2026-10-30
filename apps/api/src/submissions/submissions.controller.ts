@@ -89,7 +89,10 @@ export class SubmissionsController {
   @Post(':id/move')
   @HttpCode(200)
   @ApiOkResponse({ type: SubmissionResponse })
-  @ApiBadRequestResponse({ description: 'Invalid stage, or the same stage.' })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid stage, the same stage, or Joined before the joining date is set.',
+  })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({ description: 'Someone else moved it meanwhile.' })
   move(

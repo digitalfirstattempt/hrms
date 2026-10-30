@@ -9,6 +9,7 @@ import {
   monthLabel,
   monthStartOf,
   nextMonthStartOf,
+  toDbDate,
 } from './../src/common/date-only.js';
 import type {
   LeaderboardPage,
@@ -29,7 +30,8 @@ import {
 /**
  * Performance (T-405, D-055): targets, leaderboard and rewards. Every person carries this run's
  * id in their name. The acceptance check: each leaderboard number equals a direct count of the
- * recruiter's submissions (and of their moves to Joined in the stage log) in the month, and the
+ * recruiter's submissions (and of their joinings: a live submission at Joined whose joining date is
+ * in the month, T-432, D-095) in the month, and the
  * data scope of each role holds for targets, the leaderboard and rewards.
  */
 const TL_SETTING = 'performance.teamLeadTargets';
@@ -122,12 +124,20 @@ describe('Performance (e2e, T-405)', () => {
         stage: options.stage ?? 'INTERESTED',
         createdAt: options.createdAt ?? now,
         archivedAt: options.archived === 'submission' ? now : null,
+        // A move to Joined in the stage log and a joining dated that day. Only the joining date
+        // and the stage now count (T-432, D-095); the log row is there to show it is ignored.
         ...(options.joinedAt && {
           stageChanges: {
             create: {
               toStage: 'JOINED',
               changedById: fx.manager.id,
               createdAt: options.joinedAt,
+            },
+          },
+          joining: {
+            create: {
+              joiningDate: toDbDate(indiaDay(options.joinedAt)),
+              createdById: fx.manager.id,
             },
           },
         }),
@@ -154,8 +164,11 @@ describe('Performance (e2e, T-405)', () => {
         where: {
           ...live,
           stage: 'JOINED',
-          stageChanges: {
-            some: { toStage: 'JOINED', createdAt: { gte, lt } },
+          joining: {
+            joiningDate: {
+              gte: toDbDate(`${month}-01`),
+              lt: toDbDate(nextMonthStartOf(`${month}-01`)),
+            },
           },
         },
       }),
@@ -244,6 +257,7 @@ describe('Performance (e2e, T-405)', () => {
 
   afterAll(async () => {
     const own = { submission: { candidateId: { in: candidateIds } } };
+    await prisma.joining.deleteMany({ where: own });
     await prisma.submissionStageChange.deleteMany({ where: own });
     await prisma.submission.deleteMany({
       where: { candidateId: { in: candidateIds } },

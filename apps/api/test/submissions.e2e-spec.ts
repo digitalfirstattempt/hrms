@@ -128,6 +128,10 @@ describe('Submissions (e2e)', () => {
 
   afterAll(async () => {
     const mine = { candidate: { ownerId: { in: userIds } } };
+    await prisma.joiningChange.deleteMany({
+      where: { joining: { submission: mine } },
+    });
+    await prisma.joining.deleteMany({ where: { submission: mine } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: mine },
     });
@@ -294,17 +298,53 @@ describe('Submissions (e2e)', () => {
 
       // The Manager of the client may move it too; a move back is allowed.
       await post(managerCookie, path, { stage: 'INTERESTED' }).expect(200);
+
+      // Joined needs a joining row first (T-432, D-095): select, give a date, then join.
+      await post(recCookie, path, { stage: 'SELECTED' }).expect(200);
+      await post(managerCookie, '/joinings', {
+        submissionId: submission.id,
+        joiningDate: '2031-03-03',
+      }).expect(201);
       await post(recCookie, path, { stage: 'JOINED', note: '' }).expect(200);
 
       const log = await history(recCookie, submission.id);
-      expect(log.total).toBe(4);
+      expect(log.total).toBe(5);
       expect(
         log.items.map((c) => [c.fromStage, c.toStage, c.changedBy.id, c.note]),
       ).toEqual([
-        ['INTERESTED', 'JOINED', rec.id, null],
+        ['SELECTED', 'JOINED', rec.id, null],
+        ['INTERESTED', 'SELECTED', rec.id, null],
         ['SCREENING', 'INTERESTED', manager.id, null],
         ['INTERESTED', 'SCREENING', rec.id, 'Spoke on the phone.'],
         [null, 'INTERESTED', rec.id, null],
+      ]);
+    });
+
+    it('refuses a move to Joined while the submission has no joining row (400), whatever the stage', async () => {
+      const { submission, recCookie, managerCookie } = await submitted();
+      const path = `/submissions/${submission.id}/move`;
+
+      for (const stage of ['SELECTED', 'INTERESTED'] as const) {
+        const refused = await post(recCookie, path, { stage: 'JOINED' }).expect(
+          400,
+        );
+        expect(refused.body.message).toBe('Set the joining date first.');
+        const row = await prisma.submission.findUniqueOrThrow({
+          where: { id: submission.id },
+          select: { stage: true },
+        });
+        // Nothing moved; the log count below shows nothing was logged either.
+        expect(row.stage).toBe(
+          stage === 'SELECTED' ? 'INTERESTED' : 'SELECTED',
+        );
+        await post(managerCookie, path, { stage }).expect(200);
+      }
+      const log = await history(recCookie, submission.id);
+      expect(log.total).toBe(3);
+      expect(log.items.map((c) => c.toStage)).toEqual([
+        'INTERESTED',
+        'SELECTED',
+        'INTERESTED',
       ]);
     });
 

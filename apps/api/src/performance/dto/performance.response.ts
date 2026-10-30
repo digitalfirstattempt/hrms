@@ -29,7 +29,7 @@ export class LeaderboardRow {
   @ApiProperty()
   submissions: number;
 
-  /** Submissions that moved to Joined in the month. */
+  /** Submissions at Joined now whose joining date is in the month (D-095). */
   @ApiProperty()
   joinings: number;
 

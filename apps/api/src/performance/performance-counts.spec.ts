@@ -1,4 +1,12 @@
-import { monthDate, monthFirstDay, rankPeople } from './performance-counts.js';
+import { JOINED_SUBMISSION } from '../common/joined-joining.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import {
+  monthDate,
+  monthFirstDay,
+  monthScores,
+  rankPeople,
+} from './performance-counts.js';
 
 const person = (
   id: string,
@@ -58,5 +66,58 @@ describe('month keys', () => {
   it('turns a month into its first day', () => {
     expect(monthFirstDay('2026-10')).toBe('2026-10-01');
     expect(monthDate('2026-10').toISOString()).toBe('2026-10-01T00:00:00.000Z');
+  });
+});
+
+describe('monthScores', () => {
+  const ANN = 'ann';
+  const run = async (created: unknown[], joined: unknown[]) => {
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce(created)
+      .mockResolvedValueOnce(joined);
+    const db = {
+      submission: { groupBy },
+    } as unknown as Prisma.TransactionClient;
+    const scores = await monthScores(db, [ANN, 'bob'], '2026-10');
+    return { scores, groupBy };
+  };
+
+  it('counts submissions by creation time and joinings by joining date, zeros for no activity', async () => {
+    const { scores, groupBy } = await run(
+      [{ ownerId: ANN, _count: { _all: 5 } }],
+      [{ ownerId: ANN, _count: { _all: 2 } }],
+    );
+    expect(scores.get(ANN)).toEqual({ submissions: 5, joinings: 2 });
+    expect(scores.get('bob')).toEqual({ submissions: 0, joinings: 0 });
+    expect(groupBy.mock.calls[0]?.[0].where.AND).toContainEqual({
+      createdAt: {
+        gte: new Date('2026-09-30T18:30:00.000Z'),
+        lt: new Date('2026-10-31T18:30:00.000Z'),
+      },
+    });
+    expect(groupBy.mock.calls[0]?.[0].where.AND[0]).toEqual({
+      AND: [LIVE_SUBMISSION, { ownerId: { in: [ANN, 'bob'] } }],
+    });
+  });
+
+  it('counts a joining from the joining date of a live submission at Joined, never from the stage log (T-432, D-095)', async () => {
+    const { groupBy } = await run([], []);
+    const where = groupBy.mock.calls[1]?.[0].where;
+    expect(where).toEqual({
+      AND: [
+        JOINED_SUBMISSION,
+        { ownerId: { in: [ANN, 'bob'] } },
+        {
+          joining: {
+            joiningDate: {
+              gte: new Date('2026-10-01T00:00:00.000Z'),
+              lt: new Date('2026-11-01T00:00:00.000Z'),
+            },
+          },
+        },
+      ],
+    });
+    expect(JSON.stringify(where)).not.toContain('stageChanges');
   });
 });

@@ -229,9 +229,11 @@ describe('Reports (e2e, T-602)', () => {
   /** The recruiter's rows, the other team's one row, and the old one that only a wide window sees. */
   async function rows() {
     const { recruiter, otherRecruiter, jobs, vendorId, manager } = fx;
-    // The vendor's candidate: put forward, moved to Selected, scheduled and joining today.
+    // The vendor's candidate: put forward, moved to Selected, scheduled, then Joined today (a
+    // joining counts only at stage Joined with its date in the window, T-432, D-095). The other
+    // Joined one has no joining row, so it counts for nothing.
     const selected = await submit(recruiter, jobs.open, {
-      stage: 'SELECTED',
+      stage: 'JOINED',
       selected: true,
       vendorId,
     });

@@ -5,6 +5,7 @@ import {
   submissionScope,
 } from '../common/data-scope.js';
 import { addDays, indiaDayStart, toDbDate } from '../common/date-only.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { ReportCell } from './dto/report.response.js';
@@ -44,7 +45,8 @@ export type Metrics = {
  * - Submissions: rows created in the range.
  * - Interviews: rounds scheduled in the range, cancelled ones left out (as the dashboard).
  * - Selections: submissions moved to Selected in the range (a submission counts once).
- * - Joinings: joinings whose joining date is in the range (as the dashboard).
+ * - Joinings: joinings whose joining date is in the range and whose submission is live and at
+ *   Joined now (`JOINED_JOINING`, T-432, D-095; as Performance and the dashboard).
  */
 export async function pipelineMetrics(
   db: Db,
@@ -85,6 +87,7 @@ export async function pipelineMetrics(
       where: {
         AND: [
           joiningScope(user),
+          JOINED_JOINING,
           { submission: slice },
           { joiningDate: dates(range) },
         ],

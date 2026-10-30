@@ -24,7 +24,7 @@ const INT_MAX = 2_147_483_647;
 
 /** What `pipeline_summary` counts as a joining, for the model to repeat in its answer. */
 export const JOININGS_MEANS =
-  'joinings with a joining date in the window, whatever stage the candidate is at now';
+  'joinings with a joining date in the window, for candidates who are at Joined now';
 
 /** A model-supplied input that does not fit. The sentence goes back to the model to correct itself. */
 export class ToolInputError extends Error {}
@@ -115,7 +115,7 @@ export const ASSISTANT_TOOLS: Anthropic.Tool[] = [
     name: 'pipeline_summary',
     description:
       'Counts for everything the user may see over a window: submissions made, interviews held, ' +
-      'selections, joinings (by joining date) and the success rate (joinings / submissions). ' +
+      'selections, joinings (by joining date, candidates at Joined now) and the success rate (joinings / submissions). ' +
       'Use it for "how many joinings / submissions / interviews this month".',
     input_schema: { type: 'object', properties: { ...WINDOW } },
   },
@@ -203,7 +203,7 @@ export class AssistantTools {
             from: optionalDay(args, 'from'),
             to: optionalDay(args, 'to'),
           })),
-          // So the answer can say what the number counts (D-046; Performance counts moves to Joined, D-055).
+          // So the answer can say what the number counts (D-095: one definition on Reports, Performance and the dashboard).
           joinings_means: JOININGS_MEANS,
         });
       case 'run_report':

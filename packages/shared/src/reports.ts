@@ -44,7 +44,7 @@ export const REPORT_SEARCH_HINT: Record<ReportKind, string> = {
 };
 
 const PIPELINE_NOTE =
-  "Submissions, interviews, selections and joinings are counted in the dates above (India time). Interviews leave out cancelled rounds. Success % is joinings divided by submissions. The total row covers every row that matches, not only this page.";
+  "Submissions, interviews, selections and joinings are counted in the dates above (India time). A joining counts on its joining date while the candidate is at Joined. Interviews leave out cancelled rounds. Success % is joinings divided by submissions. The total row covers every row that matches, not only this page.";
 
 /** How a report's numbers are counted, shown under its table. */
 export const REPORT_NOTE: Record<ReportKind, string> = {

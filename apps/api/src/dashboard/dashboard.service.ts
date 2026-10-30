@@ -29,6 +29,7 @@ import {
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -382,7 +383,10 @@ export class DashboardService {
     return tile('interviewsToday', label, count);
   }
 
-  /** Joinings whose joining date falls in this India calendar month. */
+  /**
+   * Joinings whose joining date falls in this India calendar month, for a live submission at
+   * Joined now (`JOINED_JOINING`, T-432, D-095).
+   */
   private async joiningsThisMonth(
     db: Db,
     user: Caller,
@@ -393,7 +397,7 @@ export class DashboardService {
       where: {
         AND: [
           joiningScope(user),
-          { submission: LIVE_SUBMISSION },
+          JOINED_JOINING,
           {
             joiningDate: {
               gte: toDbDate(periods.monthStart),
