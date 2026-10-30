@@ -22,6 +22,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
+    "identity:rotate": "nest build && node dist/employees/identity-rotate.js",
     "postinstall": "prisma generate",
     "openapi": "vitest run src/openapi.spec.ts -u"
   },

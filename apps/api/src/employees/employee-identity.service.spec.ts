@@ -2,12 +2,18 @@ import { randomBytes } from 'node:crypto';
 import {
   ForbiddenException,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { EmployeeIdentityService } from './employee-identity.service.js';
-import { encryptField, parseKeyRing } from './identity/identity-crypto.js';
+import {
+  decryptField,
+  encryptField,
+  keyIdOf,
+  parseKeyRing,
+} from './identity/identity-crypto.js';
 
 const KEY = randomBytes(32).toString('base64');
 const EMP = '00000000-0000-4000-8000-0000000000e1';
@@ -300,5 +306,247 @@ describe('EmployeeIdentityService', () => {
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('EmployeeIdentityService.rotateKeys', () => {
+  const OLD = randomBytes(32).toString('base64');
+  const oldRing = parseKeyRing(`old:${OLD},1:${KEY}`, 'old');
+  const SECRETS = {
+    aadhaarCipher: '234567890123',
+    panCipher: 'ABCDE1234F',
+    bankAccountCipher: '12345678901234',
+  } as const;
+  const UPDATED = new Date('2026-10-01T10:00:00Z');
+
+  type Stored = {
+    id: string;
+    userId: string;
+    aadhaarCipher: string | null;
+    panCipher: string | null;
+    bankAccountCipher: string | null;
+    updatedAt: Date;
+  };
+
+  /** A row whose three values were written with `ring`; `over` replaces columns. */
+  const stored = (
+    n: number,
+    ring: typeof oldRing,
+    over: Partial<Stored> = {},
+  ): Stored => {
+    const userId = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const enc = (column: keyof typeof SECRETS) =>
+      encryptField(
+        ring,
+        SECRETS[column],
+        `employee_identities.${column}.${userId}`,
+      );
+    return {
+      id: `row-${String(n).padStart(3, '0')}`,
+      userId,
+      aadhaarCipher: enc('aadhaarCipher'),
+      panCipher: enc('panCipher'),
+      bankAccountCipher: enc('bankAccountCipher'),
+      updatedAt: UPDATED,
+      ...over,
+    };
+  };
+
+  /** An in-memory `employee_identities` with the two calls `rotateKeys` makes. */
+  function rotateSetup(rows: Stored[]) {
+    const table = rows.map((r) => ({ ...r }));
+    const findMany = vi.fn(
+      ({ where, take }: { where: { id?: { gt: string } }; take: number }) =>
+        Promise.resolve(
+          table
+            .filter((r) => !where.id || r.id > where.id.gt)
+            .sort((a, b) => a.id.localeCompare(b.id))
+            .slice(0, take)
+            .map((r) => ({ ...r })),
+        ),
+    );
+    const updateMany = vi.fn(
+      ({
+        where,
+        data,
+      }: {
+        where: Omit<Stored, 'userId' | 'updatedAt'>;
+        data: Partial<Stored>;
+      }) => {
+        const target = table.find(
+          (r) =>
+            r.id === where.id &&
+            r.aadhaarCipher === where.aadhaarCipher &&
+            r.panCipher === where.panCipher &&
+            r.bankAccountCipher === where.bankAccountCipher,
+        );
+        if (target) Object.assign(target, data);
+        return Promise.resolve({ count: target ? 1 : 0 });
+      },
+    );
+    const prisma = { employeeIdentity: { findMany, updateMany } };
+    const config = {
+      getOrThrow: (key: string) =>
+        ({
+          FIELD_ENCRYPTION_KEYS: `old:${OLD},1:${KEY}`,
+          FIELD_ENCRYPTION_KEY_ID: '1',
+        })[key],
+    } as unknown as ConfigService;
+    const service = new EmployeeIdentityService(
+      prisma as unknown as PrismaService,
+      config,
+    );
+    return { service, table, findMany, updateMany };
+  }
+
+  const decrypts = (r: Stored) =>
+    (Object.keys(SECRETS) as (keyof typeof SECRETS)[]).every(
+      (column) =>
+        decryptField(
+          parseKeyRing(`old:${OLD},1:${KEY}`, '1'),
+          r[column] ?? '',
+          `employee_identities.${column}.${r.userId}`,
+        ) === SECRETS[column],
+    );
+
+  it('re-encrypts old values with the writing key, batch by batch, and keeps updatedAt', async () => {
+    const rows = [1, 2, 3, 4, 5].map((n) => stored(n, oldRing));
+    const { service, table, findMany, updateMany } = rotateSetup(rows);
+
+    const report = await service.rotateKeys(2);
+
+    expect(report).toEqual({
+      writeKeyId: '1',
+      rotated: 15,
+      skipped: 0,
+      failed: 0,
+      rowsByKeyId: { '1': 5 },
+    });
+    // 5 rows in batches of 2: 2, 2, 1, and the short batch ends the run.
+    expect(findMany).toHaveBeenCalledTimes(3);
+    expect(findMany.mock.calls.map(([args]) => args.where)).toEqual([
+      {},
+      { id: { gt: 'row-002' } },
+      { id: { gt: 'row-004' } },
+    ]);
+    expect(updateMany).toHaveBeenCalledTimes(5);
+    for (const r of table) {
+      expect(keyIdOf(r.aadhaarCipher ?? '')).toBe('1');
+      expect(keyIdOf(r.panCipher ?? '')).toBe('1');
+      expect(keyIdOf(r.bankAccountCipher ?? '')).toBe('1');
+      expect(r.updatedAt).toBe(UPDATED);
+      expect(decrypts(r)).toBe(true);
+    }
+    expect(updateMany.mock.calls[0]?.[0].data.updatedAt).toBe(UPDATED);
+  });
+
+  it('reads one more, empty batch when the rows fill the last batch exactly', async () => {
+    const { service, findMany } = rotateSetup(
+      [1, 2, 3, 4].map((n) => stored(n, oldRing)),
+    );
+    await service.rotateKeys(2);
+    expect(findMany).toHaveBeenCalledTimes(3);
+  });
+
+  it('is idempotent: a second run rotates nothing and writes nothing', async () => {
+    const { service, table, updateMany } = rotateSetup(
+      [1, 2, 3].map((n) => stored(n, oldRing)),
+    );
+    await service.rotateKeys(2);
+    const after = table.map((r) => ({ ...r }));
+    updateMany.mockClear();
+
+    const again = await service.rotateKeys(2);
+
+    expect(again).toEqual({
+      writeKeyId: '1',
+      rotated: 0,
+      skipped: 0,
+      failed: 0,
+      rowsByKeyId: { '1': 3 },
+    });
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(table).toEqual(after);
+  });
+
+  it('touches only the old values of a mixed row and skips empty columns', async () => {
+    const current = stored(1, ring);
+    const mixed = stored(1, oldRing, {
+      panCipher: current.panCipher,
+      aadhaarCipher: null,
+    });
+    const { service, table, updateMany } = rotateSetup([mixed]);
+
+    const report = await service.rotateKeys();
+
+    expect(report.rotated).toBe(1);
+    expect(report.rowsByKeyId).toEqual({ '1': 1 });
+    expect(Object.keys(updateMany.mock.calls[0]?.[0].data ?? {})).toEqual([
+      'bankAccountCipher',
+      'updatedAt',
+    ]);
+    expect(table[0]?.aadhaarCipher).toBeNull();
+    expect(table[0]?.panCipher).toBe(current.panCipher);
+  });
+
+  it('counts rows per key id: a value that does not decrypt stays, counted under its key', async () => {
+    const lost = randomBytes(32).toString('base64');
+    const gone = stored(2, parseKeyRing(`gone:${lost}`, 'gone'));
+    const { service, table } = rotateSetup([
+      stored(1, oldRing),
+      { ...gone, aadhaarCipher: null, panCipher: null },
+      stored(3, ring, { bankAccountCipher: 'not-a-cipher' }),
+    ]);
+    const errors = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    const report = await service.rotateKeys();
+
+    expect(report).toEqual({
+      writeKeyId: '1',
+      rotated: 3,
+      skipped: 0,
+      failed: 2,
+      rowsByKeyId: { '1': 2, gone: 1 },
+    });
+    expect(table[1]?.bankAccountCipher).toBe(gone.bankAccountCipher);
+    expect(table[2]?.bankAccountCipher).toBe('not-a-cipher');
+    // The log names the employee and the field, never a value or a cipher.
+    const logged = errors.mock.calls.map(([message]) => String(message));
+    expect(logged).toEqual([
+      `The BANK_ACCOUNT value of employee ${gone.userId} could not be decrypted; it was left as it is.`,
+      `The BANK_ACCOUNT value of employee ${table[2]?.userId} could not be decrypted; it was left as it is.`,
+    ]);
+    errors.mockRestore();
+  });
+
+  it('skips a row written by someone else during the run and counts it under its old key', async () => {
+    const { service, table, updateMany } = rotateSetup([
+      stored(1, oldRing),
+      stored(2, oldRing),
+    ]);
+    const first = table[0]!;
+    const original = updateMany.getMockImplementation()!;
+    updateMany.mockImplementationOnce((args) => {
+      // A PATCH lands between the read and the update.
+      first.panCipher = encryptField(
+        ring,
+        'ZZZZZ9999Z',
+        `employee_identities.panCipher.${first.userId}`,
+      );
+      return original(args);
+    });
+
+    const report = await service.rotateKeys();
+
+    expect(report).toEqual({
+      writeKeyId: '1',
+      rotated: 3,
+      skipped: 1,
+      failed: 0,
+      rowsByKeyId: { '1': 1, old: 1 },
+    });
+    expect(keyIdOf(first.aadhaarCipher ?? '')).toBe('old');
   });
 });
