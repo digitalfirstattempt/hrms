@@ -64,12 +64,14 @@ enum VendorPayoutStatus {
   CANCELLED
 }
 
-/// Matches `VENDOR_PAYOUT_EVENT_KINDS` in @fa/shared (T-702, D-100).
+/// Matches `VENDOR_PAYOUT_EVENT_KINDS` in @fa/shared (T-702, D-100). DUE_MOVED (T-764): the due day
+/// of a DUE payout followed a moved joining date.
 enum VendorPayoutEventKind {
   CREATED
   PAID
   REVERSED
   CANCELLED
+  DUE_MOVED
 }
 
 enum RequirementStatus {

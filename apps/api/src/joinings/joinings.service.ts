@@ -22,6 +22,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
+import { moveDuePayout } from '../vendor-payouts/payout-sync.js';
 import type { CreateJoiningDto } from './dto/create-joining.dto.js';
 import type {
   JoiningChangePage,
@@ -181,7 +182,8 @@ export class JoiningsService {
   /**
    * Moves the joining date (a re-done date) and logs who, when, from, to and why. A body may also
    * enter or change the offered CTC (T-702, D-100); a CTC-only change keeps the date and writes no
-   * change-log row. A payout already raised keeps the CTC it was raised on.
+   * change-log row. A payout already raised keeps the CTC it was raised on. A moved date moves the
+   * due day of the joining's vendor payout that is still due, in the same transaction (T-764).
    */
   async update(
     caller: Caller,
@@ -212,6 +214,12 @@ export class JoiningsService {
           changedById: caller.id,
           note: dto.note ?? null,
         },
+      });
+      await moveDuePayout(tx, {
+        joiningId: id,
+        from: fromDbDate(current.joiningDate),
+        to: dto.joiningDate,
+        userId: caller.id,
       });
     });
     return this.findOne(caller, id);
