@@ -1,0 +1,817 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { ROLES, type Stage } from '@fa/shared';
+import request from 'supertest';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import {
+  PASSWORD,
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
+
+function randomPhone(): string {
+  return `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+}
+
+type Payout = {
+  id: string;
+  code: number;
+  vendor: { id: string };
+  candidate: { name: string };
+  joiningDate: string;
+  kind: string;
+  basisPoints: number | null;
+  flatPaise: number | null;
+  ctcPaise: number | null;
+  amountPaise: number;
+  dueOn: string;
+  status: string;
+  cancelledReason: string | null;
+};
+
+// T-702 (D-100): vendor payout terms, the payout row raised when a vendor's candidate reaches
+// Joined, its snapshot, its cancellation, who reads it, and what the vendor portal shows.
+describe('Vendor payouts (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const run = randomUUID().slice(0, 8);
+  const vendorIds: string[] = [];
+  const candidateIds: string[] = [];
+
+  const http = () => request(app.getHttpServer());
+  const get = (cookie: string, path: string) =>
+    http().get(`/api/v1${path}`).set('Cookie', cookie);
+  const send = (
+    method: 'post' | 'patch',
+    cookie: string,
+    path: string,
+    body: object = {},
+  ) =>
+    http()
+      [method](`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  const post = (cookie: string, path: string, body?: object) =>
+    send('post', cookie, path, body);
+  const patch = (cookie: string, path: string, body?: object) =>
+    send('patch', cookie, path, body);
+
+  let boss: TestUser;
+  let manager: TestUser;
+  let other: TestUser;
+  let accounts: TestUser;
+  const c: Record<string, string> = {};
+  let clientId: string;
+  let requirementId: string;
+
+  const PERCENT = {
+    payoutKind: 'PERCENT_OF_CTC',
+    payoutBasisPoints: 833,
+    payoutDays: 30,
+  };
+  const FLAT = { payoutKind: 'FLAT', payoutFlatPaise: 500_000, payoutDays: 0 };
+
+  async function vendor(
+    label: string,
+    terms: object = PERCENT,
+    ownerId = manager.id,
+  ) {
+    const row = await prisma.vendor.create({
+      data: {
+        name: `Deepa ${run} ${label}`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: randomPhone(),
+        ownerId,
+        createdById: boss.id,
+        ...terms,
+      },
+      select: { id: true },
+    });
+    vendorIds.push(row.id);
+    return row.id;
+  }
+
+  /**
+   * A candidate a vendor sent (or none), put forward and selected, with a joining row on
+   * `joiningDate` through the API (`annualCtcPaise` may be left out).
+   */
+  async function placement(
+    vendorId: string | null,
+    extra: { ctc?: number; joiningDate?: string; name?: string } = {},
+  ) {
+    const name = extra.name ?? `Deepa ${run} ${randomUUID().slice(0, 6)}`;
+    const candidate = await prisma.candidate.create({
+      data: {
+        name,
+        phone: randomPhone(),
+        ownerId: manager.id,
+        ...(vendorId ? { vendorId, vendorConsentAt: new Date() } : {}),
+      },
+      select: { id: true },
+    });
+    candidateIds.push(candidate.id);
+    const submission = await prisma.submission.create({
+      data: {
+        candidateId: candidate.id,
+        requirementId,
+        ownerId: manager.id,
+        stage: 'SELECTED',
+      },
+      select: { id: true },
+    });
+    const joining = await post(c.manager, '/joinings', {
+      submissionId: submission.id,
+      joiningDate: extra.joiningDate ?? '2026-11-03',
+      ...(extra.ctc === undefined ? {} : { annualCtcPaise: extra.ctc }),
+    });
+    expect(joining.status, JSON.stringify(joining.body)).toBe(201);
+    return {
+      name,
+      submissionId: submission.id,
+      joiningId: joining.body.id as string,
+    };
+  }
+
+  const move = (cookie: string, submissionId: string, stage: Stage) =>
+    post(cookie, `/submissions/${submissionId}/move`, { stage });
+
+  const payoutsOf = (joiningId: string) =>
+    prisma.vendorPayout.findMany({
+      where: { joiningId },
+      orderBy: { createdAt: 'asc' },
+    });
+
+  async function list(cookie: string, query = '') {
+    const res = await get(cookie, `/vendor-payouts?pageSize=100${query}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as {
+      items: Payout[];
+      total: number;
+      totals: {
+        dueCount: number;
+        duePaise: number;
+        paidCount: number;
+        paidPaise: number;
+        nextDueOn: string | null;
+      };
+    };
+  }
+
+  /** A vendor with a portal login, signed in: its `fa_vendor_session` cookie. */
+  async function vendorCookie(vendorId: string) {
+    const email = `deepa.vendor.${randomUUID().slice(0, 8)}@agency.test`;
+    await post(c.boss, `/vendors/${vendorId}/login`, {
+      email,
+      password: PASSWORD,
+    }).expect(201);
+    const res = await http()
+      .post('/api/v1/vendor-portal/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email, password: PASSWORD })
+      .expect(200);
+    const header = res.headers['set-cookie'] as unknown as string[];
+    return header
+      .find((h) => h.startsWith('fa_vendor_session='))!
+      .split(';')[0];
+  }
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+    boss = await createDeepa('BOSS');
+    manager = await createDeepa('MANAGER', boss.id);
+    other = await createDeepa('MANAGER', boss.id);
+    accounts = await createDeepa('ACCOUNTS', manager.id);
+    const tl = await createDeepa('TL', manager.id);
+    const rec = await createDeepa('RECRUITER', tl.id);
+    c.boss = await sessionFor(boss);
+    c.manager = await sessionFor(manager);
+    c.other = await sessionFor(other);
+    c.accounts = await sessionFor(accounts);
+    c.tl = await sessionFor(tl);
+    c.rec = await sessionFor(rec);
+    const client = await prisma.client.create({
+      data: {
+        name: `Deepa ${run} Textiles`,
+        managerId: manager.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    clientId = client.id;
+    requirementId = (
+      await prisma.requirement.create({
+        data: {
+          clientId,
+          title: `Telecaller ${run}`,
+          createdById: manager.id,
+        },
+        select: { id: true },
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    const joinings = await prisma.joining.findMany({
+      where: { submission: { candidateId: { in: candidateIds } } },
+      select: { id: true },
+    });
+    const joiningIds = joinings.map((j) => j.id);
+    await prisma.vendorPayoutEvent.deleteMany({
+      where: { payout: { vendorId: { in: vendorIds } } },
+    });
+    await prisma.vendorPayout.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.joiningChange.deleteMany({
+      where: { joiningId: { in: joiningIds } },
+    });
+    await prisma.joining.deleteMany({ where: { id: { in: joiningIds } } });
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: { candidateId: { in: candidateIds } } },
+    });
+    await prisma.submission.deleteMany({
+      where: { candidateId: { in: candidateIds } },
+    });
+    await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
+    await prisma.requirement.deleteMany({ where: { clientId } });
+    await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
+    await prisma.client.deleteMany({ where: { id: clientId } });
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  describe('payout terms on the vendor', () => {
+    const vendorBody = (extra: object) => ({
+      name: `Deepa ${run} terms ${randomUUID().slice(0, 4)}`,
+      city: 'Pune',
+      contactName: 'Deepa',
+      contactPhone: randomPhone(),
+      ...extra,
+    });
+
+    it('saves percent and flat terms, returns them, and clears them with nulls', async () => {
+      const made = await post(c.manager, '/vendors', vendorBody(PERCENT));
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      vendorIds.push(made.body.id);
+      expect(made.body).toMatchObject({
+        ...PERCENT,
+        payoutFlatPaise: null,
+        payoutDuePaise: 0,
+        payoutDueCount: 0,
+        payoutPaidPaise: 0,
+      });
+
+      const flat = await patch(c.manager, `/vendors/${made.body.id}`, {
+        ...FLAT,
+        payoutBasisPoints: null,
+      });
+      expect(flat.status, JSON.stringify(flat.body)).toBe(200);
+      expect(flat.body).toMatchObject({
+        ...FLAT,
+        payoutBasisPoints: null,
+      });
+
+      // A field left out keeps its value.
+      const days = await patch(c.manager, `/vendors/${made.body.id}`, {
+        payoutDays: 14,
+      });
+      expect(days.body).toMatchObject({ payoutKind: 'FLAT', payoutDays: 14 });
+
+      const cleared = await patch(c.manager, `/vendors/${made.body.id}`, {
+        payoutKind: null,
+        payoutFlatPaise: null,
+        payoutDays: null,
+      });
+      expect(cleared.body).toMatchObject({
+        payoutKind: null,
+        payoutBasisPoints: null,
+        payoutFlatPaise: null,
+        payoutDays: null,
+      });
+    });
+
+    it('refuses terms that do not hold together, naming the field (400), and half-edits', async () => {
+      const noRate = await post(
+        c.manager,
+        '/vendors',
+        vendorBody({ payoutKind: 'PERCENT_OF_CTC', payoutDays: 30 }),
+      );
+      expect(noRate.status).toBe(400);
+      expect(noRate.body.fields.payoutBasisPoints).toEqual([
+        'Enter the percentage of CTC the vendor is paid.',
+      ]);
+
+      const noDays = await post(
+        c.manager,
+        '/vendors',
+        vendorBody({ payoutKind: 'FLAT', payoutFlatPaise: 100 }),
+      );
+      expect(noDays.status).toBe(400);
+      expect(noDays.body.fields.payoutDays).toHaveLength(1);
+
+      const noKind = await post(
+        c.manager,
+        '/vendors',
+        vendorBody({ payoutDays: 30 }),
+      );
+      expect(noKind.status).toBe(400);
+      expect(noKind.body.fields.payoutKind).toHaveLength(1);
+
+      // Switching kind without clearing the old amount is refused and changes nothing.
+      const id = await vendor('half edit');
+      const half = await patch(c.manager, `/vendors/${id}`, {
+        payoutKind: 'FLAT',
+        payoutFlatPaise: 100,
+      });
+      expect(half.status).toBe(400);
+      expect(half.body.fields.payoutBasisPoints).toHaveLength(1);
+      const row = await prisma.vendor.findUniqueOrThrow({ where: { id } });
+      expect(row.payoutKind).toBe('PERCENT_OF_CTC');
+    });
+
+    it('validates each number (400)', async () => {
+      const id = await vendor('ranges');
+      for (const body of [
+        { payoutBasisPoints: 0 },
+        { payoutBasisPoints: 10_001 },
+        { payoutBasisPoints: 8.33 },
+        { payoutFlatPaise: 0 },
+        { payoutDays: -1 },
+        { payoutDays: 3651 },
+        { payoutKind: 'HALF' },
+      ]) {
+        const res = await patch(c.manager, `/vendors/${id}`, body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+      }
+    });
+
+    it('is the vendor roles that write terms: Accounts, TL and Recruiter cannot, another Manager gets 404', async () => {
+      const id = await vendor('who edits');
+      expect((await patch(c.accounts, `/vendors/${id}`, FLAT)).status).toBe(
+        403,
+      );
+      expect((await patch(c.tl, `/vendors/${id}`, FLAT)).status).toBe(403);
+      expect((await patch(c.rec, `/vendors/${id}`, FLAT)).status).toBe(403);
+      expect((await patch(c.other, `/vendors/${id}`, FLAT)).status).toBe(404);
+      const seen = await get(c.accounts, `/vendors/${id}`).expect(200);
+      expect(seen.body).toMatchObject(PERCENT);
+    });
+  });
+
+  describe('a vendor candidate reaches Joined', () => {
+    it('raises the payout with the snapshot, the amount in paise and the due day, and logs it', async () => {
+      const vendorId = await vendor('percent');
+      const p = await placement(vendorId, { ctc: 60_000_000 });
+      expect(await payoutsOf(p.joiningId)).toHaveLength(0);
+
+      const moved = await move(c.boss, p.submissionId, 'JOINED');
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+
+      const [row] = await payoutsOf(p.joiningId);
+      expect(row).toMatchObject({
+        vendorId,
+        kind: 'PERCENT_OF_CTC',
+        basisPoints: 833,
+        flatPaise: null,
+        ctcPaise: 60_000_000,
+        // 8.33% of Rs 6,00,000 = Rs 49,980.
+        amountPaise: 4_998_000,
+        status: 'DUE',
+        paidOn: null,
+        cancelledReason: null,
+      });
+      // Joining 2026-11-03 + 30 days.
+      expect(row?.dueOn.toISOString().slice(0, 10)).toBe('2026-12-03');
+
+      const events = await prisma.vendorPayoutEvent.findMany({
+        where: { payoutId: row?.id },
+      });
+      expect(events).toEqual([
+        expect.objectContaining({
+          kind: 'CREATED',
+          fromStatus: null,
+          toStatus: 'DUE',
+          byId: boss.id,
+        }),
+      ]);
+
+      const read = await list(c.boss, `&vendorId=${vendorId}`);
+      expect(read.items).toEqual([
+        expect.objectContaining({
+          id: row?.id,
+          amountPaise: 4_998_000,
+          dueOn: '2026-12-03',
+          joiningDate: '2026-11-03',
+          status: 'DUE',
+          candidate: expect.objectContaining({ name: p.name }),
+        }),
+      ]);
+      expect(read.totals).toEqual({
+        dueCount: 1,
+        duePaise: 4_998_000,
+        paidCount: 0,
+        paidPaise: 0,
+        nextDueOn: '2026-12-03',
+      });
+
+      // The Vendors list carries what is owed.
+      const vendors = await get(
+        c.boss,
+        `/vendors?pageSize=100&q=${encodeURIComponent(`Deepa ${run} percent`)}`,
+      ).expect(200);
+      expect(vendors.body.items[0]).toMatchObject({
+        payoutDuePaise: 4_998_000,
+        payoutDueCount: 1,
+        payoutPaidPaise: 0,
+      });
+    });
+
+    it('raises a flat payout that falls due on the joining day, with no CTC needed', async () => {
+      const vendorId = await vendor('flat', FLAT);
+      const p = await placement(vendorId, { joiningDate: '2026-12-15' });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      const [row] = await payoutsOf(p.joiningId);
+      expect(row).toMatchObject({
+        kind: 'FLAT',
+        flatPaise: 500_000,
+        basisPoints: null,
+        ctcPaise: null,
+        amountPaise: 500_000,
+      });
+      expect(row?.dueOn.toISOString().slice(0, 10)).toBe('2026-12-15');
+    });
+
+    it('rounds the amount half up to the paisa', async () => {
+      const vendorId = await vendor('rounding', {
+        payoutKind: 'PERCENT_OF_CTC',
+        payoutBasisPoints: 5000,
+        payoutDays: 7,
+      });
+      // 50% of 1,000,001 paise = 500,000.5 -> 500,001.
+      const p = await placement(vendorId, { ctc: 1_000_001 });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      const [row] = await payoutsOf(p.joiningId);
+      expect(row?.amountPaise).toBe(500_001);
+    });
+
+    it('raises nothing for a candidate no vendor sent, or a vendor with no terms', async () => {
+      const own = await placement(null, { ctc: 60_000_000 });
+      await move(c.boss, own.submissionId, 'JOINED').expect(200);
+      expect(await payoutsOf(own.joiningId)).toHaveLength(0);
+
+      const bare = await vendor('no terms', {});
+      const p = await placement(bare, { ctc: 60_000_000 });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      expect(await payoutsOf(p.joiningId)).toHaveLength(0);
+    });
+
+    it('raises nothing for any other stage', async () => {
+      const vendorId = await vendor('other stages');
+      const p = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, p.submissionId, 'SCREENING').expect(200);
+      expect(await payoutsOf(p.joiningId)).toHaveLength(0);
+    });
+
+    it('refuses a percent payout with no CTC, naming the candidate, and the stage does not move', async () => {
+      const vendorId = await vendor('no ctc');
+      const p = await placement(vendorId);
+      const res = await move(c.boss, p.submissionId, 'JOINED');
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain(p.name);
+      expect(res.body.message).toContain('offered CTC');
+      expect(await payoutsOf(p.joiningId)).toHaveLength(0);
+      const stage = await prisma.submission.findUniqueOrThrow({
+        where: { id: p.submissionId },
+        select: { stage: true },
+      });
+      expect(stage.stage).toBe('SELECTED');
+
+      // Entering the CTC on the joining (same date) lets the move through.
+      const fix = await patch(c.manager, `/joinings/${p.joiningId}`, {
+        joiningDate: '2026-11-03',
+        annualCtcPaise: 48_000_000,
+      });
+      expect(fix.status, JSON.stringify(fix.body)).toBe(200);
+      expect(fix.body.annualCtcPaise).toBe(48_000_000);
+      const log = await get(c.manager, `/joinings/${p.joiningId}/changes`);
+      expect(log.body.items).toHaveLength(1);
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      expect((await payoutsOf(p.joiningId))[0]?.amountPaise).toBe(3_998_400);
+    });
+
+    it('keeps the snapshot when the vendor terms or the joining CTC change later', async () => {
+      const vendorId = await vendor('snapshot');
+      const first = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, first.submissionId, 'JOINED').expect(200);
+
+      await patch(c.manager, `/vendors/${vendorId}`, {
+        payoutBasisPoints: 1000,
+        payoutDays: 90,
+      }).expect(200);
+      await patch(c.manager, `/joinings/${first.joiningId}`, {
+        joiningDate: '2026-11-03',
+        annualCtcPaise: 99_000_000,
+      }).expect(200);
+
+      const [kept] = await payoutsOf(first.joiningId);
+      expect(kept).toMatchObject({
+        basisPoints: 833,
+        ctcPaise: 60_000_000,
+        amountPaise: 4_998_000,
+      });
+      expect(kept?.dueOn.toISOString().slice(0, 10)).toBe('2026-12-03');
+
+      // The next placement takes the new terms.
+      const second = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, second.submissionId, 'JOINED').expect(200);
+      const [fresh] = await payoutsOf(second.joiningId);
+      expect(fresh).toMatchObject({
+        basisPoints: 1000,
+        amountPaise: 6_000_000,
+      });
+      expect(fresh?.dueOn.toISOString().slice(0, 10)).toBe('2027-02-01');
+    });
+
+    it('allows one live payout per joining, enforced by the database', async () => {
+      const vendorId = await vendor('one live');
+      const p = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      const [live] = await payoutsOf(p.joiningId);
+      // A second live payout for the same joining is refused by the database.
+      await expect(
+        prisma.vendorPayout.create({
+          data: {
+            vendorId,
+            joiningId: p.joiningId,
+            kind: 'FLAT',
+            flatPaise: 1,
+            amountPaise: 1,
+            dueOn: new Date('2026-12-03T00:00:00.000Z'),
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+      expect(live?.status).toBe('DUE');
+    });
+  });
+
+  describe('a candidate leaves Joined', () => {
+    it('cancels the payout that is still due, with a reason and an audit row, and raises a new one on return', async () => {
+      const vendorId = await vendor('leaves');
+      const p = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      await move(c.manager, p.submissionId, 'SELECTED').expect(200);
+
+      const [cancelled] = await payoutsOf(p.joiningId);
+      expect(cancelled).toMatchObject({
+        status: 'CANCELLED',
+        cancelledReason: 'The candidate was moved out of Joined.',
+      });
+      const events = await prisma.vendorPayoutEvent.findMany({
+        where: { payoutId: cancelled?.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(events.map((e) => [e.kind, e.fromStatus, e.toStatus])).toEqual([
+        ['CREATED', null, 'DUE'],
+        ['CANCELLED', 'DUE', 'CANCELLED'],
+      ]);
+      expect(events[1]).toMatchObject({
+        byId: manager.id,
+        note: 'The candidate was moved out of Joined.',
+      });
+
+      // Owed counts only what is due; the cancelled row shows with its status.
+      const read = await list(c.boss, `&vendorId=${vendorId}`);
+      expect(read.totals).toMatchObject({ dueCount: 0, duePaise: 0 });
+      expect(read.items[0]).toMatchObject({
+        status: 'CANCELLED',
+        cancelledReason: 'The candidate was moved out of Joined.',
+      });
+
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      const rows = await payoutsOf(p.joiningId);
+      expect(rows.map((r) => r.status)).toEqual(['CANCELLED', 'DUE']);
+    });
+
+    it('leaves a paid payout paid, and raises no second one when the candidate returns', async () => {
+      const vendorId = await vendor('paid stays');
+      const p = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      const [row] = await payoutsOf(p.joiningId);
+      // Recording a payment is T-514; the row is set the way it will.
+      await prisma.vendorPayout.update({
+        where: { id: row?.id },
+        data: {
+          status: 'PAID',
+          paidOn: new Date('2026-12-04T00:00:00.000Z'),
+          method: 'BANK_TRANSFER',
+          tdsPaise: 0,
+          paidById: accounts.id,
+        },
+      });
+      await move(c.boss, p.submissionId, 'SELECTED').expect(200);
+      expect((await payoutsOf(p.joiningId)).map((r) => r.status)).toEqual([
+        'PAID',
+      ]);
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      expect(await payoutsOf(p.joiningId)).toHaveLength(1);
+
+      const read = await list(c.boss, `&vendorId=${vendorId}`);
+      expect(read.totals).toMatchObject({
+        dueCount: 0,
+        paidCount: 1,
+        paidPaise: 4_998_000,
+        nextDueOn: null,
+      });
+    });
+
+    it('the database holds the shape of a payout: payment columns only when paid, a reason only when cancelled', async () => {
+      const vendorId = await vendor('checks');
+      const p = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      const [row] = await payoutsOf(p.joiningId);
+      await expect(
+        prisma.vendorPayout.update({
+          where: { id: row?.id },
+          data: { status: 'PAID' },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.vendorPayout.update({
+          where: { id: row?.id },
+          data: { status: 'CANCELLED' },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.vendor.update({
+          where: { id: vendorId },
+          data: { payoutBasisPoints: null },
+        }),
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('who reads payouts', () => {
+    it('shows the Owner and Accounts every payout, a Manager their own vendors, and refuses a TL and a Recruiter', async () => {
+      const mine = await vendor('matrix mine');
+      const theirs = await vendor('matrix theirs', PERCENT, other.id);
+      for (const id of [mine, theirs]) {
+        const p = await placement(id, { ctc: 60_000_000 });
+        await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      }
+      const vendorsOf = async (cookie: string) =>
+        (await list(cookie, `&q=${encodeURIComponent(`${run} matrix`)}`)).items
+          .map((i) => i.vendor.id)
+          .sort();
+      expect(await vendorsOf(c.boss)).toEqual([mine, theirs].sort());
+      expect(await vendorsOf(c.accounts)).toEqual([mine, theirs].sort());
+      expect(await vendorsOf(c.manager)).toEqual([mine]);
+      expect(await vendorsOf(c.other)).toEqual([theirs]);
+      // A Manager asking for another Manager's vendor gets an empty page, not the rows.
+      expect((await list(c.manager, `&vendorId=${theirs}`)).total).toBe(0);
+
+      expect((await get(c.tl, '/vendor-payouts')).status).toBe(403);
+      expect((await get(c.rec, '/vendor-payouts')).status).toBe(403);
+      expect((await http().get('/api/v1/vendor-payouts')).status).toBe(401);
+    });
+
+    it('filters by status and by candidate name, and pages on the server', async () => {
+      const vendorId = await vendor('filters');
+      const named = await placement(vendorId, {
+        ctc: 60_000_000,
+        name: `Deepa ${run} Findable`,
+      });
+      await move(c.boss, named.submissionId, 'JOINED').expect(200);
+      const gone = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, gone.submissionId, 'JOINED').expect(200);
+      await move(c.boss, gone.submissionId, 'SELECTED').expect(200);
+
+      const all = await list(c.boss, `&vendorId=${vendorId}`);
+      expect(all.total).toBe(2);
+      expect(
+        (await list(c.boss, `&vendorId=${vendorId}&status=DUE`)).total,
+      ).toBe(1);
+      expect(
+        (await list(c.boss, `&vendorId=${vendorId}&status=CANCELLED`)).total,
+      ).toBe(1);
+      expect(
+        (await list(c.boss, `&vendorId=${vendorId}&q=Findable`)).items,
+      ).toHaveLength(1);
+      const page = await get(
+        c.boss,
+        `/vendor-payouts?vendorId=${vendorId}&pageSize=1&page=2`,
+      ).expect(200);
+      expect(page.body).toMatchObject({ total: 2, page: 2, pageSize: 1 });
+      expect(page.body.items).toHaveLength(1);
+      // The totals cover every match, not the page.
+      expect(page.body.totals.dueCount).toBe(1);
+
+      expect((await get(c.boss, '/vendor-payouts?status=NOPE')).status).toBe(
+        400,
+      );
+      expect(
+        (await get(c.boss, '/vendor-payouts?vendorId=not-a-uuid')).status,
+      ).toBe(400);
+    });
+  });
+
+  describe('the vendor portal', () => {
+    it('shows a vendor only its own payouts, without the offered CTC, the client or the staff', async () => {
+      const mine = await vendor('portal mine');
+      const theirs = await vendor('portal theirs');
+      const a = await placement(mine, { ctc: 60_000_000 });
+      const b = await placement(theirs, { ctc: 60_000_000 });
+      await move(c.boss, a.submissionId, 'JOINED').expect(200);
+      await move(c.boss, b.submissionId, 'JOINED').expect(200);
+      const cookie = await vendorCookie(mine);
+
+      const res = await get(cookie, '/vendor-portal/payouts');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0]).toEqual({
+        id: expect.any(String),
+        code: expect.any(Number),
+        candidateName: a.name,
+        joiningDate: '2026-11-03',
+        kind: 'PERCENT_OF_CTC',
+        basisPoints: 833,
+        flatPaise: null,
+        amountPaise: 4_998_000,
+        dueOn: '2026-12-03',
+        status: 'DUE',
+        paidOn: null,
+        method: null,
+        reference: null,
+        tdsPaise: null,
+        vendorInvoiceNo: null,
+      });
+      expect(res.body.totals).toEqual({
+        dueCount: 1,
+        duePaise: 4_998_000,
+        paidCount: 0,
+        paidPaise: 0,
+        nextDueOn: '2026-12-03',
+      });
+      expect(JSON.stringify(res.body)).not.toContain(b.name);
+      expect(JSON.stringify(res.body)).not.toContain('ctcPaise');
+      expect(JSON.stringify(res.body)).not.toContain('Textiles');
+
+      // The one who reads staff routes cannot read the portal, nor the portal the staff ones.
+      expect((await get(c.boss, '/vendor-portal/payouts')).status).toBe(401);
+      expect((await get(cookie, '/vendor-payouts')).status).toBe(401);
+      expect((await http().get('/api/v1/vendor-portal/payouts')).status).toBe(
+        401,
+      );
+    });
+
+    it('answers an empty page and zero totals for a vendor with no payout', async () => {
+      const cookie = await vendorCookie(await vendor('portal empty'));
+      const res = await get(cookie, '/vendor-portal/payouts').expect(200);
+      expect(res.body).toMatchObject({
+        items: [],
+        total: 0,
+        totals: {
+          dueCount: 0,
+          duePaise: 0,
+          paidCount: 0,
+          paidPaise: 0,
+          nextDueOn: null,
+        },
+      });
+    });
+  });
+
+  describe('the joining carries the offered CTC', () => {
+    it('takes it when scheduled and refuses a bad value (400)', async () => {
+      const vendorId = await vendor('ctc');
+      const p = await placement(vendorId, { ctc: 48_000_000 });
+      const read = await get(c.manager, `/joinings/${p.joiningId}`).expect(200);
+      expect(read.body.annualCtcPaise).toBe(48_000_000);
+
+      for (const annualCtcPaise of [0, -5, 1.5, 2_147_483_648]) {
+        const res = await patch(c.manager, `/joinings/${p.joiningId}`, {
+          joiningDate: '2026-11-10',
+          annualCtcPaise,
+        });
+        expect(res.status, String(annualCtcPaise)).toBe(400);
+      }
+      const same = await patch(c.manager, `/joinings/${p.joiningId}`, {
+        joiningDate: '2026-11-03',
+        annualCtcPaise: 48_000_000,
+      });
+      expect(same.status).toBe(400);
+    });
+  });
+});

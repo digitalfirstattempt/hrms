@@ -34,6 +34,10 @@ const row = {
   contactEmail: null,
   gstin: null,
   payoutTerms: null,
+  payoutKind: null,
+  payoutBasisPoints: null,
+  payoutFlatPaise: null,
+  payoutDays: null,
   replacementDays: 90,
   agreementFileName: null,
   agreementMimeType: null,
@@ -111,6 +115,8 @@ describe('VendorsService', () => {
     findUniqueOrThrow: vi.fn(),
   };
   const user = { findFirst: vi.fn() };
+  // What is owed and paid to each vendor (T-702): none unless a test says so.
+  const vendorPayout = { groupBy: vi.fn() };
   const vendorUser = {
     findFirst: vi.fn(),
     create: vi.fn(),
@@ -120,6 +126,7 @@ describe('VendorsService', () => {
   const tx = { vendor, $queryRaw: queryRaw };
   const prisma = {
     vendor,
+    vendorPayout,
     user,
     vendorUser,
     // The array form (list: findMany + count) and the callback form (update: lock, then write).
@@ -131,6 +138,7 @@ describe('VendorsService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vendorPayout.groupBy.mockResolvedValue([]);
     service = new VendorsService(prisma);
   });
 
@@ -616,6 +624,126 @@ describe('VendorsService', () => {
       await expect(service.findOne(manager, 'v-1')).rejects.toThrow(
         'Vendor v-1 has an unknown agreement type.',
       );
+    });
+  });
+
+  describe('payout terms (T-702, D-100)', () => {
+    const percent = {
+      payoutKind: 'PERCENT_OF_CTC' as const,
+      payoutBasisPoints: 833,
+      payoutFlatPaise: null,
+      payoutDays: 30,
+    };
+    const create = (terms: Partial<CreateVendorDto>) =>
+      Object.assign(
+        {
+          name: 'Deepa',
+          city: 'Pune',
+          contactName: 'Deepa',
+          contactPhone: '9876543210',
+        },
+        terms,
+      ) as CreateVendorDto;
+
+    beforeEach(() => {
+      user.findFirst.mockResolvedValue({ id: boss.id });
+      vendor.create.mockResolvedValue({ ...row, ...percent });
+    });
+
+    it('saves a vendor with complete terms and with none', async () => {
+      await service.create(boss, create(percent));
+      expect(vendor.create.mock.calls[0][0].data).toMatchObject(percent);
+      await service.create(boss, create({}));
+      expect(vendor.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses a create whose terms do not hold together, with the sentence by field', async () => {
+      const bad = create({ payoutKind: 'FLAT', payoutDays: 10 });
+      await expect(service.create(boss, bad)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.create(boss, bad)).rejects.toMatchObject({
+        response: {
+          fields: {
+            payoutFlatPaise: ['Enter the flat amount the vendor is paid.'],
+          },
+        },
+      });
+      expect(vendor.create).not.toHaveBeenCalled();
+    });
+
+    it('checks an update against the stored terms, under the lock', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      queryRaw.mockResolvedValue([{ ownerId: manager.id }]);
+      vendor.findUniqueOrThrow.mockResolvedValue(percent);
+      vendor.update.mockResolvedValue({ ...row, ...percent, payoutDays: 45 });
+      await service.update(manager, 'v-1', { payoutDays: 45 });
+      expect(vendor.update).toHaveBeenCalled();
+      // Switching to a flat amount without clearing the percentage is refused, not half saved.
+      vendor.update.mockClear();
+      await expect(
+        service.update(manager, 'v-1', {
+          payoutKind: 'FLAT',
+          payoutFlatPaise: 500_000,
+        }),
+      ).rejects.toMatchObject({
+        response: { fields: { payoutBasisPoints: expect.any(Array) } },
+      });
+      expect(vendor.update).not.toHaveBeenCalled();
+      // The whole switch is accepted.
+      vendor.update.mockResolvedValue(row);
+      await service.update(manager, 'v-1', {
+        payoutKind: 'FLAT',
+        payoutFlatPaise: 500_000,
+        payoutBasisPoints: null,
+      });
+      expect(vendor.update).toHaveBeenCalled();
+    });
+
+    it('does not read the stored terms when the body names none', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      queryRaw.mockResolvedValue([{ ownerId: manager.id }]);
+      vendor.update.mockResolvedValue(row);
+      await service.update(manager, 'v-1', { city: 'Mumbai' });
+      expect(vendor.findUniqueOrThrow).not.toHaveBeenCalled();
+    });
+
+    it('carries what is owed and paid to the vendor in the response', async () => {
+      vendor.findMany.mockResolvedValue([row]);
+      vendor.count.mockResolvedValue(1);
+      vendorPayout.groupBy.mockResolvedValue([
+        {
+          vendorId: row.id,
+          status: 'DUE',
+          _count: { _all: 2 },
+          _sum: { amountPaise: 9_996_000 },
+        },
+        {
+          vendorId: row.id,
+          status: 'PAID',
+          _count: { _all: 1 },
+          _sum: { amountPaise: 4_998_000 },
+        },
+      ]);
+      const page = await service.list(boss, query());
+      expect(page.items[0]).toMatchObject({
+        payoutDuePaise: 9_996_000,
+        payoutDueCount: 2,
+        payoutPaidPaise: 4_998_000,
+      });
+      expect(vendorPayout.groupBy.mock.calls[0][0].where).toEqual({
+        vendorId: { in: [row.id] },
+        status: { in: ['DUE', 'PAID'] },
+      });
+    });
+
+    it('answers zero for a vendor with no payout', async () => {
+      vendor.findFirst.mockResolvedValue(row);
+      expect(await service.findOne(boss, row.id)).toMatchObject({
+        payoutDuePaise: 0,
+        payoutDueCount: 0,
+        payoutPaidPaise: 0,
+      });
     });
   });
 });

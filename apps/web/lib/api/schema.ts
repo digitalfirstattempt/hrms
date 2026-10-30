@@ -2404,6 +2404,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPayoutsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalPayoutsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/{kind}": {
         parameters: {
             query?: never;
@@ -4252,6 +4284,7 @@ export interface components {
             id: string;
             /** @example 2026-11-03 */
             joiningDate: string;
+            annualCtcPaise: number | null;
             submission: components["schemas"]["JoiningSubmissionSummary"];
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -4286,11 +4319,15 @@ export interface components {
             submissionId: string;
             /** @example 2026-11-03 */
             joiningDate: string;
+            /** @example 60000000 */
+            annualCtcPaise?: number | null;
             note?: string | null;
         };
         UpdateJoiningDto: {
             /** @example 2026-11-03 */
             joiningDate: string;
+            /** @example 60000000 */
+            annualCtcPaise?: number | null;
             note?: string | null;
         };
         CompanySettingsResponse: {
@@ -4967,6 +5004,14 @@ export interface components {
             contactEmail: string | null;
             gstin: string | null;
             payoutTerms: string | null;
+            /** @enum {string|null} */
+            payoutKind: "PERCENT_OF_CTC" | "FLAT" | null;
+            payoutBasisPoints: number | null;
+            payoutFlatPaise: number | null;
+            payoutDays: number | null;
+            payoutDuePaise: number;
+            payoutDueCount: number;
+            payoutPaidPaise: number;
             replacementDays: number | null;
             agreement: components["schemas"]["VendorAgreementResponse"] | null;
             /** @enum {string} */
@@ -5029,6 +5074,17 @@ export interface components {
             /** @example 27AAPFU0939F1ZV */
             gstin?: string | null;
             payoutTerms?: string | null;
+            /**
+             * @example PERCENT_OF_CTC
+             * @enum {string|null}
+             */
+            payoutKind?: "PERCENT_OF_CTC" | "FLAT" | null;
+            /** @example 833 */
+            payoutBasisPoints?: number | null;
+            /** @example 500000 */
+            payoutFlatPaise?: number | null;
+            /** @example 30 */
+            payoutDays?: number | null;
             /** @example 90 */
             replacementDays?: number | null;
             /**
@@ -5053,6 +5109,17 @@ export interface components {
             /** @example 27AAPFU0939F1ZV */
             gstin?: string | null;
             payoutTerms?: string | null;
+            /**
+             * @example PERCENT_OF_CTC
+             * @enum {string|null}
+             */
+            payoutKind?: "PERCENT_OF_CTC" | "FLAT" | null;
+            /** @example 833 */
+            payoutBasisPoints?: number | null;
+            /** @example 500000 */
+            payoutFlatPaise?: number | null;
+            /** @example 30 */
+            payoutDays?: number | null;
             /** @example 90 */
             replacementDays?: number | null;
             /**
@@ -5155,6 +5222,92 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        VendorPayoutVendor: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        VendorPayoutCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        VendorPayoutResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            vendor: components["schemas"]["VendorPayoutVendor"];
+            candidate: components["schemas"]["VendorPayoutCandidate"];
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_CTC" | "FLAT";
+            basisPoints: number | null;
+            flatPaise: number | null;
+            ctcPaise: number | null;
+            amountPaise: number;
+            /** @example 2026-12-03 */
+            dueOn: string;
+            /** @enum {string} */
+            status: "DUE" | "PAID" | "CANCELLED";
+            paidOn: string | null;
+            /** @enum {string|null} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
+            reference: string | null;
+            tdsPaise: number | null;
+            vendorInvoiceNo: string | null;
+            paidBy: components["schemas"]["PersonSummary"] | null;
+            cancelledReason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VendorPayoutTotals: {
+            dueCount: number;
+            duePaise: number;
+            paidCount: number;
+            paidPaise: number;
+            /** @example 2026-12-03 */
+            nextDueOn: string | null;
+        };
+        VendorPayoutPage: {
+            items: components["schemas"]["VendorPayoutResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totals: components["schemas"]["VendorPayoutTotals"];
+        };
+        PortalPayoutResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            candidateName: string;
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            /** @enum {string} */
+            kind: "PERCENT_OF_CTC" | "FLAT";
+            basisPoints: number | null;
+            flatPaise: number | null;
+            amountPaise: number;
+            /** @example 2026-12-03 */
+            dueOn: string;
+            /** @enum {string} */
+            status: "DUE" | "PAID" | "CANCELLED";
+            paidOn: string | null;
+            /** @enum {string|null} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
+            reference: string | null;
+            tdsPaise: number | null;
+            vendorInvoiceNo: string | null;
+        };
+        PortalPayoutPage: {
+            items: components["schemas"]["PortalPayoutResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totals: components["schemas"]["VendorPayoutTotals"];
         };
         ReportColumn: {
             key: string;
@@ -11988,6 +12141,63 @@ export interface operations {
             };
             /** @description Not found or not shared with you. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                vendorId?: string;
+                status?: "DUE" | "PAID" | "CANCELLED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutPage"];
+                };
+            };
+        };
+    };
+    VendorPortalPayoutsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPayoutPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

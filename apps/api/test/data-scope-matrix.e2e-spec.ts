@@ -32,6 +32,7 @@ import {
   userEditScope,
   vendorCandidateScope,
   vendorRequirementScope,
+  vendorPayoutScope,
   vendorScope,
   vendorScopeSql,
 } from './../src/common/data-scope.js';
@@ -513,6 +514,32 @@ describe('Data scope role matrix (e2e)', () => {
       })
     ).id;
 
+    // Vendor payouts (T-702): A is owed to vendor A (Manager A), B to vendor B (Manager B).
+    f.payoutA = (
+      await prisma.vendorPayout.create({
+        data: {
+          vendorId: vendorA.id,
+          joiningId: f.joiningA,
+          kind: 'FLAT',
+          flatPaise: 100,
+          amountPaise: 100,
+          dueOn: DAY_DATE,
+        },
+      })
+    ).id;
+    f.payoutB = (
+      await prisma.vendorPayout.create({
+        data: {
+          vendorId: vendorB.id,
+          joiningId: f.joiningB,
+          kind: 'FLAT',
+          flatPaise: 100,
+          amountPaise: 100,
+          dueOn: DAY_DATE,
+        },
+      })
+    ).id;
+
     // Expenses: A is logged by Accounts (Manager A's report), B by Manager B.
     f.expenseA = (
       await prisma.expense.create({
@@ -707,6 +734,12 @@ describe('Data scope role matrix (e2e)', () => {
     });
     await prisma.invoice.deleteMany(where('createdById', userIds));
     await restoreCompanySettings(prisma);
+    await prisma.vendorPayoutEvent.deleteMany({
+      where: { payout: { joining: { createdById: { in: userIds } } } },
+    });
+    await prisma.vendorPayout.deleteMany({
+      where: { joining: { createdById: { in: userIds } } },
+    });
     await prisma.joining.deleteMany(where('createdById', userIds));
     await prisma.interview.deleteMany(where('createdById', userIds));
     await prisma.submissionStageChange.deleteMany(
@@ -1011,6 +1044,15 @@ describe('Data scope role matrix (e2e)', () => {
       { A: 'vendorA', B: 'vendorB' },
       [OK, OK, 403, 403, 403],
       [OK, 404, 403, 403, 403],
+    );
+  });
+
+  describe('vendor payouts (T-702)', () => {
+    listMatrix(
+      'vendor payouts',
+      () => `/vendor-payouts?pageSize=100&q=${TAG}`,
+      ['payoutA', 'payoutB'],
+      [['payoutA', 'payoutB'], ['payoutA'], NO, NO, ['payoutA', 'payoutB']],
     );
   });
 
@@ -1572,6 +1614,21 @@ describe('Data scope role matrix (e2e)', () => {
           select: { id: true },
         }),
     );
+    add(
+      'vendorPayoutScope',
+      'payout',
+      {
+        boss: ['payoutA', 'payoutB'],
+        mgrA: ['payoutA'],
+        mgrB: ['payoutB'],
+        acc: ['payoutA', 'payoutB'],
+      },
+      (u, ids) =>
+        prisma.vendorPayout.findMany({
+          where: { AND: [vendorPayoutScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
     // The same rule in SQL, for the performance page's sort (T-707): the same rows per user.
     add(
       'vendorScopeSql',
@@ -1908,6 +1965,7 @@ describe('Data scope role matrix (e2e)', () => {
         'stageChangeScope',
         'leadScope',
         'vendorScope',
+        'vendorPayoutScope',
         'vendorScopeSql',
         'expenseScope',
         'payslipScope',
@@ -2016,6 +2074,7 @@ describe('Data scope role matrix (e2e)', () => {
         () => meetingScope(stranger),
         () => leadScope(stranger),
         () => vendorScope(stranger),
+        () => vendorPayoutScope(stranger),
         () => attendancePeopleScope(stranger),
       ]) {
         expect(build).toThrow('No data scope for role NOPE.');

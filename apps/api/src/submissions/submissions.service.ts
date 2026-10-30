@@ -20,6 +20,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
 import { MOVED_MEANWHILE, moveStage } from './stage-move.js';
 import { NO_SUBMISSION } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
@@ -225,6 +226,13 @@ export class SubmissionsService {
         to: dto.stage,
         changedById: caller.id,
         note: dto.note,
+      });
+      // A vendor's candidate reaching Joined raises its payout; leaving Joined cancels it (T-702, D-100).
+      await syncVendorPayout(tx, {
+        submissionId: id,
+        from: current.stage,
+        to: dto.stage,
+        userId: caller.id,
       });
     });
     return this.findOne(caller, id);

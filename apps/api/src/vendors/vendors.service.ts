@@ -19,6 +19,12 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import { normalizePhone } from '../candidates/phone.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  assertPayoutTerms,
+  mergePayoutTerms,
+  namesPayoutTerms,
+} from '../vendor-payouts/payout-terms.js';
+import { payoutTotalsByVendor } from '../vendor-payouts/payout-totals.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery, VendorSort } from './dto/list-vendors.query.js';
 import type { UpdateVendorDto } from './dto/update-vendor.dto.js';
@@ -36,6 +42,13 @@ import type {
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This vendor was not found.';
+/** A new vendor starts with no payout terms; a create body is merged over this. */
+const NO_PAYOUT_TERMS = {
+  payoutKind: null,
+  payoutBasisPoints: null,
+  payoutFlatPaise: null,
+  payoutDays: null,
+} as const;
 const CHANGED =
   'This vendor was changed by someone else. Reload and try again.';
 export const LOGIN_EXISTS = 'This vendor already has a portal login.';
@@ -54,6 +67,10 @@ const VENDOR_SELECT = {
   contactEmail: true,
   gstin: true,
   payoutTerms: true,
+  payoutKind: true,
+  payoutBasisPoints: true,
+  payoutFlatPaise: true,
+  payoutDays: true,
   replacementDays: true,
   agreementFileName: true,
   agreementMimeType: true,
@@ -68,6 +85,9 @@ const VENDOR_SELECT = {
 } satisfies Prisma.VendorSelect;
 
 type VendorRow = Prisma.VendorGetPayload<{ select: typeof VENDOR_SELECT }>;
+
+/** What is owed to and paid to each vendor (`payoutTotalsByVendor`); a vendor with no payout has no entry. */
+type PayoutTotals = Awaited<ReturnType<typeof payoutTotalsByVendor>>;
 
 const ORDER_BY: Record<VendorSort, Prisma.VendorOrderByWithRelationInput> = {
   name: { name: 'asc' },
@@ -188,7 +208,7 @@ export function ownerIdFor(
   return caller.id;
 }
 
-function toResponse(row: VendorRow): VendorResponse {
+function toResponse(row: VendorRow, payouts: PayoutTotals): VendorResponse {
   const {
     _count,
     login,
@@ -218,9 +238,13 @@ function toResponse(row: VendorRow): VendorResponse {
       uploadedAt: agreementUploadedAt.toISOString(),
     };
   }
+  const totals = payouts.get(row.id);
   return {
     ...fields,
     agreement,
+    payoutDuePaise: totals?.duePaise ?? 0,
+    payoutDueCount: totals?.dueCount ?? 0,
+    payoutPaidPaise: totals?.paidPaise ?? 0,
     candidatesCount: _count.candidates,
     login: login
       ? { email: login.email, createdAt: login.createdAt.toISOString() }
@@ -251,8 +275,12 @@ export class VendorsService {
       }),
       this.prisma.vendor.count({ where }),
     ]);
+    const payouts = await payoutTotalsByVendor(
+      this.prisma,
+      rows.map((row) => row.id),
+    );
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => toResponse(row, payouts)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -266,17 +294,18 @@ export class VendorsService {
       select: VENDOR_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row);
+    return this.respond(row);
   }
 
   async create(caller: Caller, dto: CreateVendorDto): Promise<VendorResponse> {
     const ownerId = ownerIdFor(caller, dto.ownerId);
     await this.assertActiveManager(ownerId);
+    assertPayoutTerms(mergePayoutTerms(NO_PAYOUT_TERMS, dto));
     const row = await this.prisma.vendor.create({
       data: { ...dto, ownerId, createdById: caller.id },
       select: VENDOR_SELECT,
     });
-    return toResponse(row);
+    return this.respond(row);
   }
 
   async update(
@@ -299,6 +328,20 @@ export class VendorsService {
       if (before.ownerId !== current.ownerId) {
         throw new ConflictException(CHANGED);
       }
+      if (namesPayoutTerms(dto)) {
+        // The terms must hold together as a whole (T-702, D-100): checked against what the
+        // vendor has now, under the lock, so a half-edit never reaches the CHECK.
+        const stored = await tx.vendor.findUniqueOrThrow({
+          where: { id },
+          select: {
+            payoutKind: true,
+            payoutBasisPoints: true,
+            payoutFlatPaise: true,
+            payoutDays: true,
+          },
+        });
+        assertPayoutTerms(mergePayoutTerms(stored, dto));
+      }
       return tx.vendor.update({
         where: { id },
         data: {
@@ -310,7 +353,7 @@ export class VendorsService {
         select: VENDOR_SELECT,
       });
     });
-    return toResponse(row);
+    return this.respond(row);
   }
 
   /**
@@ -330,7 +373,7 @@ export class VendorsService {
       where: { id },
       select: VENDOR_SELECT,
     });
-    return toResponse(row);
+    return this.respond(row);
   }
 
   /** Gives an active vendor in scope its portal login. One per vendor; the email is unique. */
@@ -393,6 +436,11 @@ export class VendorsService {
     });
     if (result.count === 0) throw new NotFoundException(NO_LOGIN);
     return this.findOne(caller, id);
+  }
+
+  /** The response of one vendor row, with what is owed and paid to it. */
+  private async respond(row: VendorRow): Promise<VendorResponse> {
+    return toResponse(row, await payoutTotalsByVendor(this.prisma, [row.id]));
   }
 
   /** An active vendor in the caller's scope, or 404. Writes start here. */

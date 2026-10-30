@@ -9052,6 +9052,137 @@
         ]
       }
     },
+    "/vendor-payouts": {
+      "get": {
+        "operationId": "VendorPayoutsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DUE",
+                "PAID",
+                "CANCELLED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-portal/payouts": {
+      "get": {
+        "operationId": "VendorPortalPayoutsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalPayoutPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalPayouts"
+        ]
+      }
+    },
     "/reports/{kind}": {
       "get": {
         "operationId": "ReportsController_list",
@@ -15709,6 +15840,10 @@
             "type": "string",
             "example": "2026-11-03"
           },
+          "annualCtcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "submission": {
             "$ref": "#/components/schemas/JoiningSubmissionSummary"
           },
@@ -15723,6 +15858,7 @@
         "required": [
           "id",
           "joiningDate",
+          "annualCtcPaise",
           "submission",
           "createdBy",
           "createdAt"
@@ -15828,6 +15964,13 @@
             "type": "string",
             "example": "2026-11-03"
           },
+          "annualCtcPaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 60000000
+          },
           "note": {
             "type": "string",
             "nullable": true,
@@ -15845,6 +15988,13 @@
           "joiningDate": {
             "type": "string",
             "example": "2026-11-03"
+          },
+          "annualCtcPaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 60000000
           },
           "note": {
             "type": "string",
@@ -18400,6 +18550,35 @@
             "type": "string",
             "nullable": true
           },
+          "payoutKind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ],
+            "nullable": true
+          },
+          "payoutBasisPoints": {
+            "type": "integer",
+            "nullable": true
+          },
+          "payoutFlatPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "payoutDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "payoutDuePaise": {
+            "type": "integer"
+          },
+          "payoutDueCount": {
+            "type": "integer"
+          },
+          "payoutPaidPaise": {
+            "type": "integer"
+          },
           "replacementDays": {
             "type": "integer",
             "nullable": true
@@ -18456,6 +18635,13 @@
           "contactEmail",
           "gstin",
           "payoutTerms",
+          "payoutKind",
+          "payoutBasisPoints",
+          "payoutFlatPaise",
+          "payoutDays",
+          "payoutDuePaise",
+          "payoutDueCount",
+          "payoutPaidPaise",
           "replacementDays",
           "agreement",
           "status",
@@ -18647,6 +18833,36 @@
             "type": "string",
             "nullable": true
           },
+          "payoutKind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ],
+            "nullable": true,
+            "example": "PERCENT_OF_CTC"
+          },
+          "payoutBasisPoints": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 833
+          },
+          "payoutFlatPaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 500000
+          },
+          "payoutDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 30
+          },
           "replacementDays": {
             "type": "integer",
             "nullable": true,
@@ -18707,6 +18923,36 @@
           "payoutTerms": {
             "type": "string",
             "nullable": true
+          },
+          "payoutKind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ],
+            "nullable": true,
+            "example": "PERCENT_OF_CTC"
+          },
+          "payoutBasisPoints": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 833
+          },
+          "payoutFlatPaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 500000
+          },
+          "payoutDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 30
           },
           "replacementDays": {
             "type": "integer",
@@ -19080,6 +19326,350 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "VendorPayoutVendor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "VendorPayoutCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "VendorPayoutResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/VendorPayoutVendor"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/VendorPayoutCandidate"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ]
+          },
+          "basisPoints": {
+            "type": "integer",
+            "nullable": true
+          },
+          "flatPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "ctcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "dueOn": {
+            "type": "string",
+            "example": "2026-12-03"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DUE",
+              "PAID",
+              "CANCELLED"
+            ]
+          },
+          "paidOn": {
+            "type": "string",
+            "nullable": true
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ],
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "tdsPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "vendorInvoiceNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "cancelledReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "vendor",
+          "candidate",
+          "joiningDate",
+          "kind",
+          "basisPoints",
+          "flatPaise",
+          "ctcPaise",
+          "amountPaise",
+          "dueOn",
+          "status",
+          "paidOn",
+          "method",
+          "reference",
+          "tdsPaise",
+          "vendorInvoiceNo",
+          "paidBy",
+          "cancelledReason",
+          "createdAt"
+        ]
+      },
+      "VendorPayoutTotals": {
+        "type": "object",
+        "properties": {
+          "dueCount": {
+            "type": "integer"
+          },
+          "duePaise": {
+            "type": "integer"
+          },
+          "paidCount": {
+            "type": "integer"
+          },
+          "paidPaise": {
+            "type": "integer"
+          },
+          "nextDueOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          }
+        },
+        "required": [
+          "dueCount",
+          "duePaise",
+          "paidCount",
+          "paidPaise",
+          "nextDueOn"
+        ]
+      },
+      "VendorPayoutPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorPayoutResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/VendorPayoutTotals"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
+        ]
+      },
+      "PortalPayoutResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "candidateName": {
+            "type": "string"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ]
+          },
+          "basisPoints": {
+            "type": "integer",
+            "nullable": true
+          },
+          "flatPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "dueOn": {
+            "type": "string",
+            "example": "2026-12-03"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DUE",
+              "PAID",
+              "CANCELLED"
+            ]
+          },
+          "paidOn": {
+            "type": "string",
+            "nullable": true
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ],
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "tdsPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "vendorInvoiceNo": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "candidateName",
+          "joiningDate",
+          "kind",
+          "basisPoints",
+          "flatPaise",
+          "amountPaise",
+          "dueOn",
+          "status",
+          "paidOn",
+          "method",
+          "reference",
+          "tdsPaise",
+          "vendorInvoiceNo"
+        ]
+      },
+      "PortalPayoutPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalPayoutResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/VendorPayoutTotals"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
         ]
       },
       "ReportColumn": {

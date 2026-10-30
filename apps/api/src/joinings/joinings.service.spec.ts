@@ -81,9 +81,13 @@ const JOINING = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const caller = (role: Role = 'MANAGER') => ({ id: ME, role });
 const D0 = new Date('2026-11-02T00:00:00.000Z');
 
-const joiningRow = (joiningDate = D0) => ({
+const joiningRow = (
+  joiningDate = D0,
+  annualCtcPaise: number | null = null,
+) => ({
   id: JOINING,
   joiningDate,
+  annualCtcPaise,
   submission: { id: SUBMISSION },
   createdBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-20T05:00:00.000Z'),
@@ -307,6 +311,40 @@ describe('JoiningsService.update', () => {
       ),
     ).rejects.toThrow(new BadRequestException(SAME_DATE));
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('enters the offered CTC on the same date and writes no log row (T-702)', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', annualCtcPaise: 60_000_000 }),
+    );
+    expect(tx.joining.updateMany).toHaveBeenCalledWith({
+      where: { id: JOINING, joiningDate: D0 },
+      data: { joiningDate: D0, annualCtcPaise: 60_000_000 },
+    });
+    expect(tx.joiningChange.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses the same date with the same CTC, and clears the CTC with null', async () => {
+    const { prisma, tx } = mock({ current: joiningRow(D0, 60_000_000) });
+    await expect(
+      service(prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02', annualCtcPaise: 60_000_000 }),
+      ),
+    ).rejects.toThrow(new BadRequestException(SAME_DATE));
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', annualCtcPaise: null }),
+    );
+    expect(tx.joining.updateMany.mock.calls[0]?.[0].data).toEqual({
+      joiningDate: D0,
+      annualCtcPaise: null,
+    });
   });
 
   it('moves the date, guarded by the date that was read, and logs who, from, to and why', async () => {

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
+import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useJoiningChanges, useMoveJoining, useScheduleJoining, type Joining } from "./queries";
 
 /** "Schedule joining" for a selected candidate (no `joining`), or move an existing joining date. */
@@ -20,7 +21,7 @@ export function JoiningSheet({ open, onOpenChange, joining }: { open: boolean; o
         <SheetHeader>
           <SheetTitle>{joining ? `Joining: ${joining.submission.candidate.name}` : "Schedule joining"}</SheetTitle>
           <SheetDescription>
-            {joining ? "Move the joining date. Every change is kept below." : "Only candidates at Selected can be given a joining date. Mark them Joined from the pipeline once they join."}
+            {joining ? "Move the joining date, or enter the offered CTC. Every date change is kept below." : "Only candidates at Selected can be given a joining date. Mark them Joined from the pipeline once they join."}
           </SheetDescription>
         </SheetHeader>
         {open && <JoiningForm joining={joining} onDone={() => onOpenChange(false)} />}
@@ -34,6 +35,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
   const move = useMoveJoining();
   const [submissionId, setSubmissionId] = useState("");
   const [pickError, setPickError] = useState<string | null>(null);
+  const [ctcError, setCtcError] = useState<string | null>(null);
   const mutation = joining ? move : schedule;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -42,9 +44,16 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const joiningDate = text("joiningDate");
     const note = text("note") || null;
+    // The offered CTC, in rupees on screen and paise to the API; empty = not known (T-702, D-100).
+    const annualCtcPaise = rupeeInputToPaise(text("annualCtc"));
+    if (annualCtcPaise === undefined) {
+      setCtcError("Enter the CTC in rupees, such as 6,00,000.");
+      return;
+    }
+    setCtcError(null);
     if (joining) {
       move.mutate(
-        { id: joining.id, body: { joiningDate, note } },
+        { id: joining.id, body: { joiningDate, note, annualCtcPaise } },
         {
           onSuccess: () => {
             toast.success("Joining date changed.");
@@ -59,7 +68,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
       return;
     }
     schedule.mutate(
-      { submissionId, joiningDate, note },
+      { submissionId, joiningDate, note, annualCtcPaise },
       {
         onSuccess: () => {
           toast.success("Joining scheduled.");
@@ -89,6 +98,23 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
         <Field id="joiningDate" label="Joining date" required>
           <Input id="joiningDate" name="joiningDate" type="date" required defaultValue={joining?.joiningDate ?? todayInIndia()} />
         </Field>
+        <Field
+          id="annualCtc"
+          name="annualCtcPaise"
+          label="Offered CTC (₹ a year)"
+          error={ctcError}
+          hint="Needed before the candidate can be marked Joined when their vendor is paid a percentage of CTC."
+        >
+          <Input
+            id="annualCtc"
+            name="annualCtc"
+            inputMode="decimal"
+            defaultValue={joining?.annualCtcPaise != null ? paiseToRupeeInput(joining.annualCtcPaise) : ""}
+            placeholder="600000"
+            autoComplete="off"
+            className="tabular"
+          />
+        </Field>
         <Field id="note" label={joining ? "Reason for the change" : "Note"}>
           <Input id="note" name="note" maxLength={500} autoComplete="off" />
         </Field>
@@ -100,7 +126,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
           Cancel
         </Button>
         <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Saving…" : joining ? "Save date" : "Schedule joining"}
+          {mutation.isPending ? "Saving…" : joining ? "Save changes" : "Schedule joining"}
         </Button>
       </SheetFooter>
     </Form>

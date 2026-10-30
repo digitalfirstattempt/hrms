@@ -30,6 +30,10 @@ export class JoiningResponse {
   @ApiProperty({ example: '2026-11-03' })
   joiningDate: string;
 
+  /** The offered annual CTC in integer paise; null until it is entered. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  annualCtcPaise: number | null;
+
   @ApiProperty({ type: JoiningSubmissionSummary })
   submission: JoiningSubmissionSummary;
 

@@ -19,3 +19,48 @@ export const VENDOR_WRITE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonl
 export function canWriteVendors(role: Role): boolean {
   return VENDOR_WRITE_ROLES.some((r) => r === role);
 }
+
+/**
+ * How a vendor is paid for a placement (T-702, D-100): a percentage of the candidate's offered
+ * annual CTC, or one flat amount. The API's Prisma enum `VendorPayoutKind` uses this list.
+ */
+export const VENDOR_PAYOUT_KINDS = ["PERCENT_OF_CTC", "FLAT"] as const;
+export type VendorPayoutKind = (typeof VENDOR_PAYOUT_KINDS)[number];
+
+export const VENDOR_PAYOUT_KIND_LABEL: Record<VendorPayoutKind, string> = {
+  PERCENT_OF_CTC: "Percent of CTC",
+  FLAT: "Flat amount",
+};
+
+/** Where one vendor payout stands (T-702, D-100). The API's Prisma enum `VendorPayoutStatus` uses this list. */
+export const VENDOR_PAYOUT_STATUSES = ["DUE", "PAID", "CANCELLED"] as const;
+export type VendorPayoutStatus = (typeof VENDOR_PAYOUT_STATUSES)[number];
+
+export const VENDOR_PAYOUT_STATUS_LABEL: Record<VendorPayoutStatus, string> = {
+  DUE: "Due",
+  PAID: "Paid",
+  CANCELLED: "Cancelled",
+};
+
+/** What a payout's audit row records (T-702, D-100). The API's Prisma enum `VendorPayoutEventKind` uses this list. */
+export const VENDOR_PAYOUT_EVENT_KINDS = ["CREATED", "PAID", "REVERSED", "CANCELLED"] as const;
+export type VendorPayoutEventKind = (typeof VENDOR_PAYOUT_EVENT_KINDS)[number];
+
+/** Most days after joining a payout can fall due (ten years, like the replacement period); the database CHECK holds the same bound. */
+export const MAX_PAYOUT_DAYS = 3650;
+
+/** A percent payout is at most the whole CTC: 10,000 basis points (100%). */
+export const MAX_PAYOUT_BASIS_POINTS = 10_000;
+
+/** Largest amount a payout, flat amount or offered CTC can be, in paise (the `Int` column limit, as invoices). */
+export const MAX_PAYOUT_PAISE = 2_147_483_647;
+
+/** Roles that read vendor payouts: the Owner and Accounts all of them, a Manager their own vendors' (D-100). */
+export const VENDOR_PAYOUT_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
+
+/** Roles that record, reverse and cancel vendor payouts (T-514, D-100): Owner and Accounts. */
+export const VENDOR_PAYOUT_WRITE_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
+
+export function canWriteVendorPayouts(role: Role): boolean {
+  return VENDOR_PAYOUT_WRITE_ROLES.some((r) => r === role);
+}

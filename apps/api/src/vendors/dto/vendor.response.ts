@@ -1,4 +1,10 @@
-import { VENDOR_STATUSES, type Page, type VendorStatus } from '@fa/shared';
+import {
+  VENDOR_PAYOUT_KINDS,
+  VENDOR_STATUSES,
+  type Page,
+  type VendorPayoutKind,
+  type VendorStatus,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 import {
@@ -59,8 +65,37 @@ export class VendorResponse {
   @ApiProperty({ type: String, nullable: true })
   gstin: string | null;
 
+  /** A free-text note about the payout; the computed terms are the four fields below. */
   @ApiProperty({ type: String, nullable: true })
   payoutTerms: string | null;
+
+  /** How the vendor is paid per placement (T-702, D-100); null = no terms agreed, so no payout is raised. */
+  @ApiProperty({ enum: VENDOR_PAYOUT_KINDS, nullable: true })
+  payoutKind: VendorPayoutKind | null;
+
+  /** The percentage of CTC in basis points (833 = 8.33%); set for `PERCENT_OF_CTC`. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  payoutBasisPoints: number | null;
+
+  /** The flat amount in paise; set for `FLAT`. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  payoutFlatPaise: number | null;
+
+  /** Days after the joining date that a payout falls due. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  payoutDays: number | null;
+
+  /** What is owed to this vendor: the sum of its `DUE` payouts, integer paise. */
+  @ApiProperty({ type: 'integer' })
+  payoutDuePaise: number;
+
+  /** How many payouts are `DUE`. */
+  @ApiProperty({ type: 'integer' })
+  payoutDueCount: number;
+
+  /** The sum of its `PAID` payouts, integer paise. */
+  @ApiProperty({ type: 'integer' })
+  payoutPaidPaise: number;
 
   /** Days after joining within which the vendor replaces a candidate who leaves; null = not agreed. */
   @ApiProperty({ type: 'integer', nullable: true })

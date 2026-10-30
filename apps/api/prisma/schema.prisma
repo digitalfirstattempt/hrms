@@ -51,6 +51,27 @@ enum VendorStatus {
   INACTIVE
 }
 
+/// Matches `VENDOR_PAYOUT_KINDS` in @fa/shared (T-702, D-100).
+enum VendorPayoutKind {
+  PERCENT_OF_CTC
+  FLAT
+}
+
+/// Matches `VENDOR_PAYOUT_STATUSES` in @fa/shared (T-702, D-100).
+enum VendorPayoutStatus {
+  DUE
+  PAID
+  CANCELLED
+}
+
+/// Matches `VENDOR_PAYOUT_EVENT_KINDS` in @fa/shared (T-702, D-100).
+enum VendorPayoutEventKind {
+  CREATED
+  PAID
+  REVERSED
+  CANCELLED
+}
+
 enum RequirementStatus {
   OPEN
   ON_HOLD
@@ -207,6 +228,8 @@ model User {
   leavePolicyChanges     LeavePolicyChange[]           @relation("LeavePolicyChangeBy")
   paymentsRecorded       Payment[]                     @relation("PaymentRecordedBy")
   paymentsReversed       PaymentReversal[]             @relation("PaymentReversedBy")
+  vendorPayoutsPaid      VendorPayout[]                @relation("VendorPayoutPaidBy")
+  vendorPayoutEvents     VendorPayoutEvent[]           @relation("VendorPayoutEventBy")
   ownedLeads             Lead[]                        @relation("LeadOwner")
   ownedVendors           Vendor[]                      @relation("VendorOwner")
   createdVendors         Vendor[]                      @relation("VendorCreatedBy")
@@ -747,18 +770,23 @@ model InterviewChange {
 
 /// Joining for a selected submission. Whether the candidate joined is the submission stage.
 model Joining {
-  id           String   @id @default(uuid())
-  submissionId String   @unique
-  joiningDate  DateTime @db.Date
-  createdById  String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default(uuid())
+  submissionId   String   @unique
+  joiningDate    DateTime @db.Date
+  /// The offered annual CTC in integer paise (T-702, D-100); null until known. A vendor paid a
+  /// percent of CTC needs it before the candidate can reach Joined. CHECK > 0 in the migration.
+  annualCtcPaise Int?
+  createdById    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  submission   Submission      @relation(fields: [submissionId], references: [id])
-  createdBy    User            @relation("JoiningCreatedBy", fields: [createdById], references: [id])
-  changes      JoiningChange[]
+  submission    Submission      @relation(fields: [submissionId], references: [id])
+  createdBy     User            @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+  changes       JoiningChange[]
   /// Invoice lines that bill this joining; at most one is in force (partial unique index, T-501).
-  invoiceLines InvoiceLine[]
+  invoiceLines  InvoiceLine[]
+  /// The vendor payouts raised on this joining; at most one is live (partial unique index, T-702).
+  vendorPayouts VendorPayout[]
 
   @@index([joiningDate])
   @@index([createdById])
@@ -1972,9 +2000,9 @@ model PaymentReversal {
 /// A partner agency that sends us candidates (T-307, D-040). Staff manage it; the agency itself
 /// signs in to the vendor portal through its own `VendorUser`, never as a `User` (T-701).
 model Vendor {
-  id                  String       @id @default(uuid())
+  id                  String            @id @default(uuid())
   /// Human code, shown as VEN-0001.
-  code                Int          @unique @default(autoincrement())
+  code                Int               @unique @default(autoincrement())
   /// Agency name.
   name                String
   city                String
@@ -1984,8 +2012,17 @@ model Vendor {
   contactEmail        String?
   /// GST number as given (15 characters); the API DTO checks the format.
   gstin               String?
-  /// Free text, e.g. "8.33% of CTC, 30 days after joining". Payouts are not tracked (a later task).
+  /// Free text note, e.g. "paid after the client's first invoice". Since T-702 (D-100) the terms
+  /// that are computed are the four `payout*` columns below; this stays a note.
   payoutTerms         String?
+  /// How the vendor is paid per placement (T-702, D-100). Null = no terms agreed: no payout is
+  /// raised. PERCENT_OF_CTC sets `payoutBasisPoints` (1 to 10000), FLAT sets `payoutFlatPaise` (> 0),
+  /// and either sets `payoutDays` (0 to 3650); CHECK vendors_payout_terms keeps them together.
+  payoutKind          VendorPayoutKind?
+  payoutBasisPoints   Int?
+  payoutFlatPaise     Int?
+  /// Days after the joining date that the payout falls due.
+  payoutDays          Int?
   /// Replacement period in days (T-704): how long after joining the vendor replaces a candidate who
   /// leaves. Null = not agreed. CHECK 0..3650 in the migration; shown, never computed.
   replacementDays     Int?
@@ -1996,14 +2033,14 @@ model Vendor {
   agreementMimeType   String?
   agreementSizeBytes  Int?
   agreementUploadedAt DateTime?
-  status              VendorStatus @default(ACTIVE)
+  status              VendorStatus      @default(ACTIVE)
   /// The staff member who manages this vendor: an active Manager or the Owner. Manager data scope
   /// filters on it, and the candidates this vendor submits are owned by them.
   ownerId             String
   createdById         String
   archivedAt          DateTime?
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   owner        User                @relation("VendorOwner", fields: [ownerId], references: [id])
   createdBy    User                @relation("VendorCreatedBy", fields: [createdById], references: [id])
@@ -2011,6 +2048,8 @@ model Vendor {
   candidates   Candidate[]
   /// Requirements shared with this vendor (T-705, D-051).
   requirements VendorRequirement[]
+  /// What this vendor is owed and has been paid, one row per placement (T-702, D-100).
+  payouts      VendorPayout[]
 
   @@index([ownerId])
   @@index([createdById])
@@ -2158,4 +2197,78 @@ model ShiftChange {
   @@index([userId, createdAt])
   @@index([changedById])
   @@map("shift_changes")
+}
+
+/// What a vendor is paid for one placement (T-702, D-100): one row per joining of a vendor's
+/// candidate, raised when the submission reaches Joined. It snapshots the vendor's terms and the
+/// joining's CTC, so a later edit of either never changes it, and carries the payment itself
+/// (T-514 records it): `DUE` becomes `PAID`, a reversal puts it back to `DUE`, and `CANCELLED`
+/// ends it (the candidate left Joined, or an early leaver). One live row per joining.
+model VendorPayout {
+  id              String             @id @default(uuid())
+  /// Human code, shown as VPY-0001.
+  code            Int                @unique @default(autoincrement())
+  vendorId        String
+  joiningId       String
+  /// The terms as they were when the row was raised.
+  kind            VendorPayoutKind
+  /// Set exactly when `kind` is PERCENT_OF_CTC (CHECK).
+  basisPoints     Int?
+  /// Set exactly when `kind` is FLAT (CHECK).
+  flatPaise       Int?
+  /// The joining's offered CTC at that time; required for a percent payout, null for a flat one with none.
+  ctcPaise        Int?
+  /// Integer paise, rounded half up (`payoutAmountPaise`). CHECK >= 0.
+  amountPaise     Int
+  /// Joining date + the vendor's payout days when the row was raised.
+  dueOn           DateTime           @db.Date
+  status          VendorPayoutStatus @default(DUE)
+  // The payment (T-514). All set when `status` is PAID, all null otherwise (CHECK).
+  paidOn          DateTime?          @db.Date
+  method          PaymentMethod?
+  reference       String?
+  /// TDS withheld from the payout, integer paise, 0 to `amountPaise` (CHECK).
+  tdsPaise        Int?
+  /// The vendor's own invoice number, optional.
+  vendorInvoiceNo String?
+  paidById        String?
+  /// Why it was cancelled; set exactly when `status` is CANCELLED (CHECK).
+  cancelledReason String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  vendor  Vendor              @relation(fields: [vendorId], references: [id])
+  joining Joining             @relation(fields: [joiningId], references: [id])
+  paidBy  User?               @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
+  events  VendorPayoutEvent[]
+
+  @@unique([joiningId], where: raw("\"status\" <> 'CANCELLED'"))
+  @@index([vendorId, status])
+  @@index([joiningId])
+  @@index([dueOn])
+  @@index([paidById])
+  @@map("vendor_payouts")
+}
+
+/// Audit log of a vendor payout (T-702, D-100): who created, paid, reversed or cancelled it, and
+/// from which status to which. Append only; nothing updates or deletes a row.
+model VendorPayoutEvent {
+  id         String                @id @default(uuid())
+  payoutId   String
+  kind       VendorPayoutEventKind
+  /// Null on the first row, when the payout is created.
+  fromStatus VendorPayoutStatus?
+  toStatus   VendorPayoutStatus
+  /// The cancel reason or a reversal reason.
+  note       String?
+  byId       String
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+
+  payout VendorPayout @relation(fields: [payoutId], references: [id])
+  by     User         @relation("VendorPayoutEventBy", fields: [byId], references: [id])
+
+  @@index([payoutId])
+  @@index([byId])
+  @@map("vendor_payout_events")
 }
