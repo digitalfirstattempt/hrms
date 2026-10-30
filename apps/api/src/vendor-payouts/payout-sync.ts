@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Stage } from '@fa/shared';
-import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import { fromDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
@@ -10,15 +10,6 @@ export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
 
 export const PAYOUT_CHANGED =
   'This vendor payout was just changed by someone else. Refresh and try again.';
-
-/**
- * A joining that counts as a placement: its submission is live, at Joined, and it has a joining row
- * (this is that row's side). TODO(T-432): swap this for the shared `JOINED_JOINING` builder from
- * `src/common/` once T-432 (D-095) is merged, and delete this function; nothing else here changes.
- */
-function joinedJoining(): Prisma.JoiningWhereInput {
-  return { submission: { AND: [LIVE_SUBMISSION, { stage: 'JOINED' }] } };
-}
 
 type StageMove = {
   submissionId: string;
@@ -57,7 +48,7 @@ async function raisePayout(
   move: StageMove,
 ): Promise<void> {
   const joining = await tx.joining.findFirst({
-    where: { AND: [{ submissionId: move.submissionId }, joinedJoining()] },
+    where: { AND: [{ submissionId: move.submissionId }, JOINED_JOINING] },
     select: {
       id: true,
       joiningDate: true,

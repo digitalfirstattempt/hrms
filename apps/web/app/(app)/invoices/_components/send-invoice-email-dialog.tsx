@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/api/errors";
-import { invoiceCode } from "@/lib/codes";
 import { useSendInvoiceEmail, type Invoice } from "./queries";
 
 /**
@@ -22,7 +21,7 @@ export function SendInvoiceEmailDialog({ invoice, onOpenChange }: { invoice: Inv
 
 function SendForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void }) {
   const send = useSendInvoiceEmail();
-  const code = invoiceCode(invoice.code);
+  const code = invoice.number;
 
   const onSend = () =>
     send.mutate(invoice.id, {

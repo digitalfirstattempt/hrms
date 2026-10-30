@@ -12,7 +12,7 @@ import type { InvoicesService } from './invoices.service.js';
 vi.mock('../mail/invoice-mail.js', () => ({
   invoiceMail: (_: unknown, contact: { email: string }) => ({
     to: contact.email,
-    subject: 'Invoice INV-0007 from First Attempt',
+    subject: 'Invoice FA/26-27/0007 from First Attempt',
     text: 'Hello',
     attachments: [],
   }),
@@ -34,7 +34,7 @@ const sentRow = {
   invoiceId: INVOICE,
   kind: 'INVOICE',
   toEmail: 'deepa@example.test',
-  subject: 'Invoice INV-0007 from First Attempt',
+  subject: 'Invoice FA/26-27/0007 from First Attempt',
   status: 'SENT',
   error: null,
   createdAt: new Date('2026-10-29T07:00:00Z'),
@@ -109,7 +109,7 @@ describe('InvoiceEmailsService.send', () => {
           invoiceId: INVOICE,
           kind: 'INVOICE',
           toEmail: 'deepa@example.test',
-          subject: 'Invoice INV-0007 from First Attempt',
+          subject: 'Invoice FA/26-27/0007 from First Attempt',
           sentById: ME,
           status: 'SENT',
           providerMessageId: '<id@relay>',

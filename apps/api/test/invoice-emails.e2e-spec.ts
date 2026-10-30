@@ -120,6 +120,7 @@ describe('Invoice emails (e2e)', () => {
       data: {
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: '27BBBBB1111B1Z5',
+        address: '7 Sample Lane, Pune, Maharashtra 411002',
         feePaise: 3_600_000,
         billingDays: 0,
         managerId: manager.id,
@@ -180,7 +181,7 @@ describe('Invoice emails (e2e)', () => {
     return {
       client,
       candidateName: candidate.name,
-      invoice: res.body as { id: string; code: number },
+      invoice: res.body as { id: string; code: number; number: string },
     };
   }
 
@@ -254,12 +255,11 @@ describe('Invoice emails (e2e)', () => {
     const res = await post(cookies.accounts, `/invoices/${invoice.id}/email`);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const row = res.body as InvoiceEmail;
-    const code = `INV-${String(invoice.code).padStart(4, '0')}`;
     expect(row).toMatchObject({
       invoiceId: invoice.id,
       kind: 'INVOICE',
       toEmail: 'billing@deepa-textiles.example.test',
-      subject: `Invoice ${code} from First Attempt`,
+      subject: `Invoice ${invoice.number} from First Attempt`,
       status: 'SENT',
       error: null,
       sentBy: { id: accounts.id, role: 'ACCOUNTS' },
@@ -281,7 +281,7 @@ describe('Invoice emails (e2e)', () => {
       to: [{ address: 'billing@deepa-textiles.example.test' }],
       replyTo: [{ address: 'help@example.test' }],
     });
-    expect(String(message.text)).toContain(code);
+    expect(String(message.text)).toContain(invoice.number);
     expect(JSON.stringify(message)).not.toContain(candidateName);
     const attachments = message.attachments as {
       filename: string;
@@ -290,7 +290,7 @@ describe('Invoice emails (e2e)', () => {
     }[];
     expect(attachments).toHaveLength(1);
     expect(attachments[0]).toMatchObject({
-      filename: `invoice-${code}.pdf`,
+      filename: `invoice-${invoice.number.replaceAll('/', '-')}.pdf`,
       contentType: 'application/pdf',
     });
     expect(

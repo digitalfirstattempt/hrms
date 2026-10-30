@@ -1,11 +1,7 @@
 import { sentenceDay } from '../common/date-only.js';
 import { formatInr } from '../common/pdf.js';
 import type { InvoiceResponse } from '../invoices/dto/invoice.response.js';
-import {
-  invoiceCode,
-  invoiceFileName,
-  invoicePdf,
-} from '../invoices/invoice-pdf.js';
+import { invoiceFileName, invoicePdf } from '../invoices/invoice-pdf.js';
 import type { MailMessage } from './mail.service.js';
 
 const COMPANY = 'First Attempt';
@@ -23,12 +19,12 @@ export function invoiceMail(
   invoice: InvoiceResponse,
   contact: { name: string; email: string },
 ): MailMessage {
-  const code = invoiceCode(invoice.code);
+  const { number } = invoice;
   const bytes = invoicePdf(invoice);
   const text = [
     `Hello ${oneLine(contact.name)},`,
     '',
-    `Please find attached invoice ${code} from ${COMPANY} for ${formatInr(invoice.totalPaise)}, due on ${sentenceDay(invoice.dueDate)}.`,
+    `Please find attached invoice ${number} from ${COMPANY} for ${formatInr(invoice.totalPaise)}, due on ${sentenceDay(invoice.dueDate)}.`,
     '',
     'If you have a question about it, reply to this email.',
     '',
@@ -37,7 +33,7 @@ export function invoiceMail(
   ].join('\n');
   return {
     to: contact.email,
-    subject: `Invoice ${code} from ${COMPANY}`,
+    subject: `Invoice ${number} from ${COMPANY}`,
     text,
     attachments: [
       {

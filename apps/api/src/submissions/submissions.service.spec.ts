@@ -71,6 +71,7 @@ describe('SubmissionsService', () => {
   let tx: {
     submission: { updateMany: ReturnType<typeof vi.fn> };
     submissionStageChange: { create: ReturnType<typeof vi.fn> };
+    joining: { findFirst: ReturnType<typeof vi.fn> };
   };
   let service: SubmissionsService;
 
@@ -78,6 +79,8 @@ describe('SubmissionsService', () => {
     tx = {
       submission: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       submissionStageChange: { create: vi.fn() },
+      // The vendor payout sync (T-702) looks for the joining of a candidate moved to Joined.
+      joining: { findFirst: vi.fn().mockResolvedValue(null) },
     };
     prisma = {
       submission: {
