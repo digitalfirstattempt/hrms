@@ -1,6 +1,10 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
-import { LEFT_JOINED_REASON, syncVendorPayout } from './payout-sync.js';
+import {
+  LEFT_JOINED_REASON,
+  moveDuePayout,
+  syncVendorPayout,
+} from './payout-sync.js';
 
 const joining = (over: { ctc?: number | null; vendor?: object | null }) => ({
   id: 'j-1',
@@ -184,5 +188,58 @@ describe('syncVendorPayout', () => {
     await syncVendorPayout(db, move('SELECTED', 'INTERVIEW_SCHEDULED'));
     expect(tx.joining.findFirst).not.toHaveBeenCalled();
     expect(tx.vendorPayout.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('moveDuePayout', () => {
+  const tx = {
+    vendorPayout: { findFirst: vi.fn(), updateMany: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn() },
+  };
+  const db = tx as unknown as Prisma.TransactionClient;
+  const move = {
+    joiningId: 'j-1',
+    from: '2026-11-03',
+    to: '2026-11-10',
+    userId: 'u-1',
+  };
+  const dueOn = new Date('2026-12-03T00:00:00.000Z');
+
+  beforeEach(() => vi.resetAllMocks());
+
+  it('does nothing when the joining has no payout still due', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue(null);
+    await moveDuePayout(db, move);
+    expect(tx.vendorPayout.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { joiningId: 'j-1', status: 'DUE' } }),
+    );
+    expect(tx.vendorPayout.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('moves the due day by as many days as the joining moved, and logs both days', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1', dueOn });
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    await moveDuePayout(db, move);
+    expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-1', status: 'DUE', dueOn },
+      data: { dueOn: new Date('2026-12-10T00:00:00.000Z') },
+    });
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kind: 'DUE_MOVED',
+          fromStatus: 'DUE',
+          toStatus: 'DUE',
+          note: 'The joining date moved, so the due day moved from 3 Dec 2026 to 10 Dec 2026.',
+        }),
+      }),
+    );
+  });
+
+  it('is a 409 with no audit row when the payout was paid or moved meanwhile', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1', dueOn });
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
+    await expect(moveDuePayout(db, move)).rejects.toThrow(ConflictException);
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
   });
 });

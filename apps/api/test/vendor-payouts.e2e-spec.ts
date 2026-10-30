@@ -37,6 +37,7 @@ type Payout = {
 // T-702 (D-100): vendor payout terms, the payout row raised when a vendor's candidate reaches
 // Joined, its snapshot, its cancellation, who reads it, and what the vendor portal shows.
 // T-514: marking a payout paid and reversing the payment, and the client invoice beside it.
+// T-764: the due day of a payout still due follows a moved joining date.
 describe('Vendor payouts (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -1123,6 +1124,105 @@ describe('Vendor payouts (e2e)', () => {
       // A placement not billed yet has none.
       const unbilled = await joinedPayout('invoice none');
       expect((await invoiceOf(c.boss, unbilled.vendorId)).invoice).toBeNull();
+    });
+  });
+
+  describe('a moved joining date (T-764)', () => {
+    const moveJoining = (joiningId: string, joiningDate: string, extra = {}) =>
+      patch(c.manager, `/joinings/${joiningId}`, { joiningDate, ...extra });
+    const dueMovedOf = (payoutId: string) =>
+      prisma.vendorPayoutEvent.findMany({
+        where: { payoutId, kind: 'DUE_MOVED' },
+        orderBy: { createdAt: 'asc' },
+      });
+
+    it('moves the due day of a due payout by the days it was raised under, and logs it', async () => {
+      const vendorId = await vendor('moves');
+      const p = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      const [raised] = await payoutsOf(p.joiningId);
+      expect(raised?.dueOn.toISOString().slice(0, 10)).toBe('2026-12-03');
+      // A later edit of the vendor's days does not change what the payout was raised under.
+      await patch(c.manager, `/vendors/${vendorId}`, {
+        payoutDays: 60,
+      }).expect(200);
+
+      await moveJoining(p.joiningId, '2026-11-10').expect(200);
+      let read = await list(c.boss, `&vendorId=${vendorId}`);
+      expect(read.items[0]).toMatchObject({
+        joiningDate: '2026-11-10',
+        dueOn: '2026-12-10',
+        status: 'DUE',
+        amountPaise: 4_998_000,
+      });
+      expect(read.totals.nextDueOn).toBe('2026-12-10');
+
+      // Earlier, across a month end: still 30 days after joining.
+      await moveJoining(p.joiningId, '2026-10-31').expect(200);
+      read = await list(c.boss, `&vendorId=${vendorId}`);
+      expect(read.items[0]?.dueOn).toBe('2026-11-30');
+
+      const events = await dueMovedOf(raised!.id);
+      expect(
+        events.map((e) => [e.fromStatus, e.toStatus, e.byId, e.note]),
+      ).toEqual([
+        [
+          'DUE',
+          'DUE',
+          manager.id,
+          'The joining date moved, so the due day moved from 3 Dec 2026 to 10 Dec 2026.',
+        ],
+        [
+          'DUE',
+          'DUE',
+          manager.id,
+          'The joining date moved, so the due day moved from 10 Dec 2026 to 30 Nov 2026.',
+        ],
+      ]);
+      // The joining's own log has the scheduling and the same two moves.
+      expect(
+        await prisma.joiningChange.count({ where: { joiningId: p.joiningId } }),
+      ).toBe(3);
+    });
+
+    it('leaves a paid payout and a cancelled one where they were, and a CTC-only edit moves nothing', async () => {
+      const vendorId = await vendor('moves not');
+      const today = indiaDay(new Date());
+      const paid = await placement(vendorId, {
+        ctc: 60_000_000,
+        joiningDate: addDays(today, -40),
+      });
+      await move(c.boss, paid.submissionId, 'JOINED').expect(200);
+      const [paidRow] = await payoutsOf(paid.joiningId);
+      await post(c.accounts, `/vendor-payouts/${paidRow!.id}/pay`, {
+        paidOn: today,
+        method: 'UPI',
+      }).expect(200);
+      await moveJoining(paid.joiningId, addDays(today, -30)).expect(200);
+      const [paidAfter] = await payoutsOf(paid.joiningId);
+      expect(paidAfter?.dueOn).toEqual(paidRow?.dueOn);
+      expect(await dueMovedOf(paidRow!.id)).toHaveLength(0);
+
+      const gone = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, gone.submissionId, 'JOINED').expect(200);
+      await move(c.boss, gone.submissionId, 'SELECTED').expect(200);
+      const [cancelled] = await payoutsOf(gone.joiningId);
+      await moveJoining(gone.joiningId, '2026-11-20').expect(200);
+      expect((await payoutsOf(gone.joiningId))[0]?.dueOn).toEqual(
+        cancelled?.dueOn,
+      );
+
+      const due = await placement(vendorId, { ctc: 60_000_000 });
+      await move(c.boss, due.submissionId, 'JOINED').expect(200);
+      const [dueRow] = await payoutsOf(due.joiningId);
+      await moveJoining(due.joiningId, '2026-11-03', {
+        annualCtcPaise: 70_000_000,
+      }).expect(200);
+      expect((await payoutsOf(due.joiningId))[0]).toMatchObject({
+        dueOn: dueRow?.dueOn,
+        ctcPaise: 60_000_000,
+      });
+      expect(await dueMovedOf(dueRow!.id)).toHaveLength(0);
     });
   });
 });

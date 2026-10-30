@@ -42,8 +42,11 @@ export const VENDOR_PAYOUT_STATUS_LABEL: Record<VendorPayoutStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
-/** What a payout's audit row records (T-702, D-100). The API's Prisma enum `VendorPayoutEventKind` uses this list. */
-export const VENDOR_PAYOUT_EVENT_KINDS = ["CREATED", "PAID", "REVERSED", "CANCELLED"] as const;
+/**
+ * What a payout's audit row records (T-702, D-100). `DUE_MOVED` (T-764): the due day of a `DUE` payout followed a
+ * moved joining date. The API's Prisma enum `VendorPayoutEventKind` uses this list.
+ */
+export const VENDOR_PAYOUT_EVENT_KINDS = ["CREATED", "PAID", "REVERSED", "CANCELLED", "DUE_MOVED"] as const;
 export type VendorPayoutEventKind = (typeof VENDOR_PAYOUT_EVENT_KINDS)[number];
 
 /** Most days after joining a payout can fall due (ten years, like the replacement period); the database CHECK holds the same bound. */

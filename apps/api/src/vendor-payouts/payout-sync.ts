@@ -1,7 +1,13 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Stage } from '@fa/shared';
 import { JOINED_JOINING } from '../common/joined-joining.js';
-import { fromDbDate } from '../common/date-only.js';
+import {
+  addDays,
+  daysBetween,
+  fromDbDate,
+  sentenceDay,
+  toDbDate,
+} from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
 
@@ -150,5 +156,52 @@ async function cancelDuePayout(
       note: LEFT_JOINED_REASON,
       byId: move.userId,
     },
+  });
+}
+
+type JoiningMove = {
+  joiningId: string;
+  /** The joining date before and after the move, `YYYY-MM-DD`. */
+  from: string;
+  to: string;
+  /** The person who moved the joining date; the audit row's `byId`. */
+  userId: string;
+};
+
+/**
+ * The vendor payout side of a moved joining date (T-764, D-100), called by `JoiningsService.update`
+ * in the move's own transaction. The payout of this joining that is still `DUE` keeps the days it
+ * was raised under: `dueOn` was set once to joining date + the vendor's `payoutDays`, so it moves by
+ * exactly as many days as the joining did (no snapshot of the days is needed). One DUE_MOVED event
+ * keeps the old and new due day. A paid or cancelled payout does not move. The guarded update
+ * (`status DUE` and the due day read) makes a payout paid or moved in the meantime a 409, which
+ * rolls the joining move back with it.
+ */
+export async function moveDuePayout(
+  tx: Prisma.TransactionClient,
+  move: JoiningMove,
+): Promise<void> {
+  const payout = await tx.vendorPayout.findFirst({
+    where: { joiningId: move.joiningId, status: 'DUE' },
+    select: { id: true, dueOn: true },
+  });
+  if (!payout) return;
+  const fromDue = fromDbDate(payout.dueOn);
+  const toDue = addDays(fromDue, daysBetween(move.from, move.to));
+  const { count } = await tx.vendorPayout.updateMany({
+    where: { id: payout.id, status: 'DUE', dueOn: payout.dueOn },
+    data: { dueOn: toDbDate(toDue) },
+  });
+  if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
+  await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId: payout.id,
+      kind: 'DUE_MOVED',
+      fromStatus: 'DUE',
+      toStatus: 'DUE',
+      note: `The joining date moved, so the due day moved from ${sentenceDay(fromDue)} to ${sentenceDay(toDue)}.`,
+      byId: move.userId,
+    },
+    select: { id: true },
   });
 }

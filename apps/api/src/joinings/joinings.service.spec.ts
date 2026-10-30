@@ -125,6 +125,13 @@ function mock(
         return {};
       }),
     },
+    // No vendor payout still due (T-764): `moveDuePayout` finds none and writes nothing.
+    vendorPayout: {
+      findFirst: vi.fn().mockImplementation(async () => {
+        order.push('due payout');
+        return null;
+      }),
+    },
   };
   const prisma = {
     submission: {
@@ -367,7 +374,7 @@ describe('JoiningsService.update', () => {
         note: 'Notice period',
       },
     });
-    expect(order).toEqual(['update joining', 'change log']);
+    expect(order).toEqual(['update joining', 'change log', 'due payout']);
   });
 
   it('writes a null note when none is given', async () => {
