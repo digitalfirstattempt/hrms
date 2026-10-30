@@ -75,7 +75,7 @@ function RunForm({ onCancel, onDone }: { onCancel: () => void; onDone: (month: s
           </Label>
           <Input id="payroll-week" type="date" required max={today} value={week} onChange={(event) => setWeek(event.target.value)} aria-describedby="payroll-week-hint" aria-invalid={week !== "" && !isMonday(week)} />
           <p id="payroll-week-hint" className="text-xs text-muted-foreground">
-            A Monday, not later than today. Weekly payslips are the weekly salary only: no earnings or deductions yet.
+            A Monday, not later than today. Monthly earnings and deductions are split across the Mondays of the month.
           </p>
         </div>
       ) : (

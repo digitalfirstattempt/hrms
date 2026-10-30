@@ -4,6 +4,7 @@ import {
   type EmployeeType,
   type Role,
 } from '@fa/shared';
+import { shareOfMonth, WHOLE_MONTH, type MonthShare } from './month-share.js';
 
 /** The fields of a deduction component that decide its amount (T-505, D-077). */
 export interface DeductionRule {
@@ -61,22 +62,26 @@ export interface DeductionResult<C> {
 }
 
 /**
- * Works out every component for one gross pay. `paidThisYear` is what each component (by id) already
+ * Works out every component for one month's gross pay. `paidThisYear` is what each component (by id) already
  * took from this person in the financial year, for the yearly ceiling; none given means nothing yet.
- * `earningsPaise` (D-083) is added to gross only for the negative-net test; every percentage stays of gross.
+ * `earningsPaise` (D-083) is added to the payslip's gross only for the negative-net test; every percentage stays of gross.
  * A component that comes to 0 writes no line.
+ * A weekly payslip (D-101) passes the monthly-equivalent gross (weekly salary x the Mondays of the month) and
+ * its `share`: each month's amount is split across the weeks before the yearly ceiling, and the payslip's
+ * own gross is that gross's share (the weekly salary).
  */
 export function computeDeductions<C extends DeductionRule & { id: string }>(
   components: readonly C[],
   grossPaise: number,
   paidThisYear: ReadonlyMap<string, number> = new Map(),
   earningsPaise = 0,
+  share: MonthShare = WHOLE_MONTH,
 ): DeductionResult<C> {
   const lines = components
     .map((component) => ({
       component,
       amountPaise: heldToYearlyCap(
-        deductionAmount(component, grossPaise),
+        shareOfMonth(deductionAmount(component, grossPaise), share),
         component.yearlyCapPaise,
         paidThisYear.get(component.id) ?? 0,
       ),
@@ -86,7 +91,7 @@ export function computeDeductions<C extends DeductionRule & { id: string }>(
   return {
     lines,
     totalPaise,
-    exceedsPay: totalPaise > grossPaise + earningsPaise,
+    exceedsPay: totalPaise > shareOfMonth(grossPaise, share) + earningsPaise,
   };
 }
 
@@ -127,7 +132,9 @@ export interface DeductionOverrideRule {
  * yearly ceiling stays the component's). Without an override the component applies when its role
  * and employee-type lists are empty or hold the person's. Order is kept.
  */
-export function componentsFor<C extends DeductionRule & DeductionApplicability & { id: string }>(
+export function componentsFor<
+  C extends DeductionRule & DeductionApplicability & { id: string },
+>(
   components: readonly C[],
   person: DeductionSubject,
   overrides: readonly DeductionOverrideRule[] = [],

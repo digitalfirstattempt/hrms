@@ -1,5 +1,6 @@
 import type { EmployerContributionKind } from '@fa/shared';
 import { deductionAmount } from './deductions.js';
+import { shareOfMonth, WHOLE_MONTH, type MonthShare } from './month-share.js';
 
 /** The fields of an employer contribution component that decide its amount (T-754, D-086). Same maths as an earning. */
 export interface EmployerContributionRule {
@@ -21,17 +22,22 @@ export interface EmployerContributionResult<C> {
 }
 
 /**
- * Works out every employer contribution component for one gross pay (D-086). A percentage is of gross (the
+ * Works out every employer contribution component for one month's gross pay (D-086). A percentage is of gross (the
  * salary), never of an earning; the amount is `deductionAmount`, the one place a percentage becomes money.
  * A component that comes to 0 writes no line. The result never touches net pay: the agency pays it.
+ * A weekly payslip passes the monthly-equivalent gross and its week's `share` of each amount (D-101).
  */
 export function computeEmployerContributions<
   C extends EmployerContributionRule,
->(components: readonly C[], grossPaise: number): EmployerContributionResult<C> {
+>(
+  components: readonly C[],
+  grossPaise: number,
+  share: MonthShare = WHOLE_MONTH,
+): EmployerContributionResult<C> {
   const lines = components
     .map((component) => ({
       component,
-      amountPaise: deductionAmount(component, grossPaise),
+      amountPaise: shareOfMonth(deductionAmount(component, grossPaise), share),
     }))
     .filter((line) => line.amountPaise > 0);
   return {

@@ -1,6 +1,6 @@
 import type { DayRules } from '../leave-policy/working-days.js';
 import {
-  unpaidHalfDaysInMonth,
+  unpaidHalfDaysIn,
   unpaidLeaveAmount,
   workingDaysIn,
 } from './unpaid-leave.js';
@@ -30,10 +30,10 @@ describe('workingDaysIn', () => {
   });
 });
 
-describe('unpaidHalfDaysInMonth', () => {
+describe('unpaidHalfDaysIn', () => {
   it('uses the stored half days for a request inside the month', () => {
     expect(
-      unpaidHalfDaysInMonth(
+      unpaidHalfDaysIn(
         [leave('2026-10-05', '2026-10-06', 4)],
         '2026-10-01',
         '2026-10-31',
@@ -44,7 +44,7 @@ describe('unpaidHalfDaysInMonth', () => {
 
   it('ignores a request outside the month', () => {
     expect(
-      unpaidHalfDaysInMonth(
+      unpaidHalfDaysIn(
         [leave('2026-09-10', '2026-09-11', 4)],
         '2026-10-01',
         '2026-10-31',
@@ -56,7 +56,7 @@ describe('unpaidHalfDaysInMonth', () => {
   it('recounts only the part in the month for a request that crosses the edge', () => {
     // 30 Sep (Wed) to 2 Oct (Fri): 1 and 2 Oct are in October.
     expect(
-      unpaidHalfDaysInMonth(
+      unpaidHalfDaysIn(
         [leave('2026-09-30', '2026-10-02', 6)],
         '2026-10-01',
         '2026-10-31',
@@ -68,7 +68,7 @@ describe('unpaidHalfDaysInMonth', () => {
   it('keeps a half day only at the request’s own end, not at the month edge', () => {
     // Half first day (30 Sep) is outside October; half last day (2 Oct) is inside it.
     expect(
-      unpaidHalfDaysInMonth(
+      unpaidHalfDaysIn(
         [
           leave('2026-09-30', '2026-10-02', 4, {
             startHalf: true,
@@ -86,28 +86,55 @@ describe('unpaidHalfDaysInMonth', () => {
     // Tue 29 Sep to Mon 5 Oct, Sunday off and the 20 Oct holiday: 29, 30 Sep and 1, 2, 3, 5 Oct count.
     const request = leave('2026-10-29', '2026-11-03', 8);
     // In October: 29, 30, 31 Oct (Thu, Fri, Sat) = 3 days.
-    expect(
-      unpaidHalfDaysInMonth([request], '2026-10-01', '2026-10-31', RULES),
-    ).toBe(6);
+    expect(unpaidHalfDaysIn([request], '2026-10-01', '2026-10-31', RULES)).toBe(
+      6,
+    );
     // The same request in November: 2 and 3 Nov (1 Nov is a Sunday) = 2 days.
-    expect(
-      unpaidHalfDaysInMonth([request], '2026-11-01', '2026-11-30', RULES),
-    ).toBe(4);
+    expect(unpaidHalfDaysIn([request], '2026-11-01', '2026-11-30', RULES)).toBe(
+      4,
+    );
   });
 
   it('keeps a half last day only in the month that holds it', () => {
     const request = leave('2026-10-30', '2026-11-02', 5, { endHalf: true });
+    expect(unpaidHalfDaysIn([request], '2026-10-01', '2026-10-31', RULES)).toBe(
+      4,
+    );
+    expect(unpaidHalfDaysIn([request], '2026-11-01', '2026-11-30', RULES)).toBe(
+      1,
+    );
+  });
+
+  it('counts a week with a holiday by its working days, recounting a request that crosses its edge (D-101)', () => {
+    // Week of Mon 19 Oct 2026: Tue 20 is a holiday and Sun 25 off, 5 working days.
+    expect(workingDaysIn('2026-10-19', '2026-10-25', RULES)).toBe(5);
+    // Fri 16 to Wed 21 Oct, stored as 8 half days (16, 17, 19, 21); in this week only 19 and 21 count.
+    const crossing = leave('2026-10-16', '2026-10-21', 8);
+    // Thu 22 Oct, half a day, inside the week: its stored half day.
+    const half = leave('2026-10-22', '2026-10-22', 1, { startHalf: true });
+    const halfDays = unpaidHalfDaysIn(
+      [crossing, half],
+      '2026-10-19',
+      '2026-10-25',
+      RULES,
+    );
+    expect(halfDays).toBe(5);
+    // 9,000.00 a week, 2.5 of 5 working days unpaid: 4,500.00.
+    expect(unpaidLeaveAmount(900_000, halfDays, 5)).toBe(450_000);
+    // The holiday itself is never a day off pay: leave on it alone takes nothing.
     expect(
-      unpaidHalfDaysInMonth([request], '2026-10-01', '2026-10-31', RULES),
-    ).toBe(4);
-    expect(
-      unpaidHalfDaysInMonth([request], '2026-11-01', '2026-11-30', RULES),
-    ).toBe(1);
+      unpaidHalfDaysIn(
+        [leave('2026-10-20', '2026-10-20', 0)],
+        '2026-10-19',
+        '2026-10-25',
+        RULES,
+      ),
+    ).toBe(0);
   });
 
   it('counts a request that spans the whole month as its working days, and ignores one after it', () => {
     expect(
-      unpaidHalfDaysInMonth(
+      unpaidHalfDaysIn(
         [leave('2026-09-15', '2026-11-15', 99)],
         '2026-10-01',
         '2026-10-31',
@@ -115,7 +142,7 @@ describe('unpaidHalfDaysInMonth', () => {
       ),
     ).toBe(52);
     expect(
-      unpaidHalfDaysInMonth(
+      unpaidHalfDaysIn(
         [leave('2026-11-02', '2026-11-03', 4)],
         '2026-10-01',
         '2026-10-31',
@@ -125,14 +152,12 @@ describe('unpaidHalfDaysInMonth', () => {
   });
 
   it('is zero for no requests', () => {
-    expect(unpaidHalfDaysInMonth([], '2026-10-01', '2026-10-31', RULES)).toBe(
-      0,
-    );
+    expect(unpaidHalfDaysIn([], '2026-10-01', '2026-10-31', RULES)).toBe(0);
   });
 
   it('adds several requests', () => {
     expect(
-      unpaidHalfDaysInMonth(
+      unpaidHalfDaysIn(
         [
           leave('2026-10-05', '2026-10-05', 2),
           leave('2026-10-08', '2026-10-08', 1, { startHalf: true }),
