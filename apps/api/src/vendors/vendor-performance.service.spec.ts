@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { STAGES } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { VendorPerformanceQuery } from './dto/vendor-performance.query.js';

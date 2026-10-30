@@ -585,6 +585,127 @@ describe('ClientsService queries and archive', () => {
   });
 });
 
+describe('ClientsService list, findOne, archive and history', () => {
+  const sampleClient = {
+    id: id(10),
+    code: 1,
+    name: 'Deepa Corp',
+    status: 'ACTIVE' as const,
+    manager: { id: id(5), name: 'Deepa' },
+    closingDate: new Date('2026-10-15T00:00:00.000Z'),
+    contacts: [],
+    archivedAt: null,
+    createdAt: new Date('2026-10-09T00:00:00.000Z'),
+  };
+
+  it('lists clients with filters and code search', async () => {
+    const prisma = {
+      $transaction: vi.fn().mockResolvedValue([[sampleClient], 1]),
+      client: {
+        findMany: vi.fn(),
+        count: vi.fn(),
+      },
+    } as unknown as PrismaService;
+
+    const s = new ClientsService(prisma);
+    const res = await s.list(BOSS, {
+      page: 1,
+      pageSize: 20,
+      sort: 'name',
+      status: 'ACTIVE',
+      managerId: id(5),
+      q: 'CLI-0001',
+    });
+
+    expect(res.total).toBe(1);
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]?.name).toBe('Deepa Corp');
+    expect(res.items[0]?.closingDate).toBe('2026-10-15');
+  });
+
+  it('findOne returns a client or throws 404', async () => {
+    const prisma = {
+      client: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce(sampleClient)
+          .mockResolvedValueOnce(null),
+      },
+    } as unknown as PrismaService;
+
+    const s = new ClientsService(prisma);
+    const found = await s.findOne(BOSS, id(10));
+    expect(found.id).toBe(id(10));
+
+    await expect(s.findOne(BOSS, id(99))).rejects.toThrow(NotFoundException);
+  });
+
+  it('archive sets archivedAt and returns the archived client', async () => {
+    const prisma = {
+      client: {
+        findFirst: vi.fn().mockResolvedValue({ id: id(10), managerId: id(5) }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          ...sampleClient,
+          archivedAt: new Date('2026-10-25T12:00:00.000Z'),
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const s = new ClientsService(prisma);
+    const archived = await s.archive(BOSS, id(10));
+    expect(archived.archivedAt).toBeTruthy();
+  });
+
+  it('archive throws 404 when client is already archived concurrently', async () => {
+    const prisma = {
+      client: {
+        findFirst: vi.fn().mockResolvedValue({ id: id(10), managerId: id(5) }),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    } as unknown as PrismaService;
+
+    const s = new ClientsService(prisma);
+    await expect(s.archive(BOSS, id(10))).rejects.toThrow(NotFoundException);
+  });
+
+  it('changes returns paginated changes or throws 404 for missing client', async () => {
+    const changeRow = {
+      id: id(30),
+      fromManager: null,
+      toManager: { id: id(5), name: 'Deepa' },
+      fromStatus: null,
+      toStatus: 'ACTIVE' as const,
+      changedBy: { id: BOSS.id, name: 'Boss' },
+      createdAt: new Date('2026-10-10T10:00:00.000Z'),
+    };
+
+    const prisma = {
+      client: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce({ id: id(10) })
+          .mockResolvedValueOnce(null),
+      },
+      clientChange: {
+        findMany: vi.fn(),
+        count: vi.fn(),
+      },
+      $transaction: vi.fn().mockResolvedValue([[changeRow], 1]),
+    } as unknown as PrismaService;
+
+    const s = new ClientsService(prisma);
+    const history = await s.changes(BOSS, id(10), { page: 1, pageSize: 10 });
+    expect(history.total).toBe(1);
+    expect(history.items[0]?.toStatus).toBe('ACTIVE');
+    expect(history.items[0]?.createdAt).toBe('2026-10-10T10:00:00.000Z');
+
+    await expect(
+      s.changes(BOSS, id(99), { page: 1, pageSize: 10 }),
+    ).rejects.toThrow(NotFoundException);
+  });
+});
+
 describe('ClientContactsService primary contact', () => {
   let updateMany: ReturnType<typeof vi.fn>;
   let contactCreate: ReturnType<typeof vi.fn>;

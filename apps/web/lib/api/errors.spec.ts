@@ -149,3 +149,20 @@ describe("isForbidden and isOutsideShift", () => {
     expect(errStringCode.code).toBe("TEST_CODE");
   });
 });
+
+describe("isOutsideShift", () => {
+  it("is true only when code is OUTSIDE_SHIFT", () => {
+    expect(isOutsideShift(new ApiError(403, ["Outside your shift."], "OUTSIDE_SHIFT"))).toBe(true);
+    expect(isOutsideShift(new ApiError(403, ["No."]))).toBe(false);
+    expect(isOutsideShift(new ApiError(403, ["Other code."], "OTHER_CODE"))).toBe(false);
+    expect(isOutsideShift(new Error("x"))).toBe(false);
+  });
+});
+
+describe("body parsing edge cases", () => {
+  it("ignores non-string code and null fields", async () => {
+    const error = await caught(unwrap(result(400, { error: { message: "Error", code: 1234, fields: null } })));
+    expect(error.code).toBeUndefined();
+    expect(error.fields).toEqual({});
+  });
+});
