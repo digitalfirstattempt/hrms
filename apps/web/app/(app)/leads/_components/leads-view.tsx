@@ -17,6 +17,7 @@ import { formatExperience } from "@/lib/experience";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
 import { AssignLeadSheet } from "./assign-lead-sheet";
 import { LeadDetailSheet } from "./lead-detail-sheet";
@@ -26,14 +27,6 @@ import { LeadStatusBadge } from "./lead-status-badge";
 import { useLeads, type Lead } from "./queries";
 
 const ALL = "all";
-
-/**
- * The row action column stays in view while the table scrolls sideways (T-052): in a narrow content
- * area Skills, Location and Added would push "Assign" off the right edge. The sticky cell needs a
- * solid background, so it repeats the row's hover (`muted` at 50% over `card`) and selected colours.
- */
-const STICKY_ACTION =
-  "sticky right-0 bg-card group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted";
 
 /**
  * Leads and sourcing inbox (T-306): people sourced from portals, referrals and walk-ins, waiting to

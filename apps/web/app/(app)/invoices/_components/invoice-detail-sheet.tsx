@@ -1,7 +1,7 @@
 "use client";
 
-import { INVOICE_EMAIL_KIND_LABEL, INVOICE_EMAIL_STATUS_LABEL, PAYMENT_METHOD_LABEL } from "@fa/shared";
-import { Ban, Download, Mail, Wallet } from "lucide-react";
+import { INVOICE_EMAIL_KIND_LABEL, INVOICE_EMAIL_STATUS_LABEL, PAYMENT_METHOD_LABEL, type InvoiceEmailKind } from "@fa/shared";
+import { Ban, BellRing, Download, Mail, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,10 +13,10 @@ import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { paymentCode } from "@/lib/codes";
 import { cn } from "@/lib/utils";
+import { InvoiceEmailDialog } from "@/components/patterns/invoice-email-dialog";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { SendInvoiceEmailDialog } from "./send-invoice-email-dialog";
 import { EMAILS_SHOWN, useDownloadInvoice, useInvoice, useInvoiceEmails, useInvoicePayments, type Invoice } from "./queries";
 
 /** One invoice: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
@@ -73,7 +73,7 @@ function InvoiceDetail({ id, canWrite, onVoid }: { id: string; canWrite: boolean
 
 function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite: boolean; onVoid: (invoice: Invoice) => void }) {
   const download = useDownloadInvoice();
-  const [emailing, setEmailing] = useState(false);
+  const [emailing, setEmailing] = useState<InvoiceEmailKind | null>(null);
   // Each half of the tax is shown at half the rate: CGST 9% and SGST 9% for an 18% invoice.
   const halfRate = invoice.gstRatePercent / 2;
   return (
@@ -179,9 +179,14 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
         </Button>
         {canWrite && invoice.status === "ISSUED" && (
           <>
-            <Button type="button" variant="outline" onClick={() => setEmailing(true)}>
+            <Button type="button" variant="outline" onClick={() => setEmailing("INVOICE")}>
               <Mail /> Send by email
             </Button>
+            {invoice.standing === "OVERDUE" && (
+              <Button type="button" variant="outline" onClick={() => setEmailing("REMINDER")}>
+                <BellRing /> Send reminder
+              </Button>
+            )}
             <Button type="button" variant="outline" onClick={() => onVoid(invoice)} disabled={invoice.settledPaise > 0} title={invoice.settledPaise > 0 ? "Reverse its payments first" : undefined}>
               <Ban /> Void invoice
             </Button>
@@ -195,7 +200,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           </>
         )}
       </SheetFooter>
-      <SendInvoiceEmailDialog invoice={emailing ? invoice : null} onOpenChange={setEmailing} />
+      <InvoiceEmailDialog invoice={emailing ? invoice : null} kind={emailing ?? "INVOICE"} onOpenChange={(open) => !open && setEmailing(null)} />
     </>
   );
 }

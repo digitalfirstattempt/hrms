@@ -95,15 +95,6 @@ export function useVoidInvoice() {
   });
 }
 
-/** Mails the invoice PDF to the client's primary contact (`POST /invoices/:id/email`); a refused or failed send is still a history row, so the history reloads either way. */
-export function useSendInvoiceEmail() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (invoiceId: string) => unwrap(api.POST("/invoices/{id}/email", { params: { path: { id: invoiceId } } })),
-    onSettled: (_data, _error, invoiceId) => queryClient.invalidateQueries({ queryKey: [INVOICES, "emails", invoiceId] }),
-  });
-}
-
 /** First Attempt's own GSTIN, state and invoice details (`GET /company-settings`); only the Owner and Accounts may read it. */
 export function useCompanySettings(enabled: boolean) {
   return useQuery({
