@@ -30,12 +30,12 @@ export function workingDaysIn(
 }
 
 /**
- * Half days of unpaid leave that fall in the month `first` to `last` (D-084). A request inside the
- * month counts its stored `halfDays`, so a later policy change leaves it alone (D-078). One that
- * crosses a month edge is counted again for its part in this month with today's rules: the half-day
- * ends only count when that end really is the request's own first or last day.
+ * Half days of unpaid leave that fall in the pay period `first` to `last`, a month (D-084) or a week
+ * (D-101). A request inside the period counts its stored `halfDays`, so a later policy change leaves it
+ * alone (D-078). One that crosses the period's edge is counted again for its part in this period with
+ * today's rules: the half-day ends only count when that end really is the request's own first or last day.
  */
-export function unpaidHalfDaysInMonth(
+export function unpaidHalfDaysIn(
   leaves: readonly UnpaidLeave[],
   first: string,
   last: string,
@@ -60,8 +60,8 @@ export function unpaidHalfDaysInMonth(
 
 /**
  * Pay taken off for unpaid leave (D-084): salary x unpaid half days / (2 x working days of the
- * month), rounded half-up to the paisa in integer maths, never above the salary. A month with no
- * working day takes nothing off (no day to be absent from).
+ * pay period, a month or a week, D-101), rounded half-up to the paisa in integer maths, never above
+ * the salary. A period with no working day takes nothing off (no day to be absent from).
  */
 export function unpaidLeaveAmount(
   salaryPaise: number,

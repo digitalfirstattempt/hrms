@@ -20,7 +20,6 @@ import {
   fromDbDate,
   indiaDay,
   monthEndOf,
-  monthStartOf,
   toDbDate,
 } from '../common/date-only.js';
 import { ownPayslipScope, payslipScope } from '../common/data-scope.js';
@@ -37,7 +36,7 @@ import { computeEarnings } from './earnings.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { weekdayOf } from '../leave-policy/working-days.js';
 import {
-  unpaidHalfDaysInMonth,
+  unpaidHalfDaysIn,
   unpaidLeaveAmount,
   workingDaysIn,
   type UnpaidLeave,
@@ -46,6 +45,7 @@ import {
   agencyCostPaise,
   computeEmployerContributions,
 } from './employer-contributions.js';
+import { weekShareOf, WHOLE_MONTH, type MonthShare } from './month-share.js';
 import type { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import type {
   PayrollCostReportResponse,
@@ -56,6 +56,19 @@ import type {
 } from './dto/payslip.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+/** The pay period one run writes payslips for: a month (D-027) or a week (D-093). */
+interface RunPeriod {
+  /** `YYYY-MM`: the month, or the month the week's Monday falls in. */
+  month: string;
+  /** The week's Monday, or null for a monthly run. */
+  weekStart: string | null;
+  /** First and last day, `YYYY-MM-DD`, both included. */
+  first: string;
+  last: string;
+  /** Which part of each month's component amount a payslip carries (D-101). */
+  share: MonthShare;
+}
 
 /**
  * Most people one payroll run reads at once. The agency has tens of staff; past this the run fails
@@ -387,12 +400,12 @@ export class PayrollService {
     tx: Prisma.TransactionClient,
     components: readonly { id: string; yearlyCapPaise: number | null }[],
     userIds: readonly string[],
-    month: string,
+    period: Pick<RunPeriod, 'month' | 'weekStart'>,
     before: ReadonlyMap<string, ReadonlyMap<string, number>>,
   ): Promise<void> {
     if (!components.some((c) => c.yearlyCapPaise !== null)) return;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('payroll_yearly_caps'))`;
-    const now = await this.paidThisYear(tx, components, userIds, month);
+    const now = await this.paidThisYear(tx, components, userIds, period);
     const key = (m: ReadonlyMap<string, ReadonlyMap<string, number>>) =>
       JSON.stringify(
         userIds.map((id) => [...(m.get(id) ?? new Map()).entries()].sort()),
@@ -406,14 +419,15 @@ export class PayrollService {
 
   /**
    * For the components with a yearly ceiling (D-079): per person, per component, what their other
-   * payslips of this financial year already took. A voided payslip doesn't count; the month being
-   * written has no payslip in force, so it is left out too. One grouped query, bounded by the run.
+   * payslips of this financial year already took, monthly and weekly alike (D-101). A voided payslip
+   * doesn't count; the period being written (the month's monthly payslip, or the week's) has no payslip
+   * in force, so it is left out too. One grouped query, bounded by the run.
    */
   private async paidThisYear(
     db: Pick<Prisma.TransactionClient, '$queryRaw'>,
     components: readonly { id: string; yearlyCapPaise: number | null }[],
     userIds: readonly string[],
-    month: string,
+    { month, weekStart }: Pick<RunPeriod, 'month' | 'weekStart'>,
   ): Promise<Map<string, Map<string, number>>> {
     const capped = components
       .filter((c) => c.yearlyCapPaise !== null)
@@ -429,7 +443,8 @@ export class PayrollService {
       JOIN payslips p ON p."id" = d."payslipId"
       WHERE p."archivedAt" IS NULL
         AND p."month" >= ${year.start}::date AND p."month" < ${year.end}::date
-        AND p."month" <> ${`${month}-01`}::date
+        AND NOT (p."month" = ${`${month}-01`}::date
+          AND p."weekStart" IS NOT DISTINCT FROM ${weekStart}::date)
         AND d."componentId" = ANY(${capped}::text[])
         AND p."userId" = ANY(${[...userIds]}::text[])
       GROUP BY p."userId", d."componentId"`;
@@ -469,7 +484,54 @@ export class PayrollService {
         "You can't run payroll for a month that hasn't started.",
       );
     }
-    const { first, last } = monthBounds(month);
+    const first = `${month}-01`;
+    return this.generate(caller, {
+      month,
+      weekStart: null,
+      first,
+      last: monthEndOf(first),
+      share: WHOLE_MONTH,
+    });
+  }
+
+  /**
+   * Writes a week's payslips (T-506, D-093): one for every active person paid weekly who joined by the
+   * week's Sunday (or has no joining date) and has a salary above zero, unless they already have one for
+   * that week. `week` is the week's Monday. The gross is their weekly salary now. Everything else is the
+   * monthly run's (D-101): each component is worked out on the monthly-equivalent pay (weekly salary x the
+   * Mondays of the month the week starts in) and split across those weeks, and unpaid leave takes the
+   * weekly salary / the week's working days off per day. Safe to repeat, and a voided payslip is written
+   * again and linked to its void, as in the monthly run.
+   */
+  async runWeekly(
+    caller: Caller,
+    week: string,
+    now: Date = new Date(),
+  ): Promise<PayrollRunResponse> {
+    if (weekdayOf(week) !== 1) {
+      throw new BadRequestException('A week starts on a Monday.');
+    }
+    if (week > indiaDay(now)) {
+      throw new BadRequestException(
+        "You can't run payroll for a week that hasn't started.",
+      );
+    }
+    return this.generate(caller, {
+      month: week.slice(0, 7),
+      weekStart: week,
+      first: week,
+      last: addDays(week, 6),
+      share: weekShareOf(week),
+    });
+  }
+
+  /** The monthly and the weekly run (D-027, D-093, D-101): one way to write a period's payslips. */
+  private async generate(
+    caller: Caller,
+    period: RunPeriod,
+  ): Promise<PayrollRunResponse> {
+    const { month, weekStart, share } = period;
+    const monthDate = toDbDate(`${month}-01`);
     const components = await this.prisma.deductionComponent.findMany({
       where: { archivedAt: null, active: true },
       select: {
@@ -516,8 +578,11 @@ export class PayrollService {
     const people = await this.prisma.user.findMany({
       where: {
         archivedAt: null,
-        paymentFrequency: 'MONTHLY',
-        OR: [{ joiningDate: null }, { joiningDate: { lte: last } }],
+        paymentFrequency: weekStart ? 'WEEKLY' : 'MONTHLY',
+        OR: [
+          { joiningDate: null },
+          { joiningDate: { lte: toDbDate(period.last) } },
+        ],
       },
       select: {
         id: true,
@@ -525,10 +590,12 @@ export class PayrollService {
         role: true,
         employeeType: true,
         salaryPaise: true,
-        // The month's payslips, voided ones too; at most one is in force (partial unique index).
+        // The period's payslips, voided ones too; at most one is in force (partial unique index).
         payslips: {
-          // A monthly payslip: a weekly one of the month (for someone who changed frequency) is not it.
-          where: { month: first, weekStart: null },
+          // A monthly payslip is not a weekly one of the month (for someone who changed frequency).
+          where: weekStart
+            ? { weekStart: toDbDate(weekStart) }
+            : { month: monthDate, weekStart: null },
           select: {
             archivedAt: true,
             voided: { select: { id: true, replacementId: true } },
@@ -550,19 +617,17 @@ export class PayrollService {
 
     const unpaidLeaves = await this.unpaidLeavesOf(
       people.map((p) => p.id),
-      first,
-      last,
+      toDbDate(period.first),
+      toDbDate(period.last),
     );
-    const monthFirst = `${month}-01`;
-    const monthLast = monthEndOf(monthFirst);
-    const rules = await this.leavePolicy.rules(monthFirst, monthLast);
-    const workingDays = workingDaysIn(monthFirst, monthLast, rules);
+    const rules = await this.leavePolicy.rules(period.first, period.last);
+    const workingDays = workingDaysIn(period.first, period.last, rules);
 
     const paidThisYear = await this.paidThisYear(
       this.prisma,
       components,
       people.map((p) => p.id),
-      month,
+      period,
     );
     // Live per-person exceptions (T-752, D-085), at most one per person and component.
     const overrides = await this.prisma.deductionOverride.findMany({
@@ -606,7 +671,7 @@ export class PayrollService {
         typeof computeEmployerContributions<(typeof employerComponents)[number]>
       >['lines']
     >();
-    /** Per person, the void of their month's payslip that nothing replaces yet. */
+    /** Per person, the void of their period's payslip that nothing replaces yet. */
     const openVoids = new Map<string, string>();
     for (const person of people) {
       if (person.payslips.some((slip) => slip.archivedAt === null)) {
@@ -617,11 +682,17 @@ export class PayrollService {
         missingSalary += 1;
         continue;
       }
-      const earnings = computeEarnings(earningComponents, person.salaryPaise);
-      const unpaidLeaveHalfDays = unpaidHalfDaysInMonth(
+      // Components are monthly amounts: worked out on a month's pay, then this payslip's share (D-101).
+      const monthGrossPaise = person.salaryPaise * share.weeks;
+      const earnings = computeEarnings(
+        earningComponents,
+        monthGrossPaise,
+        share,
+      );
+      const unpaidLeaveHalfDays = unpaidHalfDaysIn(
         unpaidLeaves.get(person.id) ?? [],
-        monthFirst,
-        monthLast,
+        period.first,
+        period.last,
         rules,
       );
       const unpaidLeavePaise = unpaidLeaveAmount(
@@ -631,9 +702,10 @@ export class PayrollService {
       );
       const deductions = computeDeductions(
         componentsFor(components, person, overridesByPerson.get(person.id)),
-        person.salaryPaise,
+        monthGrossPaise,
         paidThisYear.get(person.id),
         earnings.totalPaise - unpaidLeavePaise,
+        share,
       );
       if (deductions.exceedsPay) {
         negativeNet.push(person.name);
@@ -641,11 +713,13 @@ export class PayrollService {
       }
       const employer = computeEmployerContributions(
         employerComponents,
-        person.salaryPaise,
+        monthGrossPaise,
+        share,
       );
       data.push({
         userId: person.id,
-        month: first,
+        month: monthDate,
+        ...(weekStart && { weekStart: toDbDate(weekStart) }),
         grossPaise: person.salaryPaise,
         earningsPaise: earnings.totalPaise,
         unpaidLeaveHalfDays,
@@ -666,7 +740,7 @@ export class PayrollService {
     if (data.length === 0) {
       return {
         month,
-        weekStart: null,
+        weekStart,
         created: 0,
         alreadyGenerated,
         missingSalary,
@@ -680,7 +754,7 @@ export class PayrollService {
         tx,
         components,
         data.map((d) => d.userId),
-        month,
+        period,
         paidThisYear,
       );
       const rows = await tx.payslip.createManyAndReturn({
@@ -767,7 +841,7 @@ export class PayrollService {
     }
     return {
       month,
-      weekStart: null,
+      weekStart,
       created: created.length,
       alreadyGenerated,
       missingSalary,
@@ -779,129 +853,7 @@ export class PayrollService {
   }
 
   /**
-   * Writes a week's payslips (T-506, D-093): one for every active person paid weekly who joined by the
-   * week's Sunday (or has no joining date) and has a salary above zero, unless they already have one for
-   * that week. `week` is the week's Monday. The gross is their weekly salary now; a weekly payslip has no
-   * earnings, deductions, unpaid leave or employer contributions yet. Safe to repeat, and a voided payslip
-   * is written again and linked to its void, as in the monthly run.
-   */
-  async runWeekly(
-    caller: Caller,
-    week: string,
-    now: Date = new Date(),
-  ): Promise<PayrollRunResponse> {
-    if (weekdayOf(week) !== 1) {
-      throw new BadRequestException('A week starts on a Monday.');
-    }
-    if (week > indiaDay(now)) {
-      throw new BadRequestException(
-        "You can't run payroll for a week that hasn't started.",
-      );
-    }
-    const first = toDbDate(week);
-    const people = await this.prisma.user.findMany({
-      where: {
-        archivedAt: null,
-        paymentFrequency: 'WEEKLY',
-        OR: [
-          { joiningDate: null },
-          { joiningDate: { lte: toDbDate(addDays(week, 6)) } },
-        ],
-      },
-      select: {
-        id: true,
-        salaryPaise: true,
-        // The week's payslips, voided ones too; at most one is in force (partial unique index).
-        payslips: {
-          where: { weekStart: first },
-          select: {
-            archivedAt: true,
-            voided: { select: { id: true, replacementId: true } },
-          },
-        },
-      },
-      orderBy: { id: 'asc' },
-      take: PAYROLL_RUN_MAX + 1,
-    });
-    if (people.length > PAYROLL_RUN_MAX) {
-      this.logger.warn(
-        `Payroll run refused: more than ${PAYROLL_RUN_MAX} people (read ${people.length}).`,
-      );
-      throw new UnprocessableEntityException(
-        'Too many people to run payroll at once.',
-      );
-    }
-
-    let alreadyGenerated = 0;
-    let missingSalary = 0;
-    const data: Prisma.PayslipCreateManyInput[] = [];
-    const openVoids = new Map<string, string>();
-    for (const person of people) {
-      if (person.payslips.some((slip) => slip.archivedAt === null)) {
-        alreadyGenerated += 1;
-        continue;
-      }
-      if (!person.salaryPaise || person.salaryPaise <= 0) {
-        missingSalary += 1;
-        continue;
-      }
-      data.push({
-        userId: person.id,
-        month: toDbDate(monthStartOf(week)),
-        weekStart: first,
-        grossPaise: person.salaryPaise,
-        generatedById: caller.id,
-      });
-      const open = person.payslips.find(
-        (slip) => slip.voided !== null && slip.voided.replacementId === null,
-      )?.voided;
-      if (open) openVoids.set(person.id, open.id);
-    }
-    const answer = {
-      month: week.slice(0, 7),
-      weekStart: week,
-      missingSalary,
-      negativeNet: 0,
-      negativeNetPeople: [],
-    };
-    if (data.length === 0) {
-      return { ...answer, created: 0, alreadyGenerated, ...NO_COST };
-    }
-    const created = await this.prisma.$transaction(async (tx) => {
-      const rows = await tx.payslip.createManyAndReturn({
-        data,
-        skipDuplicates: true,
-        select: { id: true, userId: true },
-      });
-      for (const row of rows) {
-        const voidId = openVoids.get(row.userId);
-        if (voidId) {
-          await tx.payslipVoid.update({
-            where: { id: voidId },
-            data: { replacementId: row.id },
-          });
-        }
-      }
-      return rows;
-    });
-    // A payslip another run wrote in the meantime was skipped: it already exists.
-    alreadyGenerated += data.length - created.length;
-    const written = new Set(created.map((row) => row.userId));
-    const grossPaise = data
-      .filter((row) => written.has(row.userId))
-      .reduce((sum, row) => sum + row.grossPaise, 0);
-    return {
-      ...answer,
-      created: created.length,
-      alreadyGenerated,
-      ...NO_COST,
-      grossPaise,
-      agencyCostPaise: grossPaise,
-    };
-  }
-
-  /**
-   * Per person, their approved leave of an unpaid type that touches the month (D-084). Bounded: a
+   * Per person, their approved leave of an unpaid type that touches the period (D-084, D-101). Bounded: a
    * person has at most 31 requests in a month (one day each), so the cap is the run's size x 31.
    */
   private async unpaidLeavesOf(

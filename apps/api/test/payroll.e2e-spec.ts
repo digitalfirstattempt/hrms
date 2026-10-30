@@ -51,6 +51,17 @@ const WEEK_3 = '2002-01-21';
 const WEEK_FEB_DATE = new Date('2002-02-01T00:00:00.000Z');
 const WEEK_MAR_DATE = new Date('2002-03-01T00:00:00.000Z');
 const WEEK_AUG_DATE = new Date('2002-08-01T00:00:00.000Z');
+/** Weekly components (T-521, D-101): the five Mondays of March 2004, and a week of April 2004 for unpaid leave. */
+const COMPONENT_WEEKS = [
+  '2004-03-01',
+  '2004-03-08',
+  '2004-03-15',
+  '2004-03-22',
+  '2004-03-29',
+];
+const COMPONENT_MONTH_DATE = new Date('2004-03-01T00:00:00.000Z');
+const LEAVE_WEEK = '2004-04-05';
+const LEAVE_WEEK_MONTH_DATE = new Date('2004-04-01T00:00:00.000Z');
 
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
@@ -81,6 +92,8 @@ describe('Payroll (e2e)', () => {
           WEEK_FEB_DATE,
           WEEK_MAR_DATE,
           WEEK_AUG_DATE,
+          COMPONENT_MONTH_DATE,
+          LEAVE_WEEK_MONTH_DATE,
         ],
       },
       userId: { notIn: userIds },
@@ -1703,7 +1716,7 @@ describe('Payroll (e2e)', () => {
       );
     });
 
-    it('a weekly payslip carries no component, unpaid leave or employer line even when components exist', async () => {
+    it("a weekly payslip carries the month's components, a week's share of each (T-521, D-101)", async () => {
       await http()
         .post('/api/v1/deduction-components')
         .set('Cookie', await sessionFor(boss))
@@ -1733,14 +1746,17 @@ describe('Payroll (e2e)', () => {
             employerContributions: true,
           },
         });
+        // January 2002 has four Mondays: 12% of 4 x 8,000.00, split four ways, is 12% of the week.
         expect(slip).toMatchObject({
           grossPaise: 800_000,
-          deductionsPaise: 0,
+          deductionsPaise: 96_000,
           earningsPaise: 0,
           unpaidLeavePaise: 0,
           employerContributionsPaise: 0,
         });
-        expect(slip.deductions).toEqual([]);
+        expect(slip.deductions).toMatchObject([
+          { name: 'Provident fund', value: 1200, amountPaise: 96_000 },
+        ]);
         expect(slip.earnings).toEqual([]);
         expect(slip.employerContributions).toEqual([]);
       } finally {
@@ -1802,7 +1818,12 @@ describe('Payroll (e2e)', () => {
       for (const slip of mine) {
         expect(slip.month).toBe('2002-01');
         expect(slip.weekStart).toMatch(/^2002-01-\d{2}$/);
-        expect(slip.netPaise).toBe(slip.grossPaise);
+        expect(slip.netPaise).toBe(
+          slip.grossPaise +
+            slip.earningsPaise -
+            slip.unpaidLeavePaise -
+            slip.deductionsPaise,
+        );
       }
       const other = await http()
         .get('/api/v1/payslips')
@@ -2083,6 +2104,231 @@ describe('Payroll (e2e)', () => {
           where: { userId: weekly.id, weekStart: null },
         }),
       ).toBe(0);
+    });
+  });
+
+  describe('weekly components and unpaid leave (T-521, D-101)', () => {
+    const asJson = async (user: TestUser) => ({
+      Cookie: await sessionFor(user),
+      'X-Requested-With': 'fetch',
+    });
+    const create = async (path: string, body: object) => {
+      const res = await http()
+        .post(`/api/v1/${path}`)
+        .set(await asJson(boss))
+        .send(body);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body as { id: string };
+    };
+    const weeklyPerson = (role: 'ACCOUNTS' | 'RECRUITER' = 'RECRUITER') =>
+      createDeepa(role, manager.id, {
+        salaryPaise: 900_000,
+        joiningDate: toDbDate('2000-06-01'),
+        paymentFrequency: 'WEEKLY',
+      });
+    const slipOf = (userId: string, week: string) =>
+      prisma.payslip.findFirstOrThrow({
+        where: {
+          userId,
+          weekStart: new Date(`${week}T00:00:00.000Z`),
+          archivedAt: null,
+        },
+        select: {
+          id: true,
+          deductionsPaise: true,
+          deductions: { select: { name: true, amountPaise: true } },
+        },
+      });
+
+    // Components are global, so each test archives its own before the next payroll run anywhere.
+    afterEach(async () => {
+      const live = { createdById: { in: userIds }, archivedAt: null };
+      const archived = { archivedAt: new Date() };
+      await prisma.deductionOverride.updateMany({
+        where: live,
+        data: archived,
+      });
+      await prisma.deductionComponent.updateMany({
+        where: live,
+        data: archived,
+      });
+      await prisma.earningComponent.updateMany({ where: live, data: archived });
+      await prisma.employerContributionComponent.updateMany({
+        where: live,
+        data: archived,
+      });
+    });
+
+    it('a weekly payslip carries a percent, a flat and an exempted component, split across the Mondays of the month', async () => {
+      // March 2004 has five Mondays: a month's pay is 5 x 9,000.00 = 45,000.00.
+      const [a, exempt] = await Promise.all([
+        weeklyPerson('ACCOUNTS'),
+        weeklyPerson(),
+      ]);
+      const pf = await create('deduction-components', {
+        name: 'Provident fund',
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        sortOrder: 0,
+      });
+      await create('deduction-components', {
+        name: 'Professional tax',
+        kind: 'FLAT_PAISE',
+        value: 20_003,
+        sortOrder: 1,
+      });
+      await create('deduction-overrides', {
+        userId: exempt.id,
+        componentId: pf.id,
+        exempt: true,
+      });
+      await create('earning-components', {
+        name: 'Conveyance allowance',
+        kind: 'FLAT_PAISE',
+        value: 100_000,
+        sortOrder: 0,
+      });
+      await create('employer-contribution-components', {
+        name: 'Employer PF',
+        kind: 'PERCENT_OF_GROSS',
+        value: 1300,
+        sortOrder: 0,
+      });
+      for (const week of COMPONENT_WEEKS) {
+        const res = await run(accounts, { week });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      }
+
+      // Week one: PF 12% of 45,000.00 / 5 = 1,080.00 (12% of the week); tax 200.03 / 5 = 40.00.
+      const first = await slipOf(a.id, COMPONENT_WEEKS[0]);
+      const shown = await http()
+        .get(`/api/v1/payslips/${first.id}`)
+        .set('Cookie', await sessionFor(accounts))
+        .expect(200);
+      expect(shown.body).toMatchObject({
+        weekStart: COMPONENT_WEEKS[0],
+        grossPaise: 900_000,
+        earnings: [{ name: 'Conveyance allowance', amountPaise: 20_000 }],
+        earningsPaise: 20_000,
+        deductions: [
+          { name: 'Provident fund', value: 1200, amountPaise: 108_000 },
+          { name: 'Professional tax', amountPaise: 4_000 },
+        ],
+        deductionsPaise: 112_000,
+        employerContributions: [{ name: 'Employer PF', amountPaise: 117_000 }],
+        totalEarningsPaise: 920_000,
+        // Net = gross + earnings - deductions.
+        netPaise: 900_000 + 20_000 - 112_000,
+      });
+
+      // The tax's odd paise go to the last week, so the month's weeks add up to 200.03 exactly.
+      const taxes = await Promise.all(
+        COMPONENT_WEEKS.map(async (week) => {
+          const slip = await slipOf(a.id, week);
+          return slip.deductions.find((d) => d.name === 'Professional tax')!
+            .amountPaise;
+        }),
+      );
+      expect(taxes).toEqual([4_000, 4_000, 4_000, 4_000, 4_003]);
+
+      // The exempt person pays the tax only.
+      const theirs = await slipOf(exempt.id, COMPONENT_WEEKS[0]);
+      expect(theirs.deductions).toEqual([
+        { name: 'Professional tax', amountPaise: 4_000 },
+      ]);
+
+      // The person's own copy and the PDF show the same lines.
+      const mine = await http()
+        .get('/api/v1/my-payslips')
+        .query({ month: '2004-03', pageSize: 10 })
+        .set('Cookie', await sessionFor(a))
+        .expect(200);
+      expect(mine.body.total).toBe(COMPONENT_WEEKS.length);
+      const own = mine.body.items.find(
+        (i: { id: string }) => i.id === first.id,
+      );
+      expect(own).toMatchObject({
+        deductions: shown.body.deductions,
+        earnings: shown.body.earnings,
+        netPaise: shown.body.netPaise,
+      });
+      const pdf = await http()
+        .get(`/api/v1/payslips/${first.id}/pdf`)
+        .set('Cookie', await sessionFor(accounts))
+        .responseType('blob')
+        .expect(200);
+      const text = (pdf.body as Buffer).toString('latin1');
+      expect(text).toContain('(Payslip for the week of 1 Mar 2004)');
+      expect(text).toContain('(Provident fund)');
+      expect(text).toContain('(Professional tax)');
+      expect(text).toContain('(Conveyance allowance)');
+      expect(text).toContain('(INR 8,080.00)');
+    });
+
+    it('approved unpaid leave in the week takes the weekly salary / working days off per day', async () => {
+      const [withLeave, without, paidOnly] = await Promise.all([
+        weeklyPerson(),
+        weeklyPerson(),
+        weeklyPerson(),
+      ]);
+      const unpaid = await prisma.leaveType.create({
+        data: { name: `${UNPAID_PREFIX}${randomUUID()}`, paid: false },
+      });
+      const paid = await prisma.leaveType.create({
+        data: { name: `${UNPAID_PREFIX}${randomUUID()}`, paid: true },
+      });
+      const leave = (userId: string, leaveTypeId: string) =>
+        prisma.leaveRequest.create({
+          data: {
+            userId,
+            leaveTypeId,
+            status: 'APPROVED',
+            // Tue 6 and Wed 7 April 2004.
+            startDate: toDbDate('2004-04-06'),
+            endDate: toDbDate('2004-04-07'),
+            halfDays: 4,
+            reason: 'Away',
+          },
+        });
+      await leave(withLeave.id, unpaid.id);
+      await leave(paidOnly.id, paid.id);
+
+      const ran = await run(accounts, { week: LEAVE_WEEK });
+      expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+      const cookie = await sessionFor(accounts);
+      const read = async (userId: string) =>
+        (
+          await http()
+            .get(`/api/v1/payslips/${(await slipOf(userId, LEAVE_WEEK)).id}`)
+            .set('Cookie', cookie)
+            .expect(200)
+        ).body;
+      const a = await read(withLeave.id);
+      const b = await read(without.id);
+      // 9,000.00 over the week's 6 working days (Sunday off) is 1,500.00 a day, 3,000.00 for two.
+      // leave-policy.e2e-spec.ts moves the shared weekly offs to Saturday and Sunday while it runs
+      // (5 working days, 1,800.00 a day), so either answer is right.
+      const took = a.unpaidLeavePaise;
+      expect([300_000, 360_000]).toContain(took);
+      expect(a).toMatchObject({
+        grossPaise: 900_000,
+        unpaidLeaveDays: 2,
+        netPaise: 900_000 - took,
+      });
+      expect(b).toMatchObject({ unpaidLeaveDays: 0, netPaise: 900_000 });
+      expect((await read(paidOnly.id)).unpaidLeavePaise).toBe(0);
+
+      // The week after it holds none of that leave.
+      await run(accounts, { week: '2004-04-12' });
+      expect((await read(withLeave.id)).weekStart).toBe(LEAVE_WEEK);
+      const next = await prisma.payslip.findFirstOrThrow({
+        where: {
+          userId: withLeave.id,
+          weekStart: new Date('2004-04-12T00:00:00.000Z'),
+        },
+        select: { unpaidLeavePaise: true },
+      });
+      expect(next.unpaidLeavePaise).toBe(0);
     });
   });
 });

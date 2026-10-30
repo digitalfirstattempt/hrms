@@ -117,6 +117,53 @@ describe('computeDeductions', () => {
         .totalPaise,
     ).toBe(100_000);
   });
+
+  describe("a week's share (T-521, D-101)", () => {
+    // Week 1 of 4: a weekly salary of 9,000.00 is a month's pay of 36,000.00.
+    const WEEK_ONE = { index: 0, weeks: 4 };
+    const LAST_WEEK = { index: 3, weeks: 4 };
+
+    it("takes the week's share of each month's amount, before the yearly ceiling", () => {
+      const result = computeDeductions(
+        [percent(1_200), flat(20_003, 3_000)],
+        3_600_000,
+        new Map([['c', 1_000]]),
+        0,
+        WEEK_ONE,
+      );
+      // 12% of 36,000.00 / 4 = 1,080.00; 200.03 / 4 = 50.00, held to the 20.00 left of the year.
+      expect(result.lines.map((l) => l.amountPaise)).toEqual([108_000, 2_000]);
+    });
+
+    it('gives the last week the paise the split leaves over', () => {
+      expect(
+        computeDeductions([flat(20_003)], 3_600_000, new Map(), 0, LAST_WEEK)
+          .totalPaise,
+      ).toBe(5_003);
+    });
+
+    it("tests the week's deductions against the week's pay, not the month's", () => {
+      // 36,000.00 a month is 9,000.00 a week each way.
+      expect(
+        computeDeductions([flat(3_600_000)], 3_600_000, new Map(), 0, WEEK_ONE)
+          .exceedsPay,
+      ).toBe(false);
+      expect(
+        computeDeductions([flat(3_600_400)], 3_600_000, new Map(), 0, WEEK_ONE)
+          .exceedsPay,
+      ).toBe(true);
+      // The week's earnings count for that test too.
+      expect(
+        computeDeductions(
+          [flat(3_600_400)],
+          3_600_000,
+          new Map(),
+          100,
+          WEEK_ONE,
+        ).exceedsPay,
+      ).toBe(false);
+    });
+  });
 });
 
 describe('heldToYearlyCap (T-753, D-079)', () => {
