@@ -3,12 +3,23 @@ import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { EmployeeDocumentsController } from './employee-documents.controller.js';
 import { EmployeeDocumentsService } from './employee-documents.service.js';
+import { EmployeeIdentityController } from './employee-identity.controller.js';
+import { EmployeeIdentityService } from './employee-identity.service.js';
 import { EmployeesController } from './employees.controller.js';
 import { EmployeesService } from './employees.service.js';
 
 @Module({
   imports: [AppSettingsModule],
-  controllers: [EmployeesController, EmployeeDocumentsController],
-  providers: [EmployeesService, EmployeeDocumentsService, FileStorageService],
+  controllers: [
+    EmployeesController,
+    EmployeeDocumentsController,
+    EmployeeIdentityController,
+  ],
+  providers: [
+    EmployeesService,
+    EmployeeDocumentsService,
+    EmployeeIdentityService,
+    FileStorageService,
+  ],
 })
 export class EmployeesModule {}

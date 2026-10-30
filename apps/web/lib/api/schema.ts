@@ -292,6 +292,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/employees/{id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeeIdentityController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EmployeeIdentityController_update"];
+        trace?: never;
+    };
+    "/employees/{id}/identity/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeeIdentityController_reveal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/app": {
         parameters: {
             query?: never;
@@ -2723,6 +2755,33 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        EmployeeIdentityResponse: {
+            aadhaar: string | null;
+            pan: string | null;
+            bankAccount: string | null;
+            bankName: string | null;
+            ifsc: string | null;
+            accountHolderName: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        UpdateEmployeeIdentityDto: {
+            aadhaar?: string | null;
+            pan?: string | null;
+            bankAccount?: string | null;
+            bankName?: string | null;
+            ifsc?: string | null;
+            accountHolderName?: string | null;
+        };
+        RevealIdentityDto: {
+            /** @enum {string} */
+            field: "AADHAAR" | "PAN" | "BANK_ACCOUNT";
+        };
+        RevealedIdentityResponse: {
+            /** @enum {string} */
+            field: "AADHAAR" | "PAN" | "BANK_ACCOUNT";
+            value: string;
         };
         AppSettingUpdatedBy: {
             /** Format: uuid */
@@ -5856,6 +5915,127 @@ export interface operations {
                 content?: never;
             };
             /** @description No such person or document, or already archived. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeIdentityController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeIdentityResponse"];
+                };
+            };
+            /** @description Not your own, and not the Owner or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeIdentityController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmployeeIdentityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeIdentityResponse"];
+                };
+            };
+            /** @description A value is not in the right format. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Accounts, and never your own. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeIdentityController_reveal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevealIdentityDto"];
+            };
+        };
+        responses: {
+            /** @description The full value. The reveal is logged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedIdentityResponse"];
+                };
+            };
+            /** @description Not your own, and not the Owner or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such person, or nothing is stored for this field. */
             404: {
                 headers: {
                     [name: string]: unknown;

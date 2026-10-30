@@ -1,3 +1,4 @@
+import type { IdentitySecretField } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -125,5 +126,39 @@ export function useArchiveEmployeeDocument() {
     mutationFn: ({ employeeId, documentId }: { employeeId: string; documentId: string }) =>
       unwrap(api.POST("/employees/{id}/documents/{documentId}/archive", { params: { path: { id: employeeId, documentId } } })),
     onSuccess: (_done, { employeeId }) => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "documents", employeeId] }),
+  });
+}
+
+export type EmployeeIdentity = components["schemas"]["EmployeeIdentityResponse"];
+export type UpdateEmployeeIdentityBody = components["schemas"]["UpdateEmployeeIdentityDto"];
+
+/** A person's identity and bank details, masked (`GET /employees/:id/identity`, D-096). 403 for a role with no access. */
+export function useEmployeeIdentity(employeeId: string) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "identity", employeeId],
+    queryFn: () => unwrap(api.GET("/employees/{id}/identity", { params: { path: { id: employeeId } } })),
+  });
+}
+
+/** Sets or clears identity and bank fields (`PATCH /employees/:id/identity`, Owner and Accounts, never your own). */
+export function useUpdateEmployeeIdentity() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, body }: { employeeId: string; body: UpdateEmployeeIdentityBody }) =>
+      unwrap(api.PATCH("/employees/{id}/identity", { params: { path: { id: employeeId } }, body })),
+    onSuccess: (saved, { employeeId }) => queryClient.setQueryData([EMPLOYEES, "identity", employeeId], saved),
+  });
+}
+
+/**
+ * Asks for one secret value in plain text (`POST /employees/:id/identity/reveal`). The API logs every
+ * reveal. A mutation, not a query, with `gcTime: 0`: the value is never kept in the query cache, it
+ * only lives in the component that shows it.
+ */
+export function useRevealIdentity() {
+  return useMutation({
+    gcTime: 0,
+    mutationFn: ({ employeeId, field }: { employeeId: string; field: IdentitySecretField }) =>
+      unwrap(api.POST("/employees/{id}/identity/reveal", { params: { path: { id: employeeId } }, body: { field } })),
   });
 }

@@ -1,5 +1,7 @@
 import {
   CLIENT_FEE_MODELS,
+  IDENTITY_EVENT_KINDS,
+  IDENTITY_FIELDS,
   CLIENT_STATUSES,
   EMPLOYEE_TYPES,
   EXPENSE_CATEGORIES,
@@ -32,6 +34,8 @@ import {
 import {
   ClientFeeModel,
   ClientStatus,
+  EmployeeIdentityEventKind,
+  EmployeeIdentityField,
   EmployeeType,
   ExpenseCategory,
   ExpenseStatus,
@@ -68,6 +72,12 @@ describe('Prisma enums match @fa/shared', () => {
     ['Stage', Stage, STAGES],
     ['ClientStatus', ClientStatus, CLIENT_STATUSES],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
+    ['EmployeeIdentityField', EmployeeIdentityField, IDENTITY_FIELDS],
+    [
+      'EmployeeIdentityEventKind',
+      EmployeeIdentityEventKind,
+      IDENTITY_EVENT_KINDS,
+    ],
     ['RequirementStatus', RequirementStatus, REQUIREMENT_STATUSES],
     ['RequirementPriority', RequirementPriority, REQUIREMENT_PRIORITIES],
     [
