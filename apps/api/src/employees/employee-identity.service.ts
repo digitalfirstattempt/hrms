@@ -25,6 +25,7 @@ import {
   decryptField,
   encryptField,
   IdentityDecryptError,
+  keyIdOf,
   type KeyRing,
 } from './identity/identity-crypto.js';
 import { fieldKeyRing } from './identity/identity-keys.js';
@@ -98,6 +99,25 @@ type IdentityColumns = Partial<
 type IdentityRow = Prisma.EmployeeIdentityGetPayload<{
   select: typeof IDENTITY_SELECT;
 }>;
+
+/** Rows read per batch by `rotateKeys`. */
+const ROTATE_BATCH = 100;
+
+/**
+ * What `rotateKeys` did, by counts and key ids only (never a value). `rowsByKeyId` is, after the
+ * run, how many rows still hold at least one value written with each key id, the writing key's
+ * included. A value whose format has no key id counts in `failed` only.
+ */
+export type KeyRotationReport = {
+  writeKeyId: string;
+  /** Values re-encrypted with the writing key. */
+  rotated: number;
+  /** Rows changed by someone else during the run, left as they were; a second run picks them up. */
+  skipped: number;
+  /** Values that could not be decrypted (unknown key id, wrong key, tampered), left as they were. */
+  failed: number;
+  rowsByKeyId: Record<string, number>;
+};
 
 /**
  * Employee Aadhaar, PAN and bank account (T-407, D-096). The only code that imports the crypto
@@ -235,6 +255,101 @@ export class EmployeeIdentityService {
       });
       return { field, value };
     });
+  }
+
+  /**
+   * Re-encrypts every secret value not written with the writing key (`FIELD_ENCRYPTION_KEY_ID`),
+   * `batchSize` rows at a time in id order (D-096 rotation, T-763). Run by
+   * `pnpm --filter @fa/api identity:rotate`, never by a request.
+   *
+   * Idempotent: a value already on the writing key is not touched, so a second run rotates nothing.
+   * Each row is one `updateMany` guarded on its three ciphers as read, so a write that lands
+   * between the read and the update wins and the row counts as `skipped`. The row's `updatedAt` is
+   * kept and no event is written: the plain values do not change. A value that does not decrypt is
+   * left as it is, counted in `failed`, and logged by employee id and field only.
+   */
+  async rotateKeys(batchSize = ROTATE_BATCH): Promise<KeyRotationReport> {
+    const writeKeyId = this.ring.writeKeyId;
+    const report: KeyRotationReport = {
+      writeKeyId,
+      rotated: 0,
+      skipped: 0,
+      failed: 0,
+      rowsByKeyId: {},
+    };
+    let after: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.employeeIdentity.findMany({
+        where: after === undefined ? {} : { id: { gt: after } },
+        orderBy: { id: 'asc' },
+        take: batchSize,
+        select: {
+          id: true,
+          userId: true,
+          aadhaarCipher: true,
+          panCipher: true,
+          bankAccountCipher: true,
+          updatedAt: true,
+        },
+      });
+      for (const row of rows) {
+        const data: Partial<Record<CipherColumn, string>> = {};
+        const kept = new Set<string>();
+        for (const field of IDENTITY_SECRET_FIELDS) {
+          const column = CIPHER_COLUMN[field];
+          const stored = row[column];
+          if (stored === null) continue;
+          const keyId = keyIdOf(stored);
+          if (keyId === writeKeyId) {
+            kept.add(keyId);
+            continue;
+          }
+          try {
+            const rowAad = aad(column, row.userId);
+            data[column] = encryptField(
+              this.ring,
+              decryptField(this.ring, stored, rowAad),
+              rowAad,
+            );
+          } catch (error) {
+            if (!(error instanceof IdentityDecryptError)) throw error;
+            report.failed += 1;
+            if (keyId !== null) kept.add(keyId);
+            // Which value, never what it held.
+            this.logger.error(
+              `The ${field} value of employee ${row.userId} could not be decrypted; it was left as it is.`,
+            );
+          }
+        }
+        const columns = Object.keys(data) as CipherColumn[];
+        if (columns.length > 0) {
+          const { count } = await this.prisma.employeeIdentity.updateMany({
+            where: {
+              id: row.id,
+              aadhaarCipher: row.aadhaarCipher,
+              panCipher: row.panCipher,
+              bankAccountCipher: row.bankAccountCipher,
+            },
+            data: { ...data, updatedAt: row.updatedAt },
+          });
+          if (count === 1) {
+            report.rotated += columns.length;
+            kept.add(writeKeyId);
+          } else {
+            report.skipped += 1;
+            for (const column of columns) {
+              const keyId = keyIdOf(row[column] ?? '');
+              if (keyId !== null) kept.add(keyId);
+            }
+          }
+        }
+        for (const keyId of kept) {
+          report.rowsByKeyId[keyId] = (report.rowsByKeyId[keyId] ?? 0) + 1;
+        }
+      }
+      if (rows.length < batchSize) return report;
+      after = rows[rows.length - 1]?.id;
+    }
   }
 
   /**
