@@ -10,9 +10,10 @@ import {
   canWriteInvoices,
   findNavItem,
 } from "@fa/shared";
-import { Ban, Lock, Plus, Wallet } from "lucide-react";
+import { Ban, Lock, Mail, Plus, Wallet } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { InvoiceEmailDialog } from "@/components/patterns/invoice-email-dialog";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
@@ -31,8 +32,9 @@ import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
-import { useOwingInvoices, usePayableInvoice, usePayments, type Payment } from "./queries";
+import { useOwingInvoices, usePayableInvoice, usePayments, type OwingInvoice, type Payment } from "./queries";
 import { RecordPaymentSheet, type PayableInvoice } from "./record-payment-sheet";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
 
@@ -43,7 +45,8 @@ const OWING_STANDINGS = ["OPEN", "PART_PAID", "OVERDUE"] as const;
 /**
  * Payments (T-502, D-039): what clients paid, and what they still owe. Two tabs: Payments (every
  * payment received, with its cash and TDS totals) and Outstanding (invoices that still owe money, with
- * a Record button). The Owner and Accounts record and reverse; a Manager reads their own clients'.
+ * a Record button, and Remind on an overdue one, T-517). The Owner and Accounts record, reverse and
+ * remind; a Manager reads their own clients'.
  * Search, filters, tab and page live in the URL; `?record=<invoice id>` opens the form for that invoice.
  */
 export function PaymentsView() {
@@ -66,6 +69,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
 
   const [recording, setRecording] = useState<PayableInvoice | "pick" | null>(null);
   const [reversing, setReversing] = useState<Payment | null>(null);
+  const [reminding, setReminding] = useState<OwingInvoice | null>(null);
 
   // A link from an invoice (`?record=<id>`) opens the form for it once the invoice has loaded.
   const linked = usePayableInvoice(canWrite ? recordId : null);
@@ -99,10 +103,11 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
       {tab === "payments" ? (
         <PaymentsTab canWrite={canWrite} setParams={setParams} onReverse={setReversing} />
       ) : (
-        <OutstandingTab canWrite={canWrite} setParams={setParams} onRecord={(invoice) => setRecording(invoice)} />
+        <OutstandingTab canWrite={canWrite} setParams={setParams} onRecord={(invoice) => setRecording(invoice)} onRemind={setReminding} />
       )}
       <RecordPaymentSheet open={sheetOpen} onOpenChange={(open) => !open && closeSheet()} invoice={sheetInvoice} />
       <ReversePaymentDialog payment={reversing} onOpenChange={(open) => !open && setReversing(null)} />
+      <InvoiceEmailDialog invoice={reminding} kind="REMINDER" onOpenChange={(open) => !open && setReminding(null)} />
     </>
   );
 }
@@ -214,7 +219,17 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
   );
 }
 
-function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; setParams: SetParams; onRecord: (invoice: PayableInvoice) => void }) {
+function OutstandingTab({
+  canWrite,
+  setParams,
+  onRecord,
+  onRemind,
+}: {
+  canWrite: boolean;
+  setParams: SetParams;
+  onRecord: (invoice: PayableInvoice) => void;
+  onRemind: (invoice: OwingInvoice) => void;
+}) {
   const { searchParams, page } = useListParams();
   const q = searchParams.get("q") ?? "";
   const standing = OWING_STANDINGS.find((s) => s === searchParams.get("standing"));
@@ -263,7 +278,7 @@ function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; 
                 <TableHead className="text-overline text-right uppercase">Outstanding</TableHead>
                 <TableHead className="text-overline uppercase">Status</TableHead>
                 {canWrite && (
-                  <TableHead className="w-28">
+                  <TableHead className={cn("w-0", STICKY_ACTION)}>
                     <span className="sr-only">Actions</span>
                   </TableHead>
                 )}
@@ -271,7 +286,7 @@ function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; 
             </TableHeader>
             <TableBody>
               {data.items.map((invoice) => (
-                <TableRow key={invoice.id}>
+                <TableRow key={invoice.id} className="group">
                   <TableCell className="min-w-48 max-w-72">
                     <span className="block font-medium whitespace-normal">{invoice.client.name}</span>
                     <span className="block text-xs text-muted-foreground">
@@ -286,8 +301,13 @@ function OutstandingTab({ canWrite, setParams, onRecord }: { canWrite: boolean; 
                     <InvoiceStandingBadge standing={invoice.standing} />
                   </TableCell>
                   {canWrite && (
-                    <TableCell className="text-right">
-                      <Button variant="outline" size="sm" onClick={() => onRecord(invoice)} aria-label={`Record a payment for ${invoice.number}, ${invoice.client.name}`}>
+                    <TableCell className={cn("text-right whitespace-nowrap", STICKY_ACTION)}>
+                      {invoice.standing === "OVERDUE" && (
+                        <Button variant="ghost" size="sm" onClick={() => onRemind(invoice)} aria-label={`Send a reminder for ${invoice.number}, ${invoice.client.name}`}>
+                          <Mail /> Remind
+                        </Button>
+                      )}
+                      <Button variant="outline" size="sm" className="ml-1" onClick={() => onRecord(invoice)} aria-label={`Record a payment for ${invoice.number}, ${invoice.client.name}`}>
                         Record
                       </Button>
                     </TableCell>

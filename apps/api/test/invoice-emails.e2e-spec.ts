@@ -47,8 +47,8 @@ function randomPhone(): string {
   return `7${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
 
-// T-511 (D-099): mailing an invoice to the client's primary contact. No network: the transport
-// is nodemailer's jsonTransport, or one that refuses.
+// T-511 (D-099): mailing an invoice to the client's primary contact, and T-517 reminding them of an
+// overdue one. No network: the transport is nodemailer's jsonTransport, or one that refuses.
 describe('Invoice emails (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -219,6 +219,7 @@ describe('Invoice emails (e2e)', () => {
   afterAll(async () => {
     const mine = { clientId: { in: clientIds } };
     await prisma.invoiceEmail.deleteMany({ where: { invoice: mine } });
+    await prisma.payment.deleteMany({ where: { invoice: mine } });
     await prisma.invoiceVoid.deleteMany({ where: { invoice: mine } });
     await prisma.invoiceLine.deleteMany({ where: { invoice: mine } });
     await prisma.invoice.deleteMany({ where: mine });
@@ -466,5 +467,205 @@ describe('Invoice emails (e2e)', () => {
         query,
       ).toBe(400);
     }
+  });
+  describe('reminders (T-517)', () => {
+    /**
+     * An invoice due yesterday, so overdue today. The dates are moved in the database rather than
+     * raised backdated, which would clash with other files' invoices of this financial year.
+     */
+    async function makeOverdue(contact?: Parameters<typeof makeInvoice>[0]) {
+      const made = await makeInvoice(contact);
+      await prisma.invoice.update({
+        where: { id: made.invoice.id },
+        data: {
+          invoiceDate: toDbDate(addDays(TODAY, -30)),
+          dueDate: toDbDate(addDays(TODAY, -1)),
+        },
+      });
+      return made;
+    }
+    const remind = (cookie: string, id: string) =>
+      post(cookie, `/invoices/${id}/remind`);
+
+    it('sends a reminder for an overdue invoice and logs who sent it and when', async () => {
+      const { invoice, candidateName } = await makeOverdue();
+      // Part paid and overdue: the reminder names what is still owed.
+      await post(cookies.accounts, '/payments', {
+        invoiceId: invoice.id,
+        amountPaise: 1_000_000,
+        receivedOn: TODAY,
+        method: 'BANK_TRANSFER',
+      }).expect(201);
+      const before = transports.length;
+      const started = Date.now();
+      const res = await remind(cookies.accounts, invoice.id);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const row = res.body as InvoiceEmail;
+      expect(row).toMatchObject({
+        invoiceId: invoice.id,
+        kind: 'REMINDER',
+        toEmail: 'billing@deepa-textiles.example.test',
+        subject: `Reminder: invoice ${invoice.number} from First Attempt is overdue`,
+        status: 'SENT',
+        error: null,
+        sentBy: { id: accounts.id, name: accounts.name, role: 'ACCOUNTS' },
+      });
+      const at = Date.parse(row.createdAt);
+      expect(at).toBeGreaterThanOrEqual(started - 1000);
+      expect(at).toBeLessThanOrEqual(Date.now() + 1000);
+
+      expect(transports).toHaveLength(before + 1);
+      const message = transports.at(-1)!.sent[0]!;
+      expect(message).toMatchObject({
+        subject: row.subject,
+        to: [{ address: 'billing@deepa-textiles.example.test' }],
+      });
+      // Total 42,480.00 (36,000 + 18% GST), 10,000.00 paid.
+      expect(String(message.text)).toContain('INR 32,480.00 of INR 42,480.00');
+      expect(JSON.stringify(message)).not.toContain(candidateName);
+      expect(
+        (message.attachments as { contentType: string }[]).map(
+          (a) => a.contentType,
+        ),
+      ).toEqual(['application/pdf']);
+
+      const list = await history(cookies.boss, invoice.id).expect(200);
+      expect(list.body.items).toEqual([row]);
+    });
+
+    it('refuses a second reminder inside the gap (default 3 days) and allows it after', async () => {
+      const { invoice } = await makeOverdue();
+      const first = await remind(cookies.accounts, invoice.id);
+      expect(first.status).toBe(200);
+      const before = transports.length;
+      const again = await remind(cookies.boss, invoice.id);
+      expect(again.status).toBe(409);
+      expect(again.body.message).toMatch(
+        new RegExp(
+          `^A reminder for ${invoice.number.replaceAll('/', '\\/')} went on .+\\. The next one can go on .+\\.$`,
+        ),
+      );
+      expect(transports).toHaveLength(before);
+
+      // Three days later (the first reminder moved back), the next one goes.
+      await prisma.invoiceEmail.update({
+        where: { id: (first.body as InvoiceEmail).id },
+        data: { createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) },
+      });
+      const later = await remind(cookies.boss, invoice.id);
+      expect(later.status, JSON.stringify(later.body)).toBe(200);
+      expect((later.body as InvoiceEmail).sentBy.id).toBe(boss.id);
+      expect(
+        (await history(cookies.accounts, invoice.id).expect(200)).body.total,
+      ).toBe(2);
+    });
+
+    it('lets only one of two reminders sent at once through', async () => {
+      const { invoice } = await makeOverdue();
+      const results = await Promise.all([
+        remind(cookies.accounts, invoice.id),
+        remind(cookies.boss, invoice.id),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const rows = await prisma.invoiceEmail.count({
+        where: { invoiceId: invoice.id, kind: 'REMINDER' },
+      });
+      expect(rows).toBe(1);
+    });
+
+    it('does not count a failed attempt against the gap', async () => {
+      const { invoice } = await makeOverdue();
+      relayRefuses = true;
+      expect((await remind(cookies.accounts, invoice.id)).status).toBe(502);
+      relayRefuses = false;
+      const res = await remind(cookies.accounts, invoice.id);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const list = await history(cookies.accounts, invoice.id).expect(200);
+      expect(
+        (list.body.items as InvoiceEmail[]).map((i) => [i.kind, i.status]),
+      ).toEqual([
+        ['REMINDER', 'SENT'],
+        ['REMINDER', 'FAILED'],
+      ]);
+    });
+
+    it('does not count an invoice mail against the gap', async () => {
+      const { invoice } = await makeOverdue();
+      await post(cookies.accounts, `/invoices/${invoice.id}/email`).expect(200);
+      expect((await remind(cookies.accounts, invoice.id)).status).toBe(200);
+    });
+
+    it('refuses an invoice that is not overdue, a paid one and a void one (409), logging nothing', async () => {
+      const open = await makeInvoice();
+      const res = await remind(cookies.accounts, open.invoice.id);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(
+        `Only an overdue invoice gets a reminder; ${open.invoice.number} is open.`,
+      );
+
+      const paid = await makeOverdue();
+      await post(cookies.accounts, '/payments', {
+        invoiceId: paid.invoice.id,
+        amountPaise: 4_248_000,
+        receivedOn: TODAY,
+        method: 'BANK_TRANSFER',
+      }).expect(201);
+      const paidRes = await remind(cookies.accounts, paid.invoice.id);
+      expect(paidRes.status).toBe(409);
+      expect(paidRes.body.message).toBe(
+        `Only an overdue invoice gets a reminder; ${paid.invoice.number} is paid.`,
+      );
+
+      const voided = await makeOverdue();
+      await post(cookies.accounts, `/invoices/${voided.invoice.id}/void`, {
+        reason: 'Wrong client',
+      }).expect(200);
+      const voidRes = await remind(cookies.accounts, voided.invoice.id);
+      expect(voidRes.status).toBe(409);
+      expect(voidRes.body.message).toBe('A void invoice cannot be emailed.');
+
+      for (const id of [open, paid, voided].map((m) => m.invoice.id)) {
+        expect(
+          (await history(cookies.accounts, id).expect(200)).body.total,
+        ).toBe(0);
+      }
+    });
+
+    it('is 400 naming the client without a primary contact, and 409 while email is not set up', async () => {
+      const { invoice, client } = await makeOverdue(null);
+      const res = await remind(cookies.accounts, invoice.id);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        `${client.name} has no primary contact with a valid email address. Add one on the client first.`,
+      );
+
+      const other = await makeOverdue();
+      process.env.SMTP_HOST = '';
+      const off = await remind(cookies.accounts, other.invoice.id);
+      expect(off.status).toBe(409);
+      expect(off.body.message).toBe('Email is not set up.');
+      expect(
+        (await history(cookies.accounts, other.invoice.id).expect(200)).body
+          .total,
+      ).toBe(0);
+    });
+
+    it('answers Manager, Team Lead and Recruiter with 403, an unknown invoice with 404, a bad id with 400', async () => {
+      const { invoice } = await makeOverdue();
+      for (const role of ['manager', 'tl', 'recruiter'] as const) {
+        expect((await remind(cookies[role], invoice.id)).status, role).toBe(
+          403,
+        );
+      }
+      expect((await remind(cookies.accounts, randomUUID())).status).toBe(404);
+      expect((await remind(cookies.accounts, 'not-an-id')).status).toBe(400);
+      await http()
+        .post(`/api/v1/invoices/${invoice.id}/remind`)
+        .set('Cookie', cookies.accounts)
+        .expect(403);
+      expect(
+        (await history(cookies.accounts, invoice.id).expect(200)).body.total,
+      ).toBe(0);
+    });
   });
 });

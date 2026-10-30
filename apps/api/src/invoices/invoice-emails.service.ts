@@ -7,18 +7,27 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
+import { INVOICE_STANDING_LABEL } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceScope } from '../common/data-scope.js';
+import { addDays, indiaDay, sentenceDay } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { invoiceMail } from '../mail/invoice-mail.js';
-import { MailSendError, MailService } from '../mail/mail.service.js';
+import { invoiceMail, reminderMail } from '../mail/invoice-mail.js';
+import {
+  MAIL_TIMEOUT_MS,
+  MailSendError,
+  MailService,
+  type MailMessage,
+} from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   InvoiceEmailPage,
   InvoiceEmailResponse,
 } from './dto/invoice-email.response.js';
+import type { InvoiceResponse } from './dto/invoice.response.js';
 import type { ListInvoiceEmailsQuery } from './dto/list-invoice-emails.query.js';
 import { InvoicesService } from './invoices.service.js';
 
@@ -43,13 +52,31 @@ const SELECT = {
 
 type Row = Prisma.InvoiceEmailGetPayload<{ select: typeof SELECT }>;
 
+type Db = Prisma.TransactionClient;
+
+/** The log fields an attempt has before the relay answers. */
+type Attempt = Pick<
+  Prisma.InvoiceEmailUncheckedCreateInput,
+  'invoiceId' | 'kind' | 'toEmail' | 'subject' | 'sentById'
+>;
+
+/**
+ * A reminder holds its lock while the relay answers, so the transaction outlives the mail timeout
+ * (Prisma's default is 5 s).
+ */
+const REMINDER_TRANSACTION = {
+  timeout: MAIL_TIMEOUT_MS + 10_000,
+  maxWait: 10_000,
+} as const;
+
 function toResponse(row: Row): InvoiceEmailResponse {
   return { ...row, createdAt: row.createdAt.toISOString() };
 }
 
 /**
- * Mailing an invoice to its client (T-511, D-099): the invoice PDF goes to the client's primary
- * contact through `MailService`, and every attempt, sent or failed, is a row in `invoice_emails`.
+ * Mailing an invoice to its client (T-511, D-099) and reminding them of it once overdue (T-517): the
+ * invoice PDF goes to the client's primary contact through `MailService`, and every attempt, sent or
+ * failed, is a row in `invoice_emails` (`kind` INVOICE or REMINDER).
  * Reading and sending follow the invoice's scope (`invoiceScope`); the controller limits both to
  * `INVOICE_WRITE_ROLES`. A mail failure never changes the invoice.
  */
@@ -61,6 +88,7 @@ export class InvoiceEmailsService {
     private readonly prisma: PrismaService,
     private readonly invoices: InvoicesService,
     private readonly mail: MailService,
+    private readonly settings: AppSettingsService,
   ) {}
 
   /** The invoice's mail attempts, latest first. 404 when the invoice is out of the caller's scope. */
@@ -96,6 +124,68 @@ export class InvoiceEmailsService {
   async send(caller: Caller, invoiceId: string): Promise<InvoiceEmailResponse> {
     const invoice = await this.invoices.findOne(caller, invoiceId);
     if (invoice.status !== 'ISSUED') throw new ConflictException(VOID);
+    const contact = await this.recipient(invoice);
+    const message = invoiceMail(invoice, contact);
+    const row = await this.attempt(
+      this.prisma,
+      this.attemptOf(caller, invoice, 'INVOICE', message),
+      message,
+    );
+    if (!row) throw new BadGatewayException(FAILED);
+    return toResponse(row);
+  }
+
+  /**
+   * Reminds the client's primary contact of an overdue invoice (T-517, D-099), with the PDF again.
+   * The rules of `send`, plus: 409 unless the invoice is overdue, and 409 while the last SENT
+   * reminder is fewer than `invoices.reminderMinDays` India days old (a failed attempt does not
+   * count). Reminders of one invoice queue on an advisory lock held until the attempt is logged,
+   * so two at once can never both pass the gap.
+   */
+  async remind(
+    caller: Caller,
+    invoiceId: string,
+  ): Promise<InvoiceEmailResponse> {
+    const invoice = await this.invoices.findOne(caller, invoiceId);
+    if (invoice.status !== 'ISSUED') throw new ConflictException(VOID);
+    if (invoice.standing !== 'OVERDUE') {
+      throw new ConflictException(
+        `Only an overdue invoice gets a reminder; ${invoice.number} is ${INVOICE_STANDING_LABEL[invoice.standing].toLowerCase()}.`,
+      );
+    }
+    const contact = await this.recipient(invoice);
+    const minDays = await this.settings.get('invoices.reminderMinDays');
+    const message = reminderMail(invoice, contact);
+    const row = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice_reminder:${invoiceId}`}))`;
+      const last = await tx.invoiceEmail.findFirst({
+        where: { invoiceId, kind: 'REMINDER', status: 'SENT' },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      if (last) {
+        const lastDay = indiaDay(last.createdAt);
+        const nextDay = addDays(lastDay, minDays);
+        if (nextDay > indiaDay(new Date())) {
+          throw new ConflictException(
+            `A reminder for ${invoice.number} went on ${sentenceDay(lastDay)}. The next one can go on ${sentenceDay(nextDay)}.`,
+          );
+        }
+      }
+      return this.attempt(
+        tx,
+        this.attemptOf(caller, invoice, 'REMINDER', message),
+        message,
+      );
+    }, REMINDER_TRANSACTION);
+    if (!row) throw new BadGatewayException(FAILED);
+    return toResponse(row);
+  }
+
+  /** The client's primary, unarchived contact with a valid address; 400 naming the client otherwise. */
+  private async recipient(
+    invoice: InvoiceResponse,
+  ): Promise<{ name: string; email: string }> {
     const contact = await this.prisma.clientContact.findFirst({
       where: { clientId: invoice.client.id, isPrimary: true, archivedAt: null },
       select: { name: true, email: true },
@@ -106,27 +196,46 @@ export class InvoiceEmailsService {
         `${invoice.client.name} has no primary contact with a valid email address. Add one on the client first.`,
       );
     }
-    const message = invoiceMail(invoice, { name: contact.name, email });
-    const base = {
-      invoiceId,
-      kind: 'INVOICE',
-      toEmail: email,
+    return { name: contact.name, email };
+  }
+
+  private attemptOf(
+    caller: Caller,
+    invoice: InvoiceResponse,
+    kind: Attempt['kind'],
+    message: MailMessage,
+  ): Attempt {
+    return {
+      invoiceId: invoice.id,
+      kind,
+      toEmail: message.to,
       subject: message.subject,
       sentById: caller.id,
-    } as const;
+    };
+  }
+
+  /**
+   * Hands the mail to the relay and logs the attempt: the SENT row, or `null` once a FAILED row is
+   * written (the caller answers 502). "Email is not set up" (409) is not an attempt, so it logs
+   * nothing and passes through.
+   */
+  private async attempt(
+    db: Db,
+    base: Attempt,
+    message: MailMessage,
+  ): Promise<Row | null> {
     let messageId: string | null;
     try {
       ({ messageId } = await this.mail.send(message));
     } catch (err) {
-      // "Email is not set up" (409) is not an attempt, so nothing is logged.
       if (!(err instanceof MailSendError)) throw err;
-      await this.prisma.invoiceEmail.create({
+      await db.invoiceEmail.create({
         data: { ...base, status: 'FAILED', error: err.message },
         select: { id: true },
       });
-      throw new BadGatewayException(FAILED);
+      return null;
     }
-    const row = await this.prisma.invoiceEmail
+    return db.invoiceEmail
       .create({
         data: { ...base, status: 'SENT', providerMessageId: messageId },
         select: SELECT,
@@ -134,11 +243,10 @@ export class InvoiceEmailsService {
       .catch((err: unknown) => {
         // The relay has the mail already; say so in the log rather than telling the user it failed.
         this.logger.error(
-          `Mail for invoice ${invoiceId} was sent but its log row was not written.`,
+          `Mail for invoice ${base.invoiceId} was sent but its log row was not written.`,
         );
         throw err;
       });
-    return toResponse(row);
   }
 
   private async assertVisible(caller: Caller, invoiceId: string) {

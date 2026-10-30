@@ -7813,6 +7813,48 @@
         ]
       }
     },
+    "/invoices/{id}/remind": {
+      "post": {
+        "operationId": "InvoiceEmailsController_remind",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reminder was accepted by the mail server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceEmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The client has no primary contact with a valid email address."
+          },
+          "404": {
+            "description": "This invoice was not found."
+          },
+          "409": {
+            "description": "The invoice is void or not overdue, the last reminder is too recent, or email is not set up."
+          },
+          "502": {
+            "description": "The mail server did not accept the mail."
+          }
+        },
+        "tags": [
+          "InvoiceEmails"
+        ]
+      }
+    },
     "/payments": {
       "get": {
         "operationId": "PaymentsController_list",
