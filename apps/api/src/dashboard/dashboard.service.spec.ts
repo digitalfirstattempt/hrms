@@ -81,6 +81,18 @@ describe('DashboardService', () => {
     }
   });
 
+  it("links the joinings tile to today's joinings for the roles that open Joinings (T-767)", async () => {
+    for (const role of ['BOSS', 'MANAGER', 'TL'] as const) {
+      const { body } = await keysFor(role);
+      const joinings = body.tiles.find((t) => t.key === 'joiningsThisMonth');
+      expect(joinings?.href).toBe('/joinings?view=today');
+    }
+    const { body } = await keysFor('RECRUITER');
+    const mine = body.tiles.find((t) => t.key === 'joiningsThisMonth');
+    expect(mine?.label).toBe('My joinings this month');
+    expect(mine?.href).toBeUndefined();
+  });
+
   it('stamps the India periods', async () => {
     const { body } = await keysFor('MANAGER');
     expect(body.generatedAt).toBe(NOW.toISOString());
