@@ -76,6 +76,18 @@ export function mondayOf(day: string) {
   return date.toISOString().slice(0, 10);
 }
 
+/** `day` (`YYYY-MM-DD`) moved by `delta` days (negative goes back), as `YYYY-MM-DD`. */
+export function shiftDay(day: string, delta: number) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Whether `value` is a real `YYYY-MM-DD` day: `2026-02-31` and `2026-13-01` are not. */
+export function isDay(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && shiftDay(value, 0) === value;
+}
+
 /** Whether `day` (`YYYY-MM-DD`) is a Monday. */
 export function isMonday(day: string) {
   return new Date(`${day}T00:00:00Z`).getUTCDay() === 1;
