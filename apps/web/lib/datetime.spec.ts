@@ -12,6 +12,7 @@ import {
   formatTime,
   isMonday,
   mondayOf,
+  shiftDay,
   shiftMonth,
   isoToKolkataLocal,
   kolkataDay,
@@ -165,6 +166,17 @@ describe("shiftMonth", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
     expect(shiftMonth("2026-03", -13)).toBe("2025-02");
+  });
+});
+
+describe("shiftDay (T-767)", () => {
+  it("moves a day across month, year and leap-day ends", () => {
+    expect(shiftDay("2026-10-09", 1)).toBe("2026-10-10");
+    expect(shiftDay("2026-10-31", 1)).toBe("2026-11-01");
+    expect(shiftDay("2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftDay("2028-02-28", 1)).toBe("2028-02-29");
+    expect(shiftDay("2026-03-01", -1)).toBe("2026-02-28");
+    expect(shiftDay("2026-10-09", 0)).toBe("2026-10-09");
   });
 });
 

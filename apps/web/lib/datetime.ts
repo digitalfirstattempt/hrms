@@ -88,6 +88,13 @@ export function shiftMonth(month: string, delta: number) {
   return date.toISOString().slice(0, 7);
 }
 
+/** `day` (`YYYY-MM-DD`) moved by `delta` days (negative goes back), as `YYYY-MM-DD`. */
+export function shiftDay(day: string, delta: number) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
+
 /** The India day of an instant, `YYYY-MM-DD`, for grouping. */
 export function kolkataDay(iso: string) {
   return ISO_DAY.format(new Date(iso));
