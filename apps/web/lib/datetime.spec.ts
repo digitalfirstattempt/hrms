@@ -170,6 +170,17 @@ describe("shiftMonth", () => {
   });
 });
 
+describe("shiftDay (T-767)", () => {
+  it("moves a day across month, year and leap-day ends", () => {
+    expect(shiftDay("2026-10-09", 1)).toBe("2026-10-10");
+    expect(shiftDay("2026-10-31", 1)).toBe("2026-11-01");
+    expect(shiftDay("2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftDay("2028-02-28", 1)).toBe("2028-02-29");
+    expect(shiftDay("2026-03-01", -1)).toBe("2026-02-28");
+    expect(shiftDay("2026-10-09", 0)).toBe("2026-10-09");
+  });
+});
+
 describe("mondayOf and isMonday (T-506)", () => {
   it("finds the Monday on or before a day, across a month end", () => {
     expect(mondayOf("2026-10-05")).toBe("2026-10-05");

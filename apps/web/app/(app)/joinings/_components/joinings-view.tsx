@@ -12,33 +12,47 @@ import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode } from "@/lib/codes";
-import { currentMonthInIndia, formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDate, formatBusinessDay } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { JoiningSheet } from "./joining-sheet";
 import { useJoinings, type Joining } from "./queries";
+import { JOINING_VIEWS, joiningView, joiningsFilter, type JoiningView } from "./views";
 
+const VIEW_LABEL: Record<JoiningView, string> = { month: "Month", today: "Today", tomorrow: "Tomorrow" };
+const VIEW_EMPTY: Record<JoiningView, string> = {
+  month: "No joinings this month.",
+  today: "No joinings today.",
+  tomorrow: "No joinings tomorrow.",
+};
 
-/** Joinings (T-305, D-037): joining dates of selected candidates by month. Joined stays a manual move in the pipeline. */
+/**
+ * Joinings (T-305, D-037): joining dates of selected candidates by month, or today and tomorrow in India (T-767).
+ * Joined stays a manual move in the pipeline.
+ */
 export function JoiningsView() {
   const me = useCurrentUser();
   const item = findNavItem("joinings", me.role);
   const { searchParams, page, setParams } = useListParams();
+  const view = joiningView(searchParams.get("view"));
   const queryMonth = searchParams.get("month") ?? "";
-  const month = isMonth(queryMonth) ? queryMonth : currentMonthInIndia();
+  const filter = joiningsFilter(view, queryMonth);
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
-  const { data, isPending, error, isFetching } = useJoinings(month, page, DEFAULT_PAGE_SIZE, allowed);
+  const { data, isPending, error, isFetching } = useJoinings(filter, page, DEFAULT_PAGE_SIZE, allowed);
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
 
+  const setPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
   // A cleared month input keeps the month in the URL; only the page resets.
-  const go = (nextMonth: string, nextPage = 1) =>
-    setParams({ month: isMonth(nextMonth) ? nextMonth : queryMonth, page: nextPage > 1 ? String(nextPage) : null });
+  const goMonth = (nextMonth: string) => setParams({ month: isMonth(nextMonth) ? nextMonth : queryMonth, page: null });
+  // The month stays in the URL, so going back to the month view shows the one picked before.
+  const goView = (next: JoiningView) => setParams({ view: next === "month" ? null : next, page: null });
 
-  useClampPage(data, (p) => go(month, p));
+  useClampPage(data, setPage);
 
   if (!item) return null;
   if (!allowed) {
@@ -59,8 +73,21 @@ export function JoiningsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div>
-          <DateFilter label="Month" ariaLabel="Month" type="month" value={month} onChange={go} />
+        <div className="flex flex-wrap items-center gap-3">
+          <Tabs value={view} onValueChange={(v) => goView(joiningView(v))}>
+            <TabsList>
+              {JOINING_VIEWS.map((v) => (
+                <TabsTrigger key={v} value={v}>
+                  {VIEW_LABEL[v]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          {"month" in filter ? (
+            <DateFilter label="Month" ariaLabel="Month" type="month" value={filter.month} onChange={goMonth} />
+          ) : (
+            <p className="text-sm text-muted-foreground tabular">{formatBusinessDay(filter.from)}</p>
+          )}
         </div>
         {error ? (
           <LoadError error={error} />
@@ -71,7 +98,7 @@ export function JoiningsView() {
             ))}
           </div>
         ) : data.items.length === 0 ? (
-          <EmptyState icon={UserCheck} title="No joinings this month." hint="Give a selected candidate a joining date to see them here." />
+          <EmptyState icon={UserCheck} title={VIEW_EMPTY[view]} hint="Give a selected candidate a joining date to see them here." />
         ) : (
           <div className="rounded-xl border bg-card">
             <Table aria-busy={isFetching}>
@@ -113,7 +140,7 @@ export function JoiningsView() {
               </TableBody>
             </Table>
             <div className="border-t px-4 py-3">
-              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => go(month, p)} />
+              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
             </div>
           </div>
         )}

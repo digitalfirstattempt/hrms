@@ -326,5 +326,36 @@ describe('Joinings (e2e)', () => {
       expect(await total(accountsCookie)).toBe(0);
       await get(otherTlCookie, `/joinings/${created.body.id}`).expect(404);
     });
+
+    it('a one-day range (the web’s Today and Tomorrow, T-767) keeps the data scope', async () => {
+      const {
+        managerCookie,
+        tlCookie,
+        otherTlCookie,
+        accountsCookie,
+        recCookie,
+        submissionId,
+      } = await submitted();
+      await post(tlCookie, '/joinings', {
+        submissionId,
+        joiningDate: '2031-04-02',
+      }).expect(201);
+      const total = async (cookie: string, day: string) => {
+        const res = await get(
+          cookie,
+          `/joinings?submissionId=${submissionId}&from=${day}&to=${day}`,
+        ).expect(200);
+        return res.body.total as number;
+      };
+      expect(await total(managerCookie, '2031-04-02')).toBe(1);
+      expect(await total(tlCookie, '2031-04-02')).toBe(1);
+      expect(await total(tlCookie, '2031-04-01')).toBe(0);
+      expect(await total(tlCookie, '2031-04-03')).toBe(0);
+      expect(await total(otherTlCookie, '2031-04-02')).toBe(0);
+      expect(await total(accountsCookie, '2031-04-02')).toBe(0);
+      await get(recCookie, '/joinings?from=2031-04-02&to=2031-04-02').expect(
+        403,
+      );
+    });
   });
 });

@@ -95,7 +95,10 @@ export class DashboardService {
       await this.openRequirements(db, user, 'Open requirements'),
       await this.submissionsThisWeek(db, user, periods),
       await this.interviewsToday(db, user, periods),
-      await this.joiningsThisMonth(db, user, periods),
+      // Links to today's joinings (T-767); the Recruiter's tile has no link, as Joinings is not theirs to open.
+      await this.joiningsThisMonth(db, user, periods, 'Joinings this month', {
+        href: '/joinings?view=today',
+      }),
     ];
 
     const day = toDbDate(periods.today);
@@ -385,13 +388,14 @@ export class DashboardService {
 
   /**
    * Joinings whose joining date falls in this India calendar month, for a live submission at
-   * Joined now (`JOINED_JOINING`, T-432, D-095).
+   * Joined now (`JOINED_JOINING`, T-432, D-095). `link.href` is where the tile leads, if anywhere.
    */
   private async joiningsThisMonth(
     db: Db,
     user: Caller,
     periods: DashboardPeriods,
     label = 'Joinings this month',
+    link: { href?: string } = {},
   ): Promise<DashboardTile> {
     const count = await db.joining.count({
       where: {
@@ -407,7 +411,7 @@ export class DashboardService {
         ],
       },
     });
-    return tile('joiningsThisMonth', label, count);
+    return tile('joiningsThisMonth', label, count, link);
   }
 
   /** Live submissions in scope per stage; every stage appears, in `STAGES` order. */

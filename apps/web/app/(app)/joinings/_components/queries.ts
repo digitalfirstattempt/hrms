@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import type { JoiningsFilter } from "./views";
 
 export type Joining = components["schemas"]["JoiningResponse"];
 export type CreateJoiningBody = components["schemas"]["CreateJoiningDto"];
@@ -10,11 +11,11 @@ export type UpdateJoiningBody = components["schemas"]["UpdateJoiningDto"];
 /** Every key of this module starts with the slug. */
 const JOININGS = "joinings";
 
-/** One page of joinings in a month (`GET /joinings?month=YYYY-MM`), soonest date first. */
-export function useJoinings(month: string, page: number, pageSize: number, enabled = true) {
+/** One page of joinings in a month or on one day (`GET /joinings?month=` or `from` / `to`), soonest date first. */
+export function useJoinings(filter: JoiningsFilter, page: number, pageSize: number, enabled = true) {
   return useQuery({
-    queryKey: [JOININGS, "list", { month, page, pageSize }],
-    queryFn: () => unwrap(api.GET("/joinings", { params: { query: { month, page, pageSize } } })),
+    queryKey: [JOININGS, "list", { ...filter, page, pageSize }],
+    queryFn: () => unwrap(api.GET("/joinings", { params: { query: { ...filter, page, pageSize } } })),
     placeholderData: keepPreviousData,
     enabled,
   });
