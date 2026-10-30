@@ -72,7 +72,7 @@ export const NAV: NavSection[] = [
     title: "Finance",
     items: [
       { slug: "invoices", title: "Invoices", icon: "FileText", purpose: "Raise invoices to clients for successful joinings.", roles: LEADERSHIP_ACCOUNTS },
-      { slug: "payments", title: "Payments", icon: "Wallet", purpose: "Record client payments received and track outstanding amounts.", roles: LEADERSHIP_ACCOUNTS },
+      { slug: "payments", title: "Payments", icon: "Wallet", purpose: "Record client payments, track what is outstanding and pay vendors.", roles: LEADERSHIP_ACCOUNTS },
       { slug: "expenses", title: "Expenses", icon: "Receipt", purpose: "Log and approve business expenses.", roles: LEADERSHIP_ACCOUNTS },
       { slug: "payroll", title: "Payroll", icon: "Banknote", purpose: "Run monthly payroll from each employee's salary and download payslips.", roles: [...SALARY_ROLES] },
     ],

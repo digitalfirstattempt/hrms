@@ -8,6 +8,7 @@ import {
   ROLE_LABEL,
   canAccess,
   canWriteInvoices,
+  canWriteVendorPayouts,
   findNavItem,
 } from "@fa/shared";
 import { Ban, Lock, Mail, Plus, Wallet } from "lucide-react";
@@ -34,20 +35,26 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
-import { useOwingInvoices, usePayableInvoice, usePayments, type OwingInvoice, type Payment } from "./queries";
+import { MarkPayoutPaidSheet } from "./mark-payout-paid-sheet";
+import { useOwingInvoices, usePayableInvoice, usePayments, type OwingInvoice, type Payment, type VendorPayout } from "./queries";
 import { RecordPaymentSheet, type PayableInvoice } from "./record-payment-sheet";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
+import { ReversePayoutDialog } from "./reverse-payout-dialog";
+import { VendorPaymentsTab } from "./vendor-payments-tab";
 
 const ALL = "all";
 /** Standings that can still owe money. */
 const OWING_STANDINGS = ["OPEN", "PART_PAID", "OVERDUE"] as const;
+/** The tabs after the default one (`payments`), as they appear in `?tab=`. */
+const OTHER_TABS = ["outstanding", "vendors"] as const;
 
 /**
- * Payments (T-502, D-039): what clients paid, and what they still owe. Two tabs: Payments (every
- * payment received, with its cash and TDS totals) and Outstanding (invoices that still owe money, with
- * a Record button, and Remind on an overdue one, T-517). The Owner and Accounts record, reverse and
- * remind; a Manager reads their own clients'.
- * Search, filters, tab and page live in the URL; `?record=<invoice id>` opens the form for that invoice.
+ * Payments (T-502, D-039): what clients paid, and what they still owe. Three tabs: Payments (every
+ * payment received, with its cash and TDS totals), Outstanding (invoices that still owe money, with
+ * a Record button, and Remind on an overdue one, T-517) and Vendor payments (what vendors are owed
+ * and were paid per placement, with Mark paid, T-514, D-100). The Owner and Accounts record, reverse
+ * and remind; a Manager reads their own clients' and vendors'. Search, filters, tab and page live in
+ * the URL; `?record=<invoice id>` opens the form for that invoice.
  */
 export function PaymentsView() {
   const me = useCurrentUser();
@@ -63,13 +70,15 @@ export function PaymentsView() {
 function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   const { searchParams, setParams } = useListParams();
-  const tab = searchParams.get("tab") === "outstanding" ? "outstanding" : "payments";
+  const tab = OTHER_TABS.find((t) => t === searchParams.get("tab")) ?? "payments";
   const recordId = searchParams.get("record");
   const canWrite = canWriteInvoices(me.role);
 
   const [recording, setRecording] = useState<PayableInvoice | "pick" | null>(null);
   const [reversing, setReversing] = useState<Payment | null>(null);
   const [reminding, setReminding] = useState<OwingInvoice | null>(null);
+  const [paying, setPaying] = useState<VendorPayout | null>(null);
+  const [reversingPayout, setReversingPayout] = useState<VendorPayout | null>(null);
 
   // A link from an invoice (`?record=<id>`) opens the form for it once the invoice has loaded.
   const linked = usePayableInvoice(canWrite ? recordId : null);
@@ -87,27 +96,32 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
         title={title}
         description={purpose}
         actions={
-          canWrite && (
+          canWrite && tab !== "vendors" && (
             <Button onClick={() => setRecording("pick")}>
               <Plus /> Record payment
             </Button>
           )
         }
       />
-      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null })} className="mb-4">
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null, status: null })} className="mb-4">
         <TabsList>
           <TabsTrigger value="payments">Payments</TabsTrigger>
           <TabsTrigger value="outstanding">Outstanding</TabsTrigger>
+          <TabsTrigger value="vendors">Vendor payments</TabsTrigger>
         </TabsList>
       </Tabs>
       {tab === "payments" ? (
         <PaymentsTab canWrite={canWrite} setParams={setParams} onReverse={setReversing} />
-      ) : (
+      ) : tab === "outstanding" ? (
         <OutstandingTab canWrite={canWrite} setParams={setParams} onRecord={(invoice) => setRecording(invoice)} onRemind={setReminding} />
+      ) : (
+        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} setParams={setParams} onPay={setPaying} onReverse={setReversingPayout} />
       )}
       <RecordPaymentSheet open={sheetOpen} onOpenChange={(open) => !open && closeSheet()} invoice={sheetInvoice} />
       <ReversePaymentDialog payment={reversing} onOpenChange={(open) => !open && setReversing(null)} />
       <InvoiceEmailDialog invoice={reminding} kind="REMINDER" onOpenChange={(open) => !open && setReminding(null)} />
+      <MarkPayoutPaidSheet payout={paying} onOpenChange={(open) => !open && setPaying(null)} />
+      <ReversePayoutDialog payout={reversingPayout} onOpenChange={(open) => !open && setReversingPayout(null)} />
     </>
   );
 }

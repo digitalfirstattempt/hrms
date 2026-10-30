@@ -1,5 +1,7 @@
 import {
+  INVOICE_STANDINGS,
   PAYMENT_METHODS,
+  type InvoiceStanding,
   VENDOR_PAYOUT_KINDS,
   VENDOR_PAYOUT_STATUSES,
   type Page,
@@ -55,6 +57,23 @@ export class VendorPayoutCandidate {
 
   @ApiProperty()
   name: string;
+}
+
+/**
+ * The client invoice that billed this placement (D-100: shown beside the payout, which never
+ * waits for it). Only an invoice the caller may read (`invoiceScope`); null otherwise or when the
+ * placement is not billed yet.
+ */
+export class VendorPayoutInvoice {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** The statutory number, `FA/26-27/0001`. */
+  @ApiProperty()
+  number: string;
+
+  @ApiProperty({ enum: INVOICE_STANDINGS })
+  standing: InvoiceStanding;
 }
 
 /**
@@ -126,6 +145,9 @@ export class VendorPayoutResponse {
   /** Why it was cancelled; set only on a cancelled payout. */
   @ApiProperty({ type: String, nullable: true })
   cancelledReason: string | null;
+
+  @ApiProperty({ type: VendorPayoutInvoice, nullable: true })
+  invoice: VendorPayoutInvoice | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;

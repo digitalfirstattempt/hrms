@@ -9169,6 +9169,104 @@
         ]
       }
     },
+    "/vendor-payouts/{id}/pay": {
+      "post": {
+        "operationId": "VendorPayoutsController_markPaid",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkPayoutPaidDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a date in the future or before the joining date, or TDS above the payout."
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "The payout is paid or cancelled."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/{id}/reverse": {
+      "post": {
+        "operationId": "VendorPayoutsController_reverse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReversePayoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "The payout is not paid."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
     "/vendor-portal/payouts": {
       "get": {
         "operationId": "VendorPortalPayoutsController_list",
@@ -19410,6 +19508,33 @@
           "name"
         ]
       },
+      "VendorPayoutInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "PART_PAID",
+              "PAID",
+              "OVERDUE",
+              "VOID"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "standing"
+        ]
+      },
       "VendorPayoutResponse": {
         "type": "object",
         "properties": {
@@ -19504,6 +19629,15 @@
             "type": "string",
             "nullable": true
           },
+          "invoice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorPayoutInvoice"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -19529,6 +19663,7 @@
           "vendorInvoiceNo",
           "paidBy",
           "cancelledReason",
+          "invoice",
           "createdAt"
         ]
       },
@@ -19589,6 +19724,59 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "MarkPayoutPaidDto": {
+        "type": "object",
+        "properties": {
+          "paidOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-03"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "tdsPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "vendorInvoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "paidOn",
+          "method"
+        ]
+      },
+      "ReversePayoutDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Paid to the wrong account.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "PortalPayoutResponse": {
