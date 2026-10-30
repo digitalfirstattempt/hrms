@@ -1,8 +1,9 @@
 "use client";
 
-import { PAYMENT_METHOD_LABEL } from "@fa/shared";
-import { Ban, Download, Wallet } from "lucide-react";
+import { INVOICE_EMAIL_KIND_LABEL, INVOICE_EMAIL_STATUS_LABEL, PAYMENT_METHOD_LABEL } from "@fa/shared";
+import { Ban, Download, Mail, Wallet } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -14,7 +15,9 @@ import { paymentCode } from "@/lib/codes";
 import { cn } from "@/lib/utils";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
-import { useDownloadInvoice, useInvoice, useInvoicePayments, type Invoice } from "./queries";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { SendInvoiceEmailDialog } from "./send-invoice-email-dialog";
+import { EMAILS_SHOWN, useDownloadInvoice, useInvoice, useInvoiceEmails, useInvoicePayments, type Invoice } from "./queries";
 
 /** One invoice: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
 export function InvoiceDetailSheet({
@@ -70,6 +73,7 @@ function InvoiceDetail({ id, canWrite, onVoid }: { id: string; canWrite: boolean
 
 function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite: boolean; onVoid: (invoice: Invoice) => void }) {
   const download = useDownloadInvoice();
+  const [emailing, setEmailing] = useState(false);
   // Each half of the tax is shown at half the rate: CGST 9% and SGST 9% for an 18% invoice.
   const halfRate = invoice.gstRatePercent / 2;
   return (
@@ -144,6 +148,8 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
 
         <PaymentList invoiceId={invoice.id} />
 
+        {canWrite && <EmailList invoiceId={invoice.id} />}
+
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted-foreground">Client GSTIN</dt>
           <dd className="font-mono">{invoice.clientGstin}</dd>
@@ -167,12 +173,15 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           </section>
         )}
       </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      <SheetFooter className="sm:flex-row sm:flex-wrap sm:justify-end">
         <Button type="button" variant="outline" onClick={() => download.mutate(invoice, { onError: (err) => toast.error(errorMessage(err)) })} disabled={download.isPending}>
           <Download /> {download.isPending ? "Preparing…" : "Download PDF"}
         </Button>
         {canWrite && invoice.status === "ISSUED" && (
           <>
+            <Button type="button" variant="outline" onClick={() => setEmailing(true)}>
+              <Mail /> Send by email
+            </Button>
             <Button type="button" variant="outline" onClick={() => onVoid(invoice)} disabled={invoice.settledPaise > 0} title={invoice.settledPaise > 0 ? "Reverse its payments first" : undefined}>
               <Ban /> Void invoice
             </Button>
@@ -186,6 +195,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           </>
         )}
       </SheetFooter>
+      <SendInvoiceEmailDialog invoice={emailing ? invoice : null} onOpenChange={setEmailing} />
     </>
   );
 }
@@ -223,6 +233,37 @@ function PaymentList({ invoiceId }: { invoiceId: string }) {
         ))}
       </ul>
       {data.total > data.items.length && <p className="text-xs text-muted-foreground">Showing the latest {data.items.length} of {data.total}. The Payments page lists them all.</p>}
+    </section>
+  );
+}
+
+/** Every attempt to email the invoice to the client, latest first: who, when, to which address, and whether the mail server accepted it (it does not say the client received it). Owner and Accounts only. */
+function EmailList({ invoiceId }: { invoiceId: string }) {
+  const { data, isPending, error } = useInvoiceEmails(invoiceId, true);
+  if (error) {
+    return <LoadError error={error} compact />;
+  }
+  if (isPending || data.items.length === 0) return null;
+  return (
+    <section aria-labelledby="invoice-emails" className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <h3 id="invoice-emails" className="text-overline uppercase text-muted-foreground">
+        Emails
+      </h3>
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+        {data.items.map((mail) => (
+          <li key={mail.id} className="flex min-w-0 items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{mail.toEmail}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {INVOICE_EMAIL_KIND_LABEL[mail.kind]} · {mail.sentBy.name} · {formatDateTime(mail.createdAt)}
+              </span>
+              {mail.error && <span className="block break-words text-xs text-danger">{mail.error}</span>}
+            </span>
+            <StatusBadge tone={mail.status === "SENT" ? "success" : "danger"}>{INVOICE_EMAIL_STATUS_LABEL[mail.status]}</StatusBadge>
+          </li>
+        ))}
+      </ul>
+      {data.total > data.items.length && <p className="text-xs text-muted-foreground">Showing the latest {EMAILS_SHOWN} of {data.total}.</p>}
     </section>
   );
 }

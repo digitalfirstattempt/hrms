@@ -7716,6 +7716,103 @@
         ]
       }
     },
+    "/invoices/{id}/emails": {
+      "get": {
+        "operationId": "InvoiceEmailsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceEmailPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This invoice was not found."
+          }
+        },
+        "tags": [
+          "InvoiceEmails"
+        ]
+      }
+    },
+    "/invoices/{id}/email": {
+      "post": {
+        "operationId": "InvoiceEmailsController_send",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mail was accepted by the mail server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceEmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The client has no primary contact with a valid email address."
+          },
+          "404": {
+            "description": "This invoice was not found."
+          },
+          "409": {
+            "description": "The invoice is void, or email is not set up."
+          },
+          "502": {
+            "description": "The mail server did not accept the mail."
+          }
+        },
+        "tags": [
+          "InvoiceEmails"
+        ]
+      }
+    },
     "/payments": {
       "get": {
         "operationId": "PaymentsController_list",
@@ -17902,6 +17999,87 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "InvoiceEmailResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "INVOICE",
+              "REMINDER"
+            ]
+          },
+          "toEmail": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SENT",
+              "FAILED"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "sentBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "invoiceId",
+          "kind",
+          "toEmail",
+          "subject",
+          "status",
+          "error",
+          "sentBy",
+          "createdAt"
+        ]
+      },
+      "InvoiceEmailPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceEmailResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "PaymentClient": {

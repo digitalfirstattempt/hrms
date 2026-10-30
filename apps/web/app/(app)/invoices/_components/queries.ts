@@ -9,6 +9,7 @@ export type Invoice = components["schemas"]["InvoiceResponse"];
 export type RaiseInvoiceBody = components["schemas"]["CreateInvoiceDto"];
 export type BillableJoining = components["schemas"]["BillableJoiningResponse"];
 export type CompanySettings = components["schemas"]["CompanySettingsResponse"];
+export type InvoiceEmail = components["schemas"]["InvoiceEmailResponse"];
 export type InvoiceListParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
 export type BillableParams = NonNullable<operations["InvoicesController_billable"]["parameters"]["query"]>;
 
@@ -17,6 +18,9 @@ const INVOICES = "invoices";
 
 /** Payments shown in an invoice's sheet; the Payments page lists them all. */
 export const PAYMENTS_SHOWN = 20;
+
+/** Mail attempts shown in an invoice's sheet (latest first). */
+export const EMAILS_SHOWN = 10;
 
 /** One page of invoices (`GET /invoices`) with the invoiced and outstanding totals of every match. */
 export function useInvoices(params: InvoiceListParams) {
@@ -40,6 +44,15 @@ export function useInvoicePayments(invoiceId: string) {
   return useQuery({
     queryKey: [INVOICES, "payments", invoiceId],
     queryFn: () => unwrap(api.GET("/payments", { params: { query: { invoiceId, includeReversed: true, page: 1, pageSize: PAYMENTS_SHOWN } } })),
+  });
+}
+
+/** The invoice's mail history, latest first (`GET /invoices/:id/emails`; Owner and Accounts only, so pass `enabled`). */
+export function useInvoiceEmails(invoiceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [INVOICES, "emails", invoiceId],
+    queryFn: () => unwrap(api.GET("/invoices/{id}/emails", { params: { path: { id: invoiceId }, query: { page: 1, pageSize: EMAILS_SHOWN } } })),
+    enabled,
   });
 }
 
@@ -79,6 +92,15 @@ export function useVoidInvoice() {
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/invoices/{id}/void", { params: { path: { id } }, body: { reason } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+  });
+}
+
+/** Mails the invoice PDF to the client's primary contact (`POST /invoices/:id/email`); a refused or failed send is still a history row, so the history reloads either way. */
+export function useSendInvoiceEmail() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (invoiceId: string) => unwrap(api.POST("/invoices/{id}/email", { params: { path: { id: invoiceId } } })),
+    onSettled: (_data, _error, invoiceId) => queryClient.invalidateQueries({ queryKey: [INVOICES, "emails", invoiceId] }),
   });
 }
 
