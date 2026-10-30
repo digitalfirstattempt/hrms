@@ -1054,6 +1054,35 @@ describe('Data scope role matrix (e2e)', () => {
       ['payoutA', 'payoutB'],
       [['payoutA', 'payoutB'], ['payoutA'], NO, NO, ['payoutA', 'payoutB']],
     );
+    // Paying (T-514) is the Owner's and Accounts': a Manager is refused even on their own vendor's.
+    const resetPayouts = async () => {
+      const ids = [fx.payoutA, fx.payoutB];
+      await prisma.vendorPayoutEvent.deleteMany({
+        where: { payoutId: { in: ids } },
+      });
+      await prisma.vendorPayout.updateMany({
+        where: { id: { in: ids } },
+        data: {
+          status: 'DUE',
+          paidOn: null,
+          method: null,
+          tdsPaise: null,
+          paidById: null,
+        },
+      });
+    };
+    writeMatrix(
+      'vendor payouts',
+      (cookie, id) =>
+        post(cookie, `/vendor-payouts/${id}/pay`, {
+          paidOn: DAY,
+          method: 'CASH',
+        }),
+      { A: 'payoutA', B: 'payoutB' },
+      [OK, 403, 403, 403, OK],
+      [OK, 403, 403, 403, OK],
+      resetPayouts,
+    );
   });
 
   describe('expenses', () => {

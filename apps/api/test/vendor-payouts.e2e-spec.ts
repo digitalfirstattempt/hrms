@@ -2,7 +2,9 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Stage } from '@fa/shared';
 import request from 'supertest';
+import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { invoiceNumbering } from './invoice-fixture.js';
 import {
   PASSWORD,
   type TestUser,
@@ -34,12 +36,14 @@ type Payout = {
 
 // T-702 (D-100): vendor payout terms, the payout row raised when a vendor's candidate reaches
 // Joined, its snapshot, its cancellation, who reads it, and what the vendor portal shows.
+// T-514: marking a payout paid and reversing the payment, and the client invoice beside it.
 describe('Vendor payouts (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
   const vendorIds: string[] = [];
   const candidateIds: string[] = [];
+  const invoiceIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
@@ -221,6 +225,10 @@ describe('Vendor payouts (e2e)', () => {
       select: { id: true },
     });
     const joiningIds = joinings.map((j) => j.id);
+    await prisma.invoiceLine.deleteMany({
+      where: { invoiceId: { in: invoiceIds } },
+    });
+    await prisma.invoice.deleteMany({ where: { id: { in: invoiceIds } } });
     await prisma.vendorPayoutEvent.deleteMany({
       where: { payout: { vendorId: { in: vendorIds } } },
     });
@@ -610,7 +618,7 @@ describe('Vendor payouts (e2e)', () => {
       const p = await placement(vendorId, { ctc: 60_000_000 });
       await move(c.boss, p.submissionId, 'JOINED').expect(200);
       const [row] = await payoutsOf(p.joiningId);
-      // Recording a payment is T-514; the row is set the way it will.
+      // Set in the database: the joining is in the future, so the API would refuse the date paid.
       await prisma.vendorPayout.update({
         where: { id: row?.id },
         data: {
@@ -812,6 +820,309 @@ describe('Vendor payouts (e2e)', () => {
         annualCtcPaise: 48_000_000,
       });
       expect(same.status).toBe(400);
+    });
+  });
+
+  describe('paying a payout (T-514)', () => {
+    const today = indiaDay(new Date());
+    /** A joined vendor candidate, joined 40 days ago, whose payout is 8.33% of Rs 6,00,000. */
+    async function joinedPayout(label: string, ownerId = manager.id) {
+      const vendorId = await vendor(label, PERCENT, ownerId);
+      const p = await placement(vendorId, {
+        ctc: 60_000_000,
+        joiningDate: addDays(today, -40),
+      });
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      const [row] = await payoutsOf(p.joiningId);
+      return { vendorId, ...p, payoutId: row!.id };
+    }
+    const pay = (cookie: string, id: string, body: object = {}) =>
+      post(cookie, `/vendor-payouts/${id}/pay`, {
+        paidOn: today,
+        method: 'BANK_TRANSFER',
+        ...body,
+      });
+    const reverse = (cookie: string, id: string, reason?: string) =>
+      post(cookie, `/vendor-payouts/${id}/reverse`, { reason });
+    const eventsOf = async (payoutId: string) =>
+      (
+        await prisma.vendorPayoutEvent.findMany({
+          where: { payoutId },
+          orderBy: { createdAt: 'asc' },
+        })
+      ).map((e) => [e.kind, e.fromStatus, e.toStatus, e.note]);
+    const owed = async (vendorId: string) => {
+      const res = await get(c.boss, `/vendors/${vendorId}`).expect(200);
+      return {
+        due: res.body.payoutDuePaise as number,
+        paid: res.body.payoutPaidPaise as number,
+      };
+    };
+
+    it('marks a payout paid, which takes it off what is owed to the vendor, and logs who paid', async () => {
+      const p = await joinedPayout('pays');
+      expect(await owed(p.vendorId)).toEqual({ due: 4_998_000, paid: 0 });
+
+      const res = await pay(c.accounts, p.payoutId, {
+        reference: ' UTR 0001 ',
+        tdsPaise: 499_800,
+        vendorInvoiceNo: 'AG/26/14',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        id: p.payoutId,
+        status: 'PAID',
+        amountPaise: 4_998_000,
+        paidOn: today,
+        method: 'BANK_TRANSFER',
+        reference: 'UTR 0001',
+        tdsPaise: 499_800,
+        vendorInvoiceNo: 'AG/26/14',
+        paidBy: { id: accounts.id },
+      });
+
+      // The acceptance check: a payout against a vendor submission reduces what is owed.
+      expect(await owed(p.vendorId)).toEqual({ due: 0, paid: 4_998_000 });
+      const read = await list(c.boss, `&vendorId=${p.vendorId}`);
+      expect(read.totals).toMatchObject({
+        dueCount: 0,
+        duePaise: 0,
+        paidCount: 1,
+        paidPaise: 4_998_000,
+        nextDueOn: null,
+      });
+      expect(await eventsOf(p.payoutId)).toEqual([
+        ['CREATED', null, 'DUE', null],
+        ['PAID', 'DUE', 'PAID', null],
+      ]);
+      const [paidEvent] = await prisma.vendorPayoutEvent.findMany({
+        where: { payoutId: p.payoutId, kind: 'PAID' },
+      });
+      expect(paidEvent?.byId).toBe(accounts.id);
+
+      const again = await pay(c.boss, p.payoutId);
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('This payout is already paid.');
+    });
+
+    it('settles one payout once when two people pay it at the same moment', async () => {
+      const p = await joinedPayout('race');
+      const results = await Promise.all([
+        pay(c.accounts, p.payoutId),
+        pay(c.boss, p.payoutId),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(
+        (await eventsOf(p.payoutId)).filter(([kind]) => kind === 'PAID'),
+      ).toHaveLength(1);
+    });
+
+    it('refuses a bad payment with a sentence, and a cancelled payout with 409', async () => {
+      const p = await joinedPayout('refuses');
+      const bad = [
+        [
+          { paidOn: addDays(today, 1) },
+          "The date paid can't be in the future.",
+        ],
+        [
+          { paidOn: addDays(today, -41) },
+          "The date paid can't be before the joining date",
+        ],
+        [
+          { tdsPaise: 4_998_001 },
+          "The TDS can't be more than the payout of ₹49,980.",
+        ],
+      ] as const;
+      for (const [body, sentence] of bad) {
+        const res = await pay(c.accounts, p.payoutId, body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+        expect(res.body.message).toContain(sentence);
+      }
+      for (const body of [
+        { method: 'BARTER' },
+        { paidOn: '2026-02-31' },
+        { tdsPaise: -1 },
+        { tdsPaise: 1.5 },
+        { paidById: boss.id },
+      ]) {
+        const res = await pay(c.accounts, p.payoutId, body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+      }
+      expect(
+        (
+          await post(c.accounts, `/vendor-payouts/${p.payoutId}/pay`, {
+            paidOn: today,
+          })
+        ).status,
+      ).toBe(400);
+      expect((await pay(c.accounts, randomUUID())).status).toBe(404);
+      expect((await pay(c.accounts, 'not-a-uuid')).status).toBe(400);
+      // Nothing above changed the payout.
+      expect((await payoutsOf(p.joiningId))[0]?.status).toBe('DUE');
+
+      await move(c.boss, p.submissionId, 'SELECTED').expect(200);
+      const cancelled = await pay(c.accounts, p.payoutId);
+      expect(cancelled.status).toBe(409);
+      expect(cancelled.body.message).toBe(
+        "This payout is cancelled, so it can't be paid.",
+      );
+    });
+
+    it('reverses a payment with a reason: the payout is owed again and can be paid again', async () => {
+      const p = await joinedPayout('reverses');
+      await pay(c.boss, p.payoutId, { tdsPaise: 1000 }).expect(200);
+
+      expect((await reverse(c.accounts, p.payoutId)).status).toBe(400);
+      expect((await reverse(c.accounts, p.payoutId, '   ')).status).toBe(400);
+      const res = await reverse(
+        c.accounts,
+        p.payoutId,
+        ' Paid to the wrong account. ',
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        status: 'DUE',
+        paidOn: null,
+        method: null,
+        reference: null,
+        tdsPaise: null,
+        vendorInvoiceNo: null,
+        paidBy: null,
+      });
+      expect(await owed(p.vendorId)).toEqual({ due: 4_998_000, paid: 0 });
+      expect(await eventsOf(p.payoutId)).toEqual([
+        ['CREATED', null, 'DUE', null],
+        ['PAID', 'DUE', 'PAID', null],
+        ['REVERSED', 'PAID', 'DUE', 'Paid to the wrong account.'],
+      ]);
+
+      const twice = await reverse(c.accounts, p.payoutId, 'Again.');
+      expect(twice.status).toBe(409);
+      expect(twice.body.message).toBe(
+        'This payout is not paid, so there is no payment to reverse.',
+      );
+      await pay(c.accounts, p.payoutId).expect(200);
+      expect(await owed(p.vendorId)).toEqual({ due: 0, paid: 4_998_000 });
+    });
+
+    it('cancels instead of owing when the payment is reversed after the candidate left Joined', async () => {
+      const p = await joinedPayout('left then reversed');
+      await pay(c.accounts, p.payoutId).expect(200);
+      await move(c.boss, p.submissionId, 'SELECTED').expect(200);
+      expect((await payoutsOf(p.joiningId))[0]?.status).toBe('PAID');
+
+      const res = await reverse(c.accounts, p.payoutId, 'The vendor refunded.');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        status: 'CANCELLED',
+        cancelledReason: 'The candidate was moved out of Joined.',
+        paidOn: null,
+      });
+      expect(await owed(p.vendorId)).toEqual({ due: 0, paid: 0 });
+      expect(await eventsOf(p.payoutId)).toEqual([
+        ['CREATED', null, 'DUE', null],
+        ['PAID', 'DUE', 'PAID', null],
+        ['REVERSED', 'PAID', 'DUE', 'The vendor refunded.'],
+        [
+          'CANCELLED',
+          'DUE',
+          'CANCELLED',
+          'The candidate was moved out of Joined.',
+        ],
+      ]);
+      // Back at Joined, the joining gets a fresh payout.
+      await move(c.boss, p.submissionId, 'JOINED').expect(200);
+      expect((await payoutsOf(p.joiningId)).map((r) => r.status)).toEqual([
+        'CANCELLED',
+        'DUE',
+      ]);
+    });
+
+    it('lets only the Owner and Accounts pay and reverse', async () => {
+      const p = await joinedPayout('write roles');
+      for (const cookie of [c.manager, c.other, c.tl, c.rec]) {
+        expect((await pay(cookie, p.payoutId)).status).toBe(403);
+        expect((await reverse(cookie, p.payoutId, 'No.')).status).toBe(403);
+      }
+      expect(
+        (
+          await http()
+            .post(`/api/v1/vendor-payouts/${p.payoutId}/pay`)
+            .set('X-Requested-With', 'fetch')
+            .send({ paidOn: today, method: 'UPI' })
+        ).status,
+      ).toBe(401);
+      // A write without the X-Requested-With header is refused before anything else.
+      expect(
+        (
+          await http()
+            .post(`/api/v1/vendor-payouts/${p.payoutId}/pay`)
+            .set('Cookie', c.accounts)
+            .send({ paidOn: today, method: 'UPI' })
+        ).status,
+      ).toBe(403);
+      expect((await payoutsOf(p.joiningId))[0]?.status).toBe('DUE');
+    });
+
+    it('shows the client invoice that billed the placement, with its standing, to those who may read it', async () => {
+      const mine = await joinedPayout('invoice mine');
+      const theirs = await joinedPayout('invoice theirs', other.id);
+      const invoiceDate = addDays(today, -20);
+      const invoice = await prisma.invoice.create({
+        data: {
+          ...invoiceNumbering(invoiceDate),
+          clientId,
+          clientName: `Deepa ${run} Textiles`,
+          clientGstin: '27BBBBB1111B1Z5',
+          companyGstin: '27AAPFU0939F1ZV',
+          interState: false,
+          invoiceDate: toDbDate(invoiceDate),
+          dueDate: toDbDate(addDays(today, -1)),
+          subtotalPaise: 1_000_000,
+          gstRatePercent: 18,
+          cgstPaise: 90_000,
+          sgstPaise: 90_000,
+          igstPaise: 0,
+          totalPaise: 1_180_000,
+          settledPaise: 0,
+          createdById: boss.id,
+          lines: {
+            create: [mine, theirs].map((p) => ({
+              joiningId: p.joiningId,
+              joiningDate: toDbDate(addDays(today, -40)),
+              candidateName: 'Deepa',
+              requirementTitle: `Telecaller ${run}`,
+              feePaise: 500_000,
+            })),
+          },
+        },
+        select: { id: true, number: true },
+      });
+      invoiceIds.push(invoice.id);
+      const invoiceOf = async (cookie: string, vendorId: string) =>
+        (await list(cookie, `&vendorId=${vendorId}`)).items[0] as Payout & {
+          invoice: unknown;
+        };
+
+      const expected = {
+        id: invoice.id,
+        number: invoice.number,
+        standing: 'OVERDUE',
+      };
+      expect((await invoiceOf(c.boss, mine.vendorId)).invoice).toEqual(
+        expected,
+      );
+      expect((await invoiceOf(c.accounts, theirs.vendorId)).invoice).toEqual(
+        expected,
+      );
+      // The client's Manager sees it; another Manager sees their vendor's payout, not the invoice.
+      expect((await invoiceOf(c.manager, mine.vendorId)).invoice).toEqual(
+        expected,
+      );
+      expect((await invoiceOf(c.other, theirs.vendorId)).invoice).toBeNull();
+      // A placement not billed yet has none.
+      const unbilled = await joinedPayout('invoice none');
+      expect((await invoiceOf(c.boss, unbilled.vendorId)).invoice).toBeNull();
     });
   });
 });

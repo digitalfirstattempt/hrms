@@ -8,10 +8,15 @@ export type RecordPaymentBody = components["schemas"]["RecordPaymentDto"];
 export type PaymentListParams = NonNullable<operations["PaymentsController_list"]["parameters"]["query"]>;
 export type OwingInvoice = components["schemas"]["InvoiceSummary"];
 export type OwingParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
+export type VendorPayout = components["schemas"]["VendorPayoutResponse"];
+export type VendorPayoutParams = NonNullable<operations["VendorPayoutsController_list"]["parameters"]["query"]>;
+export type MarkPayoutPaidBody = components["schemas"]["MarkPayoutPaidDto"];
 
 const PAYMENTS = "payments";
 /** The invoices module's key prefix: a payment changes an invoice's outstanding amount, so both refresh. */
 const INVOICES = "invoices";
+/** The vendors module's key prefix: a vendor payout changes what the vendor is owed there, so both refresh. */
+const VENDORS = "vendors";
 
 /** One page of payments (`GET /payments`) with the cash and TDS totals of every match. */
 export function usePayments(params: PaymentListParams, enabled = true) {
@@ -61,6 +66,39 @@ export function useReversePayment() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/payments/{id}/reverse", { params: { path: { id } }, body: { reason } })),
+    onSuccess: refresh,
+  });
+}
+
+/** One page of vendor payouts (`GET /vendor-payouts`, T-514) with what is owed and paid over every match. */
+export function useVendorPayoutList(params: VendorPayoutParams) {
+  return useQuery({
+    queryKey: [PAYMENTS, "vendor-payouts", params],
+    queryFn: () => unwrap(api.GET("/vendor-payouts", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+function useRefreshPayouts() {
+  const queryClient = useQueryClient();
+  return () => Promise.all([queryClient.invalidateQueries({ queryKey: [PAYMENTS] }), queryClient.invalidateQueries({ queryKey: [VENDORS] })]);
+}
+
+/** Records the payment of a vendor payout (`POST /vendor-payouts/:id/pay`): it is no longer owed to the vendor. */
+export function useMarkPayoutPaid() {
+  const refresh = useRefreshPayouts();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: MarkPayoutPaidBody }) => unwrap(api.POST("/vendor-payouts/{id}/pay", { params: { path: { id } }, body })),
+    onSuccess: refresh,
+  });
+}
+
+/** Reverses a vendor payout's payment (`POST /vendor-payouts/:id/reverse`): it is owed again, or cancelled if the candidate left. */
+export function useReversePayout() {
+  const refresh = useRefreshPayouts();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(api.POST("/vendor-payouts/{id}/reverse", { params: { path: { id } }, body: { reason } })),
     onSuccess: refresh,
   });
 }

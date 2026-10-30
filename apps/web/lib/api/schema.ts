@@ -2420,6 +2420,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-payouts/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_markPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-payouts/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/payouts": {
         parameters: {
             query?: never;
@@ -5235,6 +5267,13 @@ export interface components {
             code: number;
             name: string;
         };
+        VendorPayoutInvoice: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @enum {string} */
+            standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
+        };
         VendorPayoutResponse: {
             /** Format: uuid */
             id: string;
@@ -5261,6 +5300,7 @@ export interface components {
             vendorInvoiceNo: string | null;
             paidBy: components["schemas"]["PersonSummary"] | null;
             cancelledReason: string | null;
+            invoice: components["schemas"]["VendorPayoutInvoice"] | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -5278,6 +5318,22 @@ export interface components {
             page: number;
             pageSize: number;
             totals: components["schemas"]["VendorPayoutTotals"];
+        };
+        MarkPayoutPaidDto: {
+            /**
+             * Format: date
+             * @example 2026-12-03
+             */
+            paidOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference?: string | null;
+            tdsPaise?: number | null;
+            vendorInvoiceNo?: string | null;
+        };
+        ReversePayoutDto: {
+            /** @example Paid to the wrong account. */
+            reason: string;
         };
         PortalPayoutResponse: {
             /** Format: uuid */
@@ -12171,6 +12227,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VendorPayoutPage"];
                 };
+            };
+        };
+    };
+    VendorPayoutsController_markPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkPayoutPaidDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutResponse"];
+                };
+            };
+            /** @description Invalid input, a date in the future or before the joining date, or TDS above the payout. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payout is paid or cancelled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReversePayoutDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payout is not paid. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
