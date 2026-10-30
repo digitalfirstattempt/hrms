@@ -2468,6 +2468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-payouts/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/payouts": {
         parameters: {
             query?: never;
@@ -5349,6 +5365,10 @@ export interface components {
         };
         ReversePayoutDto: {
             /** @example Paid to the wrong account. */
+            reason: string;
+        };
+        CancelPayoutDto: {
+            /** @example Deepa left in the first week, before the payout fell due. */
             reason: string;
         };
         PortalPayoutResponse: {
@@ -12380,6 +12400,52 @@ export interface operations {
                 content?: never;
             };
             /** @description The payout is not paid. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelPayoutDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payout is paid or cancelled. */
             409: {
                 headers: {
                     [name: string]: unknown;

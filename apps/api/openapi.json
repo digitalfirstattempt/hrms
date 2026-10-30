@@ -9267,6 +9267,55 @@
         ]
       }
     },
+    "/vendor-payouts/{id}/cancel": {
+      "post": {
+        "operationId": "VendorPayoutsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPayoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "The payout is paid or cancelled."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
     "/vendor-portal/payouts": {
       "get": {
         "operationId": "VendorPortalPayoutsController_list",
@@ -19772,6 +19821,19 @@
           "reason": {
             "type": "string",
             "example": "Paid to the wrong account.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "CancelPayoutDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Deepa left in the first week, before the payout fell due.",
             "maxLength": 500
           }
         },

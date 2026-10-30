@@ -102,3 +102,13 @@ export function useReversePayout() {
     onSuccess: refresh,
   });
 }
+
+/** Cancels a due vendor payout by hand (`POST /vendor-payouts/:id/cancel`, T-765): it is no longer owed to the vendor. */
+export function useCancelPayout() {
+  const refresh = useRefreshPayouts();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(api.POST("/vendor-payouts/{id}/cancel", { params: { path: { id } }, body: { reason } })),
+    onSuccess: refresh,
+  });
+}

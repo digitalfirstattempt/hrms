@@ -187,3 +187,80 @@ describe('VendorPayoutsService.reverse', () => {
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledOnce();
   });
 });
+
+describe('VendorPayoutsService.cancel', () => {
+  const REASON = 'Left in the first week.';
+
+  it('is a 404 outside the scope and a 409 for a paid or cancelled payout', async () => {
+    await expect(
+      service(prismaWith(null)).cancel(ACCOUNTS, PAYOUT, REASON, NOW),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      service(prismaWith({ status: 'PAID' })).cancel(
+        ACCOUNTS,
+        PAYOUT,
+        REASON,
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new ConflictException("This payout is paid, so it can't be cancelled."),
+    );
+    await expect(
+      service(prismaWith({ status: 'CANCELLED' })).cancel(
+        ACCOUNTS,
+        PAYOUT,
+        REASON,
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new ConflictException('This payout is already cancelled.'),
+    );
+  });
+
+  it('cancels only a payout still due, with the reason on the row and the event', async () => {
+    const tx = {
+      vendorPayout: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      vendorPayoutEvent: { create: vi.fn() },
+    };
+    const prisma = prismaWith({ status: 'DUE' }, tx);
+    // The re-read after the write is the second findFirst; stop there.
+    prisma.vendorPayout.findFirst
+      .mockResolvedValueOnce({ status: 'DUE' })
+      .mockResolvedValueOnce(null);
+    await expect(
+      service(prisma).cancel(ACCOUNTS, PAYOUT, REASON, NOW),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith({
+      where: { id: PAYOUT, status: 'DUE' },
+      data: { status: 'CANCELLED', cancelledReason: REASON },
+    });
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          payoutId: PAYOUT,
+          kind: 'CANCELLED',
+          fromStatus: 'DUE',
+          toStatus: 'CANCELLED',
+          note: REASON,
+          byId: ME,
+        },
+      }),
+    );
+  });
+
+  it('writes no audit row when the payout changed after it was read', async () => {
+    const tx = {
+      vendorPayout: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      vendorPayoutEvent: { create: vi.fn() },
+    };
+    await expect(
+      service(prismaWith({ status: 'DUE' }, tx)).cancel(
+        ACCOUNTS,
+        PAYOUT,
+        REASON,
+        NOW,
+      ),
+    ).rejects.toThrow(new ConflictException(PAYOUT_CHANGED));
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+});
