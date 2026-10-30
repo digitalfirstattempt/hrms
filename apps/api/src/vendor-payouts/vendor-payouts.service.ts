@@ -128,7 +128,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
  * Vendor payouts as staff read and settle them (T-702, T-514, D-100): the Owner and Accounts
  * every payout, a Manager those of the vendors they manage (`vendorPayoutScope`). The rows are
  * raised and cancelled by `payout-sync.ts` when a candidate moves to or from Joined; the Owner and
- * Accounts mark one paid and reverse a payment here. Every status change is a guarded update on
+ * Accounts mark one paid, reverse a payment and cancel a due one by hand here. Every status change is a guarded update on
  * the old status plus one `vendor_payout_events` row, in one transaction.
  */
 @Injectable()
@@ -327,6 +327,54 @@ export class VendorPayoutsService {
           fromStatus: 'DUE',
           toStatus: 'CANCELLED',
           note: LEFT_JOINED_REASON,
+          byId: caller.id,
+        },
+        select: { id: true },
+      });
+    });
+    return this.findOne(caller, id, indiaDay(now));
+  }
+
+  /**
+   * Cancels a `DUE` payout by hand (T-765, D-100: an early leaver still at Joined): it is no longer
+   * owed, keeps the reason, and a CANCELLED event records who and why. A paid payout is never
+   * cancelled (recovery happens outside the system); reverse the payment first if it was a mistake.
+   * 404 outside the caller's scope, 409 when it is paid or cancelled (also when that happened a
+   * moment ago: a payment, a cancel or a stage move racing this one).
+   */
+  async cancel(
+    caller: Caller,
+    id: string,
+    reason: string,
+    now: Date = new Date(),
+  ): Promise<VendorPayoutResponse> {
+    const payout = await this.prisma.vendorPayout.findFirst({
+      where: { AND: [{ id }, vendorPayoutScope(caller)] },
+      select: { status: true },
+    });
+    if (!payout) throw new NotFoundException(NOT_FOUND);
+    if (payout.status === 'PAID') {
+      throw new ConflictException(
+        "This payout is paid, so it can't be cancelled.",
+      );
+    }
+    if (payout.status === 'CANCELLED') {
+      throw new ConflictException('This payout is already cancelled.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      // Only a payout still due changes, so a payment or a second cancel racing this one is a 409.
+      const { count } = await tx.vendorPayout.updateMany({
+        where: { id, status: 'DUE' },
+        data: { status: 'CANCELLED', cancelledReason: reason },
+      });
+      if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
+      await tx.vendorPayoutEvent.create({
+        data: {
+          payoutId: id,
+          kind: 'CANCELLED',
+          fromStatus: 'DUE',
+          toStatus: 'CANCELLED',
+          note: reason,
           byId: caller.id,
         },
         select: { id: true },

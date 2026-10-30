@@ -1125,6 +1125,155 @@ describe('Vendor payouts (e2e)', () => {
       const unbilled = await joinedPayout('invoice none');
       expect((await invoiceOf(c.boss, unbilled.vendorId)).invoice).toBeNull();
     });
+
+    describe('cancelling a due payout by hand (T-765)', () => {
+      const cancel = (cookie: string, id: string, body: object) =>
+        post(cookie, `/vendor-payouts/${id}/cancel`, body);
+
+      it('cancels a due payout with a reason: it is no longer owed, keeps the reason and is logged', async () => {
+        const p = await joinedPayout('cancels');
+        expect(await owed(p.vendorId)).toEqual({ due: 4_998_000, paid: 0 });
+
+        const res = await cancel(c.accounts, p.payoutId, {
+          reason: ' Deepa left in the first week. ',
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        expect(res.body).toMatchObject({
+          id: p.payoutId,
+          status: 'CANCELLED',
+          cancelledReason: 'Deepa left in the first week.',
+          paidOn: null,
+          paidBy: null,
+        });
+        // The acceptance check: no longer owed, and the candidate is still at Joined.
+        expect(await owed(p.vendorId)).toEqual({ due: 0, paid: 0 });
+        const read = await list(c.boss, `&vendorId=${p.vendorId}`);
+        expect(read.totals).toMatchObject({ dueCount: 0, duePaise: 0 });
+        expect(read.items[0]).toMatchObject({
+          status: 'CANCELLED',
+          cancelledReason: 'Deepa left in the first week.',
+        });
+        expect(
+          (
+            await prisma.submission.findUniqueOrThrow({
+              where: { id: p.submissionId },
+            })
+          ).stage,
+        ).toBe('JOINED');
+        expect(await eventsOf(p.payoutId)).toEqual([
+          ['CREATED', null, 'DUE', null],
+          ['CANCELLED', 'DUE', 'CANCELLED', 'Deepa left in the first week.'],
+        ]);
+        const [event] = await prisma.vendorPayoutEvent.findMany({
+          where: { payoutId: p.payoutId, kind: 'CANCELLED' },
+        });
+        expect(event?.byId).toBe(accounts.id);
+
+        const twice = await cancel(c.boss, p.payoutId, { reason: 'Again.' });
+        expect(twice.status).toBe(409);
+        expect(twice.body.message).toBe('This payout is already cancelled.');
+        expect((await pay(c.accounts, p.payoutId)).status).toBe(409);
+      });
+
+      it('lets the Owner cancel too, and refuses a missing reason or an unknown payout', async () => {
+        const p = await joinedPayout('cancel refusals');
+        for (const body of [
+          {},
+          { reason: '   ' },
+          { reason: 'x'.repeat(501) },
+          { reason: 'Left.', status: 'DUE' },
+        ]) {
+          const res = await cancel(c.boss, p.payoutId, body);
+          expect(res.status, JSON.stringify(body)).toBe(400);
+        }
+        const blank = await cancel(c.boss, p.payoutId, { reason: '' });
+        expect(blank.body.fields.reason).toContain(
+          'Give a reason for cancelling.',
+        );
+        expect(
+          (await cancel(c.boss, randomUUID(), { reason: 'Left.' })).status,
+        ).toBe(404);
+        expect(
+          (await cancel(c.boss, 'not-a-uuid', { reason: 'Left.' })).status,
+        ).toBe(400);
+        expect((await payoutsOf(p.joiningId))[0]?.status).toBe('DUE');
+
+        const res = await cancel(c.boss, p.payoutId, { reason: 'Left.' });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        const [event] = await prisma.vendorPayoutEvent.findMany({
+          where: { payoutId: p.payoutId, kind: 'CANCELLED' },
+        });
+        expect(event?.byId).toBe(boss.id);
+      });
+
+      it('refuses a paid payout (409): it stays paid', async () => {
+        const p = await joinedPayout('cancel paid');
+        await pay(c.accounts, p.payoutId).expect(200);
+        const res = await cancel(c.accounts, p.payoutId, { reason: 'Left.' });
+        expect(res.status).toBe(409);
+        expect(res.body.message).toBe(
+          "This payout is paid, so it can't be cancelled.",
+        );
+        expect(await owed(p.vendorId)).toEqual({ due: 0, paid: 4_998_000 });
+        expect(
+          (await eventsOf(p.payoutId)).filter(([k]) => k === 'CANCELLED'),
+        ).toHaveLength(0);
+      });
+
+      it('lets only the Owner and Accounts cancel', async () => {
+        const p = await joinedPayout('cancel roles');
+        for (const cookie of [c.manager, c.other, c.tl, c.rec]) {
+          expect(
+            (await cancel(cookie, p.payoutId, { reason: 'No.' })).status,
+          ).toBe(403);
+        }
+        expect(
+          (
+            await http()
+              .post(`/api/v1/vendor-payouts/${p.payoutId}/cancel`)
+              .set('X-Requested-With', 'fetch')
+              .send({ reason: 'No.' })
+          ).status,
+        ).toBe(401);
+        expect(
+          (
+            await http()
+              .post(`/api/v1/vendor-payouts/${p.payoutId}/cancel`)
+              .set('Cookie', c.accounts)
+              .send({ reason: 'No.' })
+          ).status,
+        ).toBe(403);
+        expect((await payoutsOf(p.joiningId))[0]?.status).toBe('DUE');
+      });
+
+      it('settles a cancel and a payment at the same moment once: one wins, the other is a 409', async () => {
+        const p = await joinedPayout('cancel race pay');
+        const [paid, cancelled] = await Promise.all([
+          pay(c.boss, p.payoutId),
+          cancel(c.accounts, p.payoutId, { reason: 'Left.' }),
+        ]);
+        expect([paid.status, cancelled.status].sort()).toEqual([200, 409]);
+        const [row] = await payoutsOf(p.joiningId);
+        expect(row?.status).toBe(paid.status === 200 ? 'PAID' : 'CANCELLED');
+        expect(
+          (await eventsOf(p.payoutId)).filter(
+            ([k]) => k === 'PAID' || k === 'CANCELLED',
+          ),
+        ).toHaveLength(1);
+      });
+
+      it('cancels once when two people cancel at the same moment', async () => {
+        const p = await joinedPayout('cancel race cancel');
+        const results = await Promise.all([
+          cancel(c.boss, p.payoutId, { reason: 'Left.' }),
+          cancel(c.accounts, p.payoutId, { reason: 'Left too.' }),
+        ]);
+        expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(
+          (await eventsOf(p.payoutId)).filter(([k]) => k === 'CANCELLED'),
+        ).toHaveLength(1);
+      });
+    });
   });
 
   describe('a moved joining date (T-764)', () => {
