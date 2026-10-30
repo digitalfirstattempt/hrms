@@ -17157,6 +17157,9 @@
           "code": {
             "type": "number"
           },
+          "number": {
+            "type": "string"
+          },
           "client": {
             "$ref": "#/components/schemas/InvoiceClient"
           },
@@ -17226,6 +17229,7 @@
         "required": [
           "id",
           "code",
+          "number",
           "client",
           "invoiceDate",
           "dueDate",
@@ -17499,6 +17503,9 @@
           "code": {
             "type": "number"
           },
+          "number": {
+            "type": "string"
+          },
           "client": {
             "$ref": "#/components/schemas/InvoiceClient"
           },
@@ -17608,6 +17615,7 @@
         "required": [
           "id",
           "code",
+          "number",
           "client",
           "invoiceDate",
           "dueDate",
@@ -17721,6 +17729,9 @@
           "code": {
             "type": "number"
           },
+          "number": {
+            "type": "string"
+          },
           "client": {
             "$ref": "#/components/schemas/PaymentClient"
           },
@@ -17734,6 +17745,7 @@
         "required": [
           "id",
           "code",
+          "number",
           "client",
           "totalPaise",
           "outstandingPaise"

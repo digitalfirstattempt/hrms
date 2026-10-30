@@ -9,6 +9,7 @@ import {
   type PdfPage,
 } from '../common/pdf.js';
 import type { InvoiceResponse } from './dto/invoice.response.js';
+import { invoiceNumberForFile } from './invoice-number.js';
 
 const COMPANY = 'First Attempt';
 
@@ -33,14 +34,9 @@ const KOLKATA_DAY = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
 });
 
-/** "INV-0001". */
-export function invoiceCode(code: number): string {
-  return `INV-${String(code).padStart(4, '0')}`;
-}
-
-/** The download name: "invoice-INV-0001.pdf". */
+/** The download name: "invoice-FA-26-27-0001.pdf" (the statutory number, D-097). */
 export function invoiceFileName(invoice: InvoiceResponse): string {
-  return `invoice-${invoiceCode(invoice.code)}.pdf`;
+  return `invoice-${invoiceNumberForFile(invoice.number)}.pdf`;
 }
 
 /**
@@ -50,7 +46,7 @@ export function invoiceFileName(invoice: InvoiceResponse): string {
  * More joinings than fit on a page continue on the next one. A void invoice says so at the top.
  */
 export function invoicePdf(invoice: InvoiceResponse): Buffer {
-  const code = invoiceCode(invoice.code);
+  const { number } = invoice;
   const pages: PdfPage[] = [];
   let page: PdfPage = { texts: [], lines: [] };
   let y = TOP;
@@ -97,7 +93,7 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   const continuePage = (withTable: boolean) => {
     startPage();
     text(LEFT, 11, COMPANY, { bold: true });
-    text(RIGHT, 9, `Tax invoice ${code} (continued)`, {
+    text(RIGHT, 9, `Tax invoice ${number} (continued)`, {
       gray: GRAY,
       right: true,
     });
@@ -108,7 +104,7 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   // First page: who is billing whom, and the invoice's numbers.
   startPage();
   text(LEFT, 18, 'TAX INVOICE', { bold: true });
-  text(RIGHT, 12, code, { bold: true, right: true });
+  text(RIGHT, 12, number, { bold: true, right: true });
   if (invoice.voided) {
     y -= 18;
     const v = invoice.voided;
@@ -140,7 +136,7 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   y -= 15;
   text(LEFT, 10, `GSTIN ${invoice.companyGstin}`);
   y = metaTop;
-  meta('Invoice no', code);
+  meta('Invoice no', number);
   meta('Invoice date', sentenceDay(invoice.invoiceDate));
   meta('Due date', sentenceDay(invoice.dueDate));
   y = metaTop - 62;

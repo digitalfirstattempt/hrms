@@ -1,7 +1,8 @@
 /**
  * Human codes shown in JetBrains Mono next to a record's name (root `CLAUDE.md` → IDs). The number is
  * the record's unique `code` column; the first four digits are zero padded. A code used by one module
- * only (`EXP-0001`, `PAY-0001`) stays in that module's `format.ts`.
+ * only (`EXP-0001`, `PAY-0001`) stays in that module's `format.ts`. An invoice shows the statutory `number`
+ * the API sends (`FA/26-27/0001`, D-097), not a code made here.
  */
 
 function padded(prefix: string, code: number) {
@@ -16,11 +17,6 @@ export function candidateCode(code: number) {
 /** Requirement code, "REQ-0001". */
 export function requirementCode(code: number) {
   return padded("REQ", code);
-}
-
-/** "INV-0001". */
-export function invoiceCode(code: number) {
-  return padded("INV", code);
 }
 
 /** "PMT-0001". */

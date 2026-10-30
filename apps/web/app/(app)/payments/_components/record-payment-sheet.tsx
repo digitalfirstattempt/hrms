@@ -11,7 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { invoiceCode } from "@/lib/codes";
 import { todayInIndia } from "@/lib/datetime";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -20,7 +19,7 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { useOwingInvoices, useRecordPayment, type OwingInvoice } from "./queries";
 
 /** What the form needs to know about the invoice being paid. */
-export type PayableInvoice = { id: string; code: number; client: { name: string }; outstandingPaise: number };
+export type PayableInvoice = { id: string; number: string; client: { name: string }; outstandingPaise: number };
 
 const PICKER_SIZE = 6;
 
@@ -84,7 +83,7 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
       },
       {
         onSuccess: (payment) => {
-          toast.success(`${formatPaise(payment.amountPaise)} recorded. ${formatPaise(payment.invoice.outstandingPaise)} still due on ${invoiceCode(payment.invoice.code)}.`);
+          toast.success(`${formatPaise(payment.amountPaise)} recorded. ${formatPaise(payment.invoice.outstandingPaise)} still due on ${payment.invoice.number}.`);
           onDone();
         },
       },
@@ -100,7 +99,7 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
               <span className="min-w-0">
                 <span className="block truncate font-medium">{invoice.client.name}</span>
                 <span className="block text-xs text-muted-foreground">
-                  <span className="font-mono">{invoiceCode(invoice.code)}</span> · {formatPaise(invoice.outstandingPaise)} outstanding
+                  <span className="font-mono">{invoice.number}</span> · {formatPaise(invoice.outstandingPaise)} outstanding
                 </span>
               </span>
               <Button type="button" variant="ghost" size="sm" onClick={() => setInvoice(null)}>
@@ -207,7 +206,7 @@ function InvoicePicker({ error: fieldError, onPick }: { error: string | null; on
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{item.client.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    <span className="font-mono">{invoiceCode(item.code)}</span> · {formatPaise(item.outstandingPaise)} outstanding
+                    <span className="font-mono">{item.number}</span> · {formatPaise(item.outstandingPaise)} outstanding
                   </span>
                 </span>
                 <InvoiceStandingBadge standing={item.standing} />

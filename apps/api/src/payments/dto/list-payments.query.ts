@@ -14,8 +14,8 @@ import { PaginationQuery } from '../../common/pagination.query.js';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * `q` matches the reference, the client's name, or an invoice (`INV-0001`) or payment (`PMT-0001`)
- * code. `from` and `to` bound the date received, both inclusive. Latest first. Reversed payments
+ * `q` matches the reference, the client's name, an invoice's statutory number (`FA/26-27/0001`) or
+ * code (`INV-0001`), or a payment code (`PMT-0001`). `from` and `to` bound the date received, both inclusive. Latest first. Reversed payments
  * are left out unless `includeReversed=true` (an invoice's history); they never count in the totals.
  */
 export class ListPaymentsQuery extends PaginationQuery {

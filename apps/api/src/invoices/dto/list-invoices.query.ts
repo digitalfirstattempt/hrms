@@ -14,7 +14,8 @@ import { PaginationQuery } from '../../common/pagination.query.js';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * `q` matches the client's name, the code (`INV-0001`, `1`) or a billed candidate or job. `from`
+ * `q` matches the client's name, the statutory number (`FA/26-27/0001`, `26-27`, `0001`), the internal
+ * code (`INV-0001`, `1`) or a billed candidate or job. `from`
  * and `to` bound the invoice date, both inclusive. Newest invoice first. Void invoices are
  * listed (they show as Void); filter them out with `standing`.
  */

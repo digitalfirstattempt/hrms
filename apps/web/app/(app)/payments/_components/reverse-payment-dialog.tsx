@@ -7,7 +7,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { invoiceCode, paymentCode } from "@/lib/codes";
+import { paymentCode } from "@/lib/codes";
 import { formatPaise } from "@/lib/money";
 import { useReversePayment, type Payment } from "./queries";
 
@@ -40,7 +40,7 @@ function ReverseForm({ payment, onDone }: { payment: Payment; onDone: () => void
       { id: payment.id, reason: reason.trim() },
       {
         onSuccess: () => {
-          toast.success(`${code} reversed. ${invoiceCode(payment.invoice.code)} owes it again.`);
+          toast.success(`${code} reversed. ${payment.invoice.number} owes it again.`);
           onDone();
         },
       },
@@ -53,7 +53,7 @@ function ReverseForm({ payment, onDone }: { payment: Payment; onDone: () => void
         <DialogTitle>Reverse payment {code}?</DialogTitle>
         <DialogDescription>
           {formatPaise(payment.amountPaise)}
-          {payment.tdsPaise > 0 ? ` and ${formatPaise(payment.tdsPaise)} TDS` : ""} from {payment.invoice.client.name} is taken off {invoiceCode(payment.invoice.code)}, which owes it again. This can&apos;t be undone.
+          {payment.tdsPaise > 0 ? ` and ${formatPaise(payment.tdsPaise)} TDS` : ""} from {payment.invoice.client.name} is taken off {payment.invoice.number}, which owes it again. This can&apos;t be undone.
         </DialogDescription>
       </DialogHeader>
       <Field id="reverse-reason" name="reason" label="Reason" required error={reasonError}>

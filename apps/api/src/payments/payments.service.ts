@@ -26,9 +26,10 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This payment was not found.';
 
-const invoiceCode = (code: number) => `INV-${String(code).padStart(4, '0')}`;
-
-/** `INV-0001` → an invoice code, `PMT-0001` → a payment code, bare digits → either; anything else → `null`. */
+/**
+ * `INV-0001` → an invoice code, `PMT-0001` → a payment code, bare digits → either; anything else
+ * → `null`. An invoice's statutory number (`FA/26-27/0001`) is matched as text, not here (D-097).
+ */
 function codesFromSearch(
   q: string,
 ): { invoice: number | null; payment: number | null } | null {
@@ -57,6 +58,7 @@ const PAYMENT_SELECT = {
     select: {
       id: true,
       code: true,
+      number: true,
       clientId: true,
       clientName: true,
       totalPaise: true,
@@ -84,6 +86,7 @@ function toResponse(row: PaymentRow): PaymentResponse {
     invoice: {
       id: invoice.id,
       code: invoice.code,
+      number: invoice.number,
       client: { id: invoice.clientId, name: invoice.clientName },
       totalPaise: invoice.totalPaise,
       outstandingPaise: outstandingOf(invoice),
@@ -130,6 +133,7 @@ export class PaymentsService {
         OR: [
           { reference: contains },
           { invoice: { clientName: contains } },
+          { invoice: { number: contains } },
           ...(codes?.payment == null ? [] : [{ code: codes.payment }]),
           ...(codes?.invoice == null
             ? []
@@ -194,10 +198,10 @@ export class PaymentsService {
     const tdsPaise = dto.tdsPaise ?? 0;
     const invoice = await this.prisma.invoice.findFirst({
       where: { AND: [{ id: dto.invoiceId }, invoiceScope(caller)] },
-      select: { id: true, code: true, invoiceDate: true },
+      select: { id: true, number: true, invoiceDate: true },
     });
     if (!invoice) throw new NotFoundException('This invoice was not found.');
-    const code = invoiceCode(invoice.code);
+    const { number } = invoice;
 
     const id = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Voiding and reversing lock the same row.
@@ -207,7 +211,7 @@ export class PaymentsService {
       if (!locked) throw new NotFoundException('This invoice was not found.');
       if (locked.status === 'VOID') {
         throw new ConflictException(
-          `${code} is void. A payment can't be recorded against it.`,
+          `${number} is void. A payment can't be recorded against it.`,
         );
       }
       // After the void check, so a void invoice stays a 409 whatever the date. The invoice date
@@ -220,12 +224,12 @@ export class PaymentsService {
       }
       const due = locked.totalPaise - locked.settledPaise;
       if (due === 0) {
-        throw new BadRequestException(`${code} is already paid in full.`);
+        throw new BadRequestException(`${number} is already paid in full.`);
       }
       const settling = dto.amountPaise + tdsPaise;
       if (settling > due) {
         throw new BadRequestException(
-          `This is more than the ${formatRupees(due)} still due on ${code}. The payment and TDS together can be at most that.`,
+          `This is more than the ${formatRupees(due)} still due on ${number}. The payment and TDS together can be at most that.`,
         );
       }
       const payment = await tx.payment.create({

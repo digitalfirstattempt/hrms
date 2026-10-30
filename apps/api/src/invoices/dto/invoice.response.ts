@@ -32,9 +32,16 @@ export class InvoiceSummary {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  /** Shown as INV-0001. */
+  /** The internal reference, shown as INV-0001. It can skip a number; the statutory one is `number`. */
   @ApiProperty()
   code: number;
+
+  /**
+   * The statutory invoice number, `FA/26-27/0001` (D-097): consecutive per financial year, no gap,
+   * kept by a void invoice and never reused. What the PDF, the list and search show.
+   */
+  @ApiProperty()
+  number: string;
 
   @ApiProperty({ type: InvoiceClient })
   client: InvoiceClient;

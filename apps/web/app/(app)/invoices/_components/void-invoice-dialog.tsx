@@ -7,7 +7,6 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { invoiceCode } from "@/lib/codes";
 import { useVoidInvoice, type Invoice } from "./queries";
 
 /**
@@ -26,7 +25,7 @@ function VoidForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void })
   const voidInvoice = useVoidInvoice();
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
-  const code = invoiceCode(invoice.code);
+  const { number } = invoice;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -39,7 +38,7 @@ function VoidForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void })
       { id: invoice.id, reason: reason.trim() },
       {
         onSuccess: () => {
-          toast.success(`${code} voided. Its candidates can be invoiced again.`);
+          toast.success(`${number} voided. Its candidates can be invoiced again.`);
           onDone();
         },
       },
@@ -49,7 +48,7 @@ function VoidForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void })
   return (
     <Form error={voidInvoice.error} className="grid gap-4" onSubmit={onSubmit}>
       <DialogHeader>
-        <DialogTitle>Void invoice {code}?</DialogTitle>
+        <DialogTitle>Void invoice {number}?</DialogTitle>
         <DialogDescription>
           The invoice to {invoice.client.name} is marked void and its candidates can be billed again on a new invoice. This can&apos;t be undone.
         </DialogDescription>

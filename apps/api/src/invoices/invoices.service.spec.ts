@@ -208,11 +208,11 @@ function billableJoining(
     clientId?: string;
     joiningDate?: string;
     billingDays?: number | null;
-    liveInvoiceCode?: number;
+    liveInvoiceNumber?: string;
   } = {},
 ) {
-  const live = over.liveInvoiceCode
-    ? [{ invoice: { code: over.liveInvoiceCode } }]
+  const live = over.liveInvoiceNumber
+    ? [{ invoice: { number: over.liveInvoiceNumber } }]
     : [];
   return {
     id: id(n),
@@ -283,6 +283,7 @@ function createdInvoice(args: CreateArgs) {
   return {
     id: id(900),
     code: 7,
+    number: data.number,
     clientId: data.clientId,
     clientName: data.clientName,
     invoiceDate: data.invoiceDate,
@@ -315,9 +316,13 @@ function raiseMock(
     joinings?: unknown[];
     submissions?: unknown[];
     create?: ReturnType<typeof vi.fn>;
+    /** What the counter row hands out (`RETURNING "lastSeq"`). */
+    seq?: number;
+    /** The latest invoice date already in the financial year, `YYYY-MM-DD`; none = the year's first. */
+    latestDate?: string | null;
   } = {},
 ) {
-  return {
+  const prisma = {
     companySettings: {
       findFirst: vi
         .fn()
@@ -342,8 +347,22 @@ function raiseMock(
         vi
           .fn()
           .mockImplementation(async (args: CreateArgs) => createdInvoice(args)),
+      aggregate: vi.fn().mockResolvedValue({
+        _max: {
+          invoiceDate: over.latestDate
+            ? new Date(`${over.latestDate}T00:00:00.000Z`)
+            : null,
+        },
+      }),
     },
+    $queryRaw: vi.fn().mockResolvedValue([{ lastSeq: over.seq ?? 1 }]),
+    $transaction: vi.fn(),
   };
+  // The raise runs in one transaction: the callback gets the mock itself as `tx`.
+  prisma.$transaction.mockImplementation(
+    async (run: (tx: typeof prisma) => unknown) => run(prisma),
+  );
+  return prisma;
 }
 
 const raiseService = (prisma: object) =>
@@ -489,6 +508,126 @@ describe('InvoicesService.raise: the invoice it writes', () => {
     await raiseService(prisma).raise(ACCOUNTS, dto, NOW);
     expect(written(prisma, 0).notes).toBe('PO 4411');
     expect(written(prisma, 1).notes).toBeNull();
+  });
+});
+
+describe('InvoicesService.raise: the statutory number (D-097)', () => {
+  const joinings = [billableJoining(1, { fee: 1_000_000 })];
+  const dto = { clientId: CLIENT, joiningIds: [id(1)] };
+  /** The financial year the counter was asked for in the nth `$queryRaw` call. */
+  const counterYear = (prisma: ReturnType<typeof raiseMock>, call = 0) =>
+    (prisma.$queryRaw.mock.calls[call] as unknown[])[1];
+
+  it('numbers the invoice from the counter, in the financial year of its invoice date', async () => {
+    const prisma = raiseMock({ joinings, seq: 7 });
+    const result = await raiseService(prisma).raise(ACCOUNTS, dto, NOW);
+    expect(counterYear(prisma)).toBe('2026-27');
+    expect(written(prisma)).toMatchObject({
+      financialYear: '2026-27',
+      seq: 7,
+      number: 'FA/26-27/0007',
+    });
+    expect(result.number).toBe('FA/26-27/0007');
+  });
+
+  it('draws on the year before when the invoice is dated on or before 31 March', async () => {
+    const prisma = raiseMock({ joinings, seq: 3 });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...dto, invoiceDate: '2027-03-31' },
+      new Date('2027-04-01T05:00:00Z'),
+    );
+    expect(counterYear(prisma)).toBe('2026-27');
+    expect(written(prisma).number).toBe('FA/26-27/0003');
+  });
+
+  it('starts a new series on 1 April, by the India day of now', async () => {
+    // 19:00 UTC on 31 March is 00:30 on 1 April in India.
+    const prisma = raiseMock({ joinings, seq: 1 });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      dto,
+      new Date('2027-03-31T19:00:00Z'),
+    );
+    expect(counterYear(prisma)).toBe('2027-28');
+    expect(written(prisma)).toMatchObject({
+      financialYear: '2027-28',
+      seq: 1,
+      number: 'FA/27-28/0001',
+    });
+  });
+
+  it('writes the invoice and takes the number in one transaction', async () => {
+    const prisma = raiseMock({ joinings });
+    await raiseService(prisma).raise(ACCOUNTS, dto, NOW);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    const order = [
+      prisma.$queryRaw.mock.invocationCallOrder[0],
+      prisma.invoice.aggregate.mock.invocationCallOrder[0],
+      prisma.invoice.create.mock.invocationCallOrder[0],
+    ];
+    expect(order).toEqual([...order].sort((a, b) => (a ?? 0) - (b ?? 0)));
+  });
+
+  it('is 400 naming the date when the invoice date is before the latest one of the year', async () => {
+    const prisma = raiseMock({ joinings, latestDate: '2026-10-12' });
+    await expect(
+      raiseService(prisma).raise(
+        ACCOUNTS,
+        { ...dto, invoiceDate: '2026-10-11' },
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new BadRequestException(
+        "The invoice date can't be before 12 Oct 2026, the date of the latest invoice in 2026-27. Invoice numbers and dates go in the same order.",
+      ),
+    );
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('accepts the same date and a later one', async () => {
+    const prisma = raiseMock({ joinings, latestDate: '2026-10-12' });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...dto, invoiceDate: '2026-10-12' },
+      NOW,
+    );
+    await raiseService(prisma).raise(ACCOUNTS, dto, NOW);
+    expect(prisma.invoice.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks the date against the year of the invoice date, not the latest invoice overall', async () => {
+    const prisma = raiseMock({ joinings, latestDate: '2026-03-30' });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...dto, invoiceDate: '2026-03-31' },
+      NOW,
+    );
+    const aggregate = prisma.invoice.aggregate.mock.calls[0]?.[0] as {
+      where: object;
+    };
+    expect(aggregate.where).toEqual({ financialYear: '2025-26' });
+  });
+
+  it('lets a failed write propagate so the transaction gives the number back', async () => {
+    const prisma = raiseMock({
+      joinings,
+      create: vi.fn().mockRejectedValue(new Error('boom')),
+    });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow('boom');
+  });
+
+  it('takes no number when the request is refused before the write', async () => {
+    const prisma = raiseMock({
+      joinings: [billableJoining(1, { fee: null })],
+    });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 });
 
@@ -721,9 +860,11 @@ describe('InvoicesService.raise: refusing a joining', () => {
   });
 
   it('is 409 when the joining is already on a live invoice, naming it', async () => {
-    const { run } = raiseWith(billableJoining(1, { liveInvoiceCode: 12 }));
+    const { run } = raiseWith(
+      billableJoining(1, { liveInvoiceNumber: 'FA/26-27/0012' }),
+    );
     await expect(run()).rejects.toThrow(
-      new ConflictException('Deepa 1 is already billed on INV-0012.'),
+      new ConflictException('Deepa 1 is already billed on FA/26-27/0012.'),
     );
   });
 });
@@ -846,25 +987,25 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
 
   it('is 409 when the selection submission is already billed on a live invoice', async () => {
     const sub = selectedSubmission(5);
-    sub.invoiceLines = [{ invoice: { code: 42 } }] as never;
+    sub.invoiceLines = [{ invoice: { number: 'FA/26-27/0042' } }] as never;
     const prisma = raiseMock({ client, submissions: [sub] });
     await expect(
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
     ).rejects.toThrow(
-      new ConflictException('Deepa 5 is already billed on INV-0042.'),
+      new ConflictException('Deepa 5 is already billed on FA/26-27/0042.'),
     );
   });
 
   it('is 409 when the selection joining is already billed on a live invoice', async () => {
     const sub = selectedSubmission(5);
     sub.joining = {
-      invoiceLines: [{ invoice: { code: 99 } }],
+      invoiceLines: [{ invoice: { number: 'FA/26-27/0099' } }],
     } as never;
     const prisma = raiseMock({ client, submissions: [sub] });
     await expect(
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
     ).rejects.toThrow(
-      new ConflictException('Deepa 5 is already billed on INV-0099.'),
+      new ConflictException('Deepa 5 is already billed on FA/26-27/0099.'),
     );
   });
 });
@@ -1201,7 +1342,10 @@ describe('InvoicesService.list', () => {
           AND: expect.arrayContaining([
             { clientId: CLIENT },
             expect.objectContaining({ status: 'ISSUED' }),
-            expect.objectContaining({ status: 'ISSUED', settledPaise: expect.anything() }),
+            expect.objectContaining({
+              status: 'ISSUED',
+              settledPaise: expect.anything(),
+            }),
           ]),
         },
       }),
@@ -1250,6 +1394,28 @@ describe('InvoicesService.list', () => {
             expect.objectContaining({
               OR: expect.arrayContaining([
                 { clientName: { contains: 'Telecaller', mode: 'insensitive' } },
+              ]),
+            }),
+          ]),
+        },
+      }),
+    );
+  });
+
+  it('filters by search q with the statutory number as text', async () => {
+    await service.list(
+      ACCOUNTS,
+      { page: 1, pageSize: 10, q: 'FA/26-27/0042' },
+      NOW,
+    );
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              OR: expect.arrayContaining([
+                { number: { contains: 'FA/26-27/0042', mode: 'insensitive' } },
               ]),
             }),
           ]),
@@ -1547,7 +1713,11 @@ describe('InvoicesService.billable', () => {
       joining: {
         findMany: vi
           .fn()
-          .mockResolvedValue([unbillableJoining, zeroFeeJoining, noGstinJoining]),
+          .mockResolvedValue([
+            unbillableJoining,
+            zeroFeeJoining,
+            noGstinJoining,
+          ]),
       },
       submission: { findMany: vi.fn().mockResolvedValue([]) },
     };

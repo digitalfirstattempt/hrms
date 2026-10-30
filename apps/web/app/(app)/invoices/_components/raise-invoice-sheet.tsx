@@ -17,7 +17,6 @@ import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
-import { invoiceCode } from "@/lib/codes";
 import { useBillableJoinings, useRaiseInvoice, type BillableJoining, type Invoice } from "./queries";
 
 const PAGE_SIZE = 8;
@@ -99,7 +98,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
       },
       {
         onSuccess: (invoice) => {
-          toast.success(`${invoiceCode(invoice.code)} raised for ${invoice.client.name}.`);
+          toast.success(`${invoice.number} raised for ${invoice.client.name}.`);
           onRaised(invoice);
           onDone();
         },

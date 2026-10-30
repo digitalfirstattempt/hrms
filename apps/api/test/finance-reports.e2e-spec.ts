@@ -9,6 +9,7 @@ import {
   toDbDate,
 } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { invoiceNumbering } from './invoice-fixture.js';
 import type { ReportResponse } from './../src/reports/dto/report.response.js';
 import { rupeesText } from './../src/reports/report-csv.js';
 import {
@@ -117,14 +118,16 @@ describe('Finance reports (e2e, T-604)', () => {
       .filter((p) => !p.reversed)
       .reduce((sum, p) => sum + p.cash + (p.tds ?? 0), 0);
     const half = Math.round((options.total * 18) / 118 / 2);
+    const invoiceDate = options.date ?? today;
     const row = await prisma.invoice.create({
       data: {
+        ...invoiceNumbering(invoiceDate),
         clientId: owner.id,
         clientName: owner.name,
         clientGstin: '27BBBBB1111B1Z5',
         companyGstin: '27AAPFU0939F1ZV',
         interState: false,
-        invoiceDate: toDbDate(options.date ?? today),
+        invoiceDate: toDbDate(invoiceDate),
         dueDate: toDbDate(addDays(today, 30)),
         subtotalPaise: options.total - 2 * half,
         gstRatePercent: 18,

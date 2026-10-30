@@ -9,6 +9,7 @@ import {
   toDbDate,
 } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { backdatedDays, invoiceNumbering } from './invoice-fixture.js';
 import { ensureCompanySettings } from './company-settings-fixture.js';
 import {
   type TestUser,
@@ -27,6 +28,7 @@ const TOTAL = 4_248_000;
 type Invoice = {
   id: string;
   code: number;
+  number: string;
   client: { id: string; name: string };
   totalPaise: number;
   settledPaise: number;
@@ -60,6 +62,8 @@ describe('Payments (e2e)', () => {
   let prisma: PrismaService;
   const clientIds: string[] = [];
   const TODAY = indiaDay(new Date());
+  /** Backdated invoice dates, in a financial year of this file's own (D-097; see `backdatedDays`). */
+  const pastDay = backdatedDays(2014);
 
   let boss: TestUser;
   let manager: TestUser;
@@ -308,7 +312,7 @@ describe('Payments (e2e)', () => {
 
     it('stays overdue after a part payment when the due date has passed, and is paid once settled', async () => {
       const inv = await invoiceFor({
-        invoiceDate: addDays(TODAY, -40),
+        invoiceDate: pastDay(),
         dueDate: addDays(TODAY, -10),
       });
       expect(inv.standing).toBe('OVERDUE');
@@ -326,7 +330,7 @@ describe('Payments (e2e)', () => {
       });
       expect(res.status).toBe(400);
       expect(res.body.message).toBe(
-        `This is more than the ₹2,480 still due on INV-${String(inv.code).padStart(4, '0')}. The payment and TDS together can be at most that.`,
+        `This is more than the ₹2,480 still due on ${inv.number}. The payment and TDS together can be at most that.`,
       );
       // TDS counts too: ₹2,000 cash and ₹480.01 TDS is one paisa over.
       const tds = await record(cookies.accounts, inv.id, {
@@ -348,9 +352,7 @@ describe('Payments (e2e)', () => {
       await recorded(inv.id, { amountPaise: TOTAL });
       const res = await record(cookies.accounts, inv.id, { amountPaise: 100 });
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe(
-        `INV-${String(inv.code).padStart(4, '0')} is already paid in full.`,
-      );
+      expect(res.body.message).toBe(`${inv.number} is already paid in full.`);
     });
 
     it('lets only one of two payments at once win the last of the balance (201 and 400)', async () => {
@@ -469,7 +471,7 @@ describe('Payments (e2e)', () => {
     });
 
     it("rejects a date before the invoice date (400) and allows the invoice's own day", async () => {
-      const invoiceDate = addDays(TODAY, -10);
+      const invoiceDate = pastDay();
       const inv = await invoiceFor({ invoiceDate });
       const res = await record(cookies.accounts, inv.id, {
         receivedOn: addDays(invoiceDate, -1),
@@ -608,7 +610,7 @@ describe('Payments (e2e)', () => {
 
   describe('GET /payments and GET /payments/:id', () => {
     it('lists latest first with the totals of every match, filters by method and date, and searches', async () => {
-      const inv = await invoiceFor({ invoiceDate: addDays(TODAY, -10) });
+      const inv = await invoiceFor({ invoiceDate: pastDay() });
       const old = await recorded(inv.id, {
         amountPaise: 500_000,
         receivedOn: addDays(TODAY, -3),
@@ -647,7 +649,7 @@ describe('Payments (e2e)', () => {
       expect(await ids(`from=${TODAY}`)).toEqual([recent.id]);
       expect(await ids(`q=UPI-${inv.code}`)).toEqual([recent.id]);
       expect(await ids(`q=PMT-${old.code}`)).toEqual([old.id]);
-      expect(await ids(`q=INV-${String(inv.code).padStart(4, '0')}`)).toEqual([
+      expect(await ids(`q=${encodeURIComponent(inv.number)}`)).toEqual([
         recent.id,
         old.id,
       ]);
@@ -698,7 +700,7 @@ describe('Payments (e2e)', () => {
       const paid = await invoiceFor();
       await recorded(paid.id, { amountPaise: TOTAL });
       const overdue = await invoiceFor({
-        invoiceDate: addDays(TODAY, -40),
+        invoiceDate: pastDay(),
         dueDate: addDays(TODAY, -10),
       });
       const all = [open, part, paid, overdue];
@@ -778,7 +780,12 @@ describe('Payments (e2e)', () => {
         totalPaise: 2_000_000_000,
         settledPaise: 0,
       };
-      await prisma.invoice.createMany({ data: [big, big] });
+      await prisma.invoice.createMany({
+        data: [big, big].map((row) => ({
+          ...row,
+          ...invoiceNumbering(row.invoiceDate),
+        })),
+      });
       const res = await get(
         cookies.accounts,
         `/invoices?clientId=${inv.client.id}`,
