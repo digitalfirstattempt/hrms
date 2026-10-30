@@ -10,8 +10,10 @@ import {
   formatDay,
   formatMonth,
   formatTime,
+  isDay,
   isMonday,
   mondayOf,
+  shiftDay,
   shiftMonth,
   isoToKolkataLocal,
   kolkataDay,
@@ -201,5 +203,26 @@ describe("mondayOf and isMonday (T-506)", () => {
     expect(isMonday("2026-10-05")).toBe(true);
     expect(isMonday("2026-10-06")).toBe(false);
     expect(isMonday("2026-10-04")).toBe(false);
+  });
+});
+
+describe("shiftDay and isDay (T-766)", () => {
+  it("moves a day forward and back across month, year and leap-day ends", () => {
+    expect(shiftDay("2026-10-26", 6)).toBe("2026-11-01");
+    expect(shiftDay("2026-10-26", -7)).toBe("2026-10-19");
+    expect(shiftDay("2026-12-28", 7)).toBe("2027-01-04");
+    expect(shiftDay("2028-02-28", 1)).toBe("2028-02-29");
+    expect(shiftDay("2026-10-26", 0)).toBe("2026-10-26");
+  });
+
+  it("accepts only a real YYYY-MM-DD day", () => {
+    expect(isDay("2026-10-26")).toBe(true);
+    expect(isDay("2028-02-29")).toBe(true);
+    expect(isDay("2026-02-29")).toBe(false);
+    expect(isDay("2026-02-31")).toBe(false);
+    expect(isDay("2026-13-01")).toBe(false);
+    expect(isDay("2026-10")).toBe(false);
+    expect(isDay("")).toBe(false);
+    expect(isDay("not a date")).toBe(false);
   });
 });

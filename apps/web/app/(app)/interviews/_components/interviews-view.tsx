@@ -14,35 +14,47 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode } from "@/lib/codes";
-import { formatDateTime } from "@/lib/datetime";
+import { formatDateTime, isDay, mondayOf, todayInIndia } from "@/lib/datetime";
 import { useInterviews, type When } from "@/lib/interviews";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { InterviewSheet } from "./interview-sheet";
+import { InterviewWeek } from "./interview-week";
 import { type Interview } from "./queries";
 
-const WHENS: readonly When[] = ["TODAY", "UPCOMING", "PAST"];
-const WHEN_LABEL: Record<When, string> = { TODAY: "Today", UPCOMING: "Upcoming", PAST: "Past" };
+/** The list tabs are the API's `when`; Week is the calendar (T-766), read by day range. */
+type View = When | "WEEK";
+const VIEWS: readonly View[] = ["TODAY", "UPCOMING", "PAST", "WEEK"];
+const VIEW_LABEL: Record<View, string> = { TODAY: "Today", UPCOMING: "Upcoming", PAST: "Past", WEEK: "Week" };
 const WHEN_EMPTY: Record<When, string> = {
   TODAY: "No interviews today.",
   UPCOMING: "No interviews coming up.",
   PAST: "No past interviews.",
 };
 
-/** Interviews (T-305, D-037): rounds by when (India time), scheduled from the pipeline and re-done from here. */
+/**
+ * Interviews (T-305, D-037): rounds by when (India time), scheduled from the pipeline and re-done from here.
+ * `?when=WEEK&week=<Monday>` is the week calendar (T-766); no `week` is this week.
+ */
 export function InterviewsView() {
   const me = useCurrentUser();
   const item = findNavItem("interviews", me.role);
   const { searchParams, page, setParams } = useListParams();
-  const when = WHENS.find((w) => w === searchParams.get("when")) ?? "UPCOMING";
+  const view = VIEWS.find((v) => v === searchParams.get("when")) ?? "UPCOMING";
+  const when = view === "WEEK" ? "UPCOMING" : view;
+  const rawWeek = searchParams.get("week") ?? "";
+  const thisWeek = mondayOf(todayInIndia());
+  const week = isDay(rawWeek) ? mondayOf(rawWeek) : thisWeek;
   const [sheet, setSheet] = useState<{ interview?: Interview } | null>(null);
-  const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, item !== undefined && canAccess(me.role, item));
+  const allowed = item !== undefined && canAccess(me.role, item);
+  const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, allowed && view !== "WEEK");
 
-  const go = (nextWhen: When, nextPage = 1) =>
-    setParams({ when: nextWhen === "UPCOMING" ? null : nextWhen, page: nextPage > 1 ? String(nextPage) : null });
+  const go = (nextView: View, nextPage = 1) =>
+    setParams({ when: nextView === "UPCOMING" ? null : nextView, page: nextPage > 1 ? String(nextPage) : null, week: null });
+  const goWeek = (monday: string) => setParams({ week: monday === thisWeek ? null : monday });
 
-  useClampPage(data, (p) => go(when, p));
+  useClampPage(view === "WEEK" ? undefined : data, (p) => go(view, p));
 
   if (!item) return null;
   if (!canAccess(me.role, item)) {
@@ -61,16 +73,18 @@ export function InterviewsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <Tabs value={when} onValueChange={(v) => go(WHENS.find((w) => w === v) ?? "UPCOMING")}>
+        <Tabs value={view} onValueChange={(v) => go(VIEWS.find((w) => w === v) ?? "UPCOMING")}>
           <TabsList>
-            {WHENS.map((w) => (
-              <TabsTrigger key={w} value={w}>
-                {WHEN_LABEL[w]}
+            {VIEWS.map((v) => (
+              <TabsTrigger key={v} value={v}>
+                {VIEW_LABEL[v]}
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
-        {error ? (
+        {view === "WEEK" ? (
+          <InterviewWeek monday={week} onWeek={goWeek} onOpen={(interview) => setSheet({ interview })} enabled={allowed} />
+        ) : error ? (
           <LoadError error={error} />
         ) : isPending ? (
           <div className="grid gap-2 rounded-xl border bg-card p-4">

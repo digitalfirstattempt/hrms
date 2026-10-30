@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { formatBusinessDay, todayInIndia } from "../lib/datetime";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { signInAs } from "./users";
 
 /** Phone in its stored form, random so runs never collide on the unique phone. */
 const randomPhone = () => `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}`;
 
-test("a Manager schedules an interview for today and sees it on the dashboard", async ({ page }) => {
+test("a Manager schedules an interview for today and sees it on the dashboard and in the week calendar", async ({ page }) => {
   const run = Date.now().toString(36);
   const candidateName = `Deepa Candidate ${run}`;
   await signInAs(page, "MANAGER");
@@ -35,4 +36,17 @@ test("a Manager schedules an interview for today and sees it on the dashboard", 
   const today = page.getByRole("region", { name: "Interviews today" });
   await expect(today).toContainText(candidateName);
   await expect(today).toContainText("Round 1");
+
+  // The week calendar (T-766): the round sits under today, leaves with Next week, comes back with This week and opens its sheet.
+  await page.goto("/interviews?when=WEEK");
+  const week = page.getByRole("region", { name: "Week" });
+  const day = week.getByRole("region", { name: formatBusinessDay(todayInIndia()) });
+  await expect(day).toContainText(candidateName);
+  await week.getByRole("button", { name: "Next week" }).click();
+  await expect(page).toHaveURL(/week=\d{4}-\d{2}-\d{2}/);
+  await expect(week).not.toContainText(candidateName);
+  await week.getByRole("button", { name: "This week" }).click();
+  await expect(page).not.toHaveURL(/week=/);
+  await day.getByRole("button", { name: new RegExp(candidateName) }).click();
+  await expect(page.getByRole("dialog", { name: `Round 1: ${candidateName}` })).toBeVisible();
 });
