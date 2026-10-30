@@ -11,7 +11,9 @@ import {
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   COMPANY_GSTIN,
+  COMPANY_STATUTORY,
   ensureCompanySettings,
+  restoreCompanySettings,
 } from './company-settings-fixture.js';
 import { backdatedDays } from './invoice-fixture.js';
 import {
@@ -40,10 +42,30 @@ type BillableJoining = {
   blockedReason: string | null;
 };
 
+type Statutory = {
+  companyName: string | null;
+  companyAddress: string | null;
+  companyPan: string | null;
+  clientAddress: string | null;
+  clientPan: string | null;
+  placeOfSupply: string | null;
+  sacCode: string | null;
+  totalInWords: string | null;
+  bankHolder: string | null;
+  bankName: string | null;
+  bankBranch: string | null;
+  bankAccountNumber: string | null;
+  bankIfsc: string | null;
+  terms: string | null;
+  signatoryName: string | null;
+  signatoryTitle: string | null;
+};
+
 type Invoice = {
   id: string;
   code: number;
   number: string;
+  statutory: Statutory;
   client: { id: string; name: string };
   clientGstin: string;
   companyGstin: string;
@@ -109,18 +131,23 @@ describe('Invoices (e2e)', () => {
 
   type ClientOptions = {
     gstin?: string | null;
+    address?: string | null;
     feePaise?: number | null;
     billingDays?: number | null;
     feeModel?: 'PER_JOINING' | 'PER_SELECTION';
     managerId?: string;
   };
 
-  /** A client with a GSTIN in the company's state and a ₹36,000 fee unless told otherwise. */
+  /** A client with a GSTIN in the company's state, an address and a ₹36,000 fee unless told otherwise. */
   async function makeClient(options: ClientOptions = {}) {
     const client = await prisma.client.create({
       data: {
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: options.gstin === undefined ? GSTIN_SAME_STATE : options.gstin,
+        address:
+          options.address === undefined
+            ? '7 Sample Lane, Pune, Maharashtra 411002'
+            : options.address,
         feePaise: options.feePaise === undefined ? 3_600_000 : options.feePaise,
         billingDays:
           options.billingDays === undefined ? 0 : options.billingDays,
@@ -628,6 +655,112 @@ describe('Invoices (e2e)', () => {
       expect(res.body.message).toBe(
         `Add ${client.name}'s GSTIN on the client before raising an invoice.`,
       );
+    });
+
+    it('refuses a client with no address, naming the client, and writes nothing (400)', async () => {
+      for (const address of [null, '   ']) {
+        const client = await makeClient({ address });
+        const p = await placement(client);
+        const res = await raise(cookies.accounts, client.id, [p.joiningId]);
+        expect(res.status, JSON.stringify(res.body)).toBe(400);
+        expect(res.body.message).toBe(
+          `Add ${client.name}'s address on the client before raising an invoice.`,
+        );
+        expect(
+          await prisma.invoice.count({ where: { clientId: client.id } }),
+        ).toBe(0);
+      }
+    });
+
+    it('copies the statutory details onto the invoice: PANs and place of supply from the GSTINs, the total in words from the total (201)', async () => {
+      const client = await makeClient({ gstin: GSTIN_OTHER_STATE });
+      const p = await placement(client);
+      const invoice = await raised(client.id, [p.joiningId]);
+      // 36,000.00 + 18% IGST = 42,480.00.
+      const { legalName, address, ...copied } = COMPANY_STATUTORY;
+      expect(invoice.statutory).toEqual({
+        ...copied,
+        companyName: legalName,
+        companyAddress: address,
+        companyPan: 'AAPFU0939F',
+        clientAddress: '7 Sample Lane, Pune, Maharashtra 411002',
+        clientPan: 'BBBBB1111B',
+        placeOfSupply: 'Karnataka (29)',
+        totalInWords: 'Rupees Forty Two Thousand Four Hundred Eighty Only',
+      });
+      const again = await get(
+        cookies.accounts,
+        `/invoices/${invoice.id}`,
+      ).expect(200);
+      expect(again.body.statutory).toEqual(invoice.statutory);
+      const row = await prisma.invoice.findUniqueOrThrow({
+        where: { id: invoice.id },
+        select: { companyPan: true, placeOfSupply: true, totalInWords: true },
+      });
+      expect(row).toEqual({
+        companyPan: 'AAPFU0939F',
+        placeOfSupply: 'Karnataka (29)',
+        totalInWords: 'Rupees Forty Two Thousand Four Hundred Eighty Only',
+      });
+    });
+
+    it('keeps the statutory details it was raised with when the company settings or the client change afterwards', async () => {
+      const client = await makeClient();
+      const p = await placement(client);
+      const invoice = await raised(client.id, [p.joiningId]);
+      try {
+        await prisma.companySettings.updateMany({
+          data: {
+            legalName: 'Renamed Staffing',
+            address: 'New address',
+            bankName: 'Other Bank',
+            bankIfsc: 'OTHR0000002',
+            sacCode: '998511',
+            terms: 'New terms',
+            signatoryName: 'Someone Else',
+          },
+        });
+        await prisma.client.update({
+          where: { id: client.id },
+          data: { address: 'Moved elsewhere', gstin: GSTIN_OTHER_STATE },
+        });
+        const again = await get(
+          cookies.accounts,
+          `/invoices/${invoice.id}`,
+        ).expect(200);
+        expect(again.body.statutory).toEqual(invoice.statutory);
+        const pdf = (
+          (
+            await get(
+              cookies.accounts,
+              `/invoices/${invoice.id}/pdf`,
+            ).responseType('blob')
+          ).body as Buffer
+        ).toString('latin1');
+        expect(pdf).toContain(`(${COMPANY_STATUTORY.legalName})`);
+        expect(pdf).toContain('(7 Sample Lane, Pune, Maharashtra 411002)');
+        expect(pdf).toContain('(Test Bank)');
+        expect(pdf).toContain('(998512)');
+        expect(pdf).not.toContain('Renamed Staffing');
+        expect(pdf).not.toContain('Moved elsewhere');
+        expect(pdf).not.toContain('Other Bank');
+        expect(pdf).not.toContain('Someone Else');
+      } finally {
+        await restoreCompanySettings(prisma);
+      }
+    });
+
+    it('refuses statutory values sent in the body: the API writes them itself (400)', async () => {
+      const client = await makeClient();
+      const p = await placement(client);
+      const res = await raise(cookies.accounts, client.id, [p.joiningId], {
+        companyName: 'Someone Else',
+        totalInWords: 'Rupees One Only',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(400);
+      expect(
+        await prisma.invoice.count({ where: { clientId: client.id } }),
+      ).toBe(0);
     });
 
     it('refuses joinings for a client billed per selection (400)', async () => {
@@ -1753,6 +1886,76 @@ describe('Invoices (e2e)', () => {
       expect(text).toContain('(INR 36,000.00)');
       expect(text).toContain('(INR 3,240.00)');
       expect(text).toContain('(INR 42,480.00)');
+    });
+
+    it('prints every statutory detail and works nothing out from the live client (200)', async () => {
+      const client = await makeClient({ gstin: GSTIN_OTHER_STATE });
+      const p = await placement(client);
+      const invoice = await raised(client.id, [p.joiningId]);
+      const text = (
+        (await pdfOf(cookies.accounts, invoice.id).expect(200)).body as Buffer
+      ).toString('latin1');
+      for (const value of [
+        COMPANY_STATUTORY.legalName,
+        COMPANY_STATUTORY.address,
+        'PAN AAPFU0939F',
+        '7 Sample Lane, Pune, Maharashtra 411002',
+        'PAN BBBBB1111B',
+        'Karnataka \\(29\\)',
+        'No',
+        '998512',
+        'Rupees Forty Two Thousand Four Hundred Eighty Only',
+        COMPANY_STATUTORY.bankName,
+        COMPANY_STATUTORY.bankBranch,
+        COMPANY_STATUTORY.bankAccountNumber,
+        COMPANY_STATUTORY.bankIfsc,
+        COMPANY_STATUTORY.terms,
+        `For ${COMPANY_STATUTORY.legalName}`,
+        COMPANY_STATUTORY.signatoryName,
+        COMPANY_STATUTORY.signatoryTitle,
+        'Authorised signatory',
+      ]) {
+        expect(text, value).toContain(`(${value})`);
+      }
+    });
+
+    it('prints an invoice raised before T-518 without the statutory lines (200)', async () => {
+      const client = await makeClient();
+      const p = await placement(client);
+      const invoice = await raised(client.id, [p.joiningId]);
+      // What an invoice written before the migration holds: every statutory column null.
+      await prisma.invoice.update({
+        where: { id: invoice.id },
+        data: Object.fromEntries(
+          Object.keys(invoice.statutory).map((key) => [key, null]),
+        ),
+      });
+      const detail = await get(
+        cookies.accounts,
+        `/invoices/${invoice.id}`,
+      ).expect(200);
+      expect(
+        Object.values(detail.body.statutory).every((v) => v === null),
+      ).toBe(true);
+      const text = (
+        (await pdfOf(cookies.accounts, invoice.id).expect(200)).body as Buffer
+      ).toString('latin1');
+      expect(text).toContain('(TAX INVOICE)');
+      expect(text).toContain('(First Attempt)');
+      expect(text).toContain(`(GSTIN ${COMPANY_GSTIN})`);
+      expect(text).toContain('(INR 42,480.00)');
+      for (const label of [
+        'PAN ',
+        'Place of supply',
+        'Reverse charge',
+        'HSN/SAC',
+        'AMOUNT IN WORDS',
+        'PAY TO',
+        'TERMS',
+        'Authorised signatory',
+      ]) {
+        expect(text, label).not.toContain(label);
+      }
     });
 
     it('shows one IGST amount for a client in another state', async () => {

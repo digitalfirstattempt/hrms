@@ -13,6 +13,7 @@ import {
   selectedOn,
   selectionBillableFrom,
 } from './invoices.service.js';
+import { STATUTORY_SELECT } from './statutory.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const CLIENT = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
@@ -159,7 +160,7 @@ describe('InvoicesService.raise', () => {
     const findClient = vi.fn().mockResolvedValue(null);
     const prisma = {
       companySettings: {
-        findFirst: vi.fn().mockResolvedValue({ gstin: '27AAPFU0939F1ZV' }),
+        findFirst: vi.fn().mockResolvedValue(COMPANY),
       },
       client: { findFirst: findClient },
     };
@@ -184,16 +185,34 @@ const OTHER_STATE_GSTIN = '29BBBBB1111B1Z5'; // Karnataka
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
+/** The company settings a raise needs (fake test values). */
+const COMPANY = {
+  gstin: COMPANY_GSTIN,
+  legalName: 'Deepa Staffing Private Limited',
+  address: '12 Test Road, Pune, Maharashtra 411001',
+  bankHolder: 'Deepa Staffing Private Limited',
+  bankName: 'Test Bank',
+  bankBranch: 'Pune Main',
+  bankAccountNumber: '000123456789',
+  bankIfsc: 'TEST0000001',
+  sacCode: '998512',
+  terms: 'Payment within 30 days.',
+  signatoryName: 'Deepa',
+  signatoryTitle: 'Director',
+};
+
 type ClientRow = {
   id: string;
   name: string;
   gstin: string | null;
+  address: string | null;
   feeModel: 'PER_JOINING' | 'PER_SELECTION';
 };
 const clientRow = (over: Partial<ClientRow> = {}): ClientRow => ({
   id: CLIENT,
   name: 'Deepa Textiles',
   gstin: SAME_STATE_GSTIN,
+  address: '7 Sample Lane, Pune',
   feeModel: 'PER_JOINING',
   ...over,
 });
@@ -298,6 +317,9 @@ function createdInvoice(args: CreateArgs) {
     createdAt: new Date('2026-10-13T06:00:00Z'),
     _count: { lines: lines.length },
     lines: lines.map((line, i) => ({ id: id(950 + i), ...line })),
+    ...Object.fromEntries(
+      Object.keys(STATUTORY_SELECT).map((key) => [key, data[key] ?? null]),
+    ),
     clientGstin: data.clientGstin,
     companyGstin: data.companyGstin,
     interState: data.interState,
@@ -311,7 +333,7 @@ function createdInvoice(args: CreateArgs) {
 /** A Prisma mock that lets `raise` reach the write; `over` swaps any piece. */
 function raiseMock(
   over: {
-    company?: { gstin: string } | null;
+    company?: { [K in keyof typeof COMPANY]?: string | null } | null;
     client?: ClientRow | null;
     joinings?: unknown[];
     submissions?: unknown[];
@@ -327,7 +349,9 @@ function raiseMock(
       findFirst: vi
         .fn()
         .mockResolvedValue(
-          over.company === undefined ? { gstin: COMPANY_GSTIN } : over.company,
+          over.company === undefined
+            ? COMPANY
+            : over.company && { ...COMPANY, ...over.company },
         ),
     },
     client: {
@@ -1741,5 +1765,89 @@ describe('InvoicesService.billable', () => {
     expect(result.items[2].blockedReason).toBe(
       "Add NoGstin Client's GSTIN on the client.",
     );
+  });
+});
+
+describe('InvoicesService.raise: statutory details (T-518, D-098)', () => {
+  const joinings = [billableJoining(1, { fee: 1_000_000 })];
+  const dto = { clientId: CLIENT, joiningIds: [id(1)] };
+
+  it('copies the company values and writes the derived ones onto the invoice', async () => {
+    const prisma = raiseMock({
+      joinings,
+      client: clientRow({ gstin: OTHER_STATE_GSTIN }),
+    });
+    const result = await raiseService(prisma).raise(ACCOUNTS, dto, NOW);
+    // Subtotal 10,000.00 + 1,800.00 IGST.
+    expect(written(prisma)).toMatchObject({
+      companyName: 'Deepa Staffing Private Limited',
+      companyAddress: '12 Test Road, Pune, Maharashtra 411001',
+      companyPan: 'AAPFU0939F',
+      clientAddress: '7 Sample Lane, Pune',
+      clientPan: 'BBBBB1111B',
+      placeOfSupply: 'Karnataka (29)',
+      sacCode: '998512',
+      totalInWords: 'Rupees Eleven Thousand Eight Hundred Only',
+      bankHolder: 'Deepa Staffing Private Limited',
+      bankName: 'Test Bank',
+      bankBranch: 'Pune Main',
+      bankAccountNumber: '000123456789',
+      bankIfsc: 'TEST0000001',
+      terms: 'Payment within 30 days.',
+      signatoryName: 'Deepa',
+      signatoryTitle: 'Director',
+    });
+    expect(result.statutory).toMatchObject({
+      companyPan: 'AAPFU0939F',
+      placeOfSupply: 'Karnataka (29)',
+      totalInWords: 'Rupees Eleven Thousand Eight Hundred Only',
+    });
+  });
+
+  it('is a 400 naming the missing company values, and writes nothing', async () => {
+    const prisma = raiseMock({
+      joinings,
+      company: { legalName: null, bankIfsc: null, sacCode: null },
+    });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(
+      "Add First Attempt's legal name, IFSC, HSN/SAC code in Settings",
+    );
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('is a 400 naming the client when it has no address, and writes nothing', async () => {
+    const prisma = raiseMock({
+      joinings,
+      client: clientRow({ address: null }),
+    });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(
+      new BadRequestException(
+        "Add Deepa Textiles's address on the client before raising an invoice.",
+      ),
+    );
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('reads the company address and bank from the settings row, never from the request', async () => {
+    const prisma = raiseMock({ joinings });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      {
+        ...dto,
+        companyName: 'Someone Else',
+        totalInWords: 'Rupees One Only',
+        bankIfsc: 'EVIL0000001',
+      } as typeof dto,
+      NOW,
+    );
+    expect(written(prisma)).toMatchObject({
+      companyName: 'Deepa Staffing Private Limited',
+      bankIfsc: 'TEST0000001',
+      totalInWords: 'Rupees Eleven Thousand Eight Hundred Only',
+    });
   });
 });

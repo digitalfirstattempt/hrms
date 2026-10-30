@@ -15770,6 +15770,50 @@
             "type": "string",
             "nullable": true
           },
+          "legalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankHolder": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankBranch": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankAccountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankIfsc": {
+            "type": "string",
+            "nullable": true
+          },
+          "sacCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true
+          },
+          "signatoryName": {
+            "type": "string",
+            "nullable": true
+          },
+          "signatoryTitle": {
+            "type": "string",
+            "nullable": true
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
@@ -15779,6 +15823,17 @@
         "required": [
           "gstin",
           "state",
+          "legalName",
+          "address",
+          "bankHolder",
+          "bankName",
+          "bankBranch",
+          "bankAccountNumber",
+          "bankIfsc",
+          "sacCode",
+          "terms",
+          "signatoryName",
+          "signatoryTitle",
           "updatedAt"
         ]
       },
@@ -15792,6 +15847,61 @@
           "state": {
             "type": "string",
             "example": "Maharashtra"
+          },
+          "legalName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Deepa Staffing Private Limited"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "example": "12 Test Road, Pune, Maharashtra 411001"
+          },
+          "bankHolder": {
+            "type": "string",
+            "nullable": true,
+            "example": "Deepa Staffing Private Limited"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Test Bank"
+          },
+          "bankBranch": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune Main"
+          },
+          "bankAccountNumber": {
+            "type": "string",
+            "nullable": true,
+            "example": "000123456789"
+          },
+          "bankIfsc": {
+            "type": "string",
+            "nullable": true,
+            "example": "TEST0000001"
+          },
+          "sacCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "998512"
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true,
+            "example": "Payment within 30 days."
+          },
+          "signatoryName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Deepa"
+          },
+          "signatoryTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Director"
           }
         },
         "required": [
@@ -17425,6 +17535,93 @@
           "pageSize"
         ]
       },
+      "InvoiceStatutoryResponse": {
+        "type": "object",
+        "properties": {
+          "companyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "companyAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "companyPan": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientPan": {
+            "type": "string",
+            "nullable": true
+          },
+          "placeOfSupply": {
+            "type": "string",
+            "nullable": true
+          },
+          "sacCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalInWords": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankHolder": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankBranch": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankAccountNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankIfsc": {
+            "type": "string",
+            "nullable": true
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true
+          },
+          "signatoryName": {
+            "type": "string",
+            "nullable": true
+          },
+          "signatoryTitle": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "companyName",
+          "companyAddress",
+          "companyPan",
+          "clientAddress",
+          "clientPan",
+          "placeOfSupply",
+          "sacCode",
+          "totalInWords",
+          "bankHolder",
+          "bankName",
+          "bankBranch",
+          "bankAccountNumber",
+          "bankIfsc",
+          "terms",
+          "signatoryName",
+          "signatoryTitle"
+        ]
+      },
       "InvoiceLineResponse": {
         "type": "object",
         "properties": {
@@ -17593,6 +17790,9 @@
             "type": "string",
             "nullable": true
           },
+          "statutory": {
+            "$ref": "#/components/schemas/InvoiceStatutoryResponse"
+          },
           "createdBy": {
             "$ref": "#/components/schemas/PersonSummary"
           },
@@ -17638,6 +17838,7 @@
           "interState",
           "gstRatePercent",
           "notes",
+          "statutory",
           "createdBy",
           "lines",
           "voided"

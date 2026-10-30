@@ -1,6 +1,7 @@
 "use client";
 
 import { canEditCompanySettings, type Role } from "@fa/shared";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -36,7 +37,16 @@ export function CompanySettingsSheet({ open, onOpenChange, role }: { open: boole
         ) : isPending ? (
           <p className="px-4 text-sm text-muted-foreground">Loading…</p>
         ) : canEdit ? (
-          <SettingsForm settings={data} onDone={() => onOpenChange(false)} />
+          <>
+            <SettingsForm settings={data} onDone={() => onOpenChange(false)} />
+            <p className="px-4 pb-4 text-sm text-muted-foreground">
+              The legal name, address, bank details, HSN/SAC code and the invoice footer are in{" "}
+              <Link href="/settings" className="font-medium text-primary underline-offset-4 hover:underline">
+                Settings
+              </Link>
+              .
+            </p>
+          </>
         ) : (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 text-sm">
             <dt className="text-muted-foreground">GSTIN</dt>

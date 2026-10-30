@@ -82,7 +82,7 @@ export function useVoidInvoice() {
   });
 }
 
-/** First Attempt's own GSTIN and state (`GET /company-settings`); only the Owner and Accounts may read it. */
+/** First Attempt's own GSTIN, state and invoice details (`GET /company-settings`); only the Owner and Accounts may read it. */
 export function useCompanySettings(enabled: boolean) {
   return useQuery({
     queryKey: [INVOICES, "company-settings"],
@@ -91,10 +91,13 @@ export function useCompanySettings(enabled: boolean) {
   });
 }
 
+/** GSTIN and state, plus the statutory values an invoice prints (T-518, D-098); a value left out stays, one sent empty is cleared. */
+export type CompanySettingsInput = components["schemas"]["UpdateCompanySettingsDto"];
+
 export function useSaveCompanySettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { gstin: string; state: string }) => unwrap(api.PUT("/company-settings", { body })),
+    mutationFn: (body: CompanySettingsInput) => unwrap(api.PUT("/company-settings", { body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [INVOICES, "company-settings"] }),
   });
 }

@@ -5,6 +5,7 @@ import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   COMPANY_GSTIN,
   COMPANY_STATE,
+  COMPANY_STATUTORY,
   ensureCompanySettings,
   restoreCompanySettings,
 } from './company-settings-fixture.js';
@@ -128,5 +129,86 @@ describe('Company settings (e2e)', () => {
     }
     const res = await get(cookies.BOSS).expect(200);
     expect(res.body.gstin).toBe(COMPANY_GSTIN);
+  });
+
+  // T-518 (D-098): the statutory values an invoice prints. The row is shared with the finance specs
+  // running in parallel, so each test changes only optional values and writes the fixture back.
+  describe('statutory values (T-518)', () => {
+    const base = { gstin: COMPANY_GSTIN, state: COMPANY_STATE };
+    afterEach(async () => {
+      await restoreCompanySettings(prisma);
+    });
+
+    it('answers the statutory values the Owner and Accounts read', async () => {
+      for (const role of ['BOSS', 'ACCOUNTS'] as const) {
+        const res = await get(cookies[role]).expect(200);
+        expect(res.body).toMatchObject(COMPANY_STATUTORY);
+      }
+    });
+
+    it('is set by the Owner: trims, upper-cases the IFSC and stores the values (200)', async () => {
+      const res = await put(cookies.BOSS, {
+        ...base,
+        ...COMPANY_STATUTORY,
+        legalName: '  Deepa Staffing Private Limited  ',
+        bankIfsc: 'test0000009',
+        sacCode: '998511',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        ...COMPANY_STATUTORY,
+        legalName: 'Deepa Staffing Private Limited',
+        bankIfsc: 'TEST0000009',
+        sacCode: '998511',
+      });
+      const row = await prisma.companySettings.findFirstOrThrow({
+        select: { bankIfsc: true, sacCode: true },
+      });
+      expect(row).toEqual({ bankIfsc: 'TEST0000009', sacCode: '998511' });
+    });
+
+    it('leaves a value the body omits as it is, and clears one sent null or empty (200)', async () => {
+      const res = await put(cookies.BOSS, {
+        ...base,
+        terms: null,
+        signatoryTitle: '   ',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        legalName: COMPANY_STATUTORY.legalName,
+        bankName: COMPANY_STATUTORY.bankName,
+        terms: null,
+        signatoryTitle: null,
+      });
+    });
+
+    it('validates the IFSC, account number, SAC code and lengths (400)', async () => {
+      for (const extra of [
+        { bankIfsc: 'NOT AN IFSC' },
+        { bankIfsc: 'TEST1000001' },
+        { bankAccountNumber: '12 34' },
+        { bankAccountNumber: '123' },
+        { sacCode: '99' },
+        { sacCode: 'ABCDEF' },
+        { legalName: 'x'.repeat(201) },
+        { address: 'x'.repeat(501) },
+        { terms: 'x'.repeat(1001) },
+        { signatoryName: 7 },
+      ]) {
+        await put(cookies.BOSS, { ...base, ...extra }).expect(400);
+      }
+      const after = await get(cookies.BOSS).expect(200);
+      expect(after.body).toMatchObject(COMPANY_STATUTORY);
+    });
+
+    it('is changed by nobody but the Owner (403)', async () => {
+      for (const role of ['ACCOUNTS', 'MANAGER', 'TL', 'RECRUITER'] as const) {
+        await put(cookies[role], { ...base, legalName: 'Not allowed' }).expect(
+          403,
+        );
+      }
+      const res = await get(cookies.BOSS).expect(200);
+      expect(res.body.legalName).toBe(COMPANY_STATUTORY.legalName);
+    });
   });
 });

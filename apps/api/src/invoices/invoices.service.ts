@@ -47,6 +47,12 @@ import {
   outstandingOf,
   standingOf,
 } from './gst.js';
+import {
+  COMPANY_STATUTORY_SELECT,
+  STATUTORY_SELECT,
+  statutoryDetails,
+  toStatutory,
+} from './statutory.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
@@ -97,6 +103,7 @@ const DETAIL_SELECT = {
   interState: true,
   gstRatePercent: true,
   notes: true,
+  ...STATUTORY_SELECT,
   createdBy: { select: PERSON_SELECT },
   lines: {
     orderBy: [
@@ -168,6 +175,7 @@ function toResponse(
     interState: row.interState,
     gstRatePercent: row.gstRatePercent,
     notes: row.notes,
+    statutory: toStatutory(row),
     createdBy: row.createdBy,
     lines: row.lines.map((line) => ({
       ...line,
@@ -684,7 +692,7 @@ export class InvoicesService {
   ): Promise<InvoiceResponse> {
     const today = indiaDay(now);
     const company = await this.prisma.companySettings.findFirst({
-      select: { gstin: true },
+      select: COMPANY_STATUTORY_SELECT,
     });
     if (!company) {
       throw new BadRequestException(
@@ -693,7 +701,13 @@ export class InvoicesService {
     }
     const client = await this.prisma.client.findFirst({
       where: { AND: [{ id: dto.clientId }, invoiceClientScope(caller)] },
-      select: { id: true, name: true, gstin: true, feeModel: true },
+      select: {
+        id: true,
+        name: true,
+        gstin: true,
+        address: true,
+        feeModel: true,
+      },
     });
     if (!client) throw new NotFoundException('This client was not found.');
     if (!client.gstin) {
@@ -744,12 +758,19 @@ export class InvoicesService {
 
     const financialYear = financialYearOf(invoiceDate);
     const clientGstin = client.gstin;
+    const statutory = statutoryDetails(
+      company,
+      { name: client.name, gstin: client.gstin, address: client.address },
+      gst.totalPaise,
+    );
+
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         const seq = await this.nextSeq(tx, financialYear);
         await this.assertNotBackdated(tx, financialYear, invoiceDate);
         return tx.invoice.create({
           data: {
+            ...statutory,
             financialYear,
             seq,
             number: invoiceNumber(financialYear, seq),

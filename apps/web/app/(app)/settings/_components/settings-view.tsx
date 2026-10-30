@@ -4,6 +4,7 @@ import { canManageAppSettings } from "@fa/shared";
 import { ModulePlaceholderBody } from "@/components/patterns/module-placeholder-body";
 import { PageHeader } from "@/components/patterns/page-header";
 import { useCurrentUser } from "@/lib/session";
+import { CompanySection } from "./company-section";
 import { ConfigurationSection } from "./configuration-section";
 import { DeductionOverridesSection } from "./deduction-overrides-section";
 import { DeductionsSection } from "./deductions-section";
@@ -21,6 +22,7 @@ export function SettingsView() {
       <PageHeader title="Settings" description="Choose how the agency's rules work. A change applies at once and is logged." />
       <div className="grid gap-6">
         <ConfigurationSection />
+        <CompanySection />
         <LeavePolicySection />
         <ShiftsSection />
         <EarningsSection />

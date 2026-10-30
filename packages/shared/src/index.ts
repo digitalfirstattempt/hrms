@@ -9,6 +9,7 @@ export * from "./employee-documents.js";
 export * from "./employee-identity.js";
 export * from "./expenses.js";
 export * from "./invoices.js";
+export * from "./gst-states.js";
 export * from "./payments.js";
 export * from "./feedback.js";
 export * from "./leads.js";

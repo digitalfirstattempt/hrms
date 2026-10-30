@@ -15,6 +15,17 @@ describe('CompanySettingsService', () => {
     await expect(service(prisma).get()).resolves.toEqual({
       gstin: null,
       state: null,
+      legalName: null,
+      address: null,
+      bankHolder: null,
+      bankName: null,
+      bankBranch: null,
+      bankAccountNumber: null,
+      bankIfsc: null,
+      sacCode: null,
+      terms: null,
+      signatoryName: null,
+      signatoryTitle: null,
       updatedAt: null,
     });
   });
@@ -53,5 +64,30 @@ describe('CompanySettingsService', () => {
         update: expect.objectContaining({ updatedById: ME }),
       }),
     );
+  });
+
+  it('leaves a statutory field the body omits alone and clears one sent null (T-518, D-098)', async () => {
+    const upsert = vi.fn().mockResolvedValue({
+      gstin: '27AAPFU0939F1ZV',
+      state: 'Maharashtra',
+      updatedAt: new Date('2026-10-13T06:00:00Z'),
+    });
+    await service({ companySettings: { upsert } }).update(
+      { id: ME, role: 'BOSS' },
+      {
+        gstin: '27AAPFU0939F1ZV',
+        state: 'Maharashtra',
+        legalName: 'Deepa Staffing Private Limited',
+        terms: null,
+      },
+    );
+    const args = upsert.mock.calls[0]?.[0] as {
+      update: Record<string, unknown>;
+    };
+    expect(args.update.legalName).toBe('Deepa Staffing Private Limited');
+    expect(args.update.terms).toBeNull();
+    // `undefined` is what Prisma reads as "do not touch this column".
+    expect(args.update.bankName).toBeUndefined();
+    expect(args.update.sacCode).toBeUndefined();
   });
 });
