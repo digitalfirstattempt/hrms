@@ -160,6 +160,9 @@ model User {
   /// Outside it, everyone but the Owner is refused sign-in and every request (403 `OUTSIDE_SHIFT`).
   shiftStartMinute  Int?
   shiftEndMinute    Int?
+  /// Bell kinds this person turned off in Settings (T-788, D-124). A muted kind writes no notification row for
+  /// them. Never holds a kind `isRequiredNotificationKind` names. Own preference only, never read for anyone else.
+  mutedNotificationKinds NotificationKind[] @default([])
   archivedAt        DateTime?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt

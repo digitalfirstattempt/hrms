@@ -403,6 +403,23 @@ describe('Attendance and leave (e2e, T-402)', () => {
       expect(await notifications(otherTl)).toEqual([]);
     });
 
+    it('a muted kind is not written, a required kind always is (T-788, D-124)', async () => {
+      const { tl, recruiter } = await org();
+      // The TL turned off cancellations; a mute stored for the approval request itself is ignored.
+      await prisma.user.update({
+        where: { id: tl.id },
+        data: { mutedNotificationKinds: ['LEAVE_CANCELLED', 'LEAVE_ASKED'] },
+      });
+      const leave = await askLeave(recruiter);
+      await post(
+        await sessionFor(recruiter),
+        `/leaves/${leave.id}/cancel`,
+      ).expect(200);
+      expect((await notifications(tl)).map((n) => n.kind)).toEqual([
+        'LEAVE_ASKED',
+      ]);
+    });
+
     it('cancelling approved leave that has not started also notifies the approver', async () => {
       const { tl, recruiter } = await org();
       const leave = await askLeave(recruiter);

@@ -143,7 +143,8 @@ describe('TasksService', () => {
   };
   let tx: {
     task: Record<'create' | 'update', ReturnType<typeof vi.fn>>;
-    notification: { create: ReturnType<typeof vi.fn> };
+    notification: { createMany: ReturnType<typeof vi.fn> };
+    user: { findMany: ReturnType<typeof vi.fn> };
     candidate: { findMany: ReturnType<typeof vi.fn> };
   };
   let service: TasksService;
@@ -175,7 +176,8 @@ describe('TasksService', () => {
         create: vi.fn().mockResolvedValue(row()),
         update: vi.fn().mockResolvedValue(row()),
       },
-      notification: { create: vi.fn() },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
       candidate: { findMany: vi.fn().mockResolvedValue([]) },
     };
     prisma = {
@@ -393,7 +395,7 @@ describe('TasksService', () => {
           },
         }),
       );
-      expect(tx.notification.create).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('a task for someone else notifies them in the same transaction', async () => {
@@ -415,13 +417,15 @@ describe('TasksService', () => {
           }) as unknown,
         }),
       );
-      expect(tx.notification.create).toHaveBeenCalledWith({
-        data: {
-          userId: OTHER,
-          kind: 'TASK_ASSIGNED',
-          message: 'Deepa gave you a task: Send the CVs',
-          taskId: TASK,
-        },
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: OTHER,
+            kind: 'TASK_ASSIGNED',
+            message: 'Deepa gave you a task: Send the CVs',
+            taskId: TASK,
+          },
+        ],
       });
       expect(res.dueDate).toBe('2026-10-12');
     });
@@ -438,11 +442,13 @@ describe('TasksService', () => {
         dueDate: '2026-10-12',
         assigneeId: OTHER,
       });
-      expect(tx.notification.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          kind: 'FOLLOW_UP_ASSIGNED',
-          message: 'Deepa gave you a follow-up: Send the CVs',
-        }) as unknown,
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            kind: 'FOLLOW_UP_ASSIGNED',
+            message: 'Deepa gave you a follow-up: Send the CVs',
+          }) as unknown,
+        ],
       });
     });
 
@@ -640,7 +646,7 @@ describe('TasksService', () => {
         }),
       );
       expect(prisma.user.findFirst).not.toHaveBeenCalled();
-      expect(tx.notification.create).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('reopening clears the completion time; the same status leaves it', async () => {
@@ -684,13 +690,15 @@ describe('TasksService', () => {
           }) as unknown,
         }),
       );
-      expect(tx.notification.create).toHaveBeenCalledWith({
-        data: {
-          userId: NEW,
-          kind: 'TASK_ASSIGNED',
-          message: 'Deepa gave you a task: Send the CVs',
-          taskId: TASK,
-        },
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: NEW,
+            kind: 'TASK_ASSIGNED',
+            message: 'Deepa gave you a task: Send the CVs',
+            taskId: TASK,
+          },
+        ],
       });
     });
 
@@ -707,14 +715,14 @@ describe('TasksService', () => {
       existing();
       prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
       await service.update(as('TL'), TASK, { assigneeId: ME });
-      expect(tx.notification.create).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('the same assignee again is not a reassignment', async () => {
       existing();
       await service.update(as('TL'), TASK, { assigneeId: OTHER });
       expect(prisma.user.findFirst).not.toHaveBeenCalled();
-      expect(tx.notification.create).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
   });
 

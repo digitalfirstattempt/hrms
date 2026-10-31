@@ -9,6 +9,7 @@ import { notificationHref } from "@/lib/notification-href";
 import { pickUnannounced, readAnnounced, writeAnnounced } from "@/lib/reminder-toasts";
 
 export type AppNotification = components["schemas"]["NotificationResponse"];
+export type NotificationPreferences = components["schemas"]["NotificationPreferences"];
 
 /** Query keys of the topbar bell (D-019). */
 const NOTIFICATIONS = "notifications";
@@ -84,5 +85,22 @@ export function useMarkAllNotificationsRead() {
   return useMutation({
     mutationFn: () => unwrap(api.POST("/notifications/read-all")),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [NOTIFICATIONS] }),
+  });
+}
+
+/** The kinds the signed-in person turned off (`GET /notifications/preferences`, T-788, D-124). */
+export function useNotificationPreferences() {
+  return useQuery({
+    queryKey: [NOTIFICATIONS, "preferences"],
+    queryFn: () => unwrap(api.GET("/notifications/preferences")),
+  });
+}
+
+/** Saves the whole list of muted kinds; the answer replaces the cached list. */
+export function useSaveNotificationPreferences() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (muted: NotificationPreferences["muted"]) => unwrap(api.PUT("/notifications/preferences", { body: { muted } })),
+    onSuccess: (saved) => queryClient.setQueryData([NOTIFICATIONS, "preferences"], saved),
   });
 }

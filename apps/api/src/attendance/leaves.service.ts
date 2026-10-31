@@ -41,6 +41,7 @@ import type {
 } from './dto/leave.response.js';
 import type { ListLeavesQuery } from './dto/list-leaves.query.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
+import { createNotifications } from '../common/create-notifications.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 /** The person acting, whose name goes in a notification sentence. */
@@ -498,8 +499,8 @@ export class LeavesService {
       // The approver is the person's direct manager (D-033). The Owner has none; an archived
       // manager can't read the bell, so nobody is told then.
       if (me.reportsTo && !me.reportsTo.archivedAt) {
-        await tx.notification.create({
-          data: {
+        await createNotifications(tx, [
+          {
             userId: me.reportsTo.id,
             kind: 'LEAVE_ASKED',
             message: leaveAskedMessage(
@@ -509,7 +510,7 @@ export class LeavesService {
               days,
             ),
           },
-        });
+        ]);
       }
       return row.id;
     });
@@ -674,7 +675,7 @@ export class LeavesService {
           note,
         },
       });
-      if (notify) await tx.notification.create({ data: notify });
+      if (notify) await createNotifications(tx, [notify]);
     });
   }
 

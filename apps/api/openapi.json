@@ -5930,6 +5930,59 @@
         ]
       }
     },
+    "/notifications/preferences": {
+      "get": {
+        "operationId": "NotificationsController_preferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      },
+      "put": {
+        "operationId": "NotificationsController_setPreferences",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNotificationPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A required kind cannot be turned off."
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
     "/notifications/read-all": {
       "post": {
         "operationId": "NotificationsController_markAllRead",
@@ -17888,6 +17941,60 @@
         },
         "required": [
           "count"
+        ]
+      },
+      "NotificationPreferences": {
+        "type": "object",
+        "properties": {
+          "muted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "TASK_ASSIGNED",
+                "FOLLOW_UP_ASSIGNED",
+                "MEETING_INVITED",
+                "MEETING_RESCHEDULED",
+                "MEETING_CANCELLED",
+                "LEAVE_ASKED",
+                "LEAVE_DECIDED",
+                "LEAVE_CANCELLED",
+                "REWARD_GIVEN",
+                "INTERVIEW_REMINDER",
+                "INCENTIVE_APPROVED"
+              ]
+            }
+          }
+        },
+        "required": [
+          "muted"
+        ]
+      },
+      "SetNotificationPreferencesDto": {
+        "type": "object",
+        "properties": {
+          "muted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "TASK_ASSIGNED",
+                "FOLLOW_UP_ASSIGNED",
+                "MEETING_INVITED",
+                "MEETING_RESCHEDULED",
+                "MEETING_CANCELLED",
+                "LEAVE_ASKED",
+                "LEAVE_DECIDED",
+                "LEAVE_CANCELLED",
+                "REWARD_GIVEN",
+                "INTERVIEW_REMINDER",
+                "INCENTIVE_APPROVED"
+              ]
+            }
+          }
+        },
+        "required": [
+          "muted"
         ]
       },
       "AttendanceRecord": {

@@ -25,6 +25,7 @@ import type {
   TaskResponse,
 } from './dto/task.response.js';
 import type { UpdateTaskDto } from './dto/update-task.dto.js';
+import { createNotifications } from '../common/create-notifications.js';
 
 type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
 
@@ -221,14 +222,14 @@ export class TasksService {
         select: TASK_SELECT,
       });
       if (assigneeId !== caller.id) {
-        await tx.notification.create({
-          data: {
+        await createNotifications(tx, [
+          {
             userId: assigneeId,
             kind: kind === 'TASK' ? 'TASK_ASSIGNED' : 'FOLLOW_UP_ASSIGNED',
             message: assignedMessage(caller.name, kind, row.title),
             taskId: row.id,
           },
-        });
+        ]);
       }
       return toResponse(row, await this.visibleCandidates(tx, caller, [row]));
     });
@@ -276,14 +277,14 @@ export class TasksService {
         select: TASK_SELECT,
       });
       if (newAssigneeId && newAssigneeId !== caller.id) {
-        await tx.notification.create({
-          data: {
+        await createNotifications(tx, [
+          {
             userId: newAssigneeId,
             kind: row.kind === 'TASK' ? 'TASK_ASSIGNED' : 'FOLLOW_UP_ASSIGNED',
             message: assignedMessage(caller.name, row.kind, row.title),
             taskId: row.id,
           },
-        });
+        ]);
       }
       return toResponse(row, await this.visibleCandidates(tx, caller, [row]));
     });

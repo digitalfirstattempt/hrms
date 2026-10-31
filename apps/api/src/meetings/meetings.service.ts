@@ -18,6 +18,7 @@ import {
 import type { ListMeetingsQuery } from './dto/list-meetings.query.js';
 import type { MeetingPage, MeetingResponse } from './dto/meeting.response.js';
 import type { UpdateMeetingDto } from './dto/update-meeting.dto.js';
+import { createNotifications } from '../common/create-notifications.js';
 
 type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
 
@@ -311,8 +312,9 @@ export class MeetingsService {
   ) {
     const recipients = userIds.filter((userId) => userId !== caller.id);
     if (recipients.length === 0) return;
-    await tx.notification.createMany({
-      data: recipients.map((userId) => ({ userId, kind, message, meetingId })),
-    });
+    await createNotifications(
+      tx,
+      recipients.map((userId) => ({ userId, kind, message, meetingId })),
+    );
   }
 }

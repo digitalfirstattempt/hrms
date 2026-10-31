@@ -28,6 +28,12 @@ describe('Notifications (e2e)', () => {
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
     http().get(`/api/v1${path}`).set('Cookie', cookie);
+  const put = (cookie: string, path: string, body?: object) =>
+    http()
+      .put(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
   const post = (cookie: string, path: string, body?: object) =>
     http()
       .post(`/api/v1${path}`)
@@ -273,6 +279,114 @@ describe('Notifications (e2e)', () => {
         .post('/api/v1/notifications/read-all')
         .set('X-Requested-With', 'fetch')
         .expect(401);
+    });
+  });
+
+  // T-788, D-124: each person chooses which bell kinds they get; approvals and decisions stay on.
+  describe('GET and PUT /notifications/preferences', () => {
+    it('starts empty, stores the caller’s own mutes, and replaces them on each save', async () => {
+      const { rec, other, recCookie, otherCookie } = await people();
+      expect((await get(recCookie, '/notifications/preferences')).body).toEqual(
+        { muted: [] },
+      );
+
+      const saved = await put(recCookie, '/notifications/preferences', {
+        muted: ['INTERVIEW_REMINDER', 'TASK_ASSIGNED'],
+      }).expect(200);
+      expect(saved.body).toEqual({
+        muted: ['TASK_ASSIGNED', 'INTERVIEW_REMINDER'],
+      });
+      expect((await get(recCookie, '/notifications/preferences')).body).toEqual(
+        saved.body,
+      );
+      // Someone else's list is untouched: there is no user id to send.
+      expect(
+        (await get(otherCookie, '/notifications/preferences')).body,
+      ).toEqual({ muted: [] });
+      expect(other.id).not.toBe(rec.id);
+
+      await put(recCookie, '/notifications/preferences', { muted: [] }).expect(
+        200,
+      );
+      expect((await get(recCookie, '/notifications/preferences')).body).toEqual(
+        { muted: [] },
+      );
+    });
+
+    it('refuses a required kind (400) and keeps the saved list', async () => {
+      const { recCookie } = await people();
+      await put(recCookie, '/notifications/preferences', {
+        muted: ['MEETING_INVITED'],
+      }).expect(200);
+      for (const kind of [
+        'LEAVE_ASKED',
+        'LEAVE_DECIDED',
+        'REWARD_GIVEN',
+        'INCENTIVE_APPROVED',
+      ]) {
+        const res = await put(recCookie, '/notifications/preferences', {
+          muted: ['TASK_ASSIGNED', kind],
+        }).expect(400);
+        expect(JSON.stringify(res.body.message)).toContain('cannot turn off');
+      }
+      expect((await get(recCookie, '/notifications/preferences')).body).toEqual(
+        { muted: ['MEETING_INVITED'] },
+      );
+    });
+
+    it('refuses an unknown kind, a repeat, a non-list and a user id (400)', async () => {
+      const { recCookie } = await people();
+      for (const body of [
+        { muted: ['NOPE'] },
+        { muted: ['TASK_ASSIGNED', 'TASK_ASSIGNED'] },
+        { muted: 'TASK_ASSIGNED' },
+        {},
+        { muted: [], userId: randomUUID() },
+      ]) {
+        await put(recCookie, '/notifications/preferences', body).expect(400);
+      }
+    });
+
+    it('needs a session (401) and the X-Requested-With header (403)', async () => {
+      const { recCookie } = await people();
+      await http()
+        .put('/api/v1/notifications/preferences')
+        .set('X-Requested-With', 'fetch')
+        .send({ muted: [] })
+        .expect(401);
+      await http()
+        .put('/api/v1/notifications/preferences')
+        .set('Cookie', recCookie)
+        .send({ muted: [] })
+        .expect(403);
+      await http().get('/api/v1/notifications/preferences').expect(401);
+    });
+
+    it('a muted kind stops arriving and arrives again once turned back on (acceptance)', async () => {
+      const { tl, tlCookie, rec, recCookie } = await people();
+      const assign = () =>
+        post(tlCookie, '/tasks', {
+          title: 'Send the CVs',
+          assigneeId: rec.id,
+        }).expect(201);
+      const inbox = async () =>
+        (
+          (await get(recCookie, '/notifications').expect(200)).body
+            .items as Item[]
+        ).map((n) => n.kind);
+
+      await put(recCookie, '/notifications/preferences', {
+        muted: ['TASK_ASSIGNED'],
+      }).expect(200);
+      await assign();
+      expect(await inbox()).toEqual([]);
+
+      await put(recCookie, '/notifications/preferences', { muted: [] }).expect(
+        200,
+      );
+      await assign();
+      expect(await inbox()).toEqual(['TASK_ASSIGNED']);
+      expect(tl.id).not.toBe(rec.id);
     });
   });
 });
