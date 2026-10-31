@@ -6,6 +6,8 @@ import type { SessionUser } from './dto/session-user.response.js';
 import { AllowOutsideShift } from './allow-outside-shift.decorator.js';
 import { VendorPortal } from './audience.decorator.js';
 import { Public } from './public.decorator.js';
+import type { PresenceService } from '../presence/presence.service.js';
+import { PassiveRequest } from './passive-request.decorator.js';
 import { SessionGuard } from './session.guard.js';
 import type { VendorAuthService } from './vendor-auth.service.js';
 import type { VendorSession } from './vendor-session.js';
@@ -23,6 +25,11 @@ class Probe {
 
   @Public()
   open() {}
+}
+
+class PassiveProbe {
+  @PassiveRequest()
+  poll() {}
 }
 
 class ShiftProbe {
@@ -83,6 +90,8 @@ function contextFor(
 describe('SessionGuard', () => {
   let userFromToken: ReturnType<typeof vi.fn>;
   let vendorFromToken: ReturnType<typeof vi.fn>;
+  let touch: ReturnType<typeof vi.fn>;
+  let presence: PresenceService;
   let guard: SessionGuard;
   const probe = Probe.prototype;
 
@@ -91,11 +100,14 @@ describe('SessionGuard', () => {
     vendorFromToken = vi.fn();
     const auth = { userFromToken } as unknown as AuthService;
     const vendorAuth = { vendorFromToken } as unknown as VendorAuthService;
+    touch = vi.fn();
+    presence = { touch } as unknown as PresenceService;
     // A portless origin, as in production: the cookies keep their base names.
     guard = new SessionGuard(
       new Reflector(),
       auth,
       vendorAuth,
+      presence,
       configFor('https://app.example.com'),
     );
   });
@@ -129,6 +141,30 @@ describe('SessionGuard', () => {
       allowOutsideShift: false,
     });
     expect(request.user).toEqual(deepa);
+  });
+
+  it('records the signed-in person as active (T-798)', async () => {
+    userFromToken.mockResolvedValue(deepa);
+    await guard.canActivate(
+      contextFor(probe.guarded, Probe, { cookies: { fa_session: 't' } }),
+    );
+    expect(touch).toHaveBeenCalledWith(deepa.id);
+  });
+
+  it('does not record a @PassiveRequest poll as activity, nor a rejected request', async () => {
+    userFromToken.mockResolvedValue(deepa);
+    await guard.canActivate(
+      contextFor(PassiveProbe.prototype.poll, PassiveProbe, {
+        cookies: { fa_session: 't' },
+      }),
+    );
+    userFromToken.mockResolvedValue(null);
+    await expect(
+      guard.canActivate(
+        contextFor(probe.guarded, Probe, { cookies: { fa_session: 't' } }),
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(touch).not.toHaveBeenCalled();
   });
 
   it.each<[string, FakeRequest]>([
@@ -277,6 +313,7 @@ describe('SessionGuard', () => {
         new Reflector(),
         { userFromToken } as unknown as AuthService,
         { vendorFromToken } as unknown as VendorAuthService,
+        presence,
         configFor('http://localhost:3248'),
       );
     });

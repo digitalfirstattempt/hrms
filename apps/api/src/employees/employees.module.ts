@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PresenceModule } from '../presence/presence.module.js';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { EmployeeDocumentsController } from './employee-documents.controller.js';
@@ -9,7 +10,7 @@ import { EmployeesController } from './employees.controller.js';
 import { EmployeesService } from './employees.service.js';
 
 @Module({
-  imports: [AppSettingsModule],
+  imports: [AppSettingsModule, PresenceModule],
   controllers: [
     EmployeesController,
     EmployeeDocumentsController,

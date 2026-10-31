@@ -43,6 +43,7 @@ import {
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
 import type { EmployeeChangePage } from './dto/employee-change.response.js';
@@ -242,6 +243,7 @@ export class EmployeesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly presence: PresenceService,
   ) {}
 
   /**
@@ -275,11 +277,18 @@ export class EmployeesService {
       }),
       this.prisma.user.count({ where }),
     ]);
-    const live = await this.liveStatus(caller, rows);
+    const [live, presence] = await Promise.all([
+      this.liveStatus(caller, rows),
+      this.presence.statuses(
+        caller,
+        rows.map((row) => row.id),
+      ),
+    ]);
     return {
       items: rows.map((row) => ({
         ...toResponse(row),
         attendanceStatus: live.get(row.id) ?? null,
+        presence: presence.get(row.id)?.status ?? null,
       })),
       total,
       page: query.page,

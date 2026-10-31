@@ -16,6 +16,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
+import { PassiveRequest } from '../auth/passive-request.decorator.js';
 import { ListNotificationsQuery } from './dto/list-notifications.query.js';
 import {
   NotificationPreferences,
@@ -45,7 +46,9 @@ export class NotificationsController {
     return this.notifications.list(user, query);
   }
 
+  /** Polled by the bell on a timer, so it is not activity (T-798). */
   @Get('unread-count')
+  @PassiveRequest()
   @ApiOkResponse({ type: NotificationCount })
   unreadCount(@CurrentUser() user: SessionUser): Promise<NotificationCount> {
     return this.notifications.unreadCount(user);

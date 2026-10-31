@@ -61,6 +61,9 @@ function mock(
     onLeave?: boolean;
     create?: ReturnType<typeof vi.fn>;
     updated?: number;
+    openBreak?: { startedAt: Date } | null;
+    createBreak?: ReturnType<typeof vi.fn>;
+    breakEnded?: number;
   } = {},
 ) {
   const userFindFirst = vi
@@ -90,7 +93,15 @@ function mock(
         .mockResolvedValue(over.onLeave ? { id: 'leave-1' } : null),
       findMany: vi.fn().mockResolvedValue([]),
     },
-    $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    attendanceBreak: {
+      findFirst: vi.fn().mockResolvedValue(over.openBreak ?? null),
+      create: over.createBreak ?? vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: over.breakEnded ?? 1 }),
+    },
+    $transaction: vi.fn(
+      (arg: Promise<unknown>[] | ((tx: object) => unknown)) =>
+        Array.isArray(arg) ? Promise.all(arg) : arg(prisma),
+    ),
   };
   return prisma;
 }
@@ -214,6 +225,79 @@ describe('AttendanceService.checkIn (D-033)', () => {
       archivedAt: null,
     });
     expect(prisma.attendanceDay.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('AttendanceService breaks (T-798)', () => {
+  it('starts a break on the open row of the current business day', async () => {
+    const prisma = mock({ existing: { id: 'a1', checkOutAt: null } });
+    await service(prisma).startBreak(caller(), NOW);
+    expect(prisma.attendanceDay.findFirst.mock.calls[0]?.[0].where).toEqual({
+      userId: ME,
+      day: new Date('2026-10-13T00:00:00.000Z'),
+      checkOutAt: null,
+    });
+    expect(prisma.attendanceBreak.create).toHaveBeenCalledWith({
+      data: { attendanceDayId: 'a1', startedAt: NOW },
+      select: { id: true },
+    });
+  });
+
+  it('is 409 to start a break before a check-in, and writes nothing', async () => {
+    const prisma = mock({ existing: null });
+    await expect(service(prisma).startBreak(caller(), NOW)).rejects.toThrow(
+      new ConflictException('Check in before you start a break.'),
+    );
+    expect(prisma.attendanceBreak.create).not.toHaveBeenCalled();
+  });
+
+  it('is 409 to start a second break (the partial unique index refuses it)', async () => {
+    const prisma = mock({
+      existing: { id: 'a1', checkOutAt: null },
+      createBreak: vi.fn().mockRejectedValue(prismaError('P2002')),
+    });
+    await expect(service(prisma).startBreak(caller(), NOW)).rejects.toThrow(
+      new ConflictException('You are already on a break.'),
+    );
+  });
+
+  it('ends the open break with a guarded update', async () => {
+    const prisma = mock({ existing: { id: 'a1', checkOutAt: null } });
+    await service(prisma).endBreak(caller(), NOW);
+    expect(prisma.attendanceBreak.updateMany).toHaveBeenCalledWith({
+      where: { attendanceDayId: 'a1', endedAt: null },
+      data: { endedAt: NOW },
+    });
+  });
+
+  it.each([
+    ['no open check-in', null, 1],
+    ['no open break', { id: 'a1', checkOutAt: null }, 0],
+  ])('is 409 to end a break with %s', async (_, existing, breakEnded) => {
+    const prisma = mock({ existing, breakEnded });
+    await expect(service(prisma).endBreak(caller(), NOW)).rejects.toThrow(
+      new ConflictException('You are not on a break.'),
+    );
+  });
+
+  it("shows the open break on the caller's day", async () => {
+    const started = new Date('2026-10-13T05:00:00Z');
+    const prisma = mock({
+      existing: { id: 'a1', checkOutAt: null },
+      todayRecord: row(),
+      openBreak: { startedAt: started },
+    });
+    const result = await service(prisma).startBreak(caller(), NOW);
+    expect(result.breakStartedAt).toBe(started.toISOString());
+  });
+
+  it('ends an open break together with the day at check-out', async () => {
+    const prisma = mock({ existing: { id: 'a1', checkOutAt: null } });
+    await service(prisma).checkOut(caller(), NOW);
+    expect(prisma.attendanceBreak.updateMany).toHaveBeenCalledWith({
+      where: { attendanceDayId: 'a1', endedAt: null },
+      data: { endedAt: NOW },
+    });
   });
 });
 

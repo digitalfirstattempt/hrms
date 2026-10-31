@@ -5,6 +5,7 @@ import type { components, operations } from "@/lib/api/schema";
 
 export type TodayAttendance = components["schemas"]["TodayAttendanceResponse"];
 export type AttendanceDay = components["schemas"]["AttendanceResponse"];
+export type PresenceRow = components["schemas"]["PresenceResponse"];
 export type TeamAttendanceRow = components["schemas"]["TeamAttendanceRow"];
 export type Leave = components["schemas"]["LeaveResponse"];
 export type LeaveBalance = components["schemas"]["LeaveBalanceResponse"];
@@ -14,6 +15,7 @@ export type AttendanceMonthDay = components["schemas"]["AttendanceMonthDay"];
 export type AttendanceMonthParams = NonNullable<operations["AttendanceController_month"]["parameters"]["query"]>;
 export type AttendanceListParams = NonNullable<operations["AttendanceController_list"]["parameters"]["query"]>;
 export type TeamAttendanceParams = NonNullable<operations["AttendanceController_team"]["parameters"]["query"]>;
+export type PresenceParams = NonNullable<operations["AttendanceController_presenceBoard"]["parameters"]["query"]>;
 export type LeaveListParams = NonNullable<operations["LeavesController_list"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes check-ins, the board and leave. */
@@ -34,6 +36,29 @@ export function useCheck() {
     mutationFn: (action: "in" | "out") =>
       action === "in" ? unwrap(api.POST("/attendance/check-in")) : unwrap(api.POST("/attendance/check-out")),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+  });
+}
+
+/** Start or end a break on today's check-in (T-798). Both answer the new `today`. */
+export function useBreak() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: "start" | "end") =>
+      action === "start" ? unwrap(api.POST("/attendance/break/start")) : unwrap(api.POST("/attendance/break/end")),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+  });
+}
+
+/** How often the Live board re-reads presence while its tab is visible. The route is passive, so polling is not activity. */
+const PRESENCE_POLL_MS = 30_000;
+
+/** One page of who is online, idle or on a break right now (`GET /attendance/presence`, T-798). Leads only. */
+export function usePresence(params: PresenceParams) {
+  return useQuery({
+    queryKey: [ATTENDANCE, "presence", params],
+    queryFn: () => unwrap(api.GET("/attendance/presence", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+    refetchInterval: PRESENCE_POLL_MS,
   });
 }
 
