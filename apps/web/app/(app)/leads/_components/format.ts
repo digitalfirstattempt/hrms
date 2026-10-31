@@ -16,3 +16,8 @@ export function experienceInputToMonths(text: string): number | null | undefined
 export function monthsToExperienceInput(months: number | null) {
   return months === null ? "" : roundedYears(months, 2);
 }
+
+/** A channel's success rate as on Reports ("33.3%"); a dash when there were no submissions. */
+export function formatPercent(value: number | null): string {
+  return value === null ? "—" : `${value.toFixed(1)}%`;
+}

@@ -29,6 +29,7 @@ describe("invalidateStageDependents", () => {
       { queryKey: ["vendors", "performance"] },
       { queryKey: ["performance", "leaderboard"] },
       { queryKey: ["reports"] },
+      { queryKey: ["leads", "channels"] },
     ]);
   });
 });

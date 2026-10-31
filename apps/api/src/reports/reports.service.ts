@@ -11,7 +11,7 @@ import {
   type ReportKind,
 } from '@fa/shared';
 import { pageArgs } from '../common/pagination.query.js';
-import { indiaDay, monthStartOf } from '../common/date-only.js';
+import { indiaDay } from '../common/date-only.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
@@ -20,6 +20,7 @@ import { reportCsv } from './report-csv.js';
 import { REPORTS, type ReportFilters } from './report-defs.js';
 import {
   pipelineMetrics,
+  reportWindow,
   successPercent,
   type Caller,
   type Metrics,
@@ -117,28 +118,12 @@ export class ReportsService {
     query: { from?: string; to?: string },
     now = new Date(),
   ): Promise<PipelineSummary> {
-    const { from, to } = this.window(query, now);
+    const { from, to } = reportWindow(query, now);
     const metrics = await this.prisma.$transaction(
       (db) => pipelineMetrics(db, user, { from, to }, {}),
       READ_TRANSACTION,
     );
     return { from, to, ...metrics, successPercent: successPercent(metrics) };
-  }
-
-  /** The window of a report: this month so far when `from` or `to` is left out. */
-  private window(
-    query: { from?: string; to?: string },
-    now: Date,
-  ): { from: string; to: string } {
-    const today = indiaDay(now);
-    const from = query.from ?? monthStartOf(today);
-    const to = query.to ?? today;
-    if (from > to) {
-      throw new BadRequestException(
-        'The from date must be on or before the to date.',
-      );
-    }
-    return { from, to };
   }
 
   /** Checks the role and the filters; fills the window with this month so far when it is left out. */
@@ -151,7 +136,7 @@ export class ReportsService {
     if (!canOpenReport(user.role, kind)) {
       throw new ForbiddenException('You do not have permission to do this.');
     }
-    const { from, to } = this.window(query, now);
+    const { from, to } = reportWindow(query, now);
     const status = query.status || undefined;
     if (status !== undefined) {
       const allowed = REPORT_STATUS_FILTER[kind];

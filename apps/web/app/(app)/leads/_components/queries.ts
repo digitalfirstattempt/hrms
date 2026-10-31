@@ -8,6 +8,9 @@ export type Lead = components["schemas"]["LeadResponse"];
 export type CreateLeadBody = components["schemas"]["CreateLeadDto"];
 export type UpdateLeadBody = components["schemas"]["UpdateLeadDto"];
 export type LeadImportResult = components["schemas"]["LeadImportResponse"];
+export type LeadChannels = components["schemas"]["LeadChannelsResponse"];
+export type LeadChannelRow = components["schemas"]["LeadChannelRow"];
+export type LeadChannelParams = NonNullable<operations["LeadsController_channels"]["parameters"]["query"]>;
 export type LeadListParams = NonNullable<operations["LeadsController_list"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open lead. */
@@ -18,6 +21,15 @@ export function useLeads(params: LeadListParams) {
   return useQuery({
     queryKey: [LEADS, "list", params],
     queryFn: () => unwrap(api.GET("/leads", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Per-channel counts over a window (`GET /leads/channels`); the previous window stays on screen while the next loads. */
+export function useLeadChannels(params: LeadChannelParams) {
+  return useQuery({
+    queryKey: [LEADS, "channels", params],
+    queryFn: () => unwrap(api.GET("/leads/channels", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

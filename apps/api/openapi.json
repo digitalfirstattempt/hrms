@@ -2004,6 +2004,46 @@
         ]
       }
     },
+    "/leads/channels": {
+      "get": {
+        "operationId": "LeadsController_channels",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadChannelsResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Leads"
+        ]
+      }
+    },
     "/leads/import": {
       "post": {
         "operationId": "LeadsController_importCsv",
@@ -12006,6 +12046,109 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "LeadChannelRow": {
+        "type": "object",
+        "properties": {
+          "leads": {
+            "type": "integer"
+          },
+          "candidates": {
+            "type": "integer"
+          },
+          "submissions": {
+            "type": "integer"
+          },
+          "joinings": {
+            "type": "integer"
+          },
+          "successPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          }
+        },
+        "required": [
+          "leads",
+          "candidates",
+          "submissions",
+          "joinings",
+          "successPercent",
+          "source"
+        ]
+      },
+      "LeadChannelCounts": {
+        "type": "object",
+        "properties": {
+          "leads": {
+            "type": "integer"
+          },
+          "candidates": {
+            "type": "integer"
+          },
+          "submissions": {
+            "type": "integer"
+          },
+          "joinings": {
+            "type": "integer"
+          },
+          "successPercent": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "leads",
+          "candidates",
+          "submissions",
+          "joinings",
+          "successPercent"
+        ]
+      },
+      "LeadChannelsResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeadChannelRow"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/LeadChannelCounts"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "items",
+          "totals"
         ]
       },
       "LeadImportRejected": {
