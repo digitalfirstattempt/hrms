@@ -118,6 +118,7 @@ const PAYSLIP_SELECT = {
   createdAt: true,
   earnings: {
     select: {
+      componentId: true,
       name: true,
       kind: true,
       value: true,
@@ -201,6 +202,11 @@ function toResponse(
     row;
   return {
     ...fields,
+    // The one earning line with no component is the person's incentives (T-783, D-116).
+    earnings: fields.earnings.map(({ componentId, ...line }) => ({
+      ...line,
+      incentive: componentId === null,
+    })),
     weekStart: fromDbDate(weekStart),
     unpaidLeaveDays: unpaidLeaveHalfDays / 2,
     month: month.toISOString().slice(0, 7),
@@ -633,7 +639,7 @@ export class PayrollService {
     const rules = await this.leavePolicy.rules(period.first, period.last);
     const workingDays = workingDaysIn(period.first, period.last, rules);
 
-    // Approved incentives each monthly-paid person is owed go on the payslip as one earning line (T-783, D-114).
+    // Approved incentives each monthly-paid person is owed go on the payslip as one earning line (T-783, D-116).
     // A weekly payslip is gross only (D-093), so those people are paid their incentives by hand.
     const incentivesByPerson: Map<string, PayableIncentives> = weekStart
       ? new Map()
@@ -978,7 +984,7 @@ export class PayrollService {
         data: { payslipId: id, reason, voidedById: caller.id, createdAt: now },
         select: { id: true },
       });
-      // The incentives it paid are owed again, for the replacement payslip (T-783, D-114).
+      // The incentives it paid are owed again, for the replacement payslip (T-783, D-116).
       await releaseIncentivesOfPayslip(tx, id, caller.id);
     });
     // Read back outside the transaction, like `withReplaces`.

@@ -24,7 +24,7 @@ export class IncentiveRuleClient {
   name: string;
 }
 
-/** One incentive rule (T-783, D-114) as its readers see it. */
+/** One incentive rule (T-783, D-116) as its readers see it. */
 export class IncentiveRuleResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;

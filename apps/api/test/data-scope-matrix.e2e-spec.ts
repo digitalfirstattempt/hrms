@@ -620,7 +620,7 @@ describe('Data scope role matrix (e2e)', () => {
     f.rewardB = await reward(recB.id, 'recB');
     f.rewardT = await reward(tlA.id, 'tlA');
 
-    // Incentives (T-783, D-114): a rule each from the Owner and the two Managers, and one monthly-slab incentive
+    // Incentives (T-783, D-116): a rule each from the Owner and the two Managers, and one monthly-slab incentive
     // (no joining needed) each for recruiter A, recruiter B and TL A; recruiter A's is approved so Accounts sees it.
     const incentiveRule = async (createdById: string, label: string) =>
       (
@@ -631,6 +631,9 @@ describe('Data scope role matrix (e2e)', () => {
             kind: 'PER_JOINING',
             amountPaise: 100_000,
             activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+            // Paused: these rows only test scope, and an active company-wide rule would raise incentives for every
+            // joining other spec files make at the same time.
+            active: false,
             createdById,
           },
         })

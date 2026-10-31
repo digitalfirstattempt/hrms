@@ -235,7 +235,7 @@ export class SubmissionsService {
         to: dto.stage,
         userId: caller.id,
       });
-      // Leaving Joined lapses the incentives of that joining still waiting to be paid (T-783, D-114).
+      // Leaving Joined lapses the incentives of that joining still waiting to be paid (T-783, D-116).
       await lapseIncentives(tx, {
         submissionId: id,
         from: current.stage,

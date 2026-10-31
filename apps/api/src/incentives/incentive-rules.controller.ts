@@ -30,7 +30,7 @@ import { UpdateIncentiveRuleDto } from './dto/update-incentive-rule.dto.js';
 import { IncentiveRulesService } from './incentive-rules.service.js';
 
 /**
- * Incentive rules (T-783, D-114): the Owner and Managers define them. A Manager reads the Owner's
+ * Incentive rules (T-783, D-116): the Owner and Managers define them. A Manager reads the Owner's
  * rules and their own, changes only their own, and a rule they make covers only their own chain.
  */
 @Controller('incentive-rules')

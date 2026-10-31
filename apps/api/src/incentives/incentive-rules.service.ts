@@ -107,7 +107,7 @@ function shiftMonth(month: string, by: number): string {
 }
 
 /**
- * Incentive rules (T-783, D-114). The Owner defines rules that cover everyone they name; a Manager
+ * Incentive rules (T-783, D-116). The Owner defines rules that cover everyone they name; a Manager
  * defines rules that cover only people in their own chain, and may not edit one the Owner made.
  * Every create, edit that changed something and archive writes an audit row in the same
  * transaction, under one advisory lock so two writes at once keep the limit and a clean from/to

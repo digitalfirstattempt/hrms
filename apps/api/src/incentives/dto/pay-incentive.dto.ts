@@ -12,7 +12,7 @@ import {
 import { trim, trimOrNull } from '../../common/text.js';
 
 /**
- * `POST /incentives/:id/pay` (T-783, D-114): pays an approved incentive by hand, outside payroll.
+ * `POST /incentives/:id/pay` (T-783, D-116): pays an approved incentive by hand, outside payroll.
  * Who paid is the session user. Without this the monthly payroll run pays it on the payslip.
  */
 export class PayIncentiveDto {

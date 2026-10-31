@@ -4106,6 +4106,7 @@ export interface components {
             value: number;
             capPaise: number | null;
             amountPaise: number;
+            incentive: boolean;
         };
         PayslipDeductionResponse: {
             name: string;
@@ -6072,7 +6073,7 @@ export interface components {
             basisPoints?: number | null;
             slabs?: components["schemas"]["IncentiveSlabDto"][];
             /** Format: uuid */
-            clientId?: Record<string, never> | null;
+            clientId?: string | null;
             /** @example 2026-11 */
             activeFrom?: string;
         };
@@ -6083,7 +6084,7 @@ export interface components {
             basisPoints?: number | null;
             slabs?: components["schemas"]["IncentiveSlabDto"][];
             /** Format: uuid */
-            clientId?: Record<string, never> | null;
+            clientId?: string | null;
             active?: boolean;
         };
         IncentiveCandidate: {

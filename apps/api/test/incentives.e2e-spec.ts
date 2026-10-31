@@ -27,7 +27,7 @@ const PAY_MONTH = '2005-02';
 const PAY_MONTH_DATE = new Date('2005-02-01T00:00:00.000Z');
 
 /**
- * Incentives (T-783, F-071, D-114). Rules are the Owner's (everyone they name) or a Manager's (their own
+ * Incentives (T-783, F-071, D-116). Rules are the Owner's (everyone they name) or a Manager's (their own
  * chain); the system raises a pending incentive for each matured joining or ended slab month; a Manager approves
  * inside their chain; the Owner and Accounts pay by hand and the payroll run pays the rest on the payslip.
  *
@@ -1095,7 +1095,11 @@ describe('Incentives (e2e)', () => {
         .set('Cookie', await sessionFor(accounts));
       expect(detail.status).toBe(200);
       expect(detail.body.earnings).toContainEqual(
-        expect.objectContaining({ name: 'Incentives', amountPaise: expected }),
+        expect.objectContaining({
+          name: 'Incentives',
+          amountPaise: expected,
+          incentive: true,
+        }),
       );
       // Net = gross + earnings (the incentive line included) - deductions.
       expect(detail.body.netPaise).toBe(

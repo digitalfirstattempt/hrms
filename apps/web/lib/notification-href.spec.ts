@@ -10,6 +10,10 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "REWARD_GIVEN", month: null })).toBe("/performance?tab=rewards");
   });
 
+  it("opens an approved incentive on the Incentives page", () => {
+    expect(notificationHref({ kind: "INCENTIVE_APPROVED", month: "2026-08" })).toBe("/incentives");
+  });
+
   it("ignores the month on other kinds", () => {
     expect(notificationHref({ kind: "TASK_ASSIGNED", month: "2026-08" })).toBe("/tasks");
   });

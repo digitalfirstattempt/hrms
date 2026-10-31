@@ -134,6 +134,8 @@ describe('PayrollService', () => {
       groupBy: ReturnType<typeof vi.fn>;
     };
     payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
+    incentive: Record<'findMany' | 'updateMany', ReturnType<typeof vi.fn>>;
+    incentiveEvent: { createMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
@@ -164,6 +166,11 @@ describe('PayrollService', () => {
       deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
       deductionOverride: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
+      incentive: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      incentiveEvent: { createMany: vi.fn() },
       earningComponent: { findMany: vi.fn().mockResolvedValue([]) },
       payslipEarning: { createMany: vi.fn() },
       leaveRequest: { findMany: vi.fn().mockResolvedValue([]) },
@@ -1051,6 +1058,63 @@ describe('PayrollService', () => {
             },
           ],
         });
+      });
+
+      it('pays a monthly person their approved incentives as one component-less line and marks them paid (T-783, D-116)', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        prisma.incentive.findMany.mockResolvedValue([
+          { id: 'inc-1', recipientId: 'a', amountPaise: 500_000 },
+          { id: 'inc-2', recipientId: 'a', amountPaise: 250_000 },
+        ]);
+        prisma.incentive.updateMany.mockResolvedValue({ count: 2 });
+        await service.run(as('BOSS'), '2026-10', NOW);
+        // Only the approved ones approved before the next month starts, and only while their joining still counts.
+        expect(prisma.incentive.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              status: 'APPROVED',
+              recipientId: { in: ['a'] },
+              approvedAt: { lt: new Date('2026-10-31T18:30:00.000Z') },
+            }) as unknown,
+          }),
+        );
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [expect.objectContaining({ earningsPaise: 750_000 })],
+          }),
+        );
+        expect(prisma.payslipEarning.createMany).toHaveBeenCalledWith({
+          data: [
+            {
+              payslipId: 'slip-a',
+              componentId: null,
+              name: 'Incentives',
+              kind: 'FLAT_PAISE',
+              value: 750_000,
+              capPaise: null,
+              amountPaise: 750_000,
+              sortOrder: 100_000,
+            },
+          ],
+        });
+        expect(prisma.incentive.updateMany).toHaveBeenCalledWith({
+          where: { id: { in: ['inc-1', 'inc-2'] }, status: 'APPROVED' },
+          data: { status: 'PAID', paidVia: 'PAYSLIP', payslipId: 'slip-a' },
+        });
+        expect(prisma.incentiveEvent.createMany).toHaveBeenCalled();
+      });
+
+      it('fails the run with a 409 when an incentive changed since it was read', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        prisma.incentive.findMany.mockResolvedValue([
+          { id: 'inc-1', recipientId: 'a', amountPaise: 500_000 },
+        ]);
+        prisma.incentive.updateMany.mockResolvedValue({ count: 0 });
+        await expect(service.run(as('BOSS'), '2026-10', NOW)).rejects.toThrow(
+          /just changed/,
+        );
       });
 
       it('writes no earning lines when there are no components', async () => {

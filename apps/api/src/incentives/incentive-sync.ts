@@ -17,7 +17,7 @@ type StageMove = {
 };
 
 /**
- * The incentive side of a stage move (T-783, D-114), called by `SubmissionsService.move` in the
+ * The incentive side of a stage move (T-783, D-116), called by `SubmissionsService.move` in the
  * move's own transaction. Moving a candidate out of Joined lapses the per-joining incentives of
  * that joining that are still `PENDING` or `APPROVED`: a guarded update on the status read, so one
  * paid at the same moment stays paid (the move never fails for it). A `PAID` incentive stays; recovery

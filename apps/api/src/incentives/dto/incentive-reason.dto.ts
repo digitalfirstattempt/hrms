@@ -4,7 +4,7 @@ import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { trimOrNull } from '../../common/text.js';
 
-/** `POST /incentives/:id/reject`, `/cancel` and `/reverse` (T-783, D-114): the audit row keeps why, so the reason is required. */
+/** `POST /incentives/:id/reject`, `/cancel` and `/reverse` (T-783, D-116): the audit row keeps why, so the reason is required. */
 export class IncentiveReasonDto {
   @ApiProperty({
     example: 'The candidate left in the first week.',

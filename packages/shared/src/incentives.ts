@@ -1,7 +1,7 @@
 import { MANAGEMENT_ROLES, type Role } from "./roles.js";
 
 /**
- * Incentives (T-783, D-114): rules that turn joinings into money for a Recruiter or a Team Lead, an approval step and
+ * Incentives (T-783, D-116): rules that turn joinings into money for a Recruiter or a Team Lead, an approval step and
  * a payment. The API works out every amount in integer paise; the web app only shows what it returns.
  */
 

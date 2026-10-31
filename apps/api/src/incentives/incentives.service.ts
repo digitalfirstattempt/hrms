@@ -96,7 +96,7 @@ function toResponse(row: IncentiveRow): IncentiveResponse {
 const OPEN_STATUSES = ['PENDING', 'APPROVED', 'PAID'] as const;
 
 /**
- * Incentives as people read and settle them (T-783, D-114). They are raised by
+ * Incentives as people read and settle them (T-783, D-116). They are raised by
  * `IncentiveRaiseService` and lapsed by `incentive-sync.ts`; the Owner and Managers approve,
  * reject and cancel (a Manager only inside their chain, never their own), the Owner and Accounts
  * pay by hand and reverse a hand payment, and the monthly payroll run pays the rest on the
@@ -240,7 +240,7 @@ export class IncentivesService {
   }
 
   /**
-   * Pays an approved incentive by hand, outside payroll (D-114): the whole amount, on `paidOn` (not
+   * Pays an approved incentive by hand, outside payroll (D-116): the whole amount, on `paidOn` (not
    * in the future, not before the day it was approved), with the method and a reference. 409 when it is
    * not approved or its candidate left Joined.
    */

@@ -8,7 +8,7 @@ import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
- * Filters of `GET /incentives` (T-783, D-114). The inherited `q` matches the person's, the rule's or
+ * Filters of `GET /incentives` (T-783, D-116). The inherited `q` matches the person's, the rule's or
  * the candidate's name. Newest due day first.
  */
 export class ListIncentivesQuery extends PaginationQuery {

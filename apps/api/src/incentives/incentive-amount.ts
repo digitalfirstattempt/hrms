@@ -5,7 +5,7 @@ import { addDays } from '../common/date-only.js';
 export type SlabTier = { fromJoinings: number; amountPaise: number };
 
 /**
- * What an incentive pays for one joining under a percent rule (T-783, D-114): the fee billed to the
+ * What an incentive pays for one joining under a percent rule (T-783, D-116): the fee billed to the
  * client times the basis points over 10,000, rounded half up to the paisa. The one place a share of
  * a fee becomes money; never compute it another way, never in the web app.
  */
@@ -20,7 +20,7 @@ export function percentOfFeePaise(
 }
 
 /**
- * The per-joining rate a month's joinings earn under a slab (D-114): the tier with the highest
+ * The per-joining rate a month's joinings earn under a slab (D-116): the tier with the highest
  * `fromJoinings` not above `count`. Reaching a tier raises the rate for all of the month's
  * joinings, not only those above the threshold. `null` below the first tier.
  */

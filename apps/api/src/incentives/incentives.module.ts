@@ -6,7 +6,7 @@ import { IncentivesController } from './incentives.controller.js';
 import { IncentivesService } from './incentives.service.js';
 
 /**
- * Incentives (T-783, D-114): rules, the incentives they raise, approval and payment. The stage-move
+ * Incentives (T-783, D-116): rules, the incentives they raise, approval and payment. The stage-move
  * lapse (`incentive-sync.ts`) and the payroll hooks (`incentive-payroll.ts`) are plain functions the
  * submissions and payroll services call in their own transactions.
  */

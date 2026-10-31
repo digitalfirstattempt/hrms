@@ -26,24 +26,24 @@ describe("navForRole", () => {
   const expected: Record<Role, string[]> = {
     BOSS: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
-      "employees", "attendance", "tasks", "performance", "invoices", "payments", "expenses", "payroll",
+      "employees", "attendance", "tasks", "performance", "incentives", "invoices", "payments", "expenses", "payroll",
       "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     MANAGER: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
-      "employees", "attendance", "tasks", "performance", "my-payslips", "invoices", "payments", "expenses",
+      "employees", "attendance", "tasks", "performance", "incentives", "my-payslips", "invoices", "payments", "expenses",
       "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     TL: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads",
-      "employees", "attendance", "tasks", "performance", "my-payslips", "announcements", "policies", "feedback", "reports", "ai",
+      "employees", "attendance", "tasks", "performance", "incentives", "my-payslips", "announcements", "policies", "feedback", "reports", "ai",
     ],
     RECRUITER: [
       "dashboard", "requirements", "candidates", "interviews", "follow-ups",
-      "employees", "attendance", "tasks", "performance", "my-payslips", "announcements", "policies", "feedback", "chat",
+      "employees", "attendance", "tasks", "performance", "incentives", "my-payslips", "announcements", "policies", "feedback", "chat",
     ],
     ACCOUNTS: [
-      "dashboard", "clients", "joinings", "vendors", "employees", "attendance",
+      "dashboard", "clients", "joinings", "vendors", "employees", "attendance", "incentives",
       "invoices", "payments", "expenses", "payroll", "announcements", "policies", "reports",
     ],
   };

@@ -412,7 +412,7 @@ export function rewardScope(user: Caller): Prisma.PerformanceRewardWhereInput {
 }
 
 /**
- * Incentive rules (T-783, D-114), for reading and writing: the Owner all; a Manager the rules the
+ * Incentive rules (T-783, D-116), for reading and writing: the Owner all; a Manager the rules the
  * Owner made and their own (never another Manager's); everyone else none. A Manager may not edit
  * an Owner's rule: that is `IncentiveRulesService`, not this.
  */
@@ -436,7 +436,7 @@ export function incentiveRuleScope(
 }
 
 /**
- * Incentives (T-783, D-114), for reading: the Owner all; a Manager and a TL the incentives of
+ * Incentives (T-783, D-116), for reading: the Owner all; a Manager and a TL the incentives of
  * people in their `peopleScope` (a TL: themselves and their team); a Recruiter their own; Accounts
  * the incentives that are approved or paid (what they may pay), never a pending one.
  */

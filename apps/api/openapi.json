@@ -15178,6 +15178,9 @@
           },
           "amountPaise": {
             "type": "number"
+          },
+          "incentive": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -15185,7 +15188,8 @@
           "kind",
           "value",
           "capPaise",
-          "amountPaise"
+          "amountPaise",
+          "incentive"
         ]
       },
       "PayslipDeductionResponse": {
@@ -22361,7 +22365,7 @@
             }
           },
           "clientId": {
-            "type": "object",
+            "type": "string",
             "format": "uuid",
             "nullable": true
           },
@@ -22404,7 +22408,7 @@
             }
           },
           "clientId": {
-            "type": "object",
+            "type": "string",
             "format": "uuid",
             "nullable": true
           },

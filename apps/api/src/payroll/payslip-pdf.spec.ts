@@ -122,6 +122,7 @@ describe('payslipPdf with earnings', () => {
         value: 160_000,
         capPaise: null,
         amountPaise: 160_000,
+        incentive: false,
       },
       {
         name: 'Incentive',
@@ -129,6 +130,7 @@ describe('payslipPdf with earnings', () => {
         value: 500,
         capPaise: 30_000,
         amountPaise: 30_000,
+        incentive: false,
       },
     ],
     deductions: [

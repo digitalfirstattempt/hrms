@@ -34,7 +34,7 @@ import { PayIncentiveDto } from './dto/pay-incentive.dto.js';
 import { IncentivesService } from './incentives.service.js';
 
 /**
- * Incentives (T-783, D-114). Everyone reads their own part (`incentiveScope`): the Owner all, a
+ * Incentives (T-783, D-116). Everyone reads their own part (`incentiveScope`): the Owner all, a
  * Manager their chain, a Team Lead their team, a Recruiter themselves, Accounts what is approved or
  * paid. The Owner and Managers approve, reject and cancel; the Owner and Accounts pay by hand and
  * reverse a hand payment. Out of scope = 404.

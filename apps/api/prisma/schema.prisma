@@ -517,7 +517,7 @@ model Client {
   contacts       ClientContact[]
   invoices       Invoice[]
   changes        ClientChange[]
-  /// Incentive rules limited to this client (T-783, D-114).
+  /// Incentive rules limited to this client (T-783, D-116).
   incentiveRules IncentiveRule[] @relation("IncentiveRuleClient")
 
   @@index([managerId])
@@ -878,7 +878,7 @@ model Joining {
   invoiceLines  InvoiceLine[]
   /// The vendor payouts raised on this joining; at most one is live (partial unique index, T-702).
   vendorPayouts VendorPayout[]
-  /// The incentives raised on this joining by per-joining and percent rules (T-783, D-114).
+  /// The incentives raised on this joining by per-joining and percent rules (T-783, D-116).
   incentives    Incentive[]
 
   @@index([joiningDate])
@@ -1279,7 +1279,7 @@ model Payslip {
   earnings              PayslipEarning[]
   /// The agency's own statutory share, one line per employer contribution component as it stood when the payslip was written (D-086).
   employerContributions PayslipEmployerContribution[]
-  /// The incentives this payslip paid, as one earning line (T-783, D-114). Voiding the payslip sets them back to approved.
+  /// The incentives this payslip paid, as one earning line (T-783, D-116). Voiding the payslip sets them back to approved.
   incentives            Incentive[]
 
   @@unique([userId, month], where: raw("\"archivedAt\" IS NULL AND \"weekStart\" IS NULL"))
@@ -1482,8 +1482,8 @@ model EarningComponentChange {
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
 
-  component EarningComponent? @relation(fields: [componentId], references: [id])
-  changedBy User              @relation("EarningComponentChangeBy", fields: [changedById], references: [id])
+  component EarningComponent @relation(fields: [componentId], references: [id])
+  changedBy User             @relation("EarningComponentChangeBy", fields: [changedById], references: [id])
 
   @@index([componentId, createdAt])
   @@index([changedById])
@@ -1495,7 +1495,7 @@ model EarningComponentChange {
 model PayslipEarning {
   id          String      @id @default(uuid())
   payslipId   String
-  /// Null on the one line that carries a person's incentives (T-783, D-114): it comes from `incentives.payslipId`, not from a component.
+  /// Null on the one line that carries a person's incentives (T-783, D-116): it comes from `incentives.payslipId`, not from a component.
   componentId String?
   name        String
   kind        EarningKind
@@ -1508,7 +1508,7 @@ model PayslipEarning {
   updatedAt   DateTime    @updatedAt
 
   payslip   Payslip           @relation(fields: [payslipId], references: [id])
-  component EarningComponent? @relation(fields: [componentId], references: [id])
+  component EarningComponent? @relation(fields: [componentId], references: [id], onDelete: Restrict)
 
   @@index([payslipId])
   @@index([componentId])
@@ -2437,20 +2437,20 @@ model VendorPayoutEvent {
   @@map("vendor_payout_events")
 }
 
-/// How an incentive rule works out an amount (T-783, D-114). Matches `INCENTIVE_RULE_KINDS` in @fa/shared.
+/// How an incentive rule works out an amount (T-783, D-116). Matches `INCENTIVE_RULE_KINDS` in @fa/shared.
 enum IncentiveRuleKind {
   PER_JOINING
   PERCENT_OF_FEE
   SLAB
 }
 
-/// Who an incentive rule is for (T-783, D-114). Matches `INCENTIVE_ROLE_SCOPES` in @fa/shared.
+/// Who an incentive rule is for (T-783, D-116). Matches `INCENTIVE_ROLE_SCOPES` in @fa/shared.
 enum IncentiveRoleScope {
   RECRUITER
   TL
 }
 
-/// What an incentive has gone through (T-783, D-114). Matches `INCENTIVE_STATUSES` in @fa/shared.
+/// What an incentive has gone through (T-783, D-116). Matches `INCENTIVE_STATUSES` in @fa/shared.
 enum IncentiveStatus {
   PENDING
   APPROVED
@@ -2460,13 +2460,13 @@ enum IncentiveStatus {
   LAPSED
 }
 
-/// How an incentive was paid (T-783, D-114). Matches `INCENTIVE_PAID_VIAS` in @fa/shared.
+/// How an incentive was paid (T-783, D-116). Matches `INCENTIVE_PAID_VIAS` in @fa/shared.
 enum IncentivePaidVia {
   PAYSLIP
   DIRECT
 }
 
-/// What an incentive event records (T-783, D-114). Matches `INCENTIVE_EVENT_KINDS` in @fa/shared.
+/// What an incentive event records (T-783, D-116). Matches `INCENTIVE_EVENT_KINDS` in @fa/shared.
 enum IncentiveEventKind {
   RAISED
   APPROVED
@@ -2477,14 +2477,14 @@ enum IncentiveEventKind {
   LAPSED
 }
 
-/// What an incentive rule's change row records (T-783, D-114). Matches `INCENTIVE_RULE_ACTIONS` in @fa/shared.
+/// What an incentive rule's change row records (T-783, D-116). Matches `INCENTIVE_RULE_ACTIONS` in @fa/shared.
 enum IncentiveRuleAction {
   CREATED
   UPDATED
   ARCHIVED
 }
 
-/// An incentive rule (T-783, D-114), defined by the Owner or a Manager. A rule the Owner made covers everyone it names;
+/// An incentive rule (T-783, D-116), defined by the Owner or a Manager. A rule the Owner made covers everyone it names;
 /// a Manager's covers only the people in their own chain. `amountPaise` is set exactly for PER_JOINING, `basisPoints`
 /// exactly for PERCENT_OF_FEE, and a SLAB rule has `slabs` instead (CHECK `incentive_rules_kind_values`). `kind` and
 /// `roleScope` never change; an edit only affects incentives raised afterwards. Archived, never deleted.
@@ -2519,7 +2519,7 @@ model IncentiveRule {
   @@map("incentive_rules")
 }
 
-/// One tier of a SLAB rule (T-783, D-114): from `fromJoinings` joinings in a month, every joining of that month pays `amountPaise`.
+/// One tier of a SLAB rule (T-783, D-116): from `fromJoinings` joinings in a month, every joining of that month pays `amountPaise`.
 model IncentiveRuleSlab {
   id           String   @id @default(uuid())
   ruleId       String
@@ -2534,7 +2534,7 @@ model IncentiveRuleSlab {
   @@map("incentive_rule_slabs")
 }
 
-/// Audit of a rule (T-783, D-114): one row per create, edit that changed something and archive. Append only.
+/// Audit of a rule (T-783, D-116): one row per create, edit that changed something and archive. Append only.
 model IncentiveRuleChange {
   id          String              @id @default(uuid())
   ruleId      String
@@ -2554,7 +2554,7 @@ model IncentiveRuleChange {
   @@map("incentive_rule_changes")
 }
 
-/// What one person has earned under one rule (T-783, D-114): one row per joining (PER_JOINING, PERCENT_OF_FEE) or per
+/// What one person has earned under one rule (T-783, D-116): one row per joining (PER_JOINING, PERCENT_OF_FEE) or per
 /// person and month (SLAB), raised once the joining has matured (joining date + the client's billing days). The rate and
 /// the fee are copied on, so a later rule edit changes nothing. PENDING until an approver approves it, then APPROVED
 /// until it is PAID on a payslip or by hand; LAPSED when the candidate leaves Joined first (a PAID row stays).
@@ -2601,7 +2601,7 @@ model Incentive {
 
   rule       IncentiveRule    @relation(fields: [ruleId], references: [id])
   recipient  User             @relation("IncentiveRecipient", fields: [recipientId], references: [id])
-  joining    Joining?         @relation(fields: [joiningId], references: [id])
+  joining    Joining?         @relation(fields: [joiningId], references: [id], onDelete: Restrict)
   approvedBy User?            @relation("IncentiveApprovedBy", fields: [approvedById], references: [id])
   paidBy     User?            @relation("IncentivePaidBy", fields: [paidById], references: [id])
   payslip    Payslip?         @relation(fields: [payslipId], references: [id])
@@ -2619,7 +2619,7 @@ model Incentive {
   @@map("incentives")
 }
 
-/// Audit of an incentive (T-783, D-114): raised, approved, rejected, paid, reversed, cancelled, lapsed; who (null = the system),
+/// Audit of an incentive (T-783, D-116): raised, approved, rejected, paid, reversed, cancelled, lapsed; who (null = the system),
 /// when and from which status to which. Append only.
 model IncentiveEvent {
   id          String             @id @default(uuid())

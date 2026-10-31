@@ -75,7 +75,7 @@ type RuleRow = Prisma.IncentiveRuleGetPayload<{ select: typeof RULE_SELECT }>;
 export type RaiseResult = { raised: number; noFee: number };
 
 /**
- * Who a joining earns for under a rule's `roleScope` (D-114): the submission's owner when they are
+ * Who a joining earns for under a rule's `roleScope` (D-116): the submission's owner when they are
  * a Recruiter, or that Recruiter's Team Lead. A joining owned by a Team Lead or anyone else earns
  * nothing, and neither does an archived person.
  */
@@ -112,7 +112,7 @@ export function creatorCovers(
 }
 
 /**
- * Raises incentives (T-783, D-114): for every live rule, one `PENDING` incentive per matured joining
+ * Raises incentives (T-783, D-116): for every live rule, one `PENDING` incentive per matured joining
  * (flat and percent rules) or per person and ended month (slab rules). It is idempotent: a partial
  * unique index per key (and `skipDuplicates`) means running it again, or twice at once, raises
  * nothing twice. A joining is matured when its joining date plus the client's billing days is not

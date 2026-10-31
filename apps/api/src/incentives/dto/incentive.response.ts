@@ -36,7 +36,7 @@ export class IncentivePayslip {
 }
 
 /**
- * One incentive (T-783, D-114): what a person earned under a rule, copied from the rule as it was
+ * One incentive (T-783, D-116): what a person earned under a rule, copied from the rule as it was
  * when raised. Every amount is integer paise. The fee it was worked out from is only sent to
  * the roles that may read fees (`canSeeRequirementFee`); for the rest it is null.
  */

@@ -17,7 +17,7 @@ export const PAYABLE_INCENTIVES_MAX = 20_000;
 export type PayableIncentives = { ids: string[]; totalPaise: number };
 
 /**
- * The approved, unpaid incentives each person is owed on the payslip of a month (T-783, D-114):
+ * The approved, unpaid incentives each person is owed on the payslip of a month (T-783, D-116):
  * approved before `approvedBefore` (the start of the next month, India, so re-running an old month
  * never picks up an approval made later), and still a joining that counts (`JOINED_JOINING`) for the
  * per-joining kinds. A slab row is a month's total and has no joining to check.
@@ -86,7 +86,7 @@ export async function payIncentivesOnPayslip(
 export const PAYSLIP_VOIDED_NOTE = 'The payslip that paid it was voided.';
 
 /**
- * Takes the incentives a voided payslip paid back to `APPROVED` (T-783, D-114), in the void's
+ * Takes the incentives a voided payslip paid back to `APPROVED` (T-783, D-116), in the void's
  * transaction, so the next payroll run pays them on the replacement payslip. One `REVERSED` event
  * per row.
  */

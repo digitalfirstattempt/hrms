@@ -46,7 +46,7 @@ export class IncentiveSlabDto {
 }
 
 /**
- * `POST /incentive-rules` (T-783, D-114). The Owner's rules cover everyone they name; a Manager's
+ * `POST /incentive-rules` (T-783, D-116). The Owner's rules cover everyone they name; a Manager's
  * only the people in their own chain. Which values go with which `kind` is checked by
  * `ruleValuesError` (the 400 sentence names what is missing). The creator is the session user.
  */
@@ -114,7 +114,7 @@ export class CreateIncentiveRuleDto {
   slabs?: IncentiveSlabDto[];
 
   /** Only this client's joinings count; leave out for every client. */
-  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid client.' })
   clientId?: string | null;
