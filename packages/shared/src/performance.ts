@@ -1,4 +1,5 @@
 import { MANAGEMENT_ROLES, SCHEDULING_ROLES, type Role } from "./roles.js";
+import { STAGES } from "./stages.js";
 
 /**
  * Performance (T-405, D-055): monthly targets, the leaderboard and manual rewards. The API counts every number
@@ -27,3 +28,43 @@ export const MAX_MONTHLY_TARGET = 10_000;
 
 export const MAX_REWARD_TITLE = 80;
 export const MAX_REWARD_NOTE = 500;
+
+/** Who opens "My performance" (T-782, F-068): the people who work the pipeline themselves, each on their own numbers. */
+export const MY_PERFORMANCE_ROLES = ["MANAGER", "TL", "RECRUITER"] as const satisfies readonly Role[];
+
+/**
+ * The funnel's steps, in order: every stage but Dropped. Dropped is a way out of the funnel, counted on its own.
+ * `STAGES` stays the one list; this only leaves one out.
+ */
+export const FUNNEL_STAGES = STAGES.filter((s) => s !== "DROPPED");
+export type FunnelStage = (typeof FUNNEL_STAGES)[number];
+
+/**
+ * The one rule behind "strengths" and "weak areas" (T-782, D-115). For each step of the funnel a person's stage
+ * conversion (of their submissions that reached the step before, the share that reached this one) is set against the
+ * team's pooled conversion for the same step:
+ * - at least `MARGIN_POINTS` percentage points above the team: a strength;
+ * - at least `MARGIN_POINTS` below: a weak area;
+ * - in between: on par;
+ * - fewer than `MIN_SAMPLE` submissions on either side of the comparison, or fewer than `MIN_PEERS` colleagues: not enough data.
+ * The team is the people of the same role who report to the same person, the caller left out.
+ */
+export const MY_PERFORMANCE_RULE = { MARGIN_POINTS: 10, MIN_SAMPLE: 5, MIN_PEERS: 2 } as const;
+
+export const CONVERSION_VERDICTS = ["STRENGTH", "WEAK", "ON_PAR", "NOT_ENOUGH_DATA"] as const;
+export type ConversionVerdict = (typeof CONVERSION_VERDICTS)[number];
+
+/**
+ * A step's verdict from the two conversions. `ownFrom` / `teamFrom` are how many submissions had reached the step
+ * before (the denominators), `ownRate` / `teamRate` are in percent. Pure so the API and its tests share it.
+ */
+export function conversionVerdict(input: { ownFrom: number; ownTo: number; teamFrom: number; teamTo: number; peers: number }): ConversionVerdict {
+  const { MARGIN_POINTS, MIN_SAMPLE, MIN_PEERS } = MY_PERFORMANCE_RULE;
+  if (input.peers < MIN_PEERS || input.ownFrom < MIN_SAMPLE || input.teamFrom < MIN_SAMPLE) return "NOT_ENOUGH_DATA";
+  // The gap in points is 100 * diff / scale; compared in whole numbers so a gap of exactly the margin never flips on rounding.
+  const diff = input.ownTo * input.teamFrom - input.teamTo * input.ownFrom;
+  const scale = input.ownFrom * input.teamFrom;
+  if (diff * 100 >= MARGIN_POINTS * scale) return "STRENGTH";
+  if (diff * 100 <= -MARGIN_POINTS * scale) return "WEAK";
+  return "ON_PAR";
+}

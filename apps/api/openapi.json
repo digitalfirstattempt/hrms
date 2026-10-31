@@ -10565,6 +10565,40 @@
         ]
       }
     },
+    "/performance/me/overview": {
+      "get": {
+        "operationId": "PerformanceController_mineOverview",
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyOverviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month is not valid."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
     "/performance/targets": {
       "put": {
         "operationId": "PerformanceController_setTarget",
@@ -22044,6 +22078,166 @@
           "joiningsTarget",
           "rank",
           "outOf"
+        ]
+      },
+      "FunnelStepResponse": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "reached": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "stage",
+          "reached"
+        ]
+      },
+      "ConversionResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "ownPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "teamPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "STRENGTH",
+              "WEAK",
+              "ON_PAR",
+              "NOT_ENOUGH_DATA"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "ownPercent",
+          "teamPercent",
+          "verdict"
+        ]
+      },
+      "ActivityDayResponse": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "example": "2026-10-14"
+          },
+          "moves": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "moves"
+        ]
+      },
+      "ActivityResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityDayResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "days",
+          "total"
+        ]
+      },
+      "MyOverviewResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "teamSize": {
+            "type": "number"
+          },
+          "funnel": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelStepResponse"
+            }
+          },
+          "dropped": {
+            "type": "number"
+          },
+          "conversions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionResponse"
+            }
+          },
+          "activity": {
+            "$ref": "#/components/schemas/ActivityResponse"
+          }
+        },
+        "required": [
+          "month",
+          "submissions",
+          "joinings",
+          "teamSize",
+          "funnel",
+          "dropped",
+          "conversions",
+          "activity"
         ]
       },
       "SetTargetDto": {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
+import { MyOverviewService } from './my-overview.service.js';
 import { PerformanceController } from './performance.controller.js';
 import { PerformanceService } from './performance.service.js';
 import { RewardsService } from './rewards.service.js';
@@ -11,6 +12,6 @@ import { RewardsService } from './rewards.service.js';
 @Module({
   imports: [AppSettingsModule],
   controllers: [PerformanceController],
-  providers: [PerformanceService, RewardsService],
+  providers: [PerformanceService, RewardsService, MyOverviewService],
 })
 export class PerformanceModule {}

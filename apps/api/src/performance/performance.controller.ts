@@ -17,6 +17,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { MY_PERFORMANCE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -35,7 +36,9 @@ import {
   RewardResponse,
   TargetResponse,
 } from './dto/performance.response.js';
+import { MyOverviewResponse } from './dto/my-overview.response.js';
 import { SetTargetDto } from './dto/set-target.dto.js';
+import { MyOverviewService } from './my-overview.service.js';
 import { PerformanceService } from './performance.service.js';
 import { RewardsService } from './rewards.service.js';
 
@@ -52,6 +55,7 @@ export class PerformanceController {
   constructor(
     private readonly performance: PerformanceService,
     private readonly rewards: RewardsService,
+    private readonly overview: MyOverviewService,
   ) {}
 
   @Get('leaderboard')
@@ -80,6 +84,21 @@ export class PerformanceController {
     @Query() query: MyPerformanceQuery,
   ): Promise<MyPerformanceResponse> {
     return this.performance.mine(user, query);
+  }
+
+  /**
+   * The caller's own month (T-782, F-068, D-115): funnel, heatmap and strengths. The person is the
+   * session user, never a parameter; a Manager and a TL read their own numbers here, not their team's.
+   */
+  @Get('me/overview')
+  @Roles(...MY_PERFORMANCE_ROLES)
+  @ApiOkResponse({ type: MyOverviewResponse })
+  @ApiBadRequestResponse({ description: 'The month is not valid.' })
+  mineOverview(
+    @CurrentUser() user: SessionUser,
+    @Query() query: MyPerformanceQuery,
+  ): Promise<MyOverviewResponse> {
+    return this.overview.overview(user, query);
   }
 
   @Put('targets')

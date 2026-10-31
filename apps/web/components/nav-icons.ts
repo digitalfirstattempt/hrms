@@ -1,6 +1,6 @@
 import type { NavIcon } from "@fa/shared";
 import {
-  Banknote, BarChart3, Building2, CalendarClock, CalendarDays, ClipboardList, FileText, Handshake, IdCard,
+  Activity, Banknote, BarChart3, Building2, CalendarClock, CalendarDays, ClipboardList, FileText, Handshake, IdCard,
   LayoutDashboard, ListChecks, Magnet, Megaphone, MessageSquareText, MessagesSquare, PhoneCall, Receipt, Settings,
   ScrollText, Sparkles, Trophy, UserCheck, Users, Wallet,
   type LucideIcon,
@@ -10,5 +10,5 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   LayoutDashboard, Building2, ClipboardList, Users, CalendarDays, UserCheck, PhoneCall,
   Magnet, Handshake, IdCard, CalendarClock, ListChecks, Trophy,
   FileText, Wallet, Receipt, Banknote,
-  Megaphone, MessageSquareText, MessagesSquare, BarChart3, Sparkles, Settings, ScrollText,
+  Megaphone, MessageSquareText, MessagesSquare, BarChart3, Sparkles, Settings, ScrollText, Activity,
 };
