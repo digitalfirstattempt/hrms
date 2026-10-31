@@ -11,7 +11,11 @@ import {
 } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { totalsArgs, totalsOf } from '../invoices/invoice-totals.js';
+import {
+  issuedBetween,
+  totalsArgs,
+  totalsOf,
+} from '../invoices/invoice-totals.js';
 import type { ReportCell, ReportRow } from './dto/report.response.js';
 import type {
   PageArgs,
@@ -40,10 +44,7 @@ function clientCode(code: number): string {
 
 /** Issued invoices dated in the window (void ones are in no total, D-038), as `GET /invoices?from&to` reads them. */
 function billedInWindow(f: ReportFilters): Prisma.InvoiceWhereInput {
-  return {
-    status: 'ISSUED',
-    invoiceDate: { gte: toDbDate(f.from), lte: toDbDate(f.to) },
-  };
+  return issuedBetween(f.from, f.to);
 }
 
 /** Clients the caller may bill-read that have an issued invoice in the window, narrowed by the name search. */

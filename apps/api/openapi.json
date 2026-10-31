@@ -6544,6 +6544,27 @@
         ]
       }
     },
+    "/dashboard/revenue": {
+      "get": {
+        "operationId": "RevenueController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueChartResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Revenue"
+        ]
+      }
+    },
     "/interviews": {
       "get": {
         "operationId": "InterviewsController_list",
@@ -17761,6 +17782,50 @@
           "periods",
           "tiles",
           "alerts"
+        ]
+      },
+      "RevenueMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "revenuePaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "revenuePaise"
+        ]
+      },
+      "RevenueChartResponse": {
+        "type": "object",
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueMonth"
+            }
+          },
+          "changePercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "targetPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "progressPercent": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "months",
+          "changePercent",
+          "targetPaise",
+          "progressPercent"
         ]
       },
       "InterviewSubmissionSummary": {

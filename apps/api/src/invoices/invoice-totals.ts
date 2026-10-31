@@ -48,6 +48,21 @@ export function owingWhere(
   return { status: 'ISSUED', settledPaise: { lt: fields.totalPaise } };
 }
 
+/**
+ * Issued invoices dated from `from` to `to`, both `YYYY-MM-DD` and inclusive (void ones are in no total,
+ * D-038). The one definition of revenue by period: the Client billing report (D-063) and the dashboard
+ * revenue chart (T-780, D-116) both filter with it, so their months cannot differ.
+ */
+export function issuedBetween(
+  from: string,
+  to: string,
+): Prisma.InvoiceWhereInput {
+  return {
+    status: 'ISSUED',
+    invoiceDate: { gte: toDbDate(from), lte: toDbDate(to) },
+  };
+}
+
 /** What the invoice list and the dashboard total: issued invoices (void ones left out) as integer paise. */
 export type InvoiceTotals = { invoicedPaise: number; outstandingPaise: number };
 

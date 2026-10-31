@@ -30,6 +30,8 @@ for (const role of ROLES) {
     }
     // The interview status donut: Owner and Manager only (T-776).
     await expect(page.getByRole("heading", { name: "Interviews today by status" })).toHaveCount(role === "BOSS" || role === "MANAGER" ? 1 : 0);
+    // The revenue chart: Owner and Manager only (T-780); only the Owner is offered the target.
+    await expect(page.getByRole("heading", { name: "Revenue", exact: true })).toHaveCount(role === "BOSS" || role === "MANAGER" ? 1 : 0);
     // Quick actions (T-777): exactly the buttons the role's create routes allow.
     const quick = page.getByRole("region", { name: "Quick actions" });
     for (const action of QUICK_ACTIONS) {
