@@ -121,6 +121,8 @@ describe('Dashboard revenue chart (e2e, T-780)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    // No spec but this one writes the key; start from the default whatever an earlier run left.
+    await prisma.appSetting.deleteMany({ where: { key: TARGET_KEY } });
     boss = await person('BOSS', 'boss');
     manager = await person('MANAGER', 'manager', boss.id);
     otherManager = await person('MANAGER', 'other', boss.id);

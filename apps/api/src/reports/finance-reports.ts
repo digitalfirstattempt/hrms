@@ -11,7 +11,11 @@ import {
 } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { issuedBetween, totalsArgs, totalsOf } from '../invoices/invoice-totals.js';
+import {
+  issuedBetween,
+  totalsArgs,
+  totalsOf,
+} from '../invoices/invoice-totals.js';
 import type { ReportCell, ReportRow } from './dto/report.response.js';
 import type {
   PageArgs,
