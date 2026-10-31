@@ -125,6 +125,10 @@ export class PayslipEarningResponse {
   /** What was added to gross, integer paise, more than 0. */
   @ApiProperty()
   amountPaise: number;
+
+  /** True for the one line that carries the person's approved incentives (T-783, D-119): it has no rate, `value` is its amount. */
+  @ApiProperty()
+  incentive: boolean;
 }
 
 /**

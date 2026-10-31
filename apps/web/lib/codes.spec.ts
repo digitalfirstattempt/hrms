@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidateCode, clientCode, paymentCode, requirementCode, vendorCode, vendorPayoutCode } from "./codes";
+import { candidateCode, clientCode, incentiveCode, paymentCode, requirementCode, vendorCode, vendorPayoutCode } from "./codes";
 
 describe("candidateCode", () => {
   it("pads to four digits", () => {
@@ -52,5 +52,12 @@ describe("clientCode", () => {
   it("pads to four digits", () => {
     expect(clientCode(4)).toBe("CLI-0004");
     expect(clientCode(12345)).toBe("CLI-12345");
+  });
+});
+
+describe("incentiveCode", () => {
+  it("pads to four digits", () => {
+    expect(incentiveCode(7)).toBe("INC-0007");
+    expect(incentiveCode(12345)).toBe("INC-12345");
   });
 });

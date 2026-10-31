@@ -38,3 +38,8 @@ export function vendorCode(code: number) {
 export function vendorPayoutCode(code: number) {
   return padded("VPY", code);
 }
+
+/** Incentive code, "INC-0001" (T-783). */
+export function incentiveCode(code: number) {
+  return padded("INC", code);
+}

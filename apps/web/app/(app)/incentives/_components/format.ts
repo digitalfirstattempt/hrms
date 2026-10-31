@@ -1,0 +1,36 @@
+import { INCENTIVE_RULE_KIND_LABEL, type IncentiveRuleKind } from "@fa/shared";
+import { basisPointsToPercentText } from "@/lib/deductions";
+import { formatPaise } from "@/lib/money";
+
+type RuleTerms = {
+  kind: IncentiveRuleKind;
+  amountPaise: number | null;
+  basisPoints: number | null;
+  slabs: { fromJoinings: number; amountPaise: number }[];
+};
+
+/** What a rule pays, in words: "₹5,000 per joining", "10% of the fee" or "3+ joinings a month: ₹1,500 each · 5+: ₹2,000 each". */
+export function describeRule({ kind, amountPaise, basisPoints, slabs }: RuleTerms): string {
+  if (kind === "PER_JOINING") return amountPaise === null ? INCENTIVE_RULE_KIND_LABEL[kind] : `${formatPaise(amountPaise)} per joining`;
+  if (kind === "PERCENT_OF_FEE") return basisPoints === null ? INCENTIVE_RULE_KIND_LABEL[kind] : `${basisPointsToPercentText(basisPoints)}% of the fee`;
+  return slabs.map((tier, i) => `${tier.fromJoinings}+${i === 0 ? " joinings a month" : ""}: ${formatPaise(tier.amountPaise)} each`).join(" · ");
+}
+
+type IncentiveTerms = {
+  kind: IncentiveRuleKind;
+  basisPoints: number | null;
+  ratePaise: number | null;
+  feePaise: number | null;
+  joiningCount: number | null;
+};
+
+/** How an incentive was worked out, in words: "₹5,000 per joining", "10% of ₹50,000" or "3 joinings × ₹1,500". */
+export function describeIncentive({ kind, basisPoints, ratePaise, feePaise, joiningCount }: IncentiveTerms): string {
+  if (kind === "SLAB") return joiningCount !== null && ratePaise !== null ? `${joiningCount} joinings × ${formatPaise(ratePaise)}` : INCENTIVE_RULE_KIND_LABEL[kind];
+  if (kind === "PERCENT_OF_FEE") {
+    if (basisPoints === null) return INCENTIVE_RULE_KIND_LABEL[kind];
+    const share = `${basisPointsToPercentText(basisPoints)}%`;
+    return feePaise === null ? `${share} of the fee` : `${share} of ${formatPaise(feePaise)}`;
+  }
+  return ratePaise === null ? INCENTIVE_RULE_KIND_LABEL[kind] : `${formatPaise(ratePaise)} per joining`;
+}

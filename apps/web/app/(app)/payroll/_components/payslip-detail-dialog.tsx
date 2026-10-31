@@ -28,7 +28,7 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
               {payslip.earnings.length > 0 && (
                 <>
                   {payslip.earnings.map((line) => (
-                    <Row key={line.name} label={line.name} hint={describeRate(line)} amount={`+ ${formatPaiseFixed(line.amountPaise)}`} />
+                    <Row key={line.name} label={line.name} hint={line.incentive ? "Approved incentives" : describeRate(line)} amount={`+ ${formatPaiseFixed(line.amountPaise)}`} />
                   ))}
                   <Row label="Total earnings" amount={formatPaiseFixed(payslip.totalEarningsPaise)} muted />
                 </>

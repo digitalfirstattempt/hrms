@@ -20,6 +20,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { lapseIncentives } from '../incentives/incentive-sync.js';
 import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
 import { MOVED_MEANWHILE, moveStage } from './stage-move.js';
 import { NO_SUBMISSION } from './submission-messages.js';
@@ -229,6 +230,13 @@ export class SubmissionsService {
       });
       // A vendor's candidate reaching Joined raises its payout; leaving Joined cancels it (T-702, D-100).
       await syncVendorPayout(tx, {
+        submissionId: id,
+        from: current.stage,
+        to: dto.stage,
+        userId: caller.id,
+      });
+      // Leaving Joined lapses the incentives of that joining still waiting to be paid (T-783, D-119).
+      await lapseIncentives(tx, {
         submissionId: id,
         from: current.stage,
         to: dto.stage,

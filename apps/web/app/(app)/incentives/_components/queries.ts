@@ -1,0 +1,112 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
+import { unwrap } from "@/lib/api/errors";
+import type { components, operations } from "@/lib/api/schema";
+
+export type Incentive = components["schemas"]["IncentiveResponse"];
+export type IncentiveRule = components["schemas"]["IncentiveRuleResponse"];
+export type IncentiveParams = NonNullable<operations["IncentivesController_list"]["parameters"]["query"]>;
+export type CreateRuleBody = components["schemas"]["CreateIncentiveRuleDto"];
+export type UpdateRuleBody = components["schemas"]["UpdateIncentiveRuleDto"];
+export type PayBody = components["schemas"]["PayIncentiveDto"];
+
+const INCENTIVES = "incentives";
+
+/** One page of incentives in the caller's scope (`GET /incentives`), with what is pending, approved and paid over every match. */
+export function useIncentives(params: IncentiveParams) {
+  return useQuery({
+    queryKey: [INCENTIVES, "list", params],
+    queryFn: () => unwrap(api.GET("/incentives", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the rules the caller may read (`GET /incentive-rules`). */
+export function useIncentiveRules(params: { page: number; pageSize: number }, enabled = true) {
+  return useQuery({
+    queryKey: [INCENTIVES, "rules", params],
+    queryFn: () => unwrap(api.GET("/incentive-rules", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** Clients to pick for a rule's optional client filter (`GET /clients`, one small page). */
+export function useRuleClientOptions(q: string) {
+  return useQuery({
+    queryKey: [INCENTIVES, "clients", q],
+    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Every write changes the lists and the tiles, and a payment can also change a payslip's lines, so the key prefix goes. */
+function useRefreshIncentives() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: [INCENTIVES] });
+}
+
+/** Raises what has matured since (`POST /incentives/refresh`): how many new, and joinings a percent rule could not price. */
+export function useRefreshSweep() {
+  const refresh = useRefreshIncentives();
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/incentives/refresh")),
+    onSuccess: refresh,
+  });
+}
+
+export function useApproveIncentive() {
+  const refresh = useRefreshIncentives();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/incentives/{id}/approve", { params: { path: { id } } })),
+    onSuccess: refresh,
+  });
+}
+
+/** The three writes that need a reason: reject (pending), cancel (pending or approved) and reverse (a hand payment). */
+export type ReasonAction = "reject" | "cancel" | "reverse";
+
+export function useIncentiveReason(action: ReasonAction) {
+  const refresh = useRefreshIncentives();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => {
+      const params = { params: { path: { id } }, body: { reason } };
+      if (action === "reject") return unwrap(api.POST("/incentives/{id}/reject", params));
+      if (action === "cancel") return unwrap(api.POST("/incentives/{id}/cancel", params));
+      return unwrap(api.POST("/incentives/{id}/reverse", params));
+    },
+    onSuccess: refresh,
+  });
+}
+
+export function usePayIncentive() {
+  const refresh = useRefreshIncentives();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: PayBody }) => unwrap(api.POST("/incentives/{id}/pay", { params: { path: { id } }, body })),
+    onSuccess: refresh,
+  });
+}
+
+export function useCreateRule() {
+  const refresh = useRefreshIncentives();
+  return useMutation({
+    mutationFn: (body: CreateRuleBody) => unwrap(api.POST("/incentive-rules", { body })),
+    onSuccess: refresh,
+  });
+}
+
+export function useUpdateRule() {
+  const refresh = useRefreshIncentives();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateRuleBody }) => unwrap(api.PATCH("/incentive-rules/{id}", { params: { path: { id } }, body })),
+    onSuccess: refresh,
+  });
+}
+
+export function useArchiveRule() {
+  const refresh = useRefreshIncentives();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/incentive-rules/{id}/archive", { params: { path: { id } } })),
+    onSuccess: refresh,
+  });
+}

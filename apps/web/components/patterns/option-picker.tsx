@@ -41,6 +41,7 @@ export function OptionPicker({
   isPending,
   options,
   emptyHint,
+  required = true,
 }: PickerProps & {
   id: string;
   label: string;
@@ -51,9 +52,11 @@ export function OptionPicker({
   isPending: boolean;
   options: PickerOption[] | undefined;
   emptyHint: string;
+  /** False for a choice that may be left empty: no required asterisk. */
+  required?: boolean;
 }) {
   return (
-    <Field id={id} label={label} required error={error}>
+    <Field id={id} label={label} required={required} error={error}>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input

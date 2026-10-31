@@ -5839,7 +5839,8 @@
                 "LEAVE_DECIDED",
                 "LEAVE_CANCELLED",
                 "REWARD_GIVEN",
-                "INTERVIEW_REMINDER"
+                "INTERVIEW_REMINDER",
+                "INCENTIVE_APPROVED"
               ]
             }
           }
@@ -10408,6 +10409,528 @@
         },
         "tags": [
           "VendorPortalPayouts"
+        ]
+      }
+    },
+    "/incentive-rules": {
+      "get": {
+        "operationId": "IncentiveRulesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveRulePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "IncentiveRules"
+        ]
+      },
+      "post": {
+        "operationId": "IncentiveRulesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIncentiveRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Values that do not fit the rule type, or a client the caller cannot read."
+          },
+          "422": {
+            "description": "The limit of live rules is reached."
+          }
+        },
+        "tags": [
+          "IncentiveRules"
+        ]
+      }
+    },
+    "/incentive-rules/{id}": {
+      "patch": {
+        "operationId": "IncentiveRulesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIncentiveRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Values that do not fit the rule type."
+          },
+          "403": {
+            "description": "A Manager changing a rule the Owner made."
+          },
+          "404": {
+            "description": "This incentive rule was not found."
+          }
+        },
+        "tags": [
+          "IncentiveRules"
+        ]
+      }
+    },
+    "/incentive-rules/{id}/archive": {
+      "post": {
+        "operationId": "IncentiveRulesController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveRuleResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A Manager archiving a rule the Owner made."
+          },
+          "404": {
+            "description": "This incentive rule was not found."
+          }
+        },
+        "tags": [
+          "IncentiveRules"
+        ]
+      }
+    },
+    "/incentives": {
+      "get": {
+        "operationId": "IncentivesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "PAID",
+                "REJECTED",
+                "CANCELLED",
+                "LAPSED"
+              ]
+            }
+          },
+          {
+            "name": "recipientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentivePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
+    "/incentives/refresh": {
+      "post": {
+        "operationId": "IncentivesController_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveRefreshResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
+    "/incentives/{id}/approve": {
+      "post": {
+        "operationId": "IncentivesController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your own incentive."
+          },
+          "404": {
+            "description": "This incentive was not found."
+          },
+          "409": {
+            "description": "Not pending, or its candidate left Joined."
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
+    "/incentives/{id}/reject": {
+      "post": {
+        "operationId": "IncentivesController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncentiveReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "403": {
+            "description": "Your own incentive."
+          },
+          "404": {
+            "description": "This incentive was not found."
+          },
+          "409": {
+            "description": "Not pending."
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
+    "/incentives/{id}/cancel": {
+      "post": {
+        "operationId": "IncentivesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncentiveReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "403": {
+            "description": "Your own incentive."
+          },
+          "404": {
+            "description": "This incentive was not found."
+          },
+          "409": {
+            "description": "Not pending or approved."
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
+    "/incentives/{id}/pay": {
+      "post": {
+        "operationId": "IncentivesController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayIncentiveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or a date in the future or before approval."
+          },
+          "404": {
+            "description": "This incentive was not found."
+          },
+          "409": {
+            "description": "Not approved, or its candidate left Joined."
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
+    "/incentives/{id}/reverse": {
+      "post": {
+        "operationId": "IncentivesController_reverse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncentiveReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncentiveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This incentive was not found."
+          },
+          "409": {
+            "description": "Not paid, or paid on a payslip."
+          }
+        },
+        "tags": [
+          "Incentives"
         ]
       }
     },
@@ -15083,6 +15606,9 @@
           },
           "amountPaise": {
             "type": "number"
+          },
+          "incentive": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -15090,7 +15616,8 @@
           "kind",
           "value",
           "capPaise",
-          "amountPaise"
+          "amountPaise",
+          "incentive"
         ]
       },
       "PayslipDeductionResponse": {
@@ -16874,7 +17401,8 @@
               "LEAVE_DECIDED",
               "LEAVE_CANCELLED",
               "REWARD_GIVEN",
-              "INTERVIEW_REMINDER"
+              "INTERVIEW_REMINDER",
+              "INCENTIVE_APPROVED"
             ]
           },
           "message": {
@@ -22200,6 +22728,562 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "IncentiveSlabResponse": {
+        "type": "object",
+        "properties": {
+          "fromJoinings": {
+            "type": "integer"
+          },
+          "amountPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fromJoinings",
+          "amountPaise"
+        ]
+      },
+      "IncentiveRuleClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "IncentiveRuleResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "roleScope": {
+            "type": "string",
+            "enum": [
+              "RECRUITER",
+              "TL"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PER_JOINING",
+              "PERCENT_OF_FEE",
+              "SLAB"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncentiveSlabResponse"
+            }
+          },
+          "client": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IncentiveRuleClient"
+              }
+            ]
+          },
+          "activeFrom": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-01"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "roleScope",
+          "kind",
+          "amountPaise",
+          "basisPoints",
+          "slabs",
+          "client",
+          "activeFrom",
+          "active",
+          "createdBy",
+          "editable",
+          "updatedAt"
+        ]
+      },
+      "IncentiveRulePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncentiveRuleResponse"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "IncentiveSlabDto": {
+        "type": "object",
+        "properties": {
+          "fromJoinings": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "amountPaise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000000
+          }
+        },
+        "required": [
+          "fromJoinings",
+          "amountPaise"
+        ]
+      },
+      "CreateIncentiveRuleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "Monthly joining bonus"
+          },
+          "roleScope": {
+            "type": "string",
+            "enum": [
+              "RECRUITER",
+              "TL"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PER_JOINING",
+              "PERCENT_OF_FEE",
+              "SLAB"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "slabs": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncentiveSlabDto"
+            }
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "activeFrom": {
+            "type": "string",
+            "example": "2026-11"
+          }
+        },
+        "required": [
+          "name",
+          "roleScope",
+          "kind"
+        ]
+      },
+      "UpdateIncentiveRuleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "Monthly joining bonus"
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "slabs": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncentiveSlabDto"
+            }
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IncentiveCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "IncentivePayslip": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ]
+      },
+      "IncentiveResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PER_JOINING",
+              "PERCENT_OF_FEE",
+              "SLAB"
+            ]
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "candidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IncentiveCandidate"
+              }
+            ]
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "basisPoints": {
+            "type": "integer",
+            "nullable": true
+          },
+          "ratePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "feePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "joiningCount": {
+            "type": "integer",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "dueOn": {
+            "type": "string",
+            "example": "2026-12-03"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "PAID",
+              "REJECTED",
+              "CANCELLED",
+              "LAPSED"
+            ]
+          },
+          "approvedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidVia": {
+            "type": "string",
+            "enum": [
+              "PAYSLIP",
+              "DIRECT"
+            ],
+            "nullable": true
+          },
+          "paidOn": {
+            "type": "string",
+            "nullable": true
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ],
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "payslip": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IncentivePayslip"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "ruleName",
+          "kind",
+          "recipient",
+          "candidate",
+          "month",
+          "basisPoints",
+          "ratePaise",
+          "feePaise",
+          "joiningCount",
+          "amountPaise",
+          "dueOn",
+          "status",
+          "approvedBy",
+          "reason",
+          "paidVia",
+          "paidOn",
+          "method",
+          "reference",
+          "payslip",
+          "createdAt"
+        ]
+      },
+      "IncentiveTotals": {
+        "type": "object",
+        "properties": {
+          "pendingCount": {
+            "type": "integer"
+          },
+          "pendingPaise": {
+            "type": "integer"
+          },
+          "approvedCount": {
+            "type": "integer"
+          },
+          "approvedPaise": {
+            "type": "integer"
+          },
+          "paidCount": {
+            "type": "integer"
+          },
+          "paidPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pendingCount",
+          "pendingPaise",
+          "approvedCount",
+          "approvedPaise",
+          "paidCount",
+          "paidPaise"
+        ]
+      },
+      "IncentivePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncentiveResponse"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/IncentiveTotals"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
+        ]
+      },
+      "IncentiveRefreshResponse": {
+        "type": "object",
+        "properties": {
+          "raised": {
+            "type": "integer"
+          },
+          "noFee": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "raised",
+          "noFee"
+        ]
+      },
+      "IncentiveReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "The candidate left in the first week.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "PayIncentiveDto": {
+        "type": "object",
+        "properties": {
+          "paidOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-03"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "paidOn",
+          "method"
         ]
       },
       "CompareRecruiterOption": {

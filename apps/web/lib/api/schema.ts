@@ -2772,6 +2772,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/incentive-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncentiveRulesController_list"];
+        put?: never;
+        post: operations["IncentiveRulesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentive-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["IncentiveRulesController_update"];
+        trace?: never;
+    };
+    "/incentive-rules/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncentiveRulesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncentivesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncentivesController_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncentivesController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncentivesController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncentivesController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncentivesController_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IncentivesController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/compare/people": {
         parameters: {
             query?: never;
@@ -4076,6 +4236,7 @@ export interface components {
             value: number;
             capPaise: number | null;
             amountPaise: number;
+            incentive: boolean;
         };
         PayslipDeductionResponse: {
             name: string;
@@ -4590,7 +4751,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED";
             message: string;
             /** Format: uuid */
             taskId: string | null;
@@ -6021,6 +6182,147 @@ export interface components {
             page: number;
             pageSize: number;
             totals: components["schemas"]["VendorPayoutTotals"];
+        };
+        IncentiveSlabResponse: {
+            fromJoinings: number;
+            amountPaise: number;
+        };
+        IncentiveRuleClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        IncentiveRuleResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            roleScope: "RECRUITER" | "TL";
+            /** @enum {string} */
+            kind: "PER_JOINING" | "PERCENT_OF_FEE" | "SLAB";
+            amountPaise: number | null;
+            basisPoints: number | null;
+            slabs: components["schemas"]["IncentiveSlabResponse"][];
+            client: components["schemas"]["IncentiveRuleClient"] | null;
+            /**
+             * Format: date
+             * @example 2026-11-01
+             */
+            activeFrom: string;
+            active: boolean;
+            createdBy: components["schemas"]["PersonSummary"];
+            editable: boolean;
+            updatedAt: string;
+        };
+        IncentiveRulePage: {
+            items: components["schemas"]["IncentiveRuleResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        IncentiveSlabDto: {
+            fromJoinings: number;
+            amountPaise: number;
+        };
+        CreateIncentiveRuleDto: {
+            /** @example Monthly joining bonus */
+            name: string;
+            /** @enum {string} */
+            roleScope: "RECRUITER" | "TL";
+            /** @enum {string} */
+            kind: "PER_JOINING" | "PERCENT_OF_FEE" | "SLAB";
+            amountPaise?: number | null;
+            basisPoints?: number | null;
+            slabs?: components["schemas"]["IncentiveSlabDto"][];
+            /** Format: uuid */
+            clientId?: string | null;
+            /** @example 2026-11 */
+            activeFrom?: string;
+        };
+        UpdateIncentiveRuleDto: {
+            /** @example Monthly joining bonus */
+            name?: string;
+            amountPaise?: number | null;
+            basisPoints?: number | null;
+            slabs?: components["schemas"]["IncentiveSlabDto"][];
+            /** Format: uuid */
+            clientId?: string | null;
+            active?: boolean;
+        };
+        IncentiveCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        IncentivePayslip: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+        };
+        IncentiveResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            ruleName: string;
+            /** @enum {string} */
+            kind: "PER_JOINING" | "PERCENT_OF_FEE" | "SLAB";
+            recipient: components["schemas"]["PersonSummary"];
+            candidate: components["schemas"]["IncentiveCandidate"] | null;
+            /** @example 2026-11 */
+            month: string;
+            basisPoints: number | null;
+            ratePaise: number | null;
+            feePaise: number | null;
+            joiningCount: number | null;
+            amountPaise: number;
+            /** @example 2026-12-03 */
+            dueOn: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED" | "LAPSED";
+            approvedBy: components["schemas"]["PersonSummary"] | null;
+            reason: string | null;
+            /** @enum {string|null} */
+            paidVia: "PAYSLIP" | "DIRECT" | null;
+            paidOn: string | null;
+            /** @enum {string|null} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
+            reference: string | null;
+            payslip: components["schemas"]["IncentivePayslip"] | null;
+            createdAt: string;
+        };
+        IncentiveTotals: {
+            pendingCount: number;
+            pendingPaise: number;
+            approvedCount: number;
+            approvedPaise: number;
+            paidCount: number;
+            paidPaise: number;
+        };
+        IncentivePage: {
+            items: components["schemas"]["IncentiveResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totals: components["schemas"]["IncentiveTotals"];
+        };
+        IncentiveRefreshResponse: {
+            raised: number;
+            noFee: number;
+        };
+        IncentiveReasonDto: {
+            /** @example The candidate left in the first week. */
+            reason: string;
+        };
+        PayIncentiveDto: {
+            /**
+             * Format: date
+             * @example 2026-12-03
+             */
+            paidOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference?: string | null;
         };
         CompareRecruiterOption: {
             /** Format: uuid */
@@ -10498,7 +10800,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 unread?: boolean;
-                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER";
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED";
             };
             header?: never;
             path?: never;
@@ -13890,6 +14192,434 @@ export interface operations {
             };
             /** @description No valid vendor session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IncentiveRulesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveRulePage"];
+                };
+            };
+        };
+    };
+    IncentiveRulesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncentiveRuleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveRuleResponse"];
+                };
+            };
+            /** @description Values that do not fit the rule type, or a client the caller cannot read. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The limit of live rules is reached. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IncentiveRulesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIncentiveRuleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveRuleResponse"];
+                };
+            };
+            /** @description Values that do not fit the rule type. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager changing a rule the Owner made. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This incentive rule was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IncentiveRulesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveRuleResponse"];
+                };
+            };
+            /** @description A Manager archiving a rule the Owner made. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This incentive rule was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IncentivesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                month?: string;
+                status?: "PENDING" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED" | "LAPSED";
+                recipientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentivePage"];
+                };
+            };
+        };
+    };
+    IncentivesController_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveRefreshResponse"];
+                };
+            };
+        };
+    };
+    IncentivesController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveResponse"];
+                };
+            };
+            /** @description Your own incentive. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This incentive was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not pending, or its candidate left Joined. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IncentivesController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncentiveReasonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your own incentive. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This incentive was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not pending. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IncentivesController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncentiveReasonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your own incentive. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This incentive was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not pending or approved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IncentivesController_pay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayIncentiveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveResponse"];
+                };
+            };
+            /** @description Invalid input, or a date in the future or before approval. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This incentive was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not approved, or its candidate left Joined. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IncentivesController_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncentiveReasonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncentiveResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This incentive was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not paid, or paid on a payslip. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
