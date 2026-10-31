@@ -63,9 +63,14 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
 
   // `"new"` = the add form; a candidate = its edit form.
   const [editing, setEditing] = useState<Candidate | "new" | null>(null);
-  // `?candidate=<id>` (linked from a follow-up, T-410) opens that candidate's detail.
+  // `?candidate=<id>` (linked from a follow-up, T-410, or picked in ⌘K, T-769) opens that candidate's detail, also when the page is already open.
   const candidateParam = searchParams.get("candidate");
   const [openId, setOpenId] = useState<string | null>(candidateParam && UUID.test(candidateParam) ? candidateParam : null);
+  const [seenParam, setSeenParam] = useState(candidateParam);
+  if (seenParam !== candidateParam) {
+    setSeenParam(candidateParam);
+    if (candidateParam && UUID.test(candidateParam)) setOpenId(candidateParam);
+  }
 
   const { data, isPending, error, isFetching } = useCandidates({
     q: q || undefined,

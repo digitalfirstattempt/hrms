@@ -3,12 +3,70 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { NavSection } from "@fa/shared";
-import { Search } from "lucide-react";
+import { Search, User } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
+import { useSettledSearch } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import {
   Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command";
+import { candidateCode } from "@/lib/codes";
+import { CANDIDATE_SEARCH_MIN_LENGTH, useCandidateSearch } from "@/lib/candidate-search";
+
+const CANDIDATES = "candidates";
+
+/** Modules, then the candidates matching the typed text. Mounted only while the palette is open, so closing it clears the search. */
+function PaletteBody({ sections, onGo }: { sections: NavSection[]; onGo: (href: string) => void }) {
+  // Only roles that may open Candidates search them; the API enforces it and its data scope.
+  const canSearchCandidates = sections.some((s) => s.items.some((i) => i.slug === CANDIDATES));
+  const { typed, setTyped, q } = useSettledSearch();
+  const search = useCandidateSearch(q, canSearchCandidates);
+  const candidates = q.length >= CANDIDATE_SEARCH_MIN_LENGTH ? (search.data?.items ?? []) : [];
+  const searching = canSearchCandidates && typed.trim().length >= CANDIDATE_SEARCH_MIN_LENGTH && (q !== typed.trim() || search.isFetching);
+
+  return (
+    <Command>
+      <CommandInput
+        value={typed}
+        onValueChange={setTyped}
+        placeholder={canSearchCandidates ? "Search modules or candidates…" : "Search modules…"}
+      />
+      <CommandList>
+        {candidates.length === 0 && (
+          <CommandEmpty>{searching ? "Searching candidates…" : canSearchCandidates ? "No module or candidate found." : "No module found."}</CommandEmpty>
+        )}
+        {sections.filter((s) => s.items.length > 0).map((section) => (
+          <CommandGroup key={section.title} heading={section.title}>
+            {section.items.map((item) => {
+              const Icon = NAV_ICONS[item.icon];
+              return (
+                <CommandItem key={item.slug} value={item.title} onSelect={() => onGo(`/${item.slug}`)}>
+                  <Icon />
+                  {item.title}
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+        ))}
+        {candidates.length > 0 && (
+          // The API already matched these (name, phone, code); cmdk's own filter must not hide them.
+          <CommandGroup heading="Candidates" forceMount>
+            {candidates.map((candidate) => (
+              <CommandItem key={candidate.id} value={`candidate-${candidate.id}`} forceMount onSelect={() => onGo(`/candidates?candidate=${candidate.id}`)}>
+                <User />
+                <span className="truncate">{candidate.name}</span>
+                <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                  <span className="tabular hidden sm:inline">{candidate.phone}</span>
+                  <span className="font-mono">{candidateCode(candidate.code)}</span>
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+      </CommandList>
+    </Command>
+  );
+}
 
 export function CommandMenu({ sections }: { sections: NavSection[] }) {
   const [open, setOpen] = useState(false);
@@ -37,33 +95,14 @@ export function CommandMenu({ sections }: { sections: NavSection[] }) {
         <span className="hidden sm:inline">Search or jump to…</span>
         <kbd className="ml-auto hidden rounded border bg-muted px-1.5 font-mono text-[11px] sm:inline">⌘K</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen} title="Jump to" description="Search modules">
-        <Command>
-          <CommandInput placeholder="Search modules…" />
-          <CommandList>
-            <CommandEmpty>No module found.</CommandEmpty>
-            {sections.filter((s) => s.items.length > 0).map((section) => (
-              <CommandGroup key={section.title} heading={section.title}>
-                {section.items.map((item) => {
-                  const Icon = NAV_ICONS[item.icon];
-                  return (
-                    <CommandItem
-                      key={item.slug}
-                      value={item.title}
-                      onSelect={() => {
-                        setOpen(false);
-                        router.push(`/${item.slug}`);
-                      }}
-                    >
-                      <Icon />
-                      {item.title}
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            ))}
-          </CommandList>
-        </Command>
+      <CommandDialog open={open} onOpenChange={setOpen} title="Jump to" description="Search modules and candidates">
+        <PaletteBody
+          sections={sections}
+          onGo={(href) => {
+            setOpen(false);
+            router.push(href);
+          }}
+        />
       </CommandDialog>
     </>
   );
