@@ -5,6 +5,7 @@ import { DashboardAlerts } from "./_components/alerts";
 import { ContractsEnding } from "./_components/contracts-ending";
 import { DashboardView } from "./_components/dashboard-view";
 import { InterviewStatusChart } from "./_components/interview-status-chart";
+import { LiveActivity } from "./_components/live-activity";
 import { QuickActions } from "./_components/quick-actions";
 import { RevenueChart } from "./_components/revenue-chart";
 import { TeamPerformers } from "./_components/team-performers";
@@ -22,6 +23,7 @@ export default function DashboardPage() {
       <DashboardView />
       <RevenueChart />
       <InterviewStatusChart />
+      <LiveActivity />
       <TeamPerformers />
       <TodaysInterviews />
     </>
