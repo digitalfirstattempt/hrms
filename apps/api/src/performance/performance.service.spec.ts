@@ -52,6 +52,7 @@ function setup(teamLeadsRanked = false) {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn(),
     },
+    dailyCount: { groupBy: vi.fn().mockResolvedValue([]) },
   };
   const prisma = {
     ...db,
@@ -87,6 +88,12 @@ describe('PerformanceService.leaderboard', () => {
     db.performanceTarget.findMany.mockResolvedValue([
       { userId: ANN, submissionsTarget: 10, joiningsTarget: 2 },
     ]);
+    db.dailyCount.groupBy.mockResolvedValue([
+      {
+        userId: ANN,
+        _sum: { calls: 40, lineups: 6, interviews: 2, selections: 1 },
+      },
+    ]);
     const res = await service.leaderboard(manager, leaderboardQuery(), NOW);
     expect(res).toMatchObject({
       total: 2,
@@ -105,6 +112,7 @@ describe('PerformanceService.leaderboard', () => {
         joinings: 1,
         submissionsTarget: 10,
         joiningsTarget: 2,
+        activity: { calls: 40, lineups: 6, interviews: 2, selections: 1 },
       },
       {
         rank: 2,
@@ -115,6 +123,7 @@ describe('PerformanceService.leaderboard', () => {
         joinings: 0,
         submissionsTarget: 0,
         joiningsTarget: 0,
+        activity: { calls: 0, lineups: 0, interviews: 0, selections: 0 },
       },
     ]);
     const where = db.user.findMany.mock.calls[0]?.[0] as {

@@ -133,39 +133,39 @@ enum ExpenseCategory {
 }
 
 model User {
-  id                String           @id @default(uuid())
-  name              String
-  email             String           @unique
+  id                     String             @id @default(uuid())
+  name                   String
+  email                  String             @unique
   /// argon2id hash (T-102). Never selected outside the auth service, never returned.
-  passwordHash      String
+  passwordHash           String
   /// When the user last changed their own password (T-787, D-122). Null = never. A session token
   /// carries this as `ver` once set, so a change ends every earlier token. Never returned.
-  passwordChangedAt DateTime?
-  role              Role
+  passwordChangedAt      DateTime?
+  role                   Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
-  reportsToId       String?
+  reportsToId            String?
   // Employee profile (T-401). Nullable or defaulted so users created before it stay valid.
-  joiningDate       DateTime?        @db.Date
+  joiningDate            DateTime?          @db.Date
   /// Free text: the business has no fixed department list yet.
-  department        String?
+  department             String?
   /// Free text job title, e.g. "Senior recruiter". Access comes from `role`, not this.
-  designation       String?
-  employeeType      EmployeeType     @default(FULL_TIME)
-  paymentFrequency  PaymentFrequency @default(MONTHLY)
+  designation            String?
+  employeeType           EmployeeType       @default(FULL_TIME)
+  paymentFrequency       PaymentFrequency   @default(MONTHLY)
   /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
   /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
-  salaryPaise       Int?
+  salaryPaise            Int?
   /// Shift (T-106, D-028): start and end as minutes after midnight, Asia/Kolkata (600 = 10:00).
   /// Both set or both null (null = no shift, no sign-in window). End before start = overnight.
   /// Outside it, everyone but the Owner is refused sign-in and every request (403 `OUTSIDE_SHIFT`).
-  shiftStartMinute  Int?
-  shiftEndMinute    Int?
+  shiftStartMinute       Int?
+  shiftEndMinute         Int?
   /// Bell kinds this person turned off in Settings (T-788, D-124). A muted kind writes no notification row for
   /// them. Never holds a kind `isRequiredNotificationKind` names. Own preference only, never read for anyone else.
   mutedNotificationKinds NotificationKind[] @default([])
-  archivedAt        DateTime?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  archivedAt             DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
 
   reportsTo User?  @relation("UserReportsTo", fields: [reportsToId], references: [id])
   reports   User[] @relation("UserReportsTo")
@@ -276,6 +276,9 @@ model User {
   policiesPublished                     Policy[]                              @relation("PolicyCreatedBy")
   policyAcknowledgements                PolicyAcknowledgement[]               @relation("PolicyAcknowledgementUser")
   policyChangesMade                     PolicyChange[]                        @relation("PolicyChangeBy")
+  dailyCounts                           DailyCount[]                          @relation("DailyCountUser")
+  dailyCountsEntered                    DailyCount[]                          @relation("DailyCountEnteredBy")
+  dailyCountChanges                     DailyCountChange[]                    @relation("DailyCountChangeBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -2804,4 +2807,51 @@ model IncentiveEvent {
   @@index([incentiveId])
   @@index([byId])
   @@map("incentive_events")
+}
+
+/// One person's own count of a working day (T-796, F-081, D-TBD): calls, lineups, interviews and selections,
+/// typed in by them. One row per person per India day; saving again replaces the four numbers. `day` is a
+/// business date. The month locks `DAILY_COUNT_GRACE_DAYS` days after it ends; after that only the Owner corrects
+/// a day, with a reason. `enteredById` is the last person to write the row.
+model DailyCount {
+  id          String   @id @default(uuid())
+  userId      String
+  day         DateTime @db.Date
+  calls       Int      @default(0)
+  lineups     Int      @default(0)
+  interviews  Int      @default(0)
+  selections  Int      @default(0)
+  enteredById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User               @relation("DailyCountUser", fields: [userId], references: [id])
+  enteredBy User               @relation("DailyCountEnteredBy", fields: [enteredById], references: [id])
+  changes   DailyCountChange[]
+
+  @@unique([userId, day])
+  @@index([day])
+  @@index([enteredById])
+  @@map("daily_counts")
+}
+
+/// Audit of `daily_counts` (T-796, D-TBD): one row per save that changed a day. `fromValue` / `toValue` are the
+/// four counts as JSON ({ calls, lineups, interviews, selections }); `fromValue` is null when the day was new.
+/// `reason` is set on an Owner correction. Written in the same transaction as the change. Never updated or deleted.
+model DailyCountChange {
+  id           String   @id @default(uuid())
+  dailyCountId String
+  fromValue    Json?
+  toValue      Json
+  reason       String?
+  changedById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  dailyCount DailyCount @relation(fields: [dailyCountId], references: [id])
+  changedBy  User       @relation("DailyCountChangeBy", fields: [changedById], references: [id])
+
+  @@index([dailyCountId, createdAt])
+  @@index([changedById])
+  @@map("daily_count_changes")
 }

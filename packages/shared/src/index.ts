@@ -23,6 +23,7 @@ export * from "./tasks.js";
 export * from "./shifts.js";
 export * from "./attendance.js";
 export * from "./pagination.js";
+export * from "./daily-counts.js";
 export * from "./vendors.js";
 export * from "./joinings.js";
 export * from "./reports.js";

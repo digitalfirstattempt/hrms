@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE } from "@fa/shared";
+import { DAILY_COUNT_KINDS, DAILY_COUNT_LABEL, DEFAULT_PAGE_SIZE, isOwner } from "@fa/shared";
 import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -12,6 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentMonthInIndia } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
+import { useCurrentUser } from "@/lib/session";
+import { ActivitySheet } from "./activity-sheet";
 import { useLeaderboard, type LeaderboardRow } from "./queries";
 import { TargetMeter } from "./target-meter";
 import { TargetSheet } from "./target-sheet";
@@ -40,6 +42,8 @@ export function Leaderboard({
   const { data, isPending, error, isFetching } = useLeaderboard({ role, month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, onPage);
   const [editing, setEditing] = useState<LeaderboardRow | null>(null);
+  const [viewing, setViewing] = useState<LeaderboardRow | null>(null);
+  const me = useCurrentUser();
   const canSetForMonth = month >= currentMonthInIndia();
 
   return (
@@ -70,11 +74,14 @@ export function Leaderboard({
                 <TableHead className="text-overline uppercase">{role === "TL" ? "Manager" : "Team lead"}</TableHead>
                 <TableHead className="text-overline uppercase">Submissions</TableHead>
                 <TableHead className="text-overline uppercase">Joinings</TableHead>
-                {canSetForMonth && (
-                  <TableHead className="text-right text-overline uppercase">
-                    <span className="sr-only">Actions</span>
+                {DAILY_COUNT_KINDS.map((kind) => (
+                  <TableHead key={kind} className="text-right text-overline uppercase">
+                    {DAILY_COUNT_LABEL[kind]}
                   </TableHead>
-                )}
+                ))}
+                <TableHead className="text-right text-overline uppercase">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -89,13 +96,21 @@ export function Leaderboard({
                   <TableCell>
                     <TargetMeter label={`${row.name} joinings`} actual={row.joinings} target={row.joiningsTarget} />
                   </TableCell>
-                  {canSetForMonth && (
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="outline" onClick={() => setEditing(row)} aria-label={`Set targets for ${row.name}`}>
+                  {DAILY_COUNT_KINDS.map((kind) => (
+                    <TableCell key={kind} className="tabular text-right">
+                      {row.activity[kind]}
+                    </TableCell>
+                  ))}
+                  <TableCell className="text-right whitespace-nowrap">
+                    <Button size="sm" variant="outline" onClick={() => setViewing(row)} aria-label={`Calls and activity of ${row.name}`}>
+                      Activity
+                    </Button>
+                    {canSetForMonth && (
+                      <Button size="sm" variant="outline" className="ml-2" onClick={() => setEditing(row)} aria-label={`Set targets for ${row.name}`}>
                         Set targets
                       </Button>
-                    </TableCell>
-                  )}
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -107,8 +122,9 @@ export function Leaderboard({
       )}
       <p className="text-xs text-muted-foreground">
         Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. Ranked by joinings, then submissions;
-        a tie shares a rank. Months are counted in India time.
+        a tie shares a rank. Calls, lineups, interviews and selections are what each person typed in for their days of the month. Months are counted in India time.
       </p>
+      <ActivitySheet person={viewing} month={month} canCorrect={isOwner(me.role)} onOpenChange={(open) => !open && setViewing(null)} />
       <TargetSheet row={editing} month={month} onOpenChange={(open) => !open && setEditing(null)} />
     </div>
   );
