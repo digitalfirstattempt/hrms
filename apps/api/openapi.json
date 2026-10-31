@@ -5677,6 +5677,20 @@
             }
           },
           {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "COMPLETED",
+                "NO_SHOW",
+                "SELECTED"
+              ]
+            }
+          },
+          {
             "name": "submissionId",
             "required": false,
             "in": "query",
@@ -15932,6 +15946,27 @@
           "count"
         ]
       },
+      "InterviewOutcomeCount": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "COMPLETED",
+              "NO_SHOW",
+              "SELECTED"
+            ]
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "outcome",
+          "count"
+        ]
+      },
       "DashboardResponse": {
         "type": "object",
         "properties": {
@@ -15952,6 +15987,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PipelineStageCount"
+            }
+          },
+          "interviewOutcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterviewOutcomeCount"
             }
           }
         },

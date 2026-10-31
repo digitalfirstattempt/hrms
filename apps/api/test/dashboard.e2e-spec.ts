@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { ROLES, STAGES } from '@fa/shared';
+import { INTERVIEW_OUTCOMES, ROLES, STAGES } from '@fa/shared';
 import request from 'supertest';
 import {
   addDays,
@@ -346,7 +346,17 @@ describe('Dashboard (e2e, T-601)', () => {
     await invoice(-5, 1_180_000, 1_180_000);
     await invoice(-5, 2_360_000, 0, 'VOID');
 
-    return { boss, manager, tl, recruiter, otherTl, otherRecruiter, accounts };
+    return {
+      boss,
+      manager,
+      tl,
+      recruiter,
+      otherTl,
+      otherRecruiter,
+      accounts,
+      interested,
+      selected,
+    };
   }
 
   let fx: Fixture;
@@ -688,4 +698,66 @@ describe('Dashboard (e2e, T-601)', () => {
     },
     WAIT_FOR_QUIET,
   );
+
+  it("Manager: today's interviews by outcome equal the Today list, cancelled left out (T-776)", async () => {
+    // The fixture has one Scheduled round at stage Interested and one Cancelled at Selected.
+    // Add a Completed and a No show round at Interested, and a Completed one at Selected.
+    const extra = (submissionId: string, status: 'COMPLETED' | 'NO_SHOW') =>
+      prisma.interview.create({
+        data: {
+          submissionId,
+          scheduledAt: now,
+          status,
+          createdById: fx.manager.id,
+        },
+        select: { id: true },
+      });
+    const added = [
+      await extra(fx.interested.id, 'COMPLETED'),
+      await extra(fx.interested.id, 'NO_SHOW'),
+      await extra(fx.selected.id, 'COMPLETED'),
+    ];
+    try {
+      const body = await dashboard(fx.manager);
+      expect(body.interviewOutcomes).toEqual([
+        { outcome: 'SCHEDULED', count: 1 },
+        { outcome: 'COMPLETED', count: 1 },
+        { outcome: 'NO_SHOW', count: 1 },
+        { outcome: 'SELECTED', count: 1 },
+      ]);
+      const total = body.interviewOutcomes!.reduce((n, o) => n + o.count, 0);
+      expect(total).toBe(value(body, 'interviewsToday'));
+
+      const cookie = await sessionFor(fx.manager);
+      const listed = async (query: string) => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/interviews?when=TODAY&pageSize=1${query}`)
+          .set('Cookie', cookie)
+          .expect(200);
+        return (res.body as { total: number }).total;
+      };
+      for (const { outcome, count } of body.interviewOutcomes!) {
+        expect(await listed(`&outcome=${outcome}`)).toBe(count);
+      }
+      // The whole Today list also holds the one cancelled round.
+      expect(await listed('')).toBe(total + 1);
+      await request(app.getHttpServer())
+        .get('/api/v1/interviews?outcome=CANCELLED')
+        .set('Cookie', cookie)
+        .expect(400);
+    } finally {
+      await prisma.interview.deleteMany({
+        where: { id: { in: added.map((i) => i.id) } },
+      });
+    }
+  });
+
+  it('shows the interview outcomes to the Owner and Manager only', async () => {
+    expect((await dashboard(fx.boss)).interviewOutcomes).toHaveLength(
+      INTERVIEW_OUTCOMES.length,
+    );
+    expect((await dashboard(fx.tl)).interviewOutcomes).toBeUndefined();
+    expect((await dashboard(fx.recruiter)).interviewOutcomes).toBeUndefined();
+    expect((await dashboard(fx.accounts)).interviewOutcomes).toBeUndefined();
+  });
 });

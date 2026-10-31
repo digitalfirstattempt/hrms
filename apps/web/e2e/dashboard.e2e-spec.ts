@@ -28,6 +28,8 @@ for (const role of ROLES) {
     for (const label of ["Outstanding invoices", "Overdue invoices"]) {
       await expect(page.getByText(label, { exact: true })).toHaveCount(role === "BOSS" || role === "ACCOUNTS" ? 1 : 0);
     }
+    // The interview status donut: Owner and Manager only (T-776).
+    await expect(page.getByRole("heading", { name: "Interviews today by status" })).toHaveCount(role === "BOSS" || role === "MANAGER" ? 1 : 0);
     expect(errors).toEqual([]);
   });
 }

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  INTERVIEW_OUTCOMES,
   canManage,
   canSchedule,
   canSeeInvoiceTiles,
@@ -29,6 +30,7 @@ import {
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import { interviewOutcomeWhere } from '../common/interview-outcome.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -38,13 +40,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   DashboardResponse,
   DashboardTile,
+  InterviewOutcomeCount,
   PipelineStageCount,
   type TileUnit,
 } from './dto/dashboard.response.js';
 import { periodsAt, type DashboardPeriods } from './periods.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
-type Body = Pick<DashboardResponse, 'tiles' | 'pipeline'>;
+type Body = Pick<DashboardResponse, 'tiles' | 'pipeline' | 'interviewOutcomes'>;
 type Db = Prisma.TransactionClient;
 
 function tile(
@@ -148,7 +151,14 @@ export class DashboardService {
     if (canSeeInvoiceTiles(user.role)) {
       tiles.push(...(await this.invoiceTiles(db, user, periods)));
     }
-    return { tiles, pipeline: await this.pipeline(db, user) };
+    return {
+      tiles,
+      pipeline: await this.pipeline(db, user),
+      // The donut is the Owner's and Manager's; a Team Lead has the tiles only.
+      ...(canManage(user.role)
+        ? { interviewOutcomes: await this.interviewOutcomes(db, user, periods) }
+        : {}),
+    };
   }
 
   private async recruiter(
@@ -362,6 +372,20 @@ export class DashboardService {
     return tile('submissionsThisWeek', label, count);
   }
 
+  /** Interviews of live submissions on today's India day, in the caller's scope; any status. */
+  private todaysInterviews(
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Prisma.InterviewWhereInput {
+    return {
+      AND: [
+        interviewScope(user),
+        { submission: LIVE_SUBMISSION },
+        { scheduledAt: indiaDayRange(periods.today) },
+      ],
+    };
+  }
+
   /** Interviews on today's India day that were not cancelled. */
   private async interviewsToday(
     db: Db,
@@ -372,18 +396,33 @@ export class DashboardService {
     const count = await db.interview.count({
       where: {
         AND: [
-          interviewScope(user),
-          { submission: LIVE_SUBMISSION },
+          this.todaysInterviews(user, periods),
           { status: { not: 'CANCELLED' } },
-          {
-            scheduledAt: {
-              ...indiaDayRange(periods.today),
-            },
-          },
         ],
       },
     });
     return tile('interviewsToday', label, count);
+  }
+
+  /**
+   * Today's interviews per outcome (T-776, D-107), every outcome in `INTERVIEW_OUTCOMES` order.
+   * Each count is `interviewOutcomeWhere` over the same filter as the Today list, so a segment
+   * equals `GET /interviews?when=TODAY&outcome=`, and the four add up to the Interviews today tile.
+   */
+  private async interviewOutcomes(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<InterviewOutcomeCount[]> {
+    const today = this.todaysInterviews(user, periods);
+    const counts: InterviewOutcomeCount[] = [];
+    for (const outcome of INTERVIEW_OUTCOMES) {
+      const count = await db.interview.count({
+        where: { AND: [today, interviewOutcomeWhere(outcome)] },
+      });
+      counts.push({ outcome, count });
+    }
+    return counts;
   }
 
   /**

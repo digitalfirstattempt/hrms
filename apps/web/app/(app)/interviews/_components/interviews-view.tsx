@@ -1,7 +1,7 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { CalendarDays, Lock, Pencil, Plus } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, INTERVIEW_OUTCOMES, INTERVIEW_OUTCOME_LABEL, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { CalendarDays, Lock, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime, isDay, mondayOf, todayInIndia } from "@/lib/datetime";
 import { useInterviews, type When } from "@/lib/interviews";
-import { useListParams } from "@/lib/list-params";
+import { useListParams, type ParamChanges } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { InterviewSheet } from "./interview-sheet";
@@ -36,6 +36,7 @@ const WHEN_EMPTY: Record<When, string> = {
 /**
  * Interviews (T-305, D-037): rounds by when (India time), scheduled from the pipeline and re-done from here.
  * `?when=WEEK&week=<Monday>` is the week calendar (T-766); no `week` is this week.
+ * `?outcome=` narrows a list to one dashboard donut segment (T-776); changing the tab clears it.
  */
 export function InterviewsView() {
   const me = useCurrentUser();
@@ -43,15 +44,16 @@ export function InterviewsView() {
   const { searchParams, page, setParams } = useListParams();
   const view = VIEWS.find((v) => v === searchParams.get("when")) ?? "UPCOMING";
   const when = view === "WEEK" ? "UPCOMING" : view;
+  const outcome = INTERVIEW_OUTCOMES.find((o) => o === searchParams.get("outcome"));
   const rawWeek = searchParams.get("week") ?? "";
   const thisWeek = mondayOf(todayInIndia());
   const week = isDay(rawWeek) ? mondayOf(rawWeek) : thisWeek;
   const [sheet, setSheet] = useState<{ interview?: Interview } | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
-  const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, allowed && view !== "WEEK");
+  const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, allowed && view !== "WEEK", outcome);
 
-  const go = (nextView: View, nextPage = 1) =>
-    setParams({ when: nextView === "UPCOMING" ? null : nextView, page: nextPage > 1 ? String(nextPage) : null, week: null });
+  const go = (nextView: View, nextPage = 1, extra: ParamChanges = {}) =>
+    setParams({ when: nextView === "UPCOMING" ? null : nextView, page: nextPage > 1 ? String(nextPage) : null, week: null, ...extra });
   const goWeek = (monday: string) => setParams({ week: monday === thisWeek ? null : monday });
 
   useClampPage(view === "WEEK" ? undefined : data, (p) => go(view, p));
@@ -73,7 +75,7 @@ export function InterviewsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <Tabs value={view} onValueChange={(v) => go(VIEWS.find((w) => w === v) ?? "UPCOMING")}>
+        <Tabs value={view} onValueChange={(v) => go(VIEWS.find((w) => w === v) ?? "UPCOMING", 1, { outcome: null })}>
           <TabsList>
             {VIEWS.map((v) => (
               <TabsTrigger key={v} value={v}>
@@ -82,6 +84,15 @@ export function InterviewsView() {
             ))}
           </TabsList>
         </Tabs>
+        {outcome && view !== "WEEK" && (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Showing</span>
+            <span className="font-medium">{INTERVIEW_OUTCOME_LABEL[outcome]}</span>
+            <Button variant="outline" size="sm" onClick={() => setParams({ outcome: null, page: null })}>
+              <X /> Clear<span className="sr-only"> {INTERVIEW_OUTCOME_LABEL[outcome]} filter</span>
+            </Button>
+          </div>
+        )}
         {view === "WEEK" ? (
           <InterviewWeek monday={week} onWeek={goWeek} onOpen={(interview) => setSheet({ interview })} enabled={allowed} />
         ) : error ? (
@@ -93,7 +104,11 @@ export function InterviewsView() {
             ))}
           </div>
         ) : data.items.length === 0 ? (
-          <EmptyState icon={CalendarDays} title={WHEN_EMPTY[when]} hint="Schedule a round for any candidate in the pipeline." />
+          <EmptyState
+            icon={CalendarDays}
+            title={outcome ? `No ${INTERVIEW_OUTCOME_LABEL[outcome].toLowerCase()} interviews here.` : WHEN_EMPTY[when]}
+            hint="Schedule a round for any candidate in the pipeline."
+          />
         ) : (
           <div className="rounded-xl border bg-card">
             <Table aria-busy={isFetching}>
