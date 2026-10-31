@@ -192,6 +192,7 @@ model User {
   clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
   clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
+  candidateNotesWritten                 CandidateNote[]                       @relation("CandidateNoteAuthor")
   requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
   contactsArchived                      ClientContact[]                       @relation("ClientContactArchivedBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
@@ -819,12 +820,33 @@ model Candidate {
   tasks       Task[]
   /// The lead it was converted from (T-306); relation only, no column on candidates.
   lead        Lead?
+  /// Dated notes from the team (T-793, D-TBD).
+  noteLog     CandidateNote[]
 
   @@index([ownerId])
   @@index([currentLocation])
   @@index([noticePeriodDays])
   @@index([vendorId])
   @@map("candidates")
+}
+
+/// A note a recruiter or team lead adds to a candidate (T-793, F-030, D-TBD): who wrote it and when.
+/// Append-only: never updated or deleted. The free-text `candidates.notes` column stays as the
+/// profile's own note; this is the dated log beside it.
+model CandidateNote {
+  id          String   @id @default(uuid())
+  candidateId String
+  authorId    String
+  body        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id])
+  author    User      @relation("CandidateNoteAuthor", fields: [authorId], references: [id])
+
+  @@index([candidateId, createdAt])
+  @@index([authorId])
+  @@map("candidate_notes")
 }
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.

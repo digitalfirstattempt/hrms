@@ -1,6 +1,7 @@
 "use client";
 
-import { Archive, Columns3, Download, Pencil } from "lucide-react";
+import { canNoteCandidate } from "@fa/shared";
+import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +10,7 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { StageBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
@@ -19,6 +21,8 @@ import { formatExperience } from "@/lib/experience";
 import { formatFileSize } from "@/lib/file-size";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
+import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
+import { CandidateNotes } from "./candidate-notes";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
 
 /** One candidate in a right-hand sheet: every field, the resume, edit and archive. */
@@ -83,6 +87,34 @@ function PipelineSection({ candidateId }: { candidateId: string }) {
   );
 }
 
+/** Opens a WhatsApp chat with the candidate, with an optional starting message (T-793, F-030). A `wa.me` link, nothing is sent from here. */
+function WhatsAppAction({ phone }: { phone: string }) {
+  const [message, setMessage] = useState("");
+  const link = whatsappLink(phone, message);
+  if (!link) return null;
+  return (
+    <section aria-labelledby="whatsapp-heading" className="grid gap-2">
+      <h3 id="whatsapp-heading" className="text-sm font-medium">
+        WhatsApp
+      </h3>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          maxLength={WHATSAPP_MESSAGE_MAX}
+          placeholder="Starting message (optional)"
+          aria-label="Starting message"
+        />
+        <Button asChild variant="outline" className="shrink-0">
+          <a href={link} target="_blank" rel="noopener noreferrer">
+            <MessageCircle /> Open WhatsApp
+          </a>
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string; onClose: () => void; onEdit: (candidate: Candidate) => void }) {
   const me = useCurrentUser();
   const { data: candidate, error } = useCandidate(candidateId);
@@ -121,6 +153,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
   }
 
   const archived = candidate.archivedAt !== null;
+  const canNote = canNoteCandidate(me.role);
 
   const onArchive = () => {
     archive.mutate(candidate.id, {
@@ -192,7 +225,9 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
             </div>
           ))}
         </dl>
+        {canNote && !archived && <WhatsAppAction phone={candidate.phone} />}
         <PipelineSection candidateId={candidate.id} />
+        {canNote && <CandidateNotes candidateId={candidate.id} canAdd={!archived} />}
         <section aria-labelledby="resume-heading" className="grid gap-2">
           <h3 id="resume-heading" className="text-sm font-medium">
             Resume

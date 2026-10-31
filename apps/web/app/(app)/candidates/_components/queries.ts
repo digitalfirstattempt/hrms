@@ -8,6 +8,7 @@ export type Candidate = components["schemas"]["CandidateResponse"];
 export type CreateCandidateBody = components["schemas"]["CreateCandidateDto"];
 export type UpdateCandidateBody = components["schemas"]["UpdateCandidateDto"];
 export type CandidateListParams = NonNullable<operations["CandidatesController_list"]["parameters"]["query"]>;
+export type CandidateNote = components["schemas"]["CandidateNoteResponse"];
 export type DuplicateCheck = components["schemas"]["CandidateDuplicatesResponse"];
 export type DuplicateParams = NonNullable<operations["CandidatesController_checkDuplicates"]["parameters"]["query"]>;
 
@@ -43,6 +44,25 @@ export function useCandidateSubmissions(id: string) {
     // Under the board's key prefix, so a move or an add on the board refreshes it (T-304).
     queryKey: [CANDIDATES, "pipeline", "candidate", id],
     queryFn: () => unwrap(api.GET("/submissions", { params: { query: { candidateId: id, pageSize: SUBMISSIONS_SHOWN } } })),
+  });
+}
+
+/** One page of the candidate's notes, newest first (`GET /candidates/:id/notes`, T-793). Only called for roles that may read them. */
+export function useCandidateNotes(id: string, page: number) {
+  return useQuery({
+    queryKey: [CANDIDATES, "notes", id, page],
+    queryFn: () => unwrap(api.GET("/candidates/{candidateId}/notes", { params: { path: { candidateId: id }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Adds a note (`POST /candidates/:id/notes`). */
+export function useAddCandidateNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/notes", { params: { path: { candidateId: id } }, body: { body } })),
+    onSuccess: (_note, { id }) => queryClient.invalidateQueries({ queryKey: [CANDIDATES, "notes", id] }),
   });
 }
 
