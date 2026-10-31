@@ -1039,6 +1039,336 @@
         ]
       }
     },
+    "/assets": {
+      "get": {
+        "operationId": "AssetsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LAPTOP",
+                "DESKTOP",
+                "MONITOR",
+                "MOBILE",
+                "SIM_CARD",
+                "HEADSET",
+                "ACCESS_CARD",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "available",
+            "required": false,
+            "in": "query",
+            "description": "true lists only assets nobody holds now; false only assets someone holds.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          }
+        },
+        "tags": [
+          "Assets"
+        ]
+      },
+      "post": {
+        "operationId": "AssetsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing or too long."
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "409": {
+            "description": "A live asset has this tag already."
+          }
+        },
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/assets/{id}/archive": {
+      "post": {
+        "operationId": "AssetsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The asset is archived."
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "No such asset, or already archived."
+          },
+          "409": {
+            "description": "Someone still holds this asset."
+          }
+        },
+        "tags": [
+          "Assets"
+        ]
+      }
+    },
+    "/employees/{id}/assets": {
+      "get": {
+        "operationId": "EmployeeAssetsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetAssignmentPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your own assets, and not the Owner or a Manager."
+          },
+          "404": {
+            "description": "This person was not found, or is outside a Manager's reach."
+          }
+        },
+        "tags": [
+          "EmployeeAssets"
+        ]
+      },
+      "post": {
+        "operationId": "EmployeeAssetsController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignAssetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetAssignmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No asset chosen, or a bad date."
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "No such active person in your reach, or no such asset."
+          },
+          "409": {
+            "description": "Someone holds this asset already."
+          }
+        },
+        "tags": [
+          "EmployeeAssets"
+        ]
+      }
+    },
+    "/employees/{id}/assets/{assignmentId}/return": {
+      "post": {
+        "operationId": "EmployeeAssetsController_takeBack",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnAssetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetAssignmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad return date."
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "No such person in your reach, or no such assignment."
+          },
+          "409": {
+            "description": "The asset was already taken back."
+          }
+        },
+        "tags": [
+          "EmployeeAssets"
+        ]
+      }
+    },
     "/requirements": {
       "get": {
         "operationId": "RequirementsController_list",
@@ -10968,6 +11298,296 @@
         "required": [
           "value"
         ]
+      },
+      "AssetHolder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "AssetResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "LAPTOP",
+              "DESKTOP",
+              "MONITOR",
+              "MOBILE",
+              "SIM_CARD",
+              "HEADSET",
+              "ACCESS_CARD",
+              "OTHER"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "holder": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetHolder"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "tag",
+          "serial",
+          "notes",
+          "createdAt",
+          "holder"
+        ]
+      },
+      "AssetPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateAssetDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "LAPTOP",
+              "DESKTOP",
+              "MONITOR",
+              "MOBILE",
+              "SIM_CARD",
+              "HEADSET",
+              "ACCESS_CARD",
+              "OTHER"
+            ]
+          },
+          "tag": {
+            "type": "string",
+            "example": "LAP-0042",
+            "maxLength": 40
+          },
+          "serial": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "type",
+          "tag"
+        ]
+      },
+      "AssignedAsset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "LAPTOP",
+              "DESKTOP",
+              "MONITOR",
+              "MOBILE",
+              "SIM_CARD",
+              "HEADSET",
+              "ACCESS_CARD",
+              "OTHER"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "tag",
+          "serial"
+        ]
+      },
+      "AssetActor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "AssetAssignmentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/AssignedAsset"
+          },
+          "fromDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "returnedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assignedBy": {
+            "$ref": "#/components/schemas/AssetActor"
+          },
+          "returnedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "returnedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetActor"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "asset",
+          "fromDate",
+          "returnedOn",
+          "assignedAt",
+          "assignedBy",
+          "returnedAt",
+          "returnedBy"
+        ]
+      },
+      "AssetAssignmentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetAssignmentResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "AssignAssetDto": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-31"
+          }
+        },
+        "required": [
+          "assetId"
+        ]
+      },
+      "ReturnAssetDto": {
+        "type": "object",
+        "properties": {
+          "returnedOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-31"
+          }
+        }
       },
       "Object": {
         "type": "object",

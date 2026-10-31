@@ -1,4 +1,5 @@
 import {
+  ASSET_TYPES,
   CLIENT_FEE_MODELS,
   IDENTITY_EVENT_KINDS,
   IDENTITY_FIELDS,
@@ -37,6 +38,7 @@ import {
   VENDOR_STATUSES,
 } from '@fa/shared';
 import {
+  AssetType,
   ClientFeeModel,
   ClientStatus,
   EmployeeIdentityEventKind,
@@ -80,6 +82,7 @@ describe('Prisma enums match @fa/shared', () => {
   it.each([
     ['Role', Role, ROLES],
     ['Stage', Stage, STAGES],
+    ['AssetType', AssetType, ASSET_TYPES],
     ['ClientStatus', ClientStatus, CLIENT_STATUSES],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
     ['EmployeeIdentityField', EmployeeIdentityField, IDENTITY_FIELDS],

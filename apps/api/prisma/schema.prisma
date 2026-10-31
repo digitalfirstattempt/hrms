@@ -207,6 +207,11 @@ model User {
   employeeDocuments      EmployeeDocument[]            @relation("EmployeeDocumentOwner")
   documentsUploaded      EmployeeDocument[]            @relation("EmployeeDocumentUploadedBy")
   documentsArchived      EmployeeDocument[]            @relation("EmployeeDocumentArchivedBy")
+  assetsCreated          Asset[]                       @relation("AssetCreatedBy")
+  assetsArchived         Asset[]                       @relation("AssetArchivedBy")
+  assetAssignments       AssetAssignment[]             @relation("AssetAssignmentHolder")
+  assetsAssigned         AssetAssignment[]             @relation("AssetAssignmentAssignedBy")
+  assetsTakenBack        AssetAssignment[]             @relation("AssetAssignmentReturnedBy")
   identity               EmployeeIdentity?             @relation("EmployeeIdentityOwner")
   identitiesUpdated      EmployeeIdentity[]            @relation("EmployeeIdentityUpdatedBy")
   identityEventsAbout    EmployeeIdentityEvent[]       @relation("EmployeeIdentityEventEmployee")
@@ -332,6 +337,70 @@ model EmployeeDocument {
   @@index([uploadedById])
   @@index([archivedById])
   @@map("employee_documents")
+}
+
+enum AssetType {
+  LAPTOP
+  DESKTOP
+  MONITOR
+  MOBILE
+  SIM_CARD
+  HEADSET
+  ACCESS_CARD
+  OTHER
+}
+
+/// A piece of company property (T-774, F-053, D-102): a laptop, a phone, a SIM. Agency-wide, no owner column. `tag` is the
+/// asset's own label, upper-case, unique among live assets (archived ones free their tag). Archived, never deleted.
+model Asset {
+  id           String    @id @default(uuid())
+  type         AssetType
+  tag          String
+  serial       String?
+  notes        String?
+  createdById  String
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  createdBy   User               @relation("AssetCreatedBy", fields: [createdById], references: [id])
+  archivedBy  User?              @relation("AssetArchivedBy", fields: [archivedById], references: [id])
+  assignments AssetAssignment[]
+
+  @@unique([tag], where: raw("\"archivedAt\" IS NULL"))
+  @@index([createdById])
+  @@index([archivedById])
+  @@index([type, archivedAt])
+  @@map("assets")
+}
+
+/// One stretch of a person holding an asset (T-774, D-102). It is its own log: `createdAt` and `assignedById` say who gave it
+/// out and when, `returnedAt` and `returnedById` who took it back and when; `fromDate` and `returnedOn` are the business days.
+/// Never updated except to return it, never deleted. At most one row per asset has `returnedOn` null (partial unique index).
+model AssetAssignment {
+  id           String    @id @default(uuid())
+  assetId      String
+  userId       String
+  fromDate     DateTime  @db.Date
+  returnedOn   DateTime? @db.Date
+  assignedById String
+  returnedById String?
+  returnedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  asset      Asset @relation(fields: [assetId], references: [id])
+  user       User  @relation("AssetAssignmentHolder", fields: [userId], references: [id])
+  assignedBy User  @relation("AssetAssignmentAssignedBy", fields: [assignedById], references: [id])
+  returnedBy User? @relation("AssetAssignmentReturnedBy", fields: [returnedById], references: [id])
+
+  @@unique([assetId], where: raw("\"returnedOn\" IS NULL"))
+  @@index([userId, returnedOn, fromDate])
+  @@index([assetId, fromDate])
+  @@index([assignedById])
+  @@index([returnedById])
+  @@map("asset_assignments")
 }
 
 /// An employee's Aadhaar, PAN and bank details (T-407, D-096), one row per person. The three `*Cipher` columns hold
