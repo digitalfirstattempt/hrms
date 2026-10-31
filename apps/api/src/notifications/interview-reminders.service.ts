@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import {
-  INTERVIEW_REMINDER_LEAD_MINUTES,
-  isTeamLead,
-  type Role,
-} from '@fa/shared';
+import { isTeamLead, type Role } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -13,7 +10,7 @@ type Caller = Pick<SessionUser, 'id'> & { role: Role };
 
 const MINUTE_MS = 60 * 1000;
 
-/** Most reminders one check writes; a person's next 30 minutes never holds this many interviews. */
+/** Most reminders one check writes; the soonest come first and the rest follow at the next check. */
 const MAX_PER_CHECK = 50;
 
 const KOLKATA_CLOCK = new Intl.DateTimeFormat('en-IN', {
@@ -34,13 +31,14 @@ export function reminderMessage(
 }
 
 /**
- * The interviews whose reminder is due for `caller` (T-770, D-104): scheduled, starting within the
- * lead time, candidate on the board and not dropped, and the caller owns the submission or is the
+ * The interviews whose reminder is due for `caller` (T-770, D-104): scheduled, starting within
+ * `leadMinutes` (the Owner's setting `interviews.reminderLeadMinutes`, T-789), candidate on the board and not dropped, and the caller owns the submission or is the
  * Team Lead of whoever does.
  */
 export function dueInterviews(
   caller: Caller,
   now: Date,
+  leadMinutes: number,
 ): Prisma.InterviewWhereInput {
   const owners: Prisma.SubmissionWhereInput[] = [{ ownerId: caller.id }];
   if (isTeamLead(caller.role)) {
@@ -50,9 +48,7 @@ export function dueInterviews(
     status: 'SCHEDULED',
     scheduledAt: {
       gt: now,
-      lte: new Date(
-        now.getTime() + INTERVIEW_REMINDER_LEAD_MINUTES * MINUTE_MS,
-      ),
+      lte: new Date(now.getTime() + leadMinutes * MINUTE_MS),
     },
     submission: {
       AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }, { OR: owners }],
@@ -67,11 +63,17 @@ export function dueInterviews(
  */
 @Injectable()
 export class InterviewRemindersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
 
   async raiseFor(caller: Caller): Promise<void> {
+    const leadMinutes = await this.settings.get(
+      'interviews.reminderLeadMinutes',
+    );
     const interviews = await this.prisma.interview.findMany({
-      where: dueInterviews(caller, new Date()),
+      where: dueInterviews(caller, new Date(), leadMinutes),
       select: {
         id: true,
         round: true,
