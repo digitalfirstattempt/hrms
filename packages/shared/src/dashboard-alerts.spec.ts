@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ALERT_KINDS, ALERTS, alertsForRole } from "./dashboard-alerts.js";
+import { ALERT_ITEMS_MAX, ALERT_KINDS, ALERTS, alertsForRole, clientAlertHref } from "./dashboard-alerts.js";
 import { canAccess, findNavItem } from "./nav.js";
 import { ROLES, type Role } from "./roles.js";
 
 describe("alertsForRole", () => {
   // Who gets which alert. A change is a deliberate access change.
   const expected: Record<Role, string[]> = {
-    BOSS: ["INVOICES_TO_RAISE", "FEEDBACK_TO_REVIEW", "JOININGS_TOMORROW", "INTERVIEWS_TO_UPDATE", "VENDOR_PAYOUTS_DUE", "POLICIES_TO_READ"],
-    MANAGER: ["FEEDBACK_TO_REVIEW", "JOININGS_TOMORROW", "INTERVIEWS_TO_UPDATE", "POLICIES_TO_READ"],
+    BOSS: ["INVOICES_TO_RAISE", "FEEDBACK_TO_REVIEW", "JOININGS_TOMORROW", "INTERVIEWS_TO_UPDATE", "VENDOR_PAYOUTS_DUE", "POLICIES_TO_READ", "CLIENT_ESCALATIONS_OPEN"],
+    MANAGER: ["FEEDBACK_TO_REVIEW", "JOININGS_TOMORROW", "INTERVIEWS_TO_UPDATE", "POLICIES_TO_READ", "CLIENT_ESCALATIONS_OPEN"],
     TL: ["FEEDBACK_TO_REVIEW", "JOININGS_TOMORROW", "INTERVIEWS_TO_UPDATE", "POLICIES_TO_READ"],
     RECRUITER: ["INTERVIEWS_TO_UPDATE", "POLICIES_TO_READ"],
     ACCOUNTS: ["INVOICES_TO_RAISE", "VENDOR_PAYOUTS_DUE", "POLICIES_TO_READ"],
@@ -36,5 +36,12 @@ describe("alertsForRole", () => {
       expect(href.startsWith(`/${slug}`)).toBe(true);
       expect(roles.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("clientAlertHref", () => {
+  it("opens the client's sheet on the Clients page", () => {
+    expect(clientAlertHref("c-1")).toBe("/clients?open=c-1");
+    expect(ALERT_ITEMS_MAX).toBeGreaterThan(0);
   });
 });

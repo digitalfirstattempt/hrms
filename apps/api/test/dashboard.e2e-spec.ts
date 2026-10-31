@@ -414,6 +414,12 @@ describe('Dashboard (e2e, T-601)', () => {
     await prisma.invoice.deleteMany({
       where: { clientId: { in: clientIds } },
     });
+    await prisma.clientEscalationChange.deleteMany({
+      where: { escalation: { clientId: { in: clientIds } } },
+    });
+    await prisma.clientEscalation.deleteMany({
+      where: { clientId: { in: clientIds } },
+    });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -1018,6 +1024,131 @@ describe('Dashboard (e2e, T-601)', () => {
       expect(alertOf(await dashboard(fx.tl), 'VENDOR_PAYOUTS_DUE')).toBe(
         undefined,
       );
+    },
+    WAIT_FOR_QUIET,
+  );
+
+  it(
+    "alerts (T-785b): open client escalations are the Owner's all and a Manager's own, newest first, and resolving one removes it",
+    async () => {
+      const write = async (user: TestUser, path: string, body: object) =>
+        (
+          await request(app.getHttpServer())
+            .post(`/api/v1${path}`)
+            .set('Cookie', await sessionFor(user))
+            .set('X-Requested-With', 'e2e')
+            .send(body)
+            .expect(path.endsWith('/resolve') ? 200 : 201)
+        ).body as { id: string };
+      const otherManager = await createDeepa('MANAGER', fx.boss.id);
+      const otherClient = await prisma.client.create({
+        data: {
+          name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+          managerId: otherManager.id,
+          createdById: fx.boss.id,
+        },
+        select: { id: true },
+      });
+      clientIds.push(otherClient.id);
+      const mine = await prisma.client.findFirstOrThrow({
+        where: { id: { in: clientIds }, managerId: fx.manager.id },
+        select: { id: true, name: true },
+      });
+
+      const first = await write(fx.manager, `/clients/${mine.id}/escalations`, {
+        note: 'Two joiners did not report.',
+      });
+      const second = await write(
+        fx.manager,
+        `/clients/${mine.id}/escalations`,
+        {
+          note: 'Payment query raised.',
+        },
+      );
+      await write(otherManager, `/clients/${otherClient.id}/escalations`, {
+        note: "Another manager's issue.",
+      });
+
+      const own = alertOf(
+        await dashboard(fx.manager),
+        'CLIENT_ESCALATIONS_OPEN',
+      );
+      expect(own).toMatchObject({
+        label: ALERTS.CLIENT_ESCALATIONS_OPEN.label,
+        href: '/clients',
+        count: 2,
+      });
+      expect(own?.items).toEqual([
+        {
+          id: second.id,
+          label: mine.name,
+          detail: 'Payment query raised.',
+          href: `/clients?open=${mine.id}`,
+        },
+        {
+          id: first.id,
+          label: mine.name,
+          detail: 'Two joiners did not report.',
+          href: `/clients?open=${mine.id}`,
+        },
+      ]);
+      expect(
+        alertOf(await dashboard(otherManager), 'CLIENT_ESCALATIONS_OPEN')
+          ?.count,
+      ).toBe(1);
+
+      // The Owner's count is every open escalation, the total the Clients page strip lists.
+      await settled(async () => {
+        const alert = alertOf(
+          await dashboard(fx.boss),
+          'CLIENT_ESCALATIONS_OPEN',
+        );
+        expect(alert?.count).toBe(
+          await listed(
+            ownerCookie,
+            '/client-escalations?status=OPEN&pageSize=1',
+          ),
+        );
+        expect(alert?.count).toBeGreaterThanOrEqual(3);
+        expect(alert?.items?.length).toBeLessThanOrEqual(3);
+      });
+
+      // Roles that cannot read escalations get no such alert.
+      for (const user of [fx.tl, fx.recruiter, fx.accounts]) {
+        expect(alertOf(await dashboard(user), 'CLIENT_ESCALATIONS_OPEN')).toBe(
+          undefined,
+        );
+      }
+
+      await write(
+        fx.manager,
+        `/clients/${mine.id}/escalations/${second.id}/resolve`,
+        {
+          note: 'Sorted with the client.',
+        },
+      );
+      const afterOne = alertOf(
+        await dashboard(fx.manager),
+        'CLIENT_ESCALATIONS_OPEN',
+      );
+      expect(afterOne?.count).toBe(1);
+      expect(afterOne?.items?.map((i) => i.detail)).toEqual([
+        'Two joiners did not report.',
+      ]);
+
+      await write(
+        fx.manager,
+        `/clients/${mine.id}/escalations/${first.id}/resolve`,
+        {
+          note: 'Joiners reported.',
+        },
+      );
+      const afterBoth = alertOf(
+        await dashboard(fx.manager),
+        'CLIENT_ESCALATIONS_OPEN',
+      );
+      expect(afterBoth?.count).toBe(0);
+      expect(afterBoth?.items).toBeUndefined();
     },
     WAIT_FOR_QUIET,
   );

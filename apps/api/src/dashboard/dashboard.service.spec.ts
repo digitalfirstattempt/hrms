@@ -37,6 +37,7 @@ function setup() {
     task: model(),
     dailyFeedback: model(),
     vendorPayout: model(),
+    clientEscalation: model(),
     client: { ...model(), findMany: vi.fn().mockResolvedValue([]) },
     // The invoice sums answer 0 too; `fields` holds the column references the overdue filter compares.
     invoice: {

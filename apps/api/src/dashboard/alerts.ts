@@ -1,6 +1,13 @@
-import { ALERTS, alertsForRole, type AlertKind } from '@fa/shared';
+import {
+  ALERT_ITEMS_MAX,
+  ALERTS,
+  alertsForRole,
+  clientAlertHref,
+  type AlertKind,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
+  clientEscalationScope,
   dailyFeedbackScope,
   interviewScope,
   joiningScope,
@@ -10,7 +17,10 @@ import { addDays, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { billableTotal } from '../invoices/billable-page.js';
-import type { DashboardAlert } from './dto/dashboard.response.js';
+import type {
+  DashboardAlert,
+  DashboardAlertItem,
+} from './dto/dashboard.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 type Db = Prisma.TransactionClient;
@@ -67,6 +77,10 @@ const COUNTS: Record<
       where: { AND: [vendorPayoutScope(user), { status: 'DUE' }] },
     }),
 
+  // `GET /client-escalations?status=OPEN`: open ones of clients that are not archived.
+  CLIENT_ESCALATIONS_OPEN: (db, user) =>
+    db.clientEscalation.count({ where: openEscalations(user) }),
+
   // Live policies whose current version the caller has not ticked. Prisma cannot compare a row's
   // version with a related row's, so this is one SQL count.
   POLICIES_TO_READ: async (db, user) => {
@@ -81,6 +95,44 @@ const COUNTS: Record<
   },
 };
 
+/** The open escalations the Clients page lists: in the caller's scope, on a client that is not archived. */
+function openEscalations(user: Caller): Prisma.ClientEscalationWhereInput {
+  return {
+    AND: [
+      clientEscalationScope(user),
+      { client: { archivedAt: null } },
+      { status: 'OPEN' },
+    ],
+  };
+}
+
+/**
+ * The newest few things behind an alert, for the kinds that list them (T-785b). A kind not here sends
+ * no `items`. Same filter and scope as its count, newest first.
+ */
+const ITEMS: Partial<
+  Record<AlertKind, (db: Db, user: Caller) => Promise<DashboardAlertItem[]>>
+> = {
+  CLIENT_ESCALATIONS_OPEN: async (db, user) => {
+    const rows = await db.clientEscalation.findMany({
+      where: openEscalations(user),
+      select: {
+        id: true,
+        note: true,
+        client: { select: { id: true, name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: ALERT_ITEMS_MAX,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      label: row.client.name,
+      detail: row.note,
+      href: clientAlertHref(row.client.id),
+    }));
+  },
+};
+
 /** The alerts the caller's role sees, with their counts, in `ALERT_KINDS` order. */
 export async function dashboardAlerts(
   db: Db,
@@ -90,12 +142,9 @@ export async function dashboardAlerts(
   const alerts: DashboardAlert[] = [];
   for (const kind of alertsForRole(user.role)) {
     const { label, href } = ALERTS[kind];
-    alerts.push({
-      kind,
-      label,
-      href,
-      count: await COUNTS[kind](db, user, ctx),
-    });
+    const count = await COUNTS[kind](db, user, ctx);
+    const items = count > 0 ? await ITEMS[kind]?.(db, user) : undefined;
+    alerts.push({ kind, label, href, count, ...(items && { items }) });
   }
   return alerts;
 }

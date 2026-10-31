@@ -18742,6 +18742,29 @@
           "count"
         ]
       },
+      "DashboardAlertItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "detail",
+          "href"
+        ]
+      },
       "DashboardAlert": {
         "type": "object",
         "properties": {
@@ -18753,7 +18776,8 @@
               "JOININGS_TOMORROW",
               "INTERVIEWS_TO_UPDATE",
               "VENDOR_PAYOUTS_DUE",
-              "POLICIES_TO_READ"
+              "POLICIES_TO_READ",
+              "CLIENT_ESCALATIONS_OPEN"
             ]
           },
           "label": {
@@ -18764,6 +18788,12 @@
           },
           "href": {
             "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardAlertItem"
+            }
           }
         },
         "required": [

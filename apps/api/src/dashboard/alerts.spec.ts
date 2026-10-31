@@ -1,4 +1,4 @@
-import { ALERTS, ROLES, alertsForRole } from '@fa/shared';
+import { ALERT_ITEMS_MAX, ALERTS, ROLES, alertsForRole } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { dashboardAlerts } from './alerts.js';
 
@@ -13,6 +13,18 @@ function setup(total = 3) {
     joining: { count: count() },
     interview: { count: count() },
     vendorPayout: { count: count() },
+    clientEscalation: {
+      count: count(),
+      findMany: vi
+        .fn()
+        .mockResolvedValue([
+          {
+            id: 'e1',
+            note: 'Two joiners did not report.',
+            client: { id: 'c1', name: 'Deepa Textiles' },
+          },
+        ]),
+    },
     $queryRaw: vi.fn().mockResolvedValue([{ total }]),
   };
   return {
@@ -33,12 +45,16 @@ describe('dashboardAlerts', () => {
       const alerts = await run(role);
       expect(alerts.map((a) => a.kind)).toEqual(alertsForRole(role));
       for (const alert of alerts) {
-        expect(alert).toEqual({
+        const { items, ...rest } = alert;
+        expect(rest).toEqual({
           kind: alert.kind,
           label: ALERTS[alert.kind].label,
           href: ALERTS[alert.kind].href,
           count: 3,
         });
+        expect(items !== undefined).toBe(
+          alert.kind === 'CLIENT_ESCALATIONS_OPEN',
+        );
       }
     }
   });
@@ -87,5 +103,38 @@ describe('dashboardAlerts', () => {
     expect(db.vendorPayout.count.mock.calls[0][0].where.AND).toContainEqual({
       status: 'DUE',
     });
+  });
+
+  it('counts open escalations of live clients over the caller scope, and lists the newest few as client links', async () => {
+    const { db, run } = setup();
+    const alerts = await run('MANAGER');
+    const and = db.clientEscalation.count.mock.calls[0][0].where.AND;
+    expect(and).toContainEqual({ status: 'OPEN' });
+    expect(and).toContainEqual({ client: { archivedAt: null } });
+    expect(and).toContainEqual({ client: { managerId: ME } });
+    const query = db.clientEscalation.findMany.mock.calls[0][0];
+    expect(query.where.AND).toEqual(and);
+    expect(query.take).toBe(ALERT_ITEMS_MAX);
+    expect(query.orderBy[0]).toEqual({ createdAt: 'desc' });
+    expect(
+      alerts.find((a) => a.kind === 'CLIENT_ESCALATIONS_OPEN')?.items,
+    ).toEqual([
+      {
+        id: 'e1',
+        label: 'Deepa Textiles',
+        detail: 'Two joiners did not report.',
+        href: '/clients?open=c1',
+      },
+    ]);
+  });
+
+  it('reads no escalations for a role without the alert, and no items at a count of zero', async () => {
+    const recruiter = setup();
+    await recruiter.run('RECRUITER');
+    expect(recruiter.db.clientEscalation.count).not.toHaveBeenCalled();
+    const none = setup(0);
+    const alerts = await none.run('BOSS');
+    expect(none.db.clientEscalation.findMany).not.toHaveBeenCalled();
+    expect(alerts.every((a) => a.items === undefined)).toBe(true);
   });
 });
