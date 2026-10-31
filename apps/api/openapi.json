@@ -232,6 +232,82 @@
         ]
       }
     },
+    "/settings/app": {
+      "get": {
+        "operationId": "AppSettingsController_getAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppSettingResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the settings."
+          }
+        },
+        "tags": [
+          "AppSettings"
+        ]
+      }
+    },
+    "/settings/app/{key}": {
+      "put": {
+        "operationId": "AppSettingsController_set",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAppSettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The value does not fit this setting."
+          },
+          "403": {
+            "description": "Only the Owner changes the settings."
+          },
+          "404": {
+            "description": "No setting has this key."
+          }
+        },
+        "tags": [
+          "AppSettings"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -999,82 +1075,6 @@
         },
         "tags": [
           "EmployeeIdentity"
-        ]
-      }
-    },
-    "/settings/app": {
-      "get": {
-        "operationId": "AppSettingsController_getAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AppSettingResponse"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner reads the settings."
-          }
-        },
-        "tags": [
-          "AppSettings"
-        ]
-      }
-    },
-    "/settings/app/{key}": {
-      "put": {
-        "operationId": "AppSettingsController_set",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAppSettingDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppSettingResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The value does not fit this setting."
-          },
-          "403": {
-            "description": "Only the Owner changes the settings."
-          },
-          "404": {
-            "description": "No setting has this key."
-          }
-        },
-        "tags": [
-          "AppSettings"
         ]
       }
     },
@@ -6536,6 +6536,54 @@
         ]
       }
     },
+    "/attendance/break/start": {
+      "post": {
+        "operationId": "AttendanceController_startBreak",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayAttendanceResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not checked in, or already on a break."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/break/end": {
+      "post": {
+        "operationId": "AttendanceController_endBreak",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayAttendanceResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not on a break."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
     "/attendance": {
       "get": {
         "operationId": "AttendanceController_list",
@@ -6652,6 +6700,62 @@
           },
           "404": {
             "description": "The person is outside your scope."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/presence": {
+      "get": {
+        "operationId": "AttendanceController_presenceBoard",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresencePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only leads see presence."
           }
         },
         "tags": [
@@ -13094,6 +13198,87 @@
           "email"
         ]
       },
+      "AppSettingUpdatedBy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "AppSettingResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "payslip.selfService"
+          },
+          "value": {
+            "description": "A boolean, a whole number or a string, by the key’s definition. The default when never set.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppSettingUpdatedBy"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "updatedAt",
+          "updatedBy"
+        ]
+      },
+      "UpdateAppSettingDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "description": "The new value: a boolean, a whole number or a string, by the key’s definition.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -13232,6 +13417,16 @@
               "ON_LEAVE"
             ],
             "nullable": true
+          },
+          "presence": {
+            "type": "string",
+            "enum": [
+              "ONLINE",
+              "IDLE",
+              "ON_BREAK",
+              "OFFLINE"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -13248,7 +13443,8 @@
           "shiftStart",
           "shiftEnd",
           "archivedAt",
-          "attendanceStatus"
+          "attendanceStatus",
+          "presence"
         ]
       },
       "EmployeePage": {
@@ -13884,87 +14080,6 @@
         },
         "required": [
           "field",
-          "value"
-        ]
-      },
-      "AppSettingUpdatedBy": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "AppSettingResponse": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "example": "payslip.selfService"
-          },
-          "value": {
-            "description": "A boolean, a whole number or a string, by the key’s definition. The default when never set.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "updatedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AppSettingUpdatedBy"
-              }
-            ]
-          }
-        },
-        "required": [
-          "key",
-          "value",
-          "updatedAt",
-          "updatedBy"
-        ]
-      },
-      "UpdateAppSettingDto": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "description": "The new value: a boolean, a whole number or a string, by the key’s definition.",
-            "oneOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ]
-          }
-        },
-        "required": [
           "value"
         ]
       },
@@ -19399,6 +19514,11 @@
                 "$ref": "#/components/schemas/AttendanceRecord"
               }
             ]
+          },
+          "breakStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "required": [
@@ -19407,7 +19527,8 @@
           "shiftEnd",
           "status",
           "leaveHalf",
-          "record"
+          "record",
+          "breakStartedAt"
         ]
       },
       "AttendanceResponse": {
@@ -19600,6 +19721,69 @@
           "person",
           "days",
           "summary"
+        ]
+      },
+      "PresenceResponse": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ONLINE",
+              "IDLE",
+              "ON_BREAK",
+              "OFFLINE"
+            ]
+          },
+          "lastActiveAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "breakStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "person",
+          "status",
+          "lastActiveAt",
+          "breakStartedAt"
+        ]
+      },
+      "PresencePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresenceResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "idleMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "idleMinutes"
         ]
       },
       "TeamAttendanceRow": {

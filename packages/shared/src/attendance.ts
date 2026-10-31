@@ -24,6 +24,20 @@ export const ATTENDANCE_STATUS_LABEL: Record<AttendanceStatus, string> = {
   ON_LEAVE: "On leave",
 };
 
+/**
+ * Where someone is right now (T-798, F-054, D-TBD). Not stored: the API derives it from today's open check-in, an open
+ * break and the last signed-in activity. OFFLINE = no open check-in (not in yet, out for the day, on leave).
+ */
+export const PRESENCE_STATUSES = ["ONLINE", "IDLE", "ON_BREAK", "OFFLINE"] as const;
+export type PresenceStatus = (typeof PRESENCE_STATUSES)[number];
+
+export const PRESENCE_STATUS_LABEL: Record<PresenceStatus, string> = {
+  ONLINE: "Online",
+  IDLE: "Idle",
+  ON_BREAK: "On break",
+  OFFLINE: "Offline",
+};
+
 /** Where a leave request is (T-402). The API's Prisma enum `LeaveStatus` uses this list. */
 export const LEAVE_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
 export type LeaveStatus = (typeof LEAVE_STATUSES)[number];

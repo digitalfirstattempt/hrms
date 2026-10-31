@@ -19,6 +19,12 @@ import {
   shiftData,
   type LineManager,
 } from './employees.service.js';
+import type { PresenceService } from '../presence/presence.service.js';
+
+/** The directory's presence is covered in `presence.service.spec.ts`; these specs need none. */
+const noPresence = {
+  statuses: vi.fn().mockResolvedValue(new Map()),
+} as unknown as PresenceService;
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -227,9 +233,13 @@ describe('EmployeesService rules', () => {
       vendorUser: { findUnique: vendorLoginFind },
       $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
     } as unknown as PrismaService;
-    service = new EmployeesService(prisma, {
-      get: vi.fn(),
-    } as unknown as AppSettingsService);
+    service = new EmployeesService(
+      prisma,
+      {
+        get: vi.fn(),
+      } as unknown as AppSettingsService,
+      noPresence,
+    );
   });
 
   it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
@@ -656,9 +666,13 @@ describe('EmployeesService.list archived filter (T-451)', () => {
       user: { findMany, count: vi.fn().mockResolvedValue(0) },
       $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
     } as unknown as PrismaService;
-    const service = new EmployeesService(prisma, {
-      get: vi.fn(),
-    } as unknown as AppSettingsService);
+    const service = new EmployeesService(
+      prisma,
+      {
+        get: vi.fn(),
+      } as unknown as AppSettingsService,
+      noPresence,
+    );
     await service.list(caller, { page: 1, pageSize: 10, archived });
     const [args] = findMany.mock.calls[0] as [{ where: { AND: unknown[] } }];
     return args.where.AND;
@@ -738,9 +752,13 @@ describe('EmployeesService.setSalary (T-406)', () => {
     const prisma = {
       $transaction: (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
     } as unknown as PrismaService;
-    service = new EmployeesService(prisma, {
-      get: rule,
-    } as unknown as AppSettingsService);
+    service = new EmployeesService(
+      prisma,
+      {
+        get: rule,
+      } as unknown as AppSettingsService,
+      noPresence,
+    );
   });
 
   it('sets the salary and logs who changed it, from and to', async () => {
@@ -842,9 +860,13 @@ describe('EmployeesService.orgTree limit', () => {
     const prisma = {
       user: { findMany: vi.fn().mockResolvedValue(rows) },
     } as unknown as PrismaService;
-    const service = new EmployeesService(prisma, {
-      get: vi.fn(),
-    } as unknown as AppSettingsService);
+    const service = new EmployeesService(
+      prisma,
+      {
+        get: vi.fn(),
+      } as unknown as AppSettingsService,
+      noPresence,
+    );
 
     await expect(service.orgTree()).rejects.toThrow(
       new UnprocessableEntityException(

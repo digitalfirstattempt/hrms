@@ -12,14 +12,15 @@ import { useCurrentUser } from "@/lib/session";
 import { LeaveFormSheet } from "./leave-form-sheet";
 import { LeaveList } from "./leave-list";
 import { MyAttendance } from "./my-attendance";
+import { PresenceBoard } from "./presence-board";
 import { TeamBoard } from "./team-board";
 
-const TABS = ["mine", "team", "leave"] as const;
+const TABS = ["mine", "team", "live", "leave"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
  * Attendance (T-402, D-033): an explicit check-in and check-out (signing in never checks anyone in), the day's late
- * mark from the shift (D-028), the team board for leads, and leave with approval one level up. Every role opens it;
+ * mark from the shift (D-028), the team board and live presence (T-798) for leads, and leave with approval one level up. Every role opens it;
  * the role checks here only pick the tabs, the API decides who sees and does what.
  */
 export function AttendanceView() {
@@ -34,7 +35,7 @@ export function AttendanceView() {
 
   const lead = isAttendanceLead(me.role);
   const requested = TABS.find((t) => t === get("tab")) ?? "mine";
-  const tab: Tab = requested === "team" && !lead ? "mine" : requested;
+  const tab: Tab = (requested === "team" || requested === "live") && !lead ? "mine" : requested;
 
   return (
     <>
@@ -51,11 +52,13 @@ export function AttendanceView() {
         <TabsList>
           <TabsTrigger value="mine">My attendance</TabsTrigger>
           {lead && <TabsTrigger value="team">Team</TabsTrigger>}
+          {lead && <TabsTrigger value="live">Live</TabsTrigger>}
           <TabsTrigger value="leave">Leave</TabsTrigger>
         </TabsList>
       </Tabs>
       {tab === "mine" && <MyAttendance />}
       {tab === "team" && <TeamBoard />}
+      {tab === "live" && <PresenceBoard />}
       {tab === "leave" && <LeaveList lead={lead} />}
       <LeaveFormSheet
         open={asking}

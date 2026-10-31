@@ -104,6 +104,15 @@ export const APP_SETTINGS = {
     description:
       "When off, only recruiters have monthly targets and a rank (D-055). When on, the Owner and Managers can set a Team Lead's targets, Team Leads are ranked in their own list (recruiter ranks do not change) and each Team Lead sees their own month.",
   },
+  "presence.idleMinutes": {
+    type: "integer",
+    default: 10,
+    min: 1,
+    max: 120,
+    label: "Idle after (minutes)",
+    description:
+      "A checked-in person who has sent no request for this many minutes shows as Idle to the Owner, Managers and Team Leads. Someone on a break shows On break instead.",
+  },
   "revenue.monthlyTargetRupees": {
     type: "integer",
     default: 0,

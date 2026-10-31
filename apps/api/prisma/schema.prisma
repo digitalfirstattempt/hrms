@@ -170,6 +170,8 @@ model User {
   reportsTo User?  @relation("UserReportsTo", fields: [reportsToId], references: [id])
   reports   User[] @relation("UserReportsTo")
 
+  presence UserPresence? @relation("PresenceUser")
+
   // Tasks, meetings and notifications (T-403).
   assignedTasks     Task[]            @relation("TaskAssignee")
   createdTasks      Task[]            @relation("TaskCreatedBy")
@@ -1925,11 +1927,45 @@ model AttendanceDay {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user User @relation("AttendanceUser", fields: [userId], references: [id])
+  user   User              @relation("AttendanceUser", fields: [userId], references: [id])
+  breaks AttendanceBreak[]
 
   @@unique([userId, day])
   @@index([day])
   @@map("attendance_days")
+}
+
+/// A break inside a checked-in day, started and ended by the person (T-798, F-054, D-TBD). At most one open
+/// (`endedAt` null) per day, a partial unique index. CHECK: `endedAt` not before `startedAt`. Closed with the day
+/// at check-out. Breaks do not change worked minutes (D-033). Deleted with their day.
+model AttendanceBreak {
+  id              String    @id @default(uuid())
+  attendanceDayId String
+  startedAt       DateTime
+  endedAt         DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  attendanceDay AttendanceDay @relation(fields: [attendanceDayId], references: [id], onDelete: Cascade)
+
+  @@unique([attendanceDayId], where: raw("\"endedAt\" IS NULL"))
+  @@index([attendanceDayId])
+  @@map("attendance_breaks")
+}
+
+/// The last time a signed-in person sent a request that counts as activity (T-798, F-054, D-TBD). One row per
+/// person, upserted at most every 30 seconds. Kept off `users` so a write on every request never touches that
+/// row's `updatedAt`. Read only through `PresenceService`. Deleted with the person (a log of activity, no history).
+model UserPresence {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  lastActiveAt DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation("PresenceUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_presence")
 }
 
 /// Leave on calendar days, each whole or (first/last) half, approved one level up the reporting line (T-402, D-033).

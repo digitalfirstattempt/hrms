@@ -1,11 +1,11 @@
 "use client";
 
-import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL, isRecruiter } from "@fa/shared";
+import { EMPLOYEE_TYPE_LABEL, PAYMENT_FREQUENCY_LABEL, isAttendanceLead, isRecruiter } from "@fa/shared";
 import { Archive, ArrowRightLeft, IndianRupee, MoreVertical, Pencil, Users } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
-import { AttendanceStatusBadge } from "@/components/patterns/status-badge";
+import { AttendanceStatusBadge, PresenceBadge } from "@/components/patterns/status-badge";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { useCurrentUser } from "@/lib/session";
 import { RoleBadge } from "./role-badge";
 import { useEmployees, type Employee } from "./queries";
 
@@ -63,6 +64,8 @@ export function EmployeeDirectory({
 }) {
   const { data, isPending, error, isFetching } = useEmployees({ q: q || undefined, archived: archived || undefined, page, pageSize });
   useClampPage(data, onPage);
+  // Presence is for leads (T-798): the API sends it to nobody else, so the column would be all dashes.
+  const showPresence = isAttendanceLead(useCurrentUser().role);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -102,6 +105,7 @@ export function EmployeeDirectory({
                 <TableHead className="text-overline uppercase">Joined</TableHead>
                 <TableHead className="text-overline uppercase">Shift</TableHead>
                 <TableHead className="text-overline uppercase">Today</TableHead>
+                {showPresence && <TableHead className="text-overline uppercase">Now</TableHead>}
                 {showSalary && <TableHead className="text-right text-overline uppercase">Salary</TableHead>}
                 <TableHead className="w-10">
                   <span className="sr-only">Actions</span>
@@ -141,6 +145,9 @@ export function EmployeeDirectory({
                     <TableCell className="whitespace-nowrap">
                       {employee.attendanceStatus ? <AttendanceStatusBadge status={employee.attendanceStatus} /> : "—"}
                     </TableCell>
+                    {showPresence && (
+                      <TableCell className="whitespace-nowrap">{employee.presence ? <PresenceBadge status={employee.presence} /> : "—"}</TableCell>
+                    )}
                     {showSalary && (
                       <TableCell className="text-right whitespace-nowrap">
                         {employee.salaryPaise == null ? (

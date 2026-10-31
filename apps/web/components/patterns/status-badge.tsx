@@ -1,4 +1,13 @@
-import { ATTENDANCE_STATUS_LABEL, STAGE_LABEL, TASK_STATUS_LABEL, type AttendanceStatus, type Stage, type TaskStatus } from "@fa/shared";
+import {
+  ATTENDANCE_STATUS_LABEL,
+  PRESENCE_STATUS_LABEL,
+  STAGE_LABEL,
+  TASK_STATUS_LABEL,
+  type AttendanceStatus,
+  type PresenceStatus,
+  type Stage,
+  type TaskStatus,
+} from "@fa/shared";
 import { cn } from "@/lib/utils";
 
 const TONES = {
@@ -61,4 +70,16 @@ export const ATTENDANCE_TONE: Record<AttendanceStatus, Tone> = {
 /** Attendance status pill, "Checked in", "On leave" (T-402, T-417). */
 export function AttendanceStatusBadge({ status }: { status: AttendanceStatus }) {
   return <StatusBadge tone={ATTENDANCE_TONE[status]}>{ATTENDANCE_STATUS_LABEL[status]}</StatusBadge>;
+}
+
+const PRESENCE_TONE: Record<PresenceStatus, Tone> = {
+  ONLINE: "success",
+  IDLE: "warning",
+  ON_BREAK: "info",
+  OFFLINE: "neutral",
+};
+
+/** Live presence pill, "Online", "Idle", "On break" (T-798, F-054): the directory and the Live board share these tones. */
+export function PresenceBadge({ status }: { status: PresenceStatus }) {
+  return <StatusBadge tone={PRESENCE_TONE[status]}>{PRESENCE_STATUS_LABEL[status]}</StatusBadge>;
 }

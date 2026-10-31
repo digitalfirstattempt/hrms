@@ -1,9 +1,11 @@
 import {
   ATTENDANCE_STATUSES,
+  PRESENCE_STATUSES,
   EMPLOYEE_TYPES,
   PAYMENT_FREQUENCIES,
   ROLES,
   type AttendanceStatus,
+  type PresenceStatus,
   type EmployeeType,
   type Page,
   type PaymentFrequency,
@@ -89,6 +91,13 @@ export class EmployeeListItem extends EmployeeResponse {
    */
   @ApiProperty({ enum: ATTENDANCE_STATUSES, nullable: true })
   attendanceStatus: AttendanceStatus | null;
+
+  /**
+   * Online, idle, on break or offline right now (T-798, F-054). `null` for everyone who is not an Owner, Manager or
+   * Team Lead, and for people outside the caller's attendance scope (D-043).
+   */
+  @ApiProperty({ enum: PRESENCE_STATUSES, nullable: true })
+  presence: PresenceStatus | null;
 }
 
 export class EmployeePage implements Page<EmployeeListItem> {

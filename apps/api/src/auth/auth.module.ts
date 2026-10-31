@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { PresenceModule } from '../presence/presence.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { Clock, LoginThrottle } from './login-throttle.js';
@@ -13,6 +14,7 @@ import { VendorAuthService } from './vendor-auth.service.js';
 
 @Module({
   imports: [
+    PresenceModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

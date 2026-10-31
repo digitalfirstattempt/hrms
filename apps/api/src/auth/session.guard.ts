@@ -9,8 +9,10 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ALLOW_OUTSIDE_SHIFT } from './allow-outside-shift.decorator.js';
 import { AUDIENCE_KEY, type Audience } from './audience.decorator.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { AuthService } from './auth.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
+import { PASSIVE_REQUEST } from './passive-request.decorator.js';
 import { IS_PUBLIC } from './public.decorator.js';
 import { SESSION_COOKIE, sessionCookieName } from './session.js';
 import { VendorAuthService } from './vendor-auth.service.js';
@@ -29,6 +31,9 @@ export type SessionRequest = Request & { user: SessionUser };
  *
  * A route marked `@AllowOutsideShift()` skips only the shift window (D-028), so a person can
  * still check out after their shift ended.
+ *
+ * Every signed-in staff request records the person's last activity for presence (T-798, D-TBD),
+ * except a route marked `@PassiveRequest()` (a timer's poll, not something the person did).
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -39,6 +44,7 @@ export class SessionGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly auth: AuthService,
     private readonly vendorAuth: VendorAuthService,
+    private readonly presence: PresenceService,
     config: ConfigService,
   ) {
     this.staffCookie = sessionCookieName(config, SESSION_COOKIE);
@@ -80,6 +86,12 @@ export class SessionGuard implements CanActivate {
         : null;
     if (!user) throw new UnauthorizedException('Please sign in.');
     request.user = user;
+    const passive =
+      this.reflector.getAllAndOverride<boolean | undefined>(
+        PASSIVE_REQUEST,
+        targets,
+      ) === true;
+    if (!passive) await this.presence.touch(user.id);
     return true;
   }
 }

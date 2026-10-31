@@ -1,6 +1,6 @@
 "use client";
 
-import { LogIn, LogOut } from "lucide-react";
+import { Coffee, LogIn, LogOut, Play } from "lucide-react";
 import { toast } from "sonner";
 import { LoadError } from "@/components/patterns/load-error";
 import { AttendanceStatusBadge, StatusBadge } from "@/components/patterns/status-badge";
@@ -9,12 +9,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatTime } from "@/lib/datetime";
 import { formatMinutes, lateLabel, shiftLabel } from "./format";
-import { useCheck, useTodayAttendance } from "./queries";
+import { useBreak, useCheck, useTodayAttendance } from "./queries";
 
 /** Today's check-in: status, shift, times and the one button that moves the day on. */
 export function TodayCard() {
   const { data, isPending, error } = useTodayAttendance();
   const check = useCheck();
+  const rest = useBreak();
 
   if (error) {
     return (
@@ -34,6 +35,13 @@ export function TodayCard() {
       onError: (err) => toast.error(errorMessage(err)),
     });
 
+  const onBreak = (action: "start" | "end") =>
+    rest.mutate(action, {
+      onSuccess: () => toast.success(action === "start" ? "Break started." : "Welcome back. Break ended."),
+      onError: (err) => toast.error(errorMessage(err)),
+    });
+  const busy = check.isPending || rest.isPending;
+
   return (
     <section aria-labelledby="today-heading" className="rounded-xl border bg-card p-4 sm:p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -44,18 +52,30 @@ export function TodayCard() {
             </h2>
             <AttendanceStatusBadge status={data.status} />
             {data.leaveHalf && <StatusBadge tone="warning">Half-day leave</StatusBadge>}
+            {data.breakStartedAt && <StatusBadge tone="info">On break since {formatTime(data.breakStartedAt)}</StatusBadge>}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">Shift {shiftLabel(data.shiftStart, data.shiftEnd)}</p>
         </div>
         {!record && (
-          <Button size="lg" onClick={() => onCheck("in")} disabled={check.isPending}>
+          <Button size="lg" onClick={() => onCheck("in")} disabled={busy}>
             <LogIn /> Check in
           </Button>
         )}
         {record && !record.checkOutAt && (
-          <Button size="lg" variant="outline" onClick={() => onCheck("out")} disabled={check.isPending}>
-            <LogOut /> Check out
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {data.breakStartedAt ? (
+              <Button size="lg" onClick={() => onBreak("end")} disabled={busy}>
+                <Play /> End break
+              </Button>
+            ) : (
+              <Button size="lg" variant="outline" onClick={() => onBreak("start")} disabled={busy}>
+                <Coffee /> Start break
+              </Button>
+            )}
+            <Button size="lg" variant="outline" onClick={() => onCheck("out")} disabled={busy}>
+              <LogOut /> Check out
+            </Button>
+          </div>
         )}
       </div>
       {record && (

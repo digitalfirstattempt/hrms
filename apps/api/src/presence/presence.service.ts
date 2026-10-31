@@ -1,0 +1,192 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { isAttendanceLead, type PresenceStatus } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { attendanceDay } from '../attendance/attendance-day.js';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { attendancePeopleScope } from '../common/data-scope.js';
+import { addDays, indiaDay, toDbDate } from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { PERSON_SELECT } from '../common/person-summary.response.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { PresencePage } from './dto/presence.response.js';
+import type { PresenceQuery } from './dto/presence.query.js';
+import { presenceStatus } from './presence.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+/** A person's activity is written at most this often, so a busy session is one write per half minute. */
+export const ACTIVITY_WRITE_EVERY_MS = 30_000;
+
+/**
+ * What the status is derived from, per person: the shift (which business day is "today"), the last activity, and
+ * yesterday's and today's check-in with its open break. Yesterday is read because an overnight shift after midnight
+ * still belongs to the day it started.
+ */
+function selectFor(now: Date) {
+  const today = indiaDay(now);
+  return {
+    shiftStartMinute: true,
+    shiftEndMinute: true,
+    presence: { select: { lastActiveAt: true } },
+    attendanceDays: {
+      where: { day: { in: [toDbDate(addDays(today, -1)), toDbDate(today)] } },
+      select: {
+        day: true,
+        checkOutAt: true,
+        breaks: {
+          where: { endedAt: null },
+          select: { startedAt: true },
+          take: 1,
+        },
+      },
+    },
+  } satisfies Prisma.UserSelect;
+}
+
+type PresenceRow = Prisma.UserGetPayload<{
+  select: ReturnType<typeof selectFor>;
+}>;
+
+export interface PresenceInfo {
+  status: PresenceStatus;
+  lastActiveAt: Date | null;
+  breakStartedAt: Date | null;
+}
+
+function infoOf(
+  row: PresenceRow,
+  idleMinutes: number,
+  now: Date,
+): PresenceInfo {
+  const day = toDbDate(attendanceDay(row, now));
+  const record = row.attendanceDays.find(
+    (d) => d.day.getTime() === day.getTime(),
+  );
+  const openBreak = record?.breaks[0] ?? null;
+  const lastActiveAt = row.presence?.lastActiveAt ?? null;
+  const openDay = record !== undefined && record.checkOutAt === null;
+  return {
+    status: presenceStatus({
+      openDay,
+      onBreak: openBreak !== null,
+      lastActiveAt,
+      idleMinutes,
+      now,
+    }),
+    lastActiveAt,
+    breakStartedAt: openDay ? (openBreak?.startedAt ?? null) : null,
+  };
+}
+
+/**
+ * Presence (T-798, F-054, D-TBD): who is online, idle or on break right now. Not screen tracking: the facts are the
+ * last signed-in request (`touch`, from `SessionGuard`), today's open check-in and an open break. The status is
+ * derived on read with the Owner's `presence.idleMinutes`, never stored.
+ */
+@Injectable()
+export class PresenceService {
+  private readonly logger = new Logger(PresenceService.name);
+  /** Last write per person, so most requests cost no query. One API instance (like the login throttle). */
+  private readonly lastWrite = new Map<string, number>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
+
+  /**
+   * Records that a signed-in person just did something. A failed write never fails the request that
+   * triggered it: it is logged and tried again on their next request.
+   */
+  async touch(userId: string, now = new Date()): Promise<void> {
+    const last = this.lastWrite.get(userId);
+    if (last !== undefined && now.getTime() - last < ACTIVITY_WRITE_EVERY_MS) {
+      return;
+    }
+    this.lastWrite.set(userId, now.getTime());
+    try {
+      await this.prisma.userPresence.upsert({
+        where: { userId },
+        create: { userId, lastActiveAt: now },
+        update: { lastActiveAt: now },
+        select: { id: true },
+      });
+    } catch (error) {
+      this.lastWrite.delete(userId);
+      this.logger.warn(
+        `Could not record activity: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
+  }
+
+  /**
+   * Presence of the people on one directory page, by user id. Only the Owner, Managers and Team Leads
+   * get any, and only for people in their `attendancePeopleScope` (D-043): everyone else is not in
+   * the map. One query for the whole page.
+   */
+  async statuses(
+    caller: Caller,
+    ids: readonly string[],
+    now = new Date(),
+  ): Promise<Map<string, PresenceInfo>> {
+    const result = new Map<string, PresenceInfo>();
+    if (ids.length === 0 || !isAttendanceLead(caller.role)) return result;
+    const idleMinutes = await this.settings.get('presence.idleMinutes');
+    const rows = await this.prisma.user.findMany({
+      where: {
+        AND: [
+          { id: { in: [...ids] } },
+          attendancePeopleScope(caller),
+          { archivedAt: null },
+        ],
+      },
+      select: { id: true, ...selectFor(now) },
+    });
+    for (const { id, ...row } of rows) {
+      result.set(id, infoOf(row, idleMinutes, now));
+    }
+    return result;
+  }
+
+  /** `GET /attendance/presence`: the active people in the caller's scope, by name, with their status now. */
+  async list(
+    caller: Caller,
+    query: PresenceQuery,
+    now = new Date(),
+  ): Promise<PresencePage> {
+    const filters: Prisma.UserWhereInput[] = [
+      attendancePeopleScope(caller),
+      { archivedAt: null },
+    ];
+    if (query.q) {
+      filters.push({ name: { contains: query.q, mode: 'insensitive' } });
+    }
+    const where: Prisma.UserWhereInput = { AND: filters };
+    const idleMinutes = await this.settings.get('presence.idleMinutes');
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        select: { ...PERSON_SELECT, ...selectFor(now) },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => {
+        const info = infoOf(row, idleMinutes, now);
+        return {
+          person: { id: row.id, name: row.name, role: row.role },
+          status: info.status,
+          lastActiveAt: info.lastActiveAt?.toISOString() ?? null,
+          breakStartedAt: info.breakStartedAt?.toISOString() ?? null,
+        };
+      }),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      idleMinutes,
+    };
+  }
+}

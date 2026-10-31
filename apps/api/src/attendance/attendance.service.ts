@@ -48,6 +48,7 @@ import type {
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const ALREADY_IN = 'You have already checked in today.';
+const ALREADY_ON_BREAK = 'You are already on a break.';
 
 /** The fields of `AttendanceRecord`. */
 const RECORD_SELECT = {
@@ -185,12 +186,20 @@ export class AttendanceService {
       select: LEAVE_COVER_SELECT,
     });
     const date = toDbDate(day);
+    const onBreak =
+      record && !record.checkOutAt
+        ? await this.prisma.attendanceBreak.findFirst({
+            where: { attendanceDayId: record.id, endedAt: null },
+            select: { startedAt: true },
+          })
+        : null;
     return {
       day,
       ...shiftTimes(shift),
       status: attendanceStatus(record, onFullLeave(leave, date)),
       leaveHalf: leave !== null && isHalfOn(leave, date),
       record: record ? toRecord(record) : null,
+      breakStartedAt: onBreak?.startedAt.toISOString() ?? null,
     };
   }
 
@@ -246,14 +255,21 @@ export class AttendanceService {
         "You haven't checked in today. Check in first.",
       );
     }
-    // Only a still-open row changes, so a second click racing this one gets the same 409.
-    const { count } = await this.prisma.attendanceDay.updateMany({
-      where: { id: record.id, checkOutAt: null },
-      data: { checkOutAt: now },
+    // Only a still-open row changes, so a second click racing this one gets the same 409. An open
+    // break ends with the day (T-798, D-TBD), in the same transaction.
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.attendanceDay.updateMany({
+        where: { id: record.id, checkOutAt: null },
+        data: { checkOutAt: now },
+      });
+      if (count === 0) {
+        throw new ConflictException('You have already checked out today.');
+      }
+      await tx.attendanceBreak.updateMany({
+        where: { attendanceDayId: record.id, endedAt: null },
+        data: { endedAt: now },
+      });
     });
-    if (count === 0) {
-      throw new ConflictException('You have already checked out today.');
-    }
     // Show the row that was closed, which may be the previous day's.
     const closed = await this.prisma.attendanceDay.findFirst({
       where: { id: record.id },
@@ -265,6 +281,62 @@ export class AttendanceService {
       closed ? fromDbDate(closed.day) : day,
       closed,
     );
+  }
+
+  /**
+   * Starts a break on the caller's open check-in (T-798, F-054, D-TBD). 409 when they are not checked
+   * in, or already on a break (a racing second click hits the partial unique index).
+   */
+  async startBreak(
+    caller: Caller,
+    now = new Date(),
+  ): Promise<TodayAttendanceResponse> {
+    const open = await this.openDayOf(caller, now);
+    if (!open) {
+      throw new ConflictException('Check in before you start a break.');
+    }
+    try {
+      await this.prisma.attendanceBreak.create({
+        data: { attendanceDayId: open.id, startedAt: now },
+        select: { id: true },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error))
+        throw new ConflictException(ALREADY_ON_BREAK);
+      throw error;
+    }
+    return this.today(caller, now);
+  }
+
+  /** Ends the caller's open break. 409 when they are not on one. */
+  async endBreak(
+    caller: Caller,
+    now = new Date(),
+  ): Promise<TodayAttendanceResponse> {
+    const open = await this.openDayOf(caller, now);
+    const { count } = open
+      ? await this.prisma.attendanceBreak.updateMany({
+          where: { attendanceDayId: open.id, endedAt: null },
+          data: { endedAt: now },
+        })
+      : { count: 0 };
+    if (count === 0) throw new ConflictException('You are not on a break.');
+    return this.today(caller, now);
+  }
+
+  /**
+   * The caller's check-in for the current business day when it is still open. Presence reads the
+   * same row, so a break always belongs to the day the person is at work.
+   */
+  private async openDayOf(caller: Caller, now: Date) {
+    const shift = await this.shiftOf(caller);
+    return this.prisma.attendanceDay.findFirst({
+      where: {
+        ...rowWhere(caller.id, attendanceDay(shift, now), false),
+        checkOutAt: null,
+      },
+      select: { id: true },
+    });
   }
 
   /** Attendance days in the caller's scope (`attendanceScope`), newest first. */

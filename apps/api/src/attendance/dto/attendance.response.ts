@@ -73,6 +73,10 @@ export class TodayAttendanceResponse {
 
   @ApiProperty({ type: AttendanceRecord, nullable: true })
   record: AttendanceRecord | null;
+
+  /** When the open break started (T-798). Null unless the caller is on a break in this day. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  breakStartedAt: string | null;
 }
 
 /** One person on the team board for a day (`GET /attendance/team`). */

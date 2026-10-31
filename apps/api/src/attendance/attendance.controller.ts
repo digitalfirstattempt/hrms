@@ -9,7 +9,11 @@ import { ATTENDANCE_LEAD_ROLES } from '@fa/shared';
 import { AllowOutsideShift } from '../auth/allow-outside-shift.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
+import { PassiveRequest } from '../auth/passive-request.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PresenceService } from '../presence/presence.service.js';
+import { PresencePage } from '../presence/dto/presence.response.js';
+import { PresenceQuery } from '../presence/dto/presence.query.js';
 import { AttendanceService } from './attendance.service.js';
 import {
   AttendanceMonthResponse,
@@ -30,7 +34,10 @@ import {
  */
 @Controller('attendance')
 export class AttendanceController {
-  constructor(private readonly attendance: AttendanceService) {}
+  constructor(
+    private readonly attendance: AttendanceService,
+    private readonly presence: PresenceService,
+  ) {}
 
   /** Open after the shift ends too, so the check-out button can show the open day. */
   @Get('today')
@@ -61,6 +68,29 @@ export class AttendanceController {
     return this.attendance.checkOut(user);
   }
 
+  /** Breaks (T-798, D-TBD): the person's own, inside a day they are checked in. */
+  @Post('break/start')
+  @HttpCode(200)
+  @ApiOkResponse({ type: TodayAttendanceResponse })
+  @ApiConflictResponse({
+    description: 'Not checked in, or already on a break.',
+  })
+  startBreak(
+    @CurrentUser() user: SessionUser,
+  ): Promise<TodayAttendanceResponse> {
+    return this.attendance.startBreak(user);
+  }
+
+  /** Open after the shift ends, like check-out, so a break left open can be closed. */
+  @Post('break/end')
+  @AllowOutsideShift()
+  @HttpCode(200)
+  @ApiOkResponse({ type: TodayAttendanceResponse })
+  @ApiConflictResponse({ description: 'Not on a break.' })
+  endBreak(@CurrentUser() user: SessionUser): Promise<TodayAttendanceResponse> {
+    return this.attendance.endBreak(user);
+  }
+
   @Get()
   @ApiOkResponse({ type: AttendancePage })
   list(
@@ -82,6 +112,22 @@ export class AttendanceController {
     @Query() query: MonthAttendanceQuery,
   ): Promise<AttendanceMonthResponse> {
     return this.attendance.month(user, query);
+  }
+
+  /**
+   * Who is online, idle or on break right now (T-798, F-054, D-TBD), for the people in the caller's
+   * attendance scope. Polled by the web board, so it is not activity itself.
+   */
+  @Get('presence')
+  @PassiveRequest()
+  @Roles(...ATTENDANCE_LEAD_ROLES)
+  @ApiOkResponse({ type: PresencePage })
+  @ApiForbiddenResponse({ description: 'Only leads see presence.' })
+  presenceBoard(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PresenceQuery,
+  ): Promise<PresencePage> {
+    return this.presence.list(user, query);
   }
 
   @Get('team')

@@ -132,6 +132,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AppSettingsController_getAll"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/app/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AppSettingsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -334,38 +366,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["EmployeeIdentityController_reveal"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AppSettingsController_getAll"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/settings/app/{key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["AppSettingsController_set"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1764,6 +1764,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attendance/break/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceController_startBreak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/break/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceController_endBreak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attendance": {
         parameters: {
             query?: never;
@@ -1788,6 +1820,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["AttendanceController_month"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_presenceBoard"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3494,6 +3542,24 @@ export interface components {
             contactName: string;
             email: string;
         };
+        AppSettingUpdatedBy: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        AppSettingResponse: {
+            /** @example payslip.selfService */
+            key: string;
+            /** @description A boolean, a whole number or a string, by the key’s definition. The default when never set. */
+            value: boolean | number | string;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["AppSettingUpdatedBy"] | null;
+        };
+        UpdateAppSettingDto: {
+            /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
+            value: boolean | number | string;
+        };
         HealthResponse: {
             /** @enum {string} */
             status: "ok" | "degraded";
@@ -3533,6 +3599,8 @@ export interface components {
             archivedAt: string | null;
             /** @enum {string|null} */
             attendanceStatus: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE" | null;
+            /** @enum {string|null} */
+            presence: "ONLINE" | "IDLE" | "ON_BREAK" | "OFFLINE" | null;
         };
         EmployeePage: {
             items: components["schemas"]["EmployeeListItem"][];
@@ -3710,24 +3778,6 @@ export interface components {
             /** @enum {string} */
             field: "AADHAAR" | "PAN" | "BANK_ACCOUNT";
             value: string;
-        };
-        AppSettingUpdatedBy: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        AppSettingResponse: {
-            /** @example payslip.selfService */
-            key: string;
-            /** @description A boolean, a whole number or a string, by the key’s definition. The default when never set. */
-            value: boolean | number | string;
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["AppSettingUpdatedBy"] | null;
-        };
-        UpdateAppSettingDto: {
-            /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
-            value: boolean | number | string;
         };
         AssetHolder: {
             /** Format: uuid */
@@ -5251,6 +5301,8 @@ export interface components {
             status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
             leaveHalf: boolean;
             record: components["schemas"]["AttendanceRecord"] | null;
+            /** Format: date-time */
+            breakStartedAt: string | null;
         };
         AttendanceResponse: {
             /** Format: uuid */
@@ -5303,6 +5355,22 @@ export interface components {
             person: components["schemas"]["PersonSummary"];
             days: components["schemas"]["AttendanceMonthDay"][];
             summary: components["schemas"]["AttendanceMonthSummary"];
+        };
+        PresenceResponse: {
+            person: components["schemas"]["PersonSummary"];
+            /** @enum {string} */
+            status: "ONLINE" | "IDLE" | "ON_BREAK" | "OFFLINE";
+            /** Format: date-time */
+            lastActiveAt: string | null;
+            /** Format: date-time */
+            breakStartedAt: string | null;
+        };
+        PresencePage: {
+            items: components["schemas"]["PresenceResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            idleMinutes: number;
         };
         TeamAttendanceRow: {
             person: components["schemas"]["PersonSummary"];
@@ -7472,6 +7540,78 @@ export interface operations {
             };
         };
     };
+    AppSettingsController_getAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingResponse"][];
+                };
+            };
+            /** @description Only the Owner reads the settings. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppSettingsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAppSettingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingResponse"];
+                };
+            };
+            /** @description The value does not fit this setting. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes the settings. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No setting has this key. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     HealthController_check: {
         parameters: {
             query?: never;
@@ -8081,78 +8221,6 @@ export interface operations {
                 content?: never;
             };
             /** @description No such person, or nothing is stored for this field. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AppSettingsController_getAll: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppSettingResponse"][];
-                };
-            };
-            /** @description Only the Owner reads the settings. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AppSettingsController_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAppSettingDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AppSettingResponse"];
-                };
-            };
-            /** @description The value does not fit this setting. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner changes the settings. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No setting has this key. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11970,6 +12038,58 @@ export interface operations {
             };
         };
     };
+    AttendanceController_startBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayAttendanceResponse"];
+                };
+            };
+            /** @description Not checked in, or already on a break. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_endBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayAttendanceResponse"];
+                };
+            };
+            /** @description Not on a break. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AttendanceController_list: {
         parameters: {
             query?: {
@@ -12019,6 +12139,37 @@ export interface operations {
             };
             /** @description The person is outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_presenceBoard: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresencePage"];
+                };
+            };
+            /** @description Only leads see presence. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
