@@ -356,6 +356,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AssetsController_list"];
+        put?: never;
+        post: operations["AssetsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AssetsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/employees/{id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeeAssetsController_list"];
+        put?: never;
+        post: operations["EmployeeAssetsController_assign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/employees/{id}/assets/{assignmentId}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeeAssetsController_takeBack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements": {
         parameters: {
             query?: never;
@@ -2928,6 +2992,87 @@ export interface components {
         UpdateAppSettingDto: {
             /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
             value: boolean | number | string;
+        };
+        AssetHolder: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        AssetResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "LAPTOP" | "DESKTOP" | "MONITOR" | "MOBILE" | "SIM_CARD" | "HEADSET" | "ACCESS_CARD" | "OTHER";
+            tag: string;
+            serial: string | null;
+            notes: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            holder: components["schemas"]["AssetHolder"] | null;
+        };
+        AssetPage: {
+            items: components["schemas"]["AssetResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateAssetDto: {
+            /** @enum {string} */
+            type: "LAPTOP" | "DESKTOP" | "MONITOR" | "MOBILE" | "SIM_CARD" | "HEADSET" | "ACCESS_CARD" | "OTHER";
+            /** @example LAP-0042 */
+            tag: string;
+            serial?: string | null;
+            notes?: string | null;
+        };
+        AssignedAsset: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "LAPTOP" | "DESKTOP" | "MONITOR" | "MOBILE" | "SIM_CARD" | "HEADSET" | "ACCESS_CARD" | "OTHER";
+            tag: string;
+            serial: string | null;
+        };
+        AssetActor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        AssetAssignmentResponse: {
+            /** Format: uuid */
+            id: string;
+            asset: components["schemas"]["AssignedAsset"];
+            /** Format: date */
+            fromDate: string;
+            /** Format: date */
+            returnedOn: string | null;
+            /** Format: date-time */
+            assignedAt: string;
+            assignedBy: components["schemas"]["AssetActor"];
+            /** Format: date-time */
+            returnedAt: string | null;
+            returnedBy: components["schemas"]["AssetActor"] | null;
+        };
+        AssetAssignmentPage: {
+            items: components["schemas"]["AssetAssignmentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AssignAssetDto: {
+            /** Format: uuid */
+            assetId: string;
+            /**
+             * Format: date
+             * @example 2026-10-31
+             */
+            fromDate?: string;
+        };
+        ReturnAssetDto: {
+            /**
+             * Format: date
+             * @example 2026-10-31
+             */
+            returnedOn?: string;
         };
         Object: Record<string, never>;
         RequirementClientSummary: {
@@ -6463,6 +6608,272 @@ export interface operations {
             };
             /** @description No setting has this key. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AssetsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                type?: "LAPTOP" | "DESKTOP" | "MONITOR" | "MOBILE" | "SIM_CARD" | "HEADSET" | "ACCESS_CARD" | "OTHER";
+                /** @description true lists only assets nobody holds now; false only assets someone holds. */
+                available?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetPage"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AssetsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAssetDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetResponse"];
+                };
+            };
+            /** @description A field is missing or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A live asset has this tag already. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AssetsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The asset is archived. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such asset, or already archived. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone still holds this asset. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeAssetsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetAssignmentPage"];
+                };
+            };
+            /** @description Not your own assets, and not the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This person was not found, or is outside a Manager's reach. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeAssetsController_assign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignAssetDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetAssignmentResponse"];
+                };
+            };
+            /** @description No asset chosen, or a bad date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such active person in your reach, or no such asset. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone holds this asset already. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeAssetsController_takeBack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnAssetDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetAssignmentResponse"];
+                };
+            };
+            /** @description A bad return date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such person in your reach, or no such assignment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The asset was already taken back. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

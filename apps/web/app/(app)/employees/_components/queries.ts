@@ -162,3 +162,65 @@ export function useRevealIdentity() {
       unwrap(api.POST("/employees/{id}/identity/reveal", { params: { path: { id: employeeId } }, body: { field } })),
   });
 }
+
+export type AssetAssignment = components["schemas"]["AssetAssignmentResponse"];
+export type Asset = components["schemas"]["AssetResponse"];
+export type CreateAssetBody = components["schemas"]["CreateAssetDto"];
+
+/** Size of the "assign an asset" picker: the stock is searched, never listed whole (T-719). */
+export const ASSET_PICKER_SIZE = 5;
+
+/** One page of what a person holds and held (`GET /employees/:id/assets`, D-102). 403 for a role with no access. */
+export function useEmployeeAssets(employeeId: string, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "assets", employeeId, { page, pageSize }],
+    queryFn: () => unwrap(api.GET("/employees/{id}/assets", { params: { path: { id: employeeId }, query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Assets nobody holds that match `q` (`GET /assets?available=true`, Owner and Manager), for the assign picker. */
+export function useAvailableAssets(q: string) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "asset-stock", { q }],
+    queryFn: () => unwrap(api.GET("/assets", { params: { query: { available: true, q: q || undefined, pageSize: ASSET_PICKER_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Adds an asset to stock (`POST /assets`, Owner and Manager). */
+export function useCreateAsset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateAssetBody) => unwrap(api.POST("/assets", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "asset-stock"] }),
+  });
+}
+
+/** Gives an asset to a person (`POST /employees/:id/assets`, Owner and Manager in reach). */
+export function useAssignAsset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, assetId, fromDate }: { employeeId: string; assetId: string; fromDate?: string }) =>
+      unwrap(api.POST("/employees/{id}/assets", { params: { path: { id: employeeId } }, body: { assetId, fromDate } })),
+    onSuccess: (_saved, { employeeId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "assets", employeeId] }),
+        queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "asset-stock"] }),
+      ]),
+  });
+}
+
+/** Takes an asset back (`POST /employees/:id/assets/:assignmentId/return`, Owner and Manager in reach). */
+export function useTakeBackAsset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, assignmentId, returnedOn }: { employeeId: string; assignmentId: string; returnedOn?: string }) =>
+      unwrap(api.POST("/employees/{id}/assets/{assignmentId}/return", { params: { path: { id: employeeId, assignmentId } }, body: { returnedOn } })),
+    onSuccess: (_saved, { employeeId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "assets", employeeId] }),
+        queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "asset-stock"] }),
+      ]),
+  });
+}
