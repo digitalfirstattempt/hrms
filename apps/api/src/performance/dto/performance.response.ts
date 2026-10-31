@@ -1,5 +1,6 @@
 import { ROLES, type Page, type Role } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { DailyCountValues } from '../../daily-counts/dto/daily-counts.response.js';
 
 /** A person named in a performance response. */
 export class PerformancePerson {
@@ -38,6 +39,10 @@ export class LeaderboardRow {
 
   @ApiProperty()
   joiningsTarget: number;
+
+  /** What the person typed in for the month (T-796): calls, lineups, interviews and selections, summed. */
+  @ApiProperty({ type: DailyCountValues })
+  activity: DailyCountValues;
 }
 
 export class LeaderboardPage implements Page<LeaderboardRow> {

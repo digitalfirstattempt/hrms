@@ -12,6 +12,7 @@ import { currentMonthInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { ActivityHeatmap } from "./activity-heatmap";
+import { DailyLog } from "./daily-log";
 import { Funnel } from "./funnel";
 import { useMyOverview } from "./queries";
 import { Strengths } from "./strengths";
@@ -44,6 +45,9 @@ function Body({ title, purpose }: { title: string; purpose: string }) {
       <PageHeader title={title} description={purpose} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
         <MonthSwitch month={month} onChange={(value) => setParams({ month: value === thisMonth ? null : value })} />
+        <Section title="Calls and activity" hint="Your own counts for each day, typed in by you. The month's totals are summed from the days you log.">
+          <DailyLog month={month} />
+        </Section>
         {error ? (
           <LoadError error={error} />
         ) : isPending ? (

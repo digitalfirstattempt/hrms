@@ -7,6 +7,7 @@ import {
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope } from '../common/data-scope.js';
+import { monthTotals } from '../daily-counts/daily-counts.js';
 import { indiaDay } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -109,6 +110,11 @@ export class PerformanceService {
         select: { userId: true, submissionsTarget: true, joiningsTarget: true },
       });
       const targetOf = new Map(targets.map((t) => [t.userId, t]));
+      const activityOf = await monthTotals(
+        db,
+        rows.map((r) => r.id),
+        month,
+      );
       return {
         items: rows.map((r) => ({
           rank: r.rank,
@@ -119,6 +125,12 @@ export class PerformanceService {
           joinings: r.joinings,
           submissionsTarget: targetOf.get(r.id)?.submissionsTarget ?? 0,
           joiningsTarget: targetOf.get(r.id)?.joiningsTarget ?? 0,
+          activity: activityOf.get(r.id) ?? {
+            calls: 0,
+            lineups: 0,
+            interviews: 0,
+            selections: 0,
+          },
         })),
         total: matching.length,
         page: query.page,

@@ -12532,6 +12532,157 @@
         ]
       }
     },
+    "/daily-counts/me": {
+      "get": {
+        "operationId": "DailyCountsController_mine",
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyCountMonthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month is not valid."
+          }
+        },
+        "tags": [
+          "DailyCounts"
+        ]
+      },
+      "put": {
+        "operationId": "DailyCountsController_saveMine",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDailyCountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyCountDay"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A number or the day is not valid, or the day is not yet here."
+          },
+          "409": {
+            "description": "The month is locked."
+          }
+        },
+        "tags": [
+          "DailyCounts"
+        ]
+      }
+    },
+    "/daily-counts/people/{userId}": {
+      "get": {
+        "operationId": "DailyCountsController_ofPerson",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDailyCountsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month is not valid."
+          },
+          "404": {
+            "description": "Not a person in your scope."
+          }
+        },
+        "tags": [
+          "DailyCounts"
+        ]
+      }
+    },
+    "/daily-counts": {
+      "put": {
+        "operationId": "DailyCountsController_correct",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectDailyCountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyCountDay"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A number, the day or the reason is not valid."
+          },
+          "404": {
+            "description": "Not a person who keeps counts."
+          }
+        },
+        "tags": [
+          "DailyCounts"
+        ]
+      }
+    },
     "/assistant/status": {
       "get": {
         "operationId": "AssistantController_status",
@@ -25451,6 +25602,29 @@
           "name"
         ]
       },
+      "DailyCountValues": {
+        "type": "object",
+        "properties": {
+          "calls": {
+            "type": "number"
+          },
+          "lineups": {
+            "type": "number"
+          },
+          "interviews": {
+            "type": "number"
+          },
+          "selections": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "calls",
+          "lineups",
+          "interviews",
+          "selections"
+        ]
+      },
       "LeaderboardRow": {
         "type": "object",
         "properties": {
@@ -25485,6 +25659,9 @@
           },
           "joiningsTarget": {
             "type": "number"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/DailyCountValues"
           }
         },
         "required": [
@@ -25495,7 +25672,8 @@
           "submissions",
           "joinings",
           "submissionsTarget",
-          "joiningsTarget"
+          "joiningsTarget",
+          "activity"
         ]
       },
       "LeaderboardPage": {
@@ -25943,6 +26121,193 @@
           "recipientId",
           "month",
           "title"
+        ]
+      },
+      "DailyCountDay": {
+        "type": "object",
+        "properties": {
+          "calls": {
+            "type": "number"
+          },
+          "lineups": {
+            "type": "number"
+          },
+          "interviews": {
+            "type": "number"
+          },
+          "selections": {
+            "type": "number"
+          },
+          "day": {
+            "type": "string",
+            "example": "2026-10-14"
+          }
+        },
+        "required": [
+          "calls",
+          "lineups",
+          "interviews",
+          "selections",
+          "day"
+        ]
+      },
+      "DailyCountMonthResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyCountDay"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/DailyCountValues"
+          },
+          "editableUntil": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "locked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month",
+          "days",
+          "totals",
+          "editableUntil",
+          "locked"
+        ]
+      },
+      "SaveDailyCountDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "example": "2026-10-14"
+          },
+          "calls": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "example": 12
+          },
+          "lineups": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "example": 12
+          },
+          "interviews": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "example": 12
+          },
+          "selections": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "example": 12
+          }
+        },
+        "required": [
+          "day",
+          "calls",
+          "lineups",
+          "interviews",
+          "selections"
+        ]
+      },
+      "PersonDailyCountsResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyCountDay"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/DailyCountValues"
+          },
+          "editableUntil": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          }
+        },
+        "required": [
+          "month",
+          "days",
+          "totals",
+          "editableUntil",
+          "locked",
+          "person"
+        ]
+      },
+      "CorrectDailyCountDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "example": "2026-10-14"
+          },
+          "calls": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "example": 12
+          },
+          "lineups": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "example": 12
+          },
+          "interviews": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "example": 12
+          },
+          "selections": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "example": 12
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person whose day it is."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "day",
+          "calls",
+          "lineups",
+          "interviews",
+          "selections",
+          "userId",
+          "reason"
         ]
       },
       "AssistantStatusResponse": {

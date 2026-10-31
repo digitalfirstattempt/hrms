@@ -3348,6 +3348,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/daily-counts/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DailyCountsController_mine"];
+        put: operations["DailyCountsController_saveMine"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/daily-counts/people/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DailyCountsController_ofPerson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/daily-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["DailyCountsController_correct"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assistant/status": {
         parameters: {
             query?: never;
@@ -6872,6 +6920,12 @@ export interface components {
             id: string;
             name: string;
         };
+        DailyCountValues: {
+            calls: number;
+            lineups: number;
+            interviews: number;
+            selections: number;
+        };
         LeaderboardRow: {
             rank: number;
             /** Format: uuid */
@@ -6882,6 +6936,7 @@ export interface components {
             joinings: number;
             submissionsTarget: number;
             joiningsTarget: number;
+            activity: components["schemas"]["DailyCountValues"];
         };
         LeaderboardPage: {
             items: components["schemas"]["LeaderboardRow"][];
@@ -7006,6 +7061,63 @@ export interface components {
             /** @example Top recruiter */
             title: string;
             note?: string | null;
+        };
+        DailyCountDay: {
+            calls: number;
+            lineups: number;
+            interviews: number;
+            selections: number;
+            /** @example 2026-10-14 */
+            day: string;
+        };
+        DailyCountMonthResponse: {
+            /** @example 2026-10 */
+            month: string;
+            days: components["schemas"]["DailyCountDay"][];
+            totals: components["schemas"]["DailyCountValues"];
+            /** @example 2026-11-03 */
+            editableUntil: string;
+            locked: boolean;
+        };
+        SaveDailyCountDto: {
+            /** @example 2026-10-14 */
+            day: string;
+            /** @example 12 */
+            calls: number;
+            /** @example 12 */
+            lineups: number;
+            /** @example 12 */
+            interviews: number;
+            /** @example 12 */
+            selections: number;
+        };
+        PersonDailyCountsResponse: {
+            /** @example 2026-10 */
+            month: string;
+            days: components["schemas"]["DailyCountDay"][];
+            totals: components["schemas"]["DailyCountValues"];
+            /** @example 2026-11-03 */
+            editableUntil: string;
+            locked: boolean;
+            person: components["schemas"]["PersonSummary"];
+        };
+        CorrectDailyCountDto: {
+            /** @example 2026-10-14 */
+            day: string;
+            /** @example 12 */
+            calls: number;
+            /** @example 12 */
+            lineups: number;
+            /** @example 12 */
+            interviews: number;
+            /** @example 12 */
+            selections: number;
+            /**
+             * Format: uuid
+             * @description The person whose day it is.
+             */
+            userId: string;
+            reason: string;
         };
         AssistantStatusResponse: {
             enabled: boolean;
@@ -16205,6 +16317,145 @@ export interface operations {
             };
             /** @description Already withdrawn. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DailyCountsController_mine: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyCountMonthResponse"];
+                };
+            };
+            /** @description The month is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DailyCountsController_saveMine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveDailyCountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyCountDay"];
+                };
+            };
+            /** @description A number or the day is not valid, or the day is not yet here. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The month is locked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DailyCountsController_ofPerson: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDailyCountsResponse"];
+                };
+            };
+            /** @description The month is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a person in your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DailyCountsController_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectDailyCountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyCountDay"];
+                };
+            };
+            /** @description A number, the day or the reason is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a person who keeps counts. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
