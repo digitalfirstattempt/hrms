@@ -3,6 +3,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { InterviewRemindersService } from './interview-reminders.service.js';
 import type { ListNotificationsQuery } from './dto/list-notifications.query.js';
 import type {
   NotificationCount,
@@ -10,7 +11,7 @@ import type {
   NotificationResponse,
 } from './dto/notification.response.js';
 
-type Caller = Pick<SessionUser, 'id'>;
+type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOTIFICATION_SELECT = {
   id: true,
@@ -37,18 +38,24 @@ function toResponse(row: NotificationRow): NotificationResponse {
 
 /**
  * In-app notifications (T-403, D-019). Each person reads and marks only their own (`userId` =
- * caller, for every role). Other modules write them inside their own transactions.
+ * caller, for every role). Other modules write them inside their own transactions; the one
+ * exception is the interview reminder, raised here when its recipient checks (T-770, D-102).
  */
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reminders: InterviewRemindersService,
+  ) {}
 
   async list(
     caller: Caller,
     query: ListNotificationsQuery,
   ): Promise<NotificationPage> {
+    await this.reminders.raiseFor(caller);
     const where: Prisma.NotificationWhereInput = {
       userId: caller.id,
+      ...(query.kind ? { kind: query.kind } : {}),
       ...(query.unread === undefined
         ? {}
         : { readAt: query.unread ? null : { not: null } }),
@@ -71,6 +78,7 @@ export class NotificationsService {
   }
 
   async unreadCount(caller: Caller): Promise<NotificationCount> {
+    await this.reminders.raiseFor(caller);
     const count = await this.prisma.notification.count({
       where: { userId: caller.id, readAt: null },
     });

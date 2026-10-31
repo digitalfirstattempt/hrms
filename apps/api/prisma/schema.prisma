@@ -166,85 +166,85 @@ model User {
   meetingInvites    MeetingAttendee[] @relation("MeetingAttendeeUser")
   notifications     Notification[]    @relation("NotificationRecipient")
 
-  managedClients         Client[]                      @relation("ClientManager")
-  createdClients         Client[]                      @relation("ClientCreatedBy")
-  createdRequirements    Requirement[]                 @relation("RequirementCreatedBy")
-  requirementAssignments RequirementAssignment[]       @relation("AssignmentUser")
-  assignmentsMade        RequirementAssignment[]       @relation("AssignmentAssignedBy")
-  clientChangesMade      ClientChange[]                @relation("ClientChangeBy")
-  clientsHandedOver      ClientChange[]                @relation("ClientChangeFromManager")
-  clientsTakenOver       ClientChange[]                @relation("ClientChangeToManager")
-  assignmentChanges      RequirementAssignmentChange[] @relation("AssignmentChangeUser")
-  assignmentChangesMade  RequirementAssignmentChange[] @relation("AssignmentChangeBy")
-  requirementChangesMade RequirementChange[]           @relation("RequirementChangeBy")
-  clientsArchived        Client[]                      @relation("ClientArchivedBy")
-  requirementsArchived   Requirement[]                 @relation("RequirementArchivedBy")
-  contactsArchived       ClientContact[]               @relation("ClientContactArchivedBy")
-  ownedCandidates        Candidate[]                   @relation("CandidateOwner")
-  ownedSubmissions       Submission[]                  @relation("SubmissionOwner")
-  stageChanges           SubmissionStageChange[]       @relation("StageChangeBy")
-  createdInterviews      Interview[]                   @relation("InterviewCreatedBy")
-  createdJoinings        Joining[]                     @relation("JoiningCreatedBy")
-  interviewChanges       InterviewChange[]             @relation("InterviewChangeBy")
-  joiningChanges         JoiningChange[]               @relation("JoiningChangeBy")
-  deductionComponentsCreated DeductionComponent[] @relation("DeductionComponentCreatedBy")
-  deductionComponentChanges DeductionComponentChange[] @relation("DeductionComponentChangeBy")
-  deductionOverrides        DeductionOverride[]        @relation("DeductionOverrideSubject")
-  deductionOverridesCreated DeductionOverride[]        @relation("DeductionOverrideCreatedBy")
-  deductionOverrideChanges  DeductionOverrideChange[]  @relation("DeductionOverrideChangeBy")
-  earningComponentsCreated EarningComponent[] @relation("EarningComponentCreatedBy")
-  earningComponentChanges EarningComponentChange[] @relation("EarningComponentChangeBy")
-  employerContributionComponentsCreated EmployerContributionComponent[] @relation("EmployerContributionComponentCreatedBy")
-  employerContributionComponentChanges EmployerContributionComponentChange[] @relation("EmployerContributionComponentChangeBy")
-  salaryChanges          SalaryChange[]                @relation("SalaryChangeUser")
-  salaryChangesMade      SalaryChange[]                @relation("SalaryChangeBy")
-  userChanges            UserChange[]                  @relation("UserChangeUser")
-  userChangesMade        UserChange[]                  @relation("UserChangeBy")
-  userChangesFromLine    UserChange[]                  @relation("UserChangeFromLine")
-  userChangesToLine      UserChange[]                  @relation("UserChangeToLine")
-  shiftChangesAbout      ShiftChange[]                 @relation("ShiftChangeUser")
-  shiftChangesMade       ShiftChange[]                 @relation("ShiftChangeBy")
-  employeeDocuments      EmployeeDocument[]            @relation("EmployeeDocumentOwner")
-  documentsUploaded      EmployeeDocument[]            @relation("EmployeeDocumentUploadedBy")
-  documentsArchived      EmployeeDocument[]            @relation("EmployeeDocumentArchivedBy")
-  identity               EmployeeIdentity?             @relation("EmployeeIdentityOwner")
-  identitiesUpdated      EmployeeIdentity[]            @relation("EmployeeIdentityUpdatedBy")
-  identityEventsAbout    EmployeeIdentityEvent[]       @relation("EmployeeIdentityEventEmployee")
-  identityEventsMade     EmployeeIdentityEvent[]       @relation("EmployeeIdentityEventActor")
-  submittedExpenses      Expense[]                     @relation("ExpenseSubmittedBy")
-  expenseStatusChanges   ExpenseStatusChange[]         @relation("ExpenseStatusChangeBy")
-  announcements          Announcement[]                @relation("AnnouncementCreatedBy")
-  pollVotes              AnnouncementPollVote[]        @relation("AnnouncementPollVoter")
-  dailyFeedback          DailyFeedback[]               @relation("FeedbackAuthor")
-  feedbackReviewed       DailyFeedback[]               @relation("FeedbackReviewedBy")
-  payslips               Payslip[]                     @relation("PayslipEmployee")
-  payslipsGenerated      Payslip[]                     @relation("PayslipGeneratedBy")
-  payslipsVoided         PayslipVoid[]                 @relation("PayslipVoidedBy")
-  createdInvoices        Invoice[]                     @relation("InvoiceCreatedBy")
-  invoicesVoided         InvoiceVoid[]                 @relation("InvoiceVoidedBy")
-  invoiceEmailsSent      InvoiceEmail[]                @relation("InvoiceEmailSentBy")
-  companySettingsEdits   CompanySettings[]             @relation("CompanySettingsUpdatedBy")
-  appSettingEdits        AppSetting[]                  @relation("AppSettingUpdatedBy")
-  appSettingChanges      AppSettingChange[]            @relation("AppSettingChangeBy")
-  leavePolicyEdits       LeavePolicy[]                 @relation("LeavePolicyUpdatedBy")
-  leavePolicyChanges     LeavePolicyChange[]           @relation("LeavePolicyChangeBy")
-  paymentsRecorded       Payment[]                     @relation("PaymentRecordedBy")
-  paymentsReversed       PaymentReversal[]             @relation("PaymentReversedBy")
-  vendorPayoutsPaid      VendorPayout[]                @relation("VendorPayoutPaidBy")
-  vendorPayoutEvents     VendorPayoutEvent[]           @relation("VendorPayoutEventBy")
-  ownedLeads             Lead[]                        @relation("LeadOwner")
-  ownedVendors           Vendor[]                      @relation("VendorOwner")
-  createdVendors         Vendor[]                      @relation("VendorCreatedBy")
-  vendorAssignmentsMade  VendorRequirement[]           @relation("VendorRequirementAssignedBy")
-  vendorLoginsMade       VendorUser[]                  @relation("VendorUserCreatedBy")
-  convertedLeads         Lead[]                        @relation("LeadConvertedBy")
-  attendanceDays         AttendanceDay[]               @relation("AttendanceUser")
-  leaveRequests          LeaveRequest[]                @relation("LeaveRequester")
-  leaveStatusChanges     LeaveStatusChange[]           @relation("LeaveStatusChangeBy")
-  performanceTargets     PerformanceTarget[]           @relation("PerformanceTargetUser")
-  performanceTargetsSet  PerformanceTarget[]           @relation("PerformanceTargetSetBy")
-  rewardsReceived        PerformanceReward[]           @relation("PerformanceRewardRecipient")
-  rewardsGranted         PerformanceReward[]           @relation("PerformanceRewardGrantedBy")
+  managedClients                        Client[]                              @relation("ClientManager")
+  createdClients                        Client[]                              @relation("ClientCreatedBy")
+  createdRequirements                   Requirement[]                         @relation("RequirementCreatedBy")
+  requirementAssignments                RequirementAssignment[]               @relation("AssignmentUser")
+  assignmentsMade                       RequirementAssignment[]               @relation("AssignmentAssignedBy")
+  clientChangesMade                     ClientChange[]                        @relation("ClientChangeBy")
+  clientsHandedOver                     ClientChange[]                        @relation("ClientChangeFromManager")
+  clientsTakenOver                      ClientChange[]                        @relation("ClientChangeToManager")
+  assignmentChanges                     RequirementAssignmentChange[]         @relation("AssignmentChangeUser")
+  assignmentChangesMade                 RequirementAssignmentChange[]         @relation("AssignmentChangeBy")
+  requirementChangesMade                RequirementChange[]                   @relation("RequirementChangeBy")
+  clientsArchived                       Client[]                              @relation("ClientArchivedBy")
+  requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
+  contactsArchived                      ClientContact[]                       @relation("ClientContactArchivedBy")
+  ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
+  ownedSubmissions                      Submission[]                          @relation("SubmissionOwner")
+  stageChanges                          SubmissionStageChange[]               @relation("StageChangeBy")
+  createdInterviews                     Interview[]                           @relation("InterviewCreatedBy")
+  createdJoinings                       Joining[]                             @relation("JoiningCreatedBy")
+  interviewChanges                      InterviewChange[]                     @relation("InterviewChangeBy")
+  joiningChanges                        JoiningChange[]                       @relation("JoiningChangeBy")
+  deductionComponentsCreated            DeductionComponent[]                  @relation("DeductionComponentCreatedBy")
+  deductionComponentChanges             DeductionComponentChange[]            @relation("DeductionComponentChangeBy")
+  deductionOverrides                    DeductionOverride[]                   @relation("DeductionOverrideSubject")
+  deductionOverridesCreated             DeductionOverride[]                   @relation("DeductionOverrideCreatedBy")
+  deductionOverrideChanges              DeductionOverrideChange[]             @relation("DeductionOverrideChangeBy")
+  earningComponentsCreated              EarningComponent[]                    @relation("EarningComponentCreatedBy")
+  earningComponentChanges               EarningComponentChange[]              @relation("EarningComponentChangeBy")
+  employerContributionComponentsCreated EmployerContributionComponent[]       @relation("EmployerContributionComponentCreatedBy")
+  employerContributionComponentChanges  EmployerContributionComponentChange[] @relation("EmployerContributionComponentChangeBy")
+  salaryChanges                         SalaryChange[]                        @relation("SalaryChangeUser")
+  salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
+  userChanges                           UserChange[]                          @relation("UserChangeUser")
+  userChangesMade                       UserChange[]                          @relation("UserChangeBy")
+  userChangesFromLine                   UserChange[]                          @relation("UserChangeFromLine")
+  userChangesToLine                     UserChange[]                          @relation("UserChangeToLine")
+  shiftChangesAbout                     ShiftChange[]                         @relation("ShiftChangeUser")
+  shiftChangesMade                      ShiftChange[]                         @relation("ShiftChangeBy")
+  employeeDocuments                     EmployeeDocument[]                    @relation("EmployeeDocumentOwner")
+  documentsUploaded                     EmployeeDocument[]                    @relation("EmployeeDocumentUploadedBy")
+  documentsArchived                     EmployeeDocument[]                    @relation("EmployeeDocumentArchivedBy")
+  identity                              EmployeeIdentity?                     @relation("EmployeeIdentityOwner")
+  identitiesUpdated                     EmployeeIdentity[]                    @relation("EmployeeIdentityUpdatedBy")
+  identityEventsAbout                   EmployeeIdentityEvent[]               @relation("EmployeeIdentityEventEmployee")
+  identityEventsMade                    EmployeeIdentityEvent[]               @relation("EmployeeIdentityEventActor")
+  submittedExpenses                     Expense[]                             @relation("ExpenseSubmittedBy")
+  expenseStatusChanges                  ExpenseStatusChange[]                 @relation("ExpenseStatusChangeBy")
+  announcements                         Announcement[]                        @relation("AnnouncementCreatedBy")
+  pollVotes                             AnnouncementPollVote[]                @relation("AnnouncementPollVoter")
+  dailyFeedback                         DailyFeedback[]                       @relation("FeedbackAuthor")
+  feedbackReviewed                      DailyFeedback[]                       @relation("FeedbackReviewedBy")
+  payslips                              Payslip[]                             @relation("PayslipEmployee")
+  payslipsGenerated                     Payslip[]                             @relation("PayslipGeneratedBy")
+  payslipsVoided                        PayslipVoid[]                         @relation("PayslipVoidedBy")
+  createdInvoices                       Invoice[]                             @relation("InvoiceCreatedBy")
+  invoicesVoided                        InvoiceVoid[]                         @relation("InvoiceVoidedBy")
+  invoiceEmailsSent                     InvoiceEmail[]                        @relation("InvoiceEmailSentBy")
+  companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
+  appSettingEdits                       AppSetting[]                          @relation("AppSettingUpdatedBy")
+  appSettingChanges                     AppSettingChange[]                    @relation("AppSettingChangeBy")
+  leavePolicyEdits                      LeavePolicy[]                         @relation("LeavePolicyUpdatedBy")
+  leavePolicyChanges                    LeavePolicyChange[]                   @relation("LeavePolicyChangeBy")
+  paymentsRecorded                      Payment[]                             @relation("PaymentRecordedBy")
+  paymentsReversed                      PaymentReversal[]                     @relation("PaymentReversedBy")
+  vendorPayoutsPaid                     VendorPayout[]                        @relation("VendorPayoutPaidBy")
+  vendorPayoutEvents                    VendorPayoutEvent[]                   @relation("VendorPayoutEventBy")
+  ownedLeads                            Lead[]                                @relation("LeadOwner")
+  ownedVendors                          Vendor[]                              @relation("VendorOwner")
+  createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
+  vendorAssignmentsMade                 VendorRequirement[]                   @relation("VendorRequirementAssignedBy")
+  vendorLoginsMade                      VendorUser[]                          @relation("VendorUserCreatedBy")
+  convertedLeads                        Lead[]                                @relation("LeadConvertedBy")
+  attendanceDays                        AttendanceDay[]                       @relation("AttendanceUser")
+  leaveRequests                         LeaveRequest[]                        @relation("LeaveRequester")
+  leaveStatusChanges                    LeaveStatusChange[]                   @relation("LeaveStatusChangeBy")
+  performanceTargets                    PerformanceTarget[]                   @relation("PerformanceTargetUser")
+  performanceTargetsSet                 PerformanceTarget[]                   @relation("PerformanceTargetSetBy")
+  rewardsReceived                       PerformanceReward[]                   @relation("PerformanceRewardRecipient")
+  rewardsGranted                        PerformanceReward[]                   @relation("PerformanceRewardGrantedBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -737,9 +737,10 @@ model Interview {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  submission Submission        @relation(fields: [submissionId], references: [id])
-  createdBy  User              @relation("InterviewCreatedBy", fields: [createdById], references: [id])
-  changes    InterviewChange[]
+  submission    Submission        @relation(fields: [submissionId], references: [id])
+  createdBy     User              @relation("InterviewCreatedBy", fields: [createdById], references: [id])
+  changes       InterviewChange[]
+  notifications Notification[]
 
   @@index([submissionId])
   @@index([scheduledAt])
@@ -973,6 +974,7 @@ enum NotificationKind {
   LEAVE_DECIDED
   LEAVE_CANCELLED
   REWARD_GIVEN
+  INTERVIEW_REMINDER
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -1052,27 +1054,32 @@ model MeetingAttendee {
 
 /// In-app notification for one person (D-019). Only the recipient reads it.
 model Notification {
-  id        String           @id @default(uuid())
-  userId    String
-  kind      NotificationKind
+  id          String           @id @default(uuid())
+  userId      String
+  kind        NotificationKind
   /// The sentence shown, written when the event happens.
-  message   String
-  taskId    String?
-  meetingId String?
+  message     String
+  taskId      String?
+  meetingId   String?
+  /// The interview an `INTERVIEW_REMINDER` is about; with `userId` and `kind` it is unique, so a person is reminded once (T-770, D-102).
+  interviewId String?
   /// `YYYY-MM` a reward notice is about, so it opens that month (T-436).
-  month     String?
-  readAt    DateTime?
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  month       String?
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
-  user    User     @relation("NotificationRecipient", fields: [userId], references: [id])
-  task    Task?    @relation(fields: [taskId], references: [id])
-  meeting Meeting? @relation(fields: [meetingId], references: [id])
+  user      User       @relation("NotificationRecipient", fields: [userId], references: [id])
+  task      Task?      @relation(fields: [taskId], references: [id])
+  meeting   Meeting?   @relation(fields: [meetingId], references: [id])
+  interview Interview? @relation(fields: [interviewId], references: [id])
 
+  @@unique([userId, interviewId, kind])
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([taskId])
   @@index([meetingId])
+  @@index([interviewId])
   @@map("notifications")
 }
 
@@ -1080,44 +1087,44 @@ model Notification {
 /// `grossPaise` is a copy of `users.salaryPaise` at the time of the run, so a later raise doesn't change it.
 /// A wrong one is voided (T-507, D-030): archived, with a `payslip_voids` row, and the next run writes it again.
 model Payslip {
-  id            String    @id @default(uuid())
+  id                         String    @id @default(uuid())
   /// Human code, shown as PAY-0001.
-  code          Int       @unique @default(autoincrement())
-  userId        String
+  code                       Int       @unique @default(autoincrement())
+  userId                     String
   /// First day of the month paid for (business date, `@db.Date`). A weekly payslip (T-506, D-093) holds the month its week starts in.
-  month         DateTime  @db.Date
+  month                      DateTime  @db.Date
   /// The Monday of the week paid for, a business date; null on a monthly payslip. A weekly payslip is gross only: the weekly
   /// salary (`users.salaryPaise` of a WEEKLY person), no earnings, deductions, unpaid leave or employer contributions (T-506, D-093).
-  weekStart     DateTime? @db.Date
+  weekStart                  DateTime? @db.Date
   /// Gross pay for the month (or week), integer paise, always > 0. Net pay = gross - `deductionsPaise` (D-077).
-  grossPaise    Int
+  grossPaise                 Int
   /// Sum of the payslip's `earnings` lines (incentives, allowances) added to gross, integer paise, 0 when none (D-083).
-  earningsPaise Int       @default(0)
+  earningsPaise              Int       @default(0)
   /// Approved unpaid-type leave in the month, in HALF days (2 = one day), as counted when the payslip was written (T-761, D-084). 0 when none.
-  unpaidLeaveHalfDays Int @default(0)
+  unpaidLeaveHalfDays        Int       @default(0)
   /// Pay taken off for that leave, integer paise: salary x unpaid days / working days of the month (D-084). 0 when none; never above `grossPaise` (CHECK).
-  unpaidLeavePaise Int    @default(0)
+  unpaidLeavePaise           Int       @default(0)
   /// Sum of the payslip's `employerContributions` lines, integer paise, 0 when none. The agency's cost on top of pay; never taken from net (D-086).
-  employerContributionsPaise Int @default(0)
+  employerContributionsPaise Int       @default(0)
   /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise - unpaidLeavePaise` (CHECK).
-  deductionsPaise Int     @default(0)
+  deductionsPaise            Int       @default(0)
   /// Who ran the payroll that wrote it (Owner or Accounts).
-  generatedById String
+  generatedById              String
   /// Set when the payslip is voided (T-507). Voided payslips are hidden and free the month for a re-issue.
-  archivedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  archivedAt                 DateTime?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
-  user        User         @relation("PayslipEmployee", fields: [userId], references: [id])
-  generatedBy User         @relation("PayslipGeneratedBy", fields: [generatedById], references: [id])
+  user                  User                          @relation("PayslipEmployee", fields: [userId], references: [id])
+  generatedBy           User                          @relation("PayslipGeneratedBy", fields: [generatedById], references: [id])
   /// The void of this payslip, when it was voided.
-  voided      PayslipVoid? @relation("PayslipVoided")
+  voided                PayslipVoid?                  @relation("PayslipVoided")
   /// The void this payslip re-issues, when a run wrote it after one.
-  replaces    PayslipVoid? @relation("PayslipReplacement")
+  replaces              PayslipVoid?                  @relation("PayslipReplacement")
   /// What was taken off gross, one line per deduction component as it stood when the payslip was written (D-077).
-  deductions  PayslipDeduction[]
+  deductions            PayslipDeduction[]
   /// What was added to gross, one line per earning component as it stood when the payslip was written (D-083).
-  earnings    PayslipEarning[]
+  earnings              PayslipEarning[]
   /// The agency's own statutory share, one line per employer contribution component as it stood when the payslip was written (D-086).
   employerContributions PayslipEmployerContribution[]
 
@@ -1138,24 +1145,24 @@ enum DeductionKind {
 /// payslips have no deductions. `value` is basis points for PERCENT_OF_GROSS (1% = 100) and paise for FLAT_PAISE. `capPaise`
 /// is an optional monthly ceiling on a percentage. Archived, never deleted: issued payslips keep their own copy of the lines.
 model DeductionComponent {
-  id          String        @id @default(uuid())
-  name        String
-  kind        DeductionKind
-  value       Int
-  capPaise    Int?
+  id                     String         @id @default(uuid())
+  name                   String
+  kind                   DeductionKind
+  value                  Int
+  capPaise               Int?
   /// Most this component may take from one person in a financial year (1 April to 31 March), paise; null = none (D-079).
-  yearlyCapPaise Int?
+  yearlyCapPaise         Int?
   /// Only people with one of these roles pay it; empty = every role (T-752, D-085).
-  appliesToRoles Role[] @default([])
+  appliesToRoles         Role[]         @default([])
   /// Only people of one of these employee types pay it; empty = every type (T-752, D-085).
   appliesToEmployeeTypes EmployeeType[] @default([])
-  active      Boolean       @default(true)
+  active                 Boolean        @default(true)
   /// Order on the payslip, lowest first.
-  sortOrder   Int           @default(0)
-  archivedAt  DateTime?
-  createdById String
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  sortOrder              Int            @default(0)
+  archivedAt             DateTime?
+  createdById            String
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
 
   createdBy User                       @relation("DeductionComponentCreatedBy", fields: [createdById], references: [id])
   changes   DeductionComponentChange[]
@@ -1544,29 +1551,29 @@ model AttendanceDay {
 
 /// Leave on calendar days, each whole or (first/last) half, approved one level up the reporting line (T-402, D-033).
 model LeaveRequest {
-  id        String      @id @default(uuid())
+  id          String      @id @default(uuid())
   /// Human code, shown as LV-0001.
-  code      Int         @unique @default(autoincrement())
+  code        Int         @unique @default(autoincrement())
   /// Whose leave it is: the session user who asked. Scope and approver follow their reporting line.
-  userId    String
+  userId      String
   /// First and last day off, both included. CHECK: end on or after start, at most 31 days.
-  startDate DateTime    @db.Date
-  endDate   DateTime    @db.Date
-  reason    String
+  startDate   DateTime    @db.Date
+  endDate     DateTime    @db.Date
+  reason      String
   /// Which leave type it draws on (T-419, D-078). Existing requests belong to the seeded 'General' type.
   leaveTypeId String
   /// Leave it uses, in HALF days (2 = one day), so a half day is an exact integer (T-760, D-078): the days from first to
   /// last minus weekly offs and holidays, the first and/or last day counted as one half when `startHalf` / `endHalf`.
   /// Counted when it was asked and never recounted, so a later policy change leaves history alone. CHECK: 1 to 62.
-  halfDays  Int
+  halfDays    Int
   /// The first day is only a half day. A single half day sets this one and leaves `endHalf` off.
-  startHalf Boolean     @default(false)
+  startHalf   Boolean     @default(false)
   /// The last day is only a half day (a range of two or more days).
-  endHalf   Boolean     @default(false)
+  endHalf     Boolean     @default(false)
   /// Every change writes a `leave_status_changes` row in the same transaction.
-  status    LeaveStatus @default(PENDING)
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  status      LeaveStatus @default(PENDING)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   user          User                @relation("LeaveRequester", fields: [userId], references: [id])
   leaveType     LeaveType           @relation(fields: [leaveTypeId], references: [id])
@@ -1584,22 +1591,22 @@ model LeaveRequest {
 /// days. Never deleted (requests point at it): turn `active` off. Only a paid type can have an allowance (CHECK); no
 /// allowance means no cap. Names are unique ignoring case (unique index on lower("name"), in the migration).
 model LeaveType {
-  id                  String   @id @default(uuid())
-  name                String
-  paid                Boolean  @default(true)
+  id                     String         @id @default(uuid())
+  name                   String
+  paid                   Boolean        @default(true)
   /// Days a person may take per India calendar year; null = no cap. CHECK: null, or 1 to 366 on a paid type.
-  yearlyAllowanceDays Int?
+  yearlyAllowanceDays    Int?
   /// Unused days of the previous year that add to this year's allowance, at most this many (T-762, D-087). 0 = none.
   /// CHECK: 0 to the allowance, so only a type with an allowance may carry forward.
-  carryForwardDays    Int      @default(0)
+  carryForwardDays       Int            @default(0)
   /// A person who joined this year gets the allowance by the months left in it, not all of it (T-762, D-087).
   /// CHECK: only on a type with an allowance.
-  prorateFirstYear    Boolean  @default(false)
+  prorateFirstYear       Boolean        @default(false)
   /// Only people of one of these employee types may ask for it; empty = every type (T-762, D-087).
   appliesToEmployeeTypes EmployeeType[] @default([])
-  active              Boolean  @default(true)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  active                 Boolean        @default(true)
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
 
   leaves LeaveRequest[]
 
@@ -1693,13 +1700,13 @@ enum InvoiceStatus {
 /// First Attempt's own GST details, one row for the whole agency (T-501, D-038). The unique `singleton`
 /// column and its CHECK keep the table to one row. Invoicing refuses to run until it is set.
 model CompanySettings {
-  id          String   @id @default(uuid())
+  id                String   @id @default(uuid())
   /// Always true.
-  singleton   Boolean  @unique @default(true)
+  singleton         Boolean  @unique @default(true)
   /// The agency's 15-character GSTIN (the API DTO checks the format). Its first two digits are its state code.
-  gstin       String
+  gstin             String
   /// State name, shown on invoices.
-  state       String
+  state             String
   /// Statutory values the Owner writes in Settings; a raise copies them onto the invoice (T-518, D-098). All null until set.
   legalName         String?
   address           String?
@@ -1714,9 +1721,9 @@ model CompanySettings {
   terms             String?
   signatoryName     String?
   signatoryTitle    String?
-  updatedById String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  updatedById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   updatedBy User @relation("CompanySettingsUpdatedBy", fields: [updatedById], references: [id])
 
@@ -1763,22 +1770,22 @@ model AppSettingChange {
 /// the tax split is fixed when the invoice is raised, so a later client or settings edit never changes it.
 /// Voided, never deleted: `status` VOID plus an `invoice_voids` row, written together.
 model Invoice {
-  id             String        @id @default(uuid())
+  id                String        @id @default(uuid())
   /// Internal reference, shown as INV-0001. Not the statutory number (`number`), and it may skip: a Postgres sequence
   /// keeps a value a rolled-back raise took.
-  code           Int           @unique @default(autoincrement())
+  code              Int           @unique @default(autoincrement())
   /// The financial year (1 April to 31 March, by `invoiceDate`) the invoice belongs to, `2026-27`, `seq` counts within it.
-  financialYear  String
+  financialYear     String
   /// 1, 2, 3 ... within `financialYear`, from `invoice_series` inside the raise transaction: consecutive, no gap, never reused
   /// (a void keeps it). T-512, D-097.
-  seq            Int
+  seq               Int
   /// The statutory invoice number, `FA/26-27/0001` (at most 16 characters, GST Rule 46). Shown on the PDF, list and search.
-  number         String        @unique
-  clientId       String
+  number            String        @unique
+  clientId          String
   /// The client's name, GSTIN and our GSTIN as they were when the invoice was raised.
-  clientName     String
-  clientGstin    String
-  companyGstin   String
+  clientName        String
+  clientGstin       String
+  companyGstin      String
   /// Statutory details copied when the invoice is raised and never read from the live client or settings again (T-518, D-098).
   /// All null on an invoice raised before T-518: its PDF prints without those lines.
   companyName       String?
@@ -1802,28 +1809,28 @@ model Invoice {
   signatoryName     String?
   signatoryTitle    String?
   /// True when the client's state differs from ours: all the tax is IGST. Otherwise CGST + SGST.
-  interState     Boolean
-  invoiceDate    DateTime      @db.Date
-  dueDate        DateTime      @db.Date
+  interState        Boolean
+  invoiceDate       DateTime      @db.Date
+  dueDate           DateTime      @db.Date
   /// Sum of the lines' fees.
-  subtotalPaise  Int
-  gstRatePercent Int
-  cgstPaise      Int
-  sgstPaise      Int
-  igstPaise      Int
+  subtotalPaise     Int
+  gstRatePercent    Int
+  cgstPaise         Int
+  sgstPaise         Int
+  igstPaise         Int
   /// subtotal + cgst + sgst + igst (CHECK).
-  totalPaise     Int
+  totalPaise        Int
   /// What live payments have settled: their cash (`amountPaise`) plus the TDS the client withheld (`tdsPaise`).
   /// Kept in step with `payments` in the same transaction, under a row lock (T-502, D-039). CHECK 0 <= settled <= total.
-  settledPaise   Int           @default(0)
-  notes          String?
-  status         InvoiceStatus @default(ISSUED)
-  createdById    String
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  settledPaise      Int           @default(0)
+  notes             String?
+  status            InvoiceStatus @default(ISSUED)
+  createdById       String
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
-  client    Client        @relation(fields: [clientId], references: [id])
-  createdBy User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  client    Client         @relation(fields: [clientId], references: [id])
+  createdBy User           @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
   lines     InvoiceLine[]
   /// The void of this invoice, when it was voided.
   voided    InvoiceVoid?

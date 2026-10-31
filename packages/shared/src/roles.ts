@@ -40,6 +40,10 @@ export function isRecruiter(role: Role): role is "RECRUITER" {
   return role === "RECRUITER";
 }
 
+export function isTeamLead(role: Role): role is "TL" {
+  return role === "TL";
+}
+
 export function isAccounts(role: Role): role is "ACCOUNTS" {
   return role === "ACCOUNTS";
 }

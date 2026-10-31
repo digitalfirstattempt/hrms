@@ -19,6 +19,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { notificationHref } from "@/lib/notification-href";
 import {
+  useInterviewReminderToasts,
   useLatestNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
@@ -36,6 +37,7 @@ export function NotificationBell() {
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
   const count = unread.data?.count ?? 0;
+  useInterviewReminderToasts(count);
 
   const onOpen = (notification: AppNotification) => {
     if (!notification.readAt) markRead.mutate(notification.id, { onError: (e) => toast.error(errorMessage(e)) });

@@ -1,0 +1,315 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { ROLES } from '@fa/shared';
+import request from 'supertest';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
+
+const MINUTE_MS = 60 * 1000;
+
+type Item = {
+  id: string;
+  kind: string;
+  message: string;
+  readAt: string | null;
+};
+
+const randomPhone = () =>
+  `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+
+// T-770 (D-102, F-034): the in-app reminder 30 minutes before a scheduled interview.
+describe('Interview reminders (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  const http = () => request(app.getHttpServer());
+  const get = (cookie: string, path: string) =>
+    http().get(`/api/v1${path}`).set('Cookie', cookie);
+  const send = (
+    method: 'post' | 'patch',
+    cookie: string,
+    path: string,
+    body: object = {},
+  ) =>
+    http()
+      [method](`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  const iso = (offsetMin: number) =>
+    new Date(Date.now() + offsetMin * MINUTE_MS).toISOString();
+
+  /** The reminders a person has, after the bell check that raises them. */
+  async function reminders(cookie: string): Promise<Item[]> {
+    await get(cookie, '/notifications/unread-count').expect(200);
+    const res = await get(
+      cookie,
+      '/notifications?kind=INTERVIEW_REMINDER',
+    ).expect(200);
+    return res.body.items as Item[];
+  }
+
+  /** A Manager, a TL with a recruiter, a recruiter outside the team, and an open requirement. */
+  async function team() {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const tl = await createDeepa('TL', manager.id);
+    const rec = await createDeepa('RECRUITER', tl.id);
+    const otherRec = await createDeepa('RECRUITER', manager.id);
+    const client = await prisma.client.create({
+      data: {
+        name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+        managerId: manager.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    const requirement = await prisma.requirement.create({
+      data: {
+        clientId: client.id,
+        title: `Telecaller ${randomUUID().slice(0, 8)}`,
+        createdById: manager.id,
+        assignments: {
+          create: [rec, otherRec].map((u: TestUser) => ({
+            userId: u.id,
+            assignedById: manager.id,
+          })),
+        },
+      },
+      select: { id: true },
+    });
+    return {
+      boss,
+      manager,
+      tl,
+      rec,
+      otherRec,
+      requirement,
+      clientName: (
+        await prisma.client.findUniqueOrThrow({
+          where: { id: client.id },
+          select: { name: true },
+        })
+      ).name,
+      managerCookie: await sessionFor(manager),
+      tlCookie: await sessionFor(tl),
+      recCookie: await sessionFor(rec),
+      otherCookie: await sessionFor(otherRec),
+    };
+  }
+
+  /** A candidate of `cookie`'s owner put forward for the requirement; returns the submission id. */
+  async function submit(cookie: string, requirementId: string) {
+    const candidate = await send('post', cookie, '/candidates', {
+      name: `Deepa ${randomUUID().slice(0, 8)}`,
+      phone: randomPhone(),
+    }).expect(201);
+    const submission = await send('post', cookie, '/submissions', {
+      candidateId: candidate.body.id,
+      requirementId,
+    }).expect(201);
+    return {
+      submissionId: submission.body.id as string,
+      candidateId: candidate.body.id as string,
+      candidateName: candidate.body.name as string,
+    };
+  }
+
+  async function schedule(
+    cookie: string,
+    submissionId: string,
+    minutesAhead: number,
+  ) {
+    const res = await send('post', cookie, '/interviews', {
+      submissionId,
+      scheduledAt: iso(minutesAhead),
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body.id as string;
+  }
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+  });
+
+  afterAll(async () => {
+    const mine = { candidate: { ownerId: { in: userIds } } };
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.interviewChange.deleteMany({
+      where: { interview: { submission: mine } },
+    });
+    await prisma.interview.deleteMany({ where: { submission: mine } });
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: mine },
+    });
+    await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
+    await prisma.requirementAssignment.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.requirement.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.client.deleteMany({ where: { managerId: { in: userIds } } });
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  it('an interview 30 minutes away reminds its recruiter and their Team Lead once, and nobody else', async () => {
+    const t = await team();
+    const { submissionId, candidateName } = await submit(
+      t.recCookie,
+      t.requirement.id,
+    );
+    await schedule(t.recCookie, submissionId, 30);
+
+    const [forRec] = await reminders(t.recCookie);
+    const [forTl] = await reminders(t.tlCookie);
+    for (const item of [forRec, forTl]) {
+      expect(item).toMatchObject({ kind: 'INTERVIEW_REMINDER', readAt: null });
+      expect(item.message).toMatch(
+        new RegExp(
+          `^Interview at \\d{1,2}:\\d{2} [ap]m: ${candidateName} for Telecaller [0-9a-f]{8} \\(${t.clientName}\\), round 1\\.$`,
+        ),
+      );
+    }
+    expect(await reminders(t.managerCookie)).toEqual([]);
+    expect(await reminders(t.otherCookie)).toEqual([]);
+  });
+
+  it('a reload, a second tab and parallel checks never raise a second', async () => {
+    const t = await team();
+    const { submissionId } = await submit(t.recCookie, t.requirement.id);
+    await schedule(t.recCookie, submissionId, 20);
+
+    await Promise.all(
+      Array.from({ length: 6 }, () =>
+        get(t.recCookie, '/notifications/unread-count').expect(200),
+      ),
+    );
+    await Promise.all(
+      Array.from({ length: 3 }, () => get(t.recCookie, '/notifications')),
+    );
+    expect(await reminders(t.recCookie)).toHaveLength(1);
+    expect(
+      (await get(t.recCookie, '/notifications/unread-count')).body,
+    ).toEqual({ count: 1 });
+    expect(await reminders(t.tlCookie)).toHaveLength(1);
+    expect(
+      await prisma.notification.count({
+        where: { userId: { in: [t.rec.id, t.tl.id] } },
+      }),
+    ).toBe(2);
+  });
+
+  it('a read reminder is not raised again, and an interview that moves after its reminder does not remind again', async () => {
+    const t = await team();
+    const { submissionId } = await submit(t.recCookie, t.requirement.id);
+    const interviewId = await schedule(t.recCookie, submissionId, 10);
+    const [first] = await reminders(t.recCookie);
+    await send('post', t.recCookie, `/notifications/${first.id}/read`).expect(
+      200,
+    );
+    await send('patch', t.recCookie, `/interviews/${interviewId}`, {
+      scheduledAt: iso(25),
+    }).expect(200);
+
+    expect(await reminders(t.recCookie)).toHaveLength(1);
+    expect(
+      (await get(t.recCookie, '/notifications/unread-count')).body,
+    ).toEqual({ count: 0 });
+  });
+
+  it('raises none for an interview outside the lead time, already started or not scheduled', async () => {
+    const t = await team();
+    const far = await submit(t.recCookie, t.requirement.id);
+    await schedule(t.recCookie, far.submissionId, 45);
+    const started = await submit(t.recCookie, t.requirement.id);
+    await schedule(t.recCookie, started.submissionId, -5);
+    const cancelled = await submit(t.recCookie, t.requirement.id);
+    const cancelledId = await schedule(t.recCookie, cancelled.submissionId, 20);
+    await send('patch', t.recCookie, `/interviews/${cancelledId}`, {
+      status: 'CANCELLED',
+    }).expect(200);
+    const noShow = await submit(t.recCookie, t.requirement.id);
+    const noShowId = await schedule(t.recCookie, noShow.submissionId, 20);
+    await send('patch', t.recCookie, `/interviews/${noShowId}`, {
+      status: 'NO_SHOW',
+    }).expect(200);
+
+    expect(await reminders(t.recCookie)).toEqual([]);
+    expect(await reminders(t.tlCookie)).toEqual([]);
+  });
+
+  it('raises none for a dropped candidate or an archived candidate', async () => {
+    const t = await team();
+    const dropped = await submit(t.recCookie, t.requirement.id);
+    await schedule(t.recCookie, dropped.submissionId, 20);
+    await send(
+      'post',
+      t.recCookie,
+      `/submissions/${dropped.submissionId}/move`,
+      {
+        stage: 'DROPPED',
+      },
+    ).expect(200);
+    const archived = await submit(t.recCookie, t.requirement.id);
+    await schedule(t.recCookie, archived.submissionId, 20);
+    await prisma.candidate.update({
+      where: { id: archived.candidateId },
+      data: { archivedAt: new Date() },
+    });
+
+    expect(await reminders(t.recCookie)).toEqual([]);
+    expect(await reminders(t.tlCookie)).toEqual([]);
+  });
+
+  it('a Team Lead is told about their own team only, and each interview has its own reminder', async () => {
+    const t = await team();
+    const mine = await submit(t.recCookie, t.requirement.id);
+    const theirs = await submit(t.otherCookie, t.requirement.id);
+    await schedule(t.recCookie, mine.submissionId, 15);
+    await schedule(t.otherCookie, theirs.submissionId, 15);
+    const second = await submit(t.recCookie, t.requirement.id);
+    await schedule(t.recCookie, second.submissionId, 25);
+
+    expect(await reminders(t.tlCookie)).toHaveLength(2);
+    expect(await reminders(t.recCookie)).toHaveLength(2);
+    const other = await reminders(t.otherCookie);
+    expect(other).toHaveLength(1);
+    expect(other[0].message).toContain(theirs.candidateName);
+  });
+
+  it('filters by kind, rejects an unknown kind (400) and needs a session (401)', async () => {
+    const t = await team();
+    const { submissionId } = await submit(t.recCookie, t.requirement.id);
+    await schedule(t.recCookie, submissionId, 20);
+    await prisma.notification.create({
+      data: { userId: t.rec.id, kind: 'MEETING_INVITED', message: 'Invite' },
+    });
+
+    expect(await reminders(t.recCookie)).toHaveLength(1);
+    const all = await get(t.recCookie, '/notifications').expect(200);
+    expect(all.body.total).toBe(2);
+    const bad = await get(t.recCookie, '/notifications?kind=NOPE').expect(400);
+    expect(bad.body.message).toContain(
+      'Choose a notification kind from the list.',
+    );
+    await http()
+      .get('/api/v1/notifications?kind=INTERVIEW_REMINDER')
+      .expect(401);
+  });
+});

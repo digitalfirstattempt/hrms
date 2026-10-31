@@ -13,6 +13,7 @@ const NOTIFICATION_HREF: Record<NotificationKind, string> = {
   LEAVE_DECIDED: "/attendance?tab=leave",
   LEAVE_CANCELLED: "/attendance?tab=leave",
   REWARD_GIVEN: "/performance?tab=rewards",
+  INTERVIEW_REMINDER: "/interviews",
 };
 
 /** Where a notification opens; a reward notice opens its own month so the reward is on screen (T-436). */
