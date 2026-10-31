@@ -39,7 +39,12 @@ import type { ListBillableJoiningsQuery } from './dto/list-billable-joinings.que
 import type { ListInvoicesQuery } from './dto/list-invoices.query.js';
 import { financialYearOf, invoiceNumber } from './invoice-number.js';
 import { type BillableRef, billablePage } from './billable-page.js';
-import { standingWhere, totalsArgs, totalsOf } from './invoice-totals.js';
+import {
+  owingWhere,
+  standingWhere,
+  totalsArgs,
+  totalsOf,
+} from './invoice-totals.js';
 import {
   defaultDueDate,
   gstSplit,
@@ -396,10 +401,7 @@ export class InvoicesService {
       );
     }
     if (query.outstanding) {
-      filters.push({
-        status: 'ISSUED',
-        settledPaise: { lt: this.prisma.invoice.fields.totalPaise },
-      });
+      filters.push(owingWhere(this.prisma.invoice.fields));
     }
     if (query.from)
       filters.push({ invoiceDate: { gte: toDbDate(query.from) } });

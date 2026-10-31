@@ -3,6 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { standingOf } from './gst.js';
 import {
   invoiceTotals,
+  owingWhere,
   standingWhere,
   totalsArgs,
   totalsOf,
@@ -256,5 +257,14 @@ describe('invoiceTotals', () => {
     await expect(
       invoiceTotals({ invoice: { aggregate } } as never, {}),
     ).resolves.toEqual({ invoicedPaise: 0, outstandingPaise: 0 });
+  });
+});
+
+describe('owingWhere', () => {
+  it('is an issued invoice whose settled amount is below its total, by field reference', () => {
+    expect(owingWhere(fields)).toEqual({
+      status: 'ISSUED',
+      settledPaise: { lt: TOTAL_REF },
+    });
   });
 });

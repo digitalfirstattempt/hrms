@@ -19,6 +19,7 @@ import { INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PaymentOverviewResponse } from './dto/payment-overview.response.js';
 import { ListPaymentsQuery } from './dto/list-payments.query.js';
 import { PaymentPage, PaymentResponse } from './dto/payment.response.js';
 import { RecordPaymentDto } from './dto/record-payment.dto.js';
@@ -42,6 +43,13 @@ export class PaymentsController {
     @Query() query: ListPaymentsQuery,
   ): Promise<PaymentPage> {
     return this.payments.list(user, query);
+  }
+
+  /** Declared before `:id`, so `overview` is never read as an id. */
+  @Get('overview')
+  @ApiOkResponse({ type: PaymentOverviewResponse })
+  overview(@CurrentUser() user: SessionUser): Promise<PaymentOverviewResponse> {
+    return this.payments.overview(user);
   }
 
   @Get(':id')

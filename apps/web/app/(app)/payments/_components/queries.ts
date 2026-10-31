@@ -10,6 +10,7 @@ export type OwingInvoice = components["schemas"]["InvoiceSummary"];
 export type OwingParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
 export type VendorPayout = components["schemas"]["VendorPayoutResponse"];
 export type VendorPayoutParams = NonNullable<operations["VendorPayoutsController_list"]["parameters"]["query"]>;
+export type PaymentOverview = components["schemas"]["PaymentOverviewResponse"];
 export type MarkPayoutPaidBody = components["schemas"]["MarkPayoutPaidDto"];
 
 const PAYMENTS = "payments";
@@ -17,6 +18,14 @@ const PAYMENTS = "payments";
 const INVOICES = "invoices";
 /** The vendors module's key prefix: a vendor payout changes what the vendor is owed there, so both refresh. */
 const VENDORS = "vendors";
+
+/** What is pending, split into client outstanding and vendor payouts due (`GET /payments/overview`, T-778). */
+export function usePaymentOverview() {
+  return useQuery({
+    queryKey: [PAYMENTS, "overview"],
+    queryFn: () => unwrap(api.GET("/payments/overview")),
+  });
+}
 
 /** One page of payments (`GET /payments`) with the cash and TDS totals of every match. */
 export function usePayments(params: PaymentListParams, enabled = true) {

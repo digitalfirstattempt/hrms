@@ -37,6 +37,17 @@ export function standingWhere(
   }
 }
 
+/**
+ * "Still owes money": an issued invoice whose settled amount is below its total (T-502). The
+ * Outstanding tab (`GET /invoices?outstanding=true`) and the payments overview (T-778, D-102)
+ * both filter with this, so their totals cannot differ.
+ */
+export function owingWhere(
+  fields: Prisma.InvoiceFieldRefs,
+): Prisma.InvoiceWhereInput {
+  return { status: 'ISSUED', settledPaise: { lt: fields.totalPaise } };
+}
+
 /** What the invoice list and the dashboard total: issued invoices (void ones left out) as integer paise. */
 export type InvoiceTotals = { invoicedPaise: number; outstandingPaise: number };
 
