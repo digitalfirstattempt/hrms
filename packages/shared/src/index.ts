@@ -16,6 +16,7 @@ export * from "./payments.js";
 export * from "./feedback.js";
 export * from "./leads.js";
 export * from "./announcements.js";
+export * from "./policies.js";
 export * from "./tasks.js";
 export * from "./shifts.js";
 export * from "./attendance.js";

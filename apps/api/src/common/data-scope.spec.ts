@@ -19,6 +19,7 @@ import {
   leaveScope,
   meetingScope,
   paymentScope,
+  policyAudienceScope,
   payslipScope,
   peopleScope,
   requirementScope,
@@ -248,6 +249,25 @@ describe('data scope', () => {
             },
           ],
         });
+      },
+    );
+  });
+
+  describe('policyAudienceScope', () => {
+    it('the Owner tracks everyone', () => {
+      expect(policyAudienceScope(as('BOSS'))).toEqual({});
+    });
+
+    it('a Manager tracks their direct reports and those people’s reports', () => {
+      expect(policyAudienceScope(as('MANAGER'))).toEqual({
+        OR: [{ reportsToId: ME }, { reportsTo: { reportsToId: ME } }],
+      });
+    });
+
+    it.each<Role>(['TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s tracks nobody',
+      (role) => {
+        expect(policyAudienceScope(as(role))).toEqual({ id: { in: [] } });
       },
     );
   });

@@ -541,7 +541,9 @@ describe('RequirementsService rules', () => {
       await expect(
         service.assign(caller('MANAGER'), id(20), { userId: id(5) }),
       ).rejects.toThrow(
-        new BadRequestException('Choose an active team lead or recruiter from your own team.'),
+        new BadRequestException(
+          'Choose an active team lead or recruiter from your own team.',
+        ),
       );
 
       editable();
@@ -632,7 +634,9 @@ describe('RequirementsService rules', () => {
         feePaise: 10000,
       });
 
-      await service.update(caller('MANAGER'), id(20), { title: 'Updated title only' });
+      await service.update(caller('MANAGER'), id(20), {
+        title: 'Updated title only',
+      });
 
       expect(prisma.requirementChange.create).not.toHaveBeenCalled();
     });
@@ -652,22 +656,29 @@ describe('RequirementsService rules', () => {
     it('assignmentChanges throws 404 when requirement not in scope', async () => {
       prisma.requirement.findFirst.mockResolvedValueOnce(null);
       await expect(
-        service.assignmentChanges(caller('RECRUITER'), id(20), { page: 1, pageSize: 20 }),
+        service.assignmentChanges(caller('RECRUITER'), id(20), {
+          page: 1,
+          pageSize: 20,
+        }),
       ).rejects.toThrow(NotFoundException);
     });
 
     it('assignmentChanges returns paginated trail with ISO dates', async () => {
       prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
-      prisma.requirementAssignmentChange.findMany = vi.fn().mockResolvedValueOnce([
-        {
-          id: id(100),
-          action: 'ASSIGNED',
-          user: { id: id(5), name: 'Recruiter' },
-          changedBy: { id: id(1), name: 'TL' },
-          createdAt: new Date('2026-10-10T12:00:00Z'),
-        },
-      ]);
-      prisma.requirementAssignmentChange.count = vi.fn().mockResolvedValueOnce(1);
+      prisma.requirementAssignmentChange.findMany = vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            id: id(100),
+            action: 'ASSIGNED',
+            user: { id: id(5), name: 'Recruiter' },
+            changedBy: { id: id(1), name: 'TL' },
+            createdAt: new Date('2026-10-10T12:00:00Z'),
+          },
+        ]);
+      prisma.requirementAssignmentChange.count = vi
+        .fn()
+        .mockResolvedValueOnce(1);
 
       const res = await service.assignmentChanges(caller('TL'), id(20), {
         page: 1,

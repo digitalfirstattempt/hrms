@@ -116,7 +116,7 @@ describe('countLeaveHalfDays', () => {
       const excessiveDays = 5;
       const isExcessive = usedDays + excessiveDays > yearlyAllowanceCap;
       expect(isExcessive).toBe(true);
-      const capShortage = (usedDays + excessiveDays) - yearlyAllowanceCap;
+      const capShortage = usedDays + excessiveDays - yearlyAllowanceCap;
       expect(capShortage).toBe(1);
     });
   });

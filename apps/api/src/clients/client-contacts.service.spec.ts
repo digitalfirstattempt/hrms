@@ -108,9 +108,18 @@ describe('ClientContactsService', () => {
               {
                 OR: [
                   { name: { contains: 'anita@acme.com', mode: 'insensitive' } },
-                  { designation: { contains: 'anita@acme.com', mode: 'insensitive' } },
-                  { email: { contains: 'anita@acme.com', mode: 'insensitive' } },
-                  { phone: { contains: 'anita@acme.com', mode: 'insensitive' } },
+                  {
+                    designation: {
+                      contains: 'anita@acme.com',
+                      mode: 'insensitive',
+                    },
+                  },
+                  {
+                    email: { contains: 'anita@acme.com', mode: 'insensitive' },
+                  },
+                  {
+                    phone: { contains: 'anita@acme.com', mode: 'insensitive' },
+                  },
                 ],
               },
             ],
@@ -311,18 +320,18 @@ describe('ClientContactsService', () => {
     it('throws 404 when contact is not found on archive', async () => {
       contactFindFirst.mockResolvedValueOnce(null);
 
-      await expect(
-        service.archive(BOSS, id(10), id(999)),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.archive(BOSS, id(10), id(999))).rejects.toThrow(
+        NotFoundException,
+      );
       expect(contactUpdate).not.toHaveBeenCalled();
     });
 
     it('throws 404 when client is archived before lock in archive', async () => {
       queryRaw.mockResolvedValueOnce([]);
 
-      await expect(
-        service.archive(BOSS, id(10), id(20)),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.archive(BOSS, id(10), id(20))).rejects.toThrow(
+        NotFoundException,
+      );
       expect(contactUpdate).not.toHaveBeenCalled();
     });
 
@@ -331,9 +340,9 @@ describe('ClientContactsService', () => {
         .mockResolvedValueOnce({ id: id(20) }) // outer check
         .mockResolvedValueOnce(null); // inner check under lock
 
-      await expect(
-        service.archive(BOSS, id(10), id(20)),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.archive(BOSS, id(10), id(20))).rejects.toThrow(
+        NotFoundException,
+      );
       expect(contactUpdate).not.toHaveBeenCalled();
     });
   });

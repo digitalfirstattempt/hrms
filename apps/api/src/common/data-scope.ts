@@ -272,6 +272,29 @@ export function billableJoiningScope(user: Caller): Prisma.JoiningWhereInput {
 }
 
 /**
+ * People a caller tracks for policy acknowledgements (T-775, D-107). Policies themselves are
+ * company-wide, so only the list of who still owes a tick is scoped. The Owner: everyone. A Manager:
+ * their reporting chain, their direct reports (TLs, Recruiters, Accounts) and those people's reports;
+ * never themselves or other Managers. Others: nobody.
+ */
+export function policyAudienceScope(user: Caller): Prisma.UserWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return {
+        OR: [{ reportsToId: user.id }, { reportsTo: { reportsToId: user.id } }],
+      };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
  * Announcements a caller may read (T-404, D-018). The audience follows the author: the Owner's
  * posts reach everyone; anyone else's reach the people up to two levels below them
  * (a TL's recruiters; a Manager's TLs, their recruiters and Accounts). So a caller sees posts by
