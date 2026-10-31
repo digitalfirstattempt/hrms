@@ -14,7 +14,7 @@ function performer(person: Ranked, ranked: readonly Ranked[]): TeamPerformer {
 }
 
 /**
- * The top and the lowest of people already ranked by `rankPeople` (T-781, D-114), so the card
+ * The top and the lowest of people already ranked by `rankPeople` (T-781, D-115), so the card
  * agrees with the Performance leaderboard:
  *
  * - Top: first in the ranking, unless nobody has any activity (every score 0), then none.

@@ -27,7 +27,7 @@ function useTeamPerformers(enabled: boolean) {
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /**
- * The top and the lowest recruiter of the Team Lead's team this month (T-781, F-082, D-114). The API picks both
+ * The top and the lowest recruiter of the Team Lead's team this month (T-781, F-082, D-115). The API picks both
  * with the Performance leaderboard's ranking over the team lead's own recruiters; this only shows them. Nothing
  * renders for other roles, and an error shows once, in the dashboard's own banner.
  */

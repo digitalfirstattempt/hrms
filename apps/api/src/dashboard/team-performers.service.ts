@@ -17,7 +17,7 @@ import { pickPerformers } from './team-performers.js';
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 /**
- * The top and the lowest recruiter of a team lead's team for the dashboard card (T-781, D-114).
+ * The top and the lowest recruiter of a team lead's team for the dashboard card (T-781, D-115).
  * The group is the active recruiters in the caller's `peopleScope` (their direct reports), the
  * scores are `monthScores` and the order is `rankPeople`: the same as the Performance leaderboard,
  * so the card never disagrees with it. Only names and counts leave the API.

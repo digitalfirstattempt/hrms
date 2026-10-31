@@ -23,7 +23,7 @@ export class TeamPerformer {
 
 /**
  * `GET /dashboard/team-performers`: the top and the lowest recruiter of the team lead's team this
- * month (T-781, D-114). A side is null when there is nobody to show for it: see `pickPerformers`.
+ * month (T-781, D-115). A side is null when there is nobody to show for it: see `pickPerformers`.
  */
 export class TeamPerformersResponse {
   /** The month the numbers are for, `YYYY-MM` (India). */
