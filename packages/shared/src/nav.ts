@@ -97,7 +97,7 @@ export const NAV: NavSection[] = [
 ];
 
 export const NAV_FOOTER: NavItem[] = [
-  { slug: "settings", title: "Settings", icon: "Settings", purpose: "Your profile and notifications. Owners and managers also manage company, users and roles." },
+  { slug: "settings", title: "Settings", icon: "Settings", purpose: "The Owner sets company details, leave, shifts, payroll and the agency's rules here." },
 ];
 
 export const ALL_NAV_ITEMS: NavItem[] = [...NAV.flatMap((s) => s.items), ...NAV_FOOTER];
