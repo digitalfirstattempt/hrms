@@ -113,3 +113,6 @@ export const REPORT_EXPORT_MAX_ROWS = 1000;
 /** The fewest and the most recruiters one comparison holds (T-772, D-046): side by side needs two, and five columns still fit a screen. */
 export const RECRUITER_COMPARE_MIN = 2;
 export const RECRUITER_COMPARE_MAX = 5;
+
+/** The name of the Compare tab on the Reports page, which sits after the report tabs for roles that open the Recruiter report. */
+export const RECRUITER_COMPARE_LABEL = "Compare recruiters";

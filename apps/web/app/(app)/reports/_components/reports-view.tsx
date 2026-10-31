@@ -7,9 +7,11 @@ import {
   REPORT_NOTE,
   REPORT_PURPOSE,
   REPORT_SEARCH_HINT,
+  RECRUITER_COMPARE_LABEL,
   REPORT_STATUS_FILTER,
   ROLE_LABEL,
   canAccess,
+  canOpenReport,
   findNavItem,
   reportsForRole,
 } from "@fa/shared";
@@ -34,13 +36,17 @@ import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { exportFileName, formatCell, isNumeric } from "./format";
 import { useExportReport, useReport } from "./queries";
+import { RecruiterComparisonTab } from "./recruiter-comparison";
 
 const ALL = "all";
+/** The `?report=` value of the Compare tab, which is not a report kind: it puts recruiters side by side (T-772). */
+const COMPARE = "compare";
 
 /**
  * Reports (T-602, D-046): the standard performance reports over a date range, with search, a status
  * filter where the report has one, and a CSV export of exactly what is filtered. The report, window
- * and filters live in the URL. The API counts every number and applies each role's data scope.
+ * and filters live in the URL. The API counts every number and applies each role's data scope. The Compare tab (T-772)
+ * sits after the report tabs for the roles that open the Recruiter report.
  */
 export function ReportsView() {
   const me = useCurrentUser();
@@ -59,13 +65,15 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
 
   const kinds = reportsForRole(me.role);
   const kind = kinds.find((k) => k === searchParams.get("report")) ?? kinds[0] ?? null;
+  const mayCompare = canOpenReport(me.role, "RECRUITER");
+  const comparing = mayCompare && searchParams.get("report") === COMPARE;
   const q = searchParams.get("q") ?? "";
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
   const statusFilter = kind ? REPORT_STATUS_FILTER[kind] : null;
   const status = statusFilter?.values.find((s) => s === searchParams.get("status"));
 
-  const { data, isPending, isPlaceholderData, error, isFetching } = useReport(kind, {
+  const { data, isPending, isPlaceholderData, error, isFetching } = useReport(comparing ? null : kind, {
     q: q || undefined,
     from: from || undefined,
     to: to || undefined,
@@ -109,124 +117,136 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
         title={title}
         description={purpose}
         actions={
-          <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.total === 0 || tooMany || exportReport.isPending}>
-            <Download /> {exportReport.isPending ? "Exporting…" : "Export CSV"}
-          </Button>
+          comparing ? null : (
+            <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.total === 0 || tooMany || exportReport.isPending}>
+              <Download /> {exportReport.isPending ? "Exporting…" : "Export CSV"}
+            </Button>
+          )
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Tabs value={kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null })}>
+          <Tabs value={comparing ? COMPARE : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null })}>
             <TabsList>
               {kinds.map((k) => (
                 <TabsTrigger key={k} value={k}>
                   {REPORT_LABEL[k]}
                 </TabsTrigger>
               ))}
+              {mayCompare && <TabsTrigger value={COMPARE}>{RECRUITER_COMPARE_LABEL}</TabsTrigger>}
             </TabsList>
           </Tabs>
         </div>
-        <p className="text-sm text-muted-foreground">{REPORT_PURPOSE[kind]}</p>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <SearchBox key={kind} value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder={REPORT_SEARCH_HINT[kind]} label="Search report" />
-          {statusFilter && (
-            <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-40" aria-label={`Filter by ${statusFilter.noun}`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>{statusFilter.noun === "category" ? "All categories" : "All statuses"}</SelectItem>
-                {statusFilter.values.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {statusFilter.label[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <DateRangeFilter
-            label="Period"
-            fromLabel="From date"
-            toLabel="To date"
-            from={from || data?.from || ""}
-            to={to || data?.to || ""}
-            onFrom={(value) => setParams({ from: value, page: null })}
-            onTo={(value) => setParams({ to: value, page: null })}
-          />
-        </div>
-
-        {error ? (
-          <ErrorNote>{errorMessage(error)}</ErrorNote>
-        ) : isPending ? (
-          <div className="grid gap-2 rounded-xl border bg-card p-4">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-10" />
-            ))}
-          </div>
-        ) : data.items.length === 0 ? (
-          <EmptyState
-            icon={BarChart3}
-            title={filtered ? "Nothing matches these filters" : "Nothing to report yet"}
-            hint={
-              filtered
-                ? `Try another search${statusFilter ? ` or ${statusFilter.noun}` : ""}.`
-                : "Rows appear here once there are people, clients, jobs, vendors, invoices or expenses in your data for these dates."
-            }
-          />
+        {comparing ? (
+          <>
+            <p className="text-sm text-muted-foreground">Put two to five recruiters side by side for a month: submissions, interviews, selections, joinings and how far each is toward the targets set for that month.</p>
+            <RecruiterComparisonTab />
+          </>
         ) : (
-          <div className="rounded-xl border bg-card">
-            <Table aria-busy={isFetching}>
-              <TableHeader>
-                <TableRow>
-                  {data.columns.map((column) => (
-                    <TableHead key={column.key} className={cn("text-overline uppercase", isNumeric(column.format) && "text-right")}>
-                      {column.label}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((row) => (
-                  <TableRow key={row.id}>
-                    {data.columns.map((column, i) => (
-                      <TableCell
-                        key={column.key}
-                        className={cn(
-                          i === 0 ? "min-w-40 font-medium whitespace-normal" : "whitespace-nowrap",
-                          column.format === "CODE" && "font-mono text-xs",
-                          isNumeric(column.format) && "text-right tabular",
-                        )}
-                      >
-                        {formatCell(column.format, row.cells[i])}
-                      </TableCell>
+          <>
+            <p className="text-sm text-muted-foreground">{REPORT_PURPOSE[kind]}</p>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <SearchBox key={kind} value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder={REPORT_SEARCH_HINT[kind]} label="Search report" />
+              {statusFilter && (
+                <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
+                  <SelectTrigger className="w-full sm:w-40" aria-label={`Filter by ${statusFilter.noun}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>{statusFilter.noun === "category" ? "All categories" : "All statuses"}</SelectItem>
+                    {statusFilter.values.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {statusFilter.label[s]}
+                      </SelectItem>
                     ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  {data.columns.map((column, i) => (
-                    <TableCell key={column.key} className={cn("font-semibold whitespace-nowrap", isNumeric(column.format) && "text-right tabular")}>
-                      {i === 0 ? String(data.totals[0]) : data.totals[i] === null ? "" : formatCell(column.format, data.totals[i])}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              </TableFooter>
-            </Table>
-            <div className="border-t px-4 py-3">
-              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+                  </SelectContent>
+                </Select>
+              )}
+              <DateRangeFilter
+                label="Period"
+                fromLabel="From date"
+                toLabel="To date"
+                from={from || data?.from || ""}
+                to={to || data?.to || ""}
+                onFrom={(value) => setParams({ from: value, page: null })}
+                onTo={(value) => setParams({ to: value, page: null })}
+              />
             </div>
-          </div>
+
+            {error ? (
+              <ErrorNote>{errorMessage(error)}</ErrorNote>
+            ) : isPending ? (
+              <div className="grid gap-2 rounded-xl border bg-card p-4">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <Skeleton key={i} className="h-10" />
+                ))}
+              </div>
+            ) : data.items.length === 0 ? (
+              <EmptyState
+                icon={BarChart3}
+                title={filtered ? "Nothing matches these filters" : "Nothing to report yet"}
+                hint={
+                  filtered
+                    ? `Try another search${statusFilter ? ` or ${statusFilter.noun}` : ""}.`
+                    : "Rows appear here once there are people, clients, jobs, vendors, invoices or expenses in your data for these dates."
+                }
+              />
+            ) : (
+              <div className="rounded-xl border bg-card">
+                <Table aria-busy={isFetching}>
+                  <TableHeader>
+                    <TableRow>
+                      {data.columns.map((column) => (
+                        <TableHead key={column.key} className={cn("text-overline uppercase", isNumeric(column.format) && "text-right")}>
+                          {column.label}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.items.map((row) => (
+                      <TableRow key={row.id}>
+                        {data.columns.map((column, i) => (
+                          <TableCell
+                            key={column.key}
+                            className={cn(
+                              i === 0 ? "min-w-40 font-medium whitespace-normal" : "whitespace-nowrap",
+                              column.format === "CODE" && "font-mono text-xs",
+                              isNumeric(column.format) && "text-right tabular",
+                            )}
+                          >
+                            {formatCell(column.format, row.cells[i])}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      {data.columns.map((column, i) => (
+                        <TableCell key={column.key} className={cn("font-semibold whitespace-nowrap", isNumeric(column.format) && "text-right tabular")}>
+                          {i === 0 ? String(data.totals[0]) : data.totals[i] === null ? "" : formatCell(column.format, data.totals[i])}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+                <div className="border-t px-4 py-3">
+                  <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+                </div>
+              </div>
+            )}
+            <div className="grid gap-1 text-xs text-muted-foreground">
+              <p>{REPORT_NOTE[kind]}</p>
+              <p className={cn(tooMany && "text-danger")}>
+                {tooMany
+                  ? `This report has ${data.total} rows. An export holds at most ${REPORT_EXPORT_MAX_ROWS}: search or pick a ${statusFilter?.noun ?? "status"} to narrow it.`
+                  : `The CSV holds every matching row, up to ${REPORT_EXPORT_MAX_ROWS}, with the same numbers as the screen.`}
+              </p>
+            </div>
+          </>
         )}
-        <div className="grid gap-1 text-xs text-muted-foreground">
-          <p>{REPORT_NOTE[kind]}</p>
-          <p className={cn(tooMany && "text-danger")}>
-            {tooMany
-              ? `This report has ${data.total} rows. An export holds at most ${REPORT_EXPORT_MAX_ROWS}: search or pick a ${statusFilter?.noun ?? "status"} to narrow it.`
-              : `The CSV holds every matching row, up to ${REPORT_EXPORT_MAX_ROWS}, with the same numbers as the screen.`}
-          </p>
-        </div>
       </div>
     </>
   );
