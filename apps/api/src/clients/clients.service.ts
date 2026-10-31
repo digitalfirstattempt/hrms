@@ -8,10 +8,11 @@ import {
 import { isOwner, MANAGEMENT_ROLES, type ClientStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
-import { fromDbDate, toDbDate } from '../common/date-only.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { contractEndsInDays } from './contract-expiry.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
 import type { ClientPage, ClientResponse } from './dto/client.response.js';
 import type { CreateClientDto } from './dto/create-client.dto.js';
@@ -36,6 +37,8 @@ const CLIENT_SELECT = {
   feePaise: true,
   targetJoinings: true,
   closingDate: true,
+  contractStartsOn: true,
+  contractEndsOn: true,
   manager: { select: { id: true, name: true } },
   contacts: {
     where: { isPrimary: true, archivedAt: null },
@@ -60,6 +63,8 @@ const ORDER_BY: Record<ClientSort, Prisma.ClientOrderByWithRelationInput> = {
 };
 
 const NOT_FOUND = 'This client was not found.';
+const CONTRACT_DATES_ORDER =
+  'The contract end date cannot be before its start date.';
 const CHANGED =
   'This client was changed by someone else. Reload and try again.';
 
@@ -92,11 +97,32 @@ export function managerIdFor(
   return caller.id;
 }
 
-function toResponse(row: ClientRow): ClientResponse {
-  const { contacts, closingDate, archivedAt, createdAt, ...fields } = row;
+/** A contract that ends before it starts is refused; either date may be missing. */
+function assertContractOrder(
+  startsOn: string | null | undefined,
+  endsOn: string | null | undefined,
+) {
+  if (startsOn && endsOn && endsOn < startsOn) {
+    throw new BadRequestException(CONTRACT_DATES_ORDER);
+  }
+}
+
+function toResponse(row: ClientRow, today: string): ClientResponse {
+  const {
+    contacts,
+    closingDate,
+    contractStartsOn,
+    contractEndsOn,
+    archivedAt,
+    createdAt,
+    ...fields
+  } = row;
   return {
     ...fields,
     closingDate: fromDbDate(closingDate),
+    contractStartsOn: fromDbDate(contractStartsOn),
+    contractEndsOn: fromDbDate(contractEndsOn),
+    contractEndsInDays: contractEndsInDays(row, today),
     primaryContact: contacts[0] ?? null,
     archivedAt: archivedAt?.toISOString() ?? null,
     createdAt: createdAt.toISOString(),
@@ -128,6 +154,7 @@ export class ClientsService {
       filters.push({ OR: match });
     }
     const where: Prisma.ClientWhereInput = { AND: filters };
+    const today = indiaDay(new Date());
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.client.findMany({
         where,
@@ -138,7 +165,7 @@ export class ClientsService {
       this.prisma.client.count({ where }),
     ]);
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => toResponse(row, today)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -152,13 +179,14 @@ export class ClientsService {
       select: CLIENT_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row);
+    return toResponse(row, indiaDay(new Date()));
   }
 
   async create(caller: Caller, dto: CreateClientDto): Promise<ClientResponse> {
     const managerId = managerIdFor(caller, dto.managerId);
     await this.assertActiveManager(managerId);
-    const { closingDate, ...fields } = dto;
+    const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
+    assertContractOrder(contractStartsOn, contractEndsOn);
     // The first change row (null -> manager and status) is written with the client (D-062).
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.client.create({
@@ -167,6 +195,8 @@ export class ClientsService {
           managerId,
           createdById: caller.id,
           closingDate: toDbDate(closingDate),
+          contractStartsOn: toDbDate(contractStartsOn),
+          contractEndsOn: toDbDate(contractEndsOn),
         },
         select: CLIENT_SELECT,
       });
@@ -175,12 +205,14 @@ export class ClientsService {
           clientId: created.id,
           toManagerId: managerId,
           toStatus: created.status,
+          toContractStartsOn: created.contractStartsOn,
+          toContractEndsOn: created.contractEndsOn,
           changedById: caller.id,
         },
       });
       return created;
     });
-    return toResponse(row);
+    return toResponse(row, indiaDay(new Date()));
   }
 
   async update(
@@ -193,17 +225,31 @@ export class ClientsService {
     if (managerId !== current.managerId) {
       await this.assertActiveManager(managerId);
     }
-    const { closingDate, ...fields } = dto;
+    const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
     const row = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
       // the same `from` (the same reason as `EmployeesService.setSalary`).
       const [before] = await tx.$queryRaw<
-        { managerId: string; status: ClientStatus }[]
+        {
+          managerId: string;
+          status: ClientStatus;
+          contractStartsOn: string | null;
+          contractEndsOn: string | null;
+        }[]
       >`
-        SELECT "managerId", "status" FROM "clients"
+        SELECT "managerId", "status", "contractStartsOn"::text AS "contractStartsOn",
+          "contractEndsOn"::text AS "contractEndsOn"
+        FROM "clients"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
+      // A body that names only one date is checked against the stored other one, under the lock.
+      assertContractOrder(
+        contractStartsOn === undefined
+          ? before.contractStartsOn
+          : contractStartsOn,
+        contractEndsOn === undefined ? before.contractEndsOn : contractEndsOn,
+      );
       // The scope check in `editable` ran before this lock. If the Owner moved the client in
       // between, this edit (a Manager's, say) is no longer allowed and must not write back the
       // manager it read (the pattern of `EmployeesService.lockUnchanged`). The Owner's right to
@@ -223,13 +269,19 @@ export class ClientsService {
           // edit's lock can't write back the manager it read before waiting.
           managerId: dto.managerId === undefined ? undefined : managerId,
           closingDate: toDbDate(closingDate),
+          contractStartsOn: toDbDate(contractStartsOn),
+          contractEndsOn: toDbDate(contractEndsOn),
         },
         select: CLIENT_SELECT,
       });
-      // Only a different manager or status is a change worth a row (D-062).
+      // Only a different manager, status or contract date is a change worth a row (D-062, D-113).
+      const startsOn = fromDbDate(updated.contractStartsOn);
+      const endsOn = fromDbDate(updated.contractEndsOn);
       if (
         updated.manager.id !== before.managerId ||
-        updated.status !== before.status
+        updated.status !== before.status ||
+        startsOn !== before.contractStartsOn ||
+        endsOn !== before.contractEndsOn
       ) {
         await tx.clientChange.create({
           data: {
@@ -238,13 +290,17 @@ export class ClientsService {
             toManagerId: updated.manager.id,
             fromStatus: before.status,
             toStatus: updated.status,
+            fromContractStartsOn: toDbDate(before.contractStartsOn),
+            toContractStartsOn: updated.contractStartsOn,
+            fromContractEndsOn: toDbDate(before.contractEndsOn),
+            toContractEndsOn: updated.contractEndsOn,
             changedById: caller.id,
           },
         });
       }
       return updated;
     });
-    return toResponse(row);
+    return toResponse(row, indiaDay(new Date()));
   }
 
   /** The manager and status log of one client in scope, newest first, paginated (D-062). */
@@ -268,6 +324,10 @@ export class ClientsService {
           toManager: PERSON,
           fromStatus: true,
           toStatus: true,
+          fromContractStartsOn: true,
+          toContractStartsOn: true,
+          fromContractEndsOn: true,
+          toContractEndsOn: true,
           changedBy: PERSON,
           createdAt: true,
         },
@@ -277,10 +337,23 @@ export class ClientsService {
       this.prisma.clientChange.count({ where }),
     ]);
     return {
-      items: rows.map(({ createdAt, ...row }) => ({
-        ...row,
-        createdAt: createdAt.toISOString(),
-      })),
+      items: rows.map(
+        ({
+          createdAt,
+          fromContractStartsOn,
+          toContractStartsOn,
+          fromContractEndsOn,
+          toContractEndsOn,
+          ...row
+        }) => ({
+          ...row,
+          fromContractStartsOn: fromDbDate(fromContractStartsOn),
+          toContractStartsOn: fromDbDate(toContractStartsOn),
+          fromContractEndsOn: fromDbDate(fromContractEndsOn),
+          toContractEndsOn: fromDbDate(toContractEndsOn),
+          createdAt: createdAt.toISOString(),
+        }),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -303,7 +376,7 @@ export class ClientsService {
       where: { id },
       select: CLIENT_SELECT,
     });
-    return toResponse(row);
+    return toResponse(row, indiaDay(new Date()));
   }
 
   /** An active client in the caller's scope, or 404. Writes start here. */

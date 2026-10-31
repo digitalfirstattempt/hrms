@@ -18,11 +18,21 @@ const id = (n: number) =>
 const BOSS = { id: id(1), role: 'BOSS' as const, reportsToId: null };
 const MANAGER = { id: id(2), role: 'MANAGER' as const, reportsToId: id(1) };
 
+/** The locked read inside `update`: manager, status and contract dates before the edit. */
+const LOCKED = {
+  managerId: id(5),
+  status: 'ACTIVE' as const,
+  contractStartsOn: null,
+  contractEndsOn: null,
+};
+
 const row = {
   id: id(10),
   status: 'ACTIVE' as const,
   manager: { id: id(5), name: 'Deepa' },
   closingDate: null,
+  contractStartsOn: null,
+  contractEndsOn: null,
   contacts: [],
   archivedAt: null,
   createdAt: new Date('2026-10-09T00:00:00.000Z'),
@@ -84,9 +94,7 @@ describe('ClientsService rules', () => {
     update = vi.fn().mockResolvedValue(row);
     changeCreate = vi.fn();
     // The locked read inside `update`: the manager and status before the edit.
-    queryRaw = vi
-      .fn()
-      .mockResolvedValue([{ managerId: id(5), status: 'ACTIVE' }]);
+    queryRaw = vi.fn().mockResolvedValue([LOCKED]);
     const tx = {
       client: { create, update },
       clientChange: { create: changeCreate },
@@ -161,6 +169,8 @@ describe('ClientsService rules', () => {
         clientId: id(10),
         toManagerId: MANAGER.id,
         toStatus: 'ACTIVE',
+        toContractStartsOn: null,
+        toContractEndsOn: null,
         changedById: MANAGER.id,
       },
     });
@@ -182,6 +192,10 @@ describe('ClientsService rules', () => {
         toManagerId: id(6),
         fromStatus: 'ACTIVE',
         toStatus: 'ON_HOLD',
+        fromContractStartsOn: null,
+        toContractStartsOn: null,
+        fromContractEndsOn: null,
+        toContractEndsOn: null,
         changedById: BOSS.id,
       },
     });
@@ -192,6 +206,91 @@ describe('ClientsService rules', () => {
     await service.update(BOSS, id(10), { name: 'Deepa Traders' });
     expect(update).toHaveBeenCalled();
     expect(changeCreate).not.toHaveBeenCalled();
+  });
+
+  it('logs a changed contract date with the old and new dates, by the caller (T-773)', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+    queryRaw.mockResolvedValueOnce([
+      { ...LOCKED, contractEndsOn: '2026-11-30' },
+    ]);
+    update.mockResolvedValueOnce({
+      ...row,
+      contractStartsOn: new Date('2026-04-01T00:00:00.000Z'),
+      contractEndsOn: new Date('2027-03-31T00:00:00.000Z'),
+    });
+    await service.update(BOSS, id(10), {
+      contractStartsOn: '2026-04-01',
+      contractEndsOn: '2027-03-31',
+    });
+    expect(update.mock.calls[0][0].data).toMatchObject({
+      contractStartsOn: new Date('2026-04-01T00:00:00.000Z'),
+      contractEndsOn: new Date('2027-03-31T00:00:00.000Z'),
+    });
+    expect(changeCreate).toHaveBeenCalledWith({
+      data: {
+        clientId: id(10),
+        fromManagerId: id(5),
+        toManagerId: id(5),
+        fromStatus: 'ACTIVE',
+        toStatus: 'ACTIVE',
+        fromContractStartsOn: null,
+        toContractStartsOn: new Date('2026-04-01T00:00:00.000Z'),
+        fromContractEndsOn: new Date('2026-11-30T00:00:00.000Z'),
+        toContractEndsOn: new Date('2027-03-31T00:00:00.000Z'),
+        changedById: BOSS.id,
+      },
+    });
+  });
+
+  it('writes no change row when a contract date is sent unchanged (T-773)', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+    queryRaw.mockResolvedValueOnce([
+      { ...LOCKED, contractEndsOn: '2027-03-31' },
+    ]);
+    update.mockResolvedValueOnce({
+      ...row,
+      contractEndsOn: new Date('2027-03-31T00:00:00.000Z'),
+    });
+    await service.update(BOSS, id(10), { contractEndsOn: '2027-03-31' });
+    expect(changeCreate).not.toHaveBeenCalled();
+  });
+
+  it('refuses an end before the start on create, and writes nothing (T-773)', async () => {
+    userFindFirst.mockResolvedValueOnce({ id: MANAGER.id });
+    await expect(
+      service.create(MANAGER, {
+        name: 'Deepa',
+        contractStartsOn: '2026-12-01',
+        contractEndsOn: '2026-11-30',
+      }),
+    ).rejects.toThrow('The contract end date cannot be before its start date.');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('checks an end sent alone against the stored start, under the lock (T-773)', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+    queryRaw.mockResolvedValueOnce([
+      { ...LOCKED, contractStartsOn: '2026-12-01' },
+    ]);
+    await expect(
+      service.update(BOSS, id(10), { contractEndsOn: '2026-11-30' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(update).not.toHaveBeenCalled();
+    expect(changeCreate).not.toHaveBeenCalled();
+  });
+
+  it('allows an end on the start day, and clearing a date (T-773)', async () => {
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+    queryRaw.mockResolvedValueOnce([
+      { ...LOCKED, contractStartsOn: '2026-12-01' },
+    ]);
+    await service.update(BOSS, id(10), { contractEndsOn: '2026-12-01' });
+    queryRaw.mockResolvedValueOnce([
+      { ...LOCKED, contractStartsOn: '2026-12-01' },
+    ]);
+    await service.update(BOSS, id(10), { contractStartsOn: null });
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update.mock.calls[1][0].data.contractStartsOn).toBeNull();
   });
 
   it('a client archived before the lock is a 404 and nothing is written', async () => {
@@ -208,7 +307,7 @@ describe('ClientsService rules', () => {
     // The Manager passed `editable` as the manager, then the Owner reassigned the client; the
     // locked read now shows someone else.
     clientFindFirst.mockResolvedValue({ id: id(10), managerId: MANAGER.id });
-    queryRaw.mockResolvedValueOnce([{ managerId: id(5), status: 'ACTIVE' }]);
+    queryRaw.mockResolvedValueOnce([LOCKED]);
     await expect(
       service.update(MANAGER, id(10), { managerId: MANAGER.id }),
     ).rejects.toThrow(ConflictException);
@@ -230,6 +329,10 @@ describe('ClientsService rules', () => {
         toManagerId: id(5),
         fromStatus: 'ACTIVE',
         toStatus: 'ON_HOLD',
+        fromContractStartsOn: null,
+        toContractStartsOn: null,
+        fromContractEndsOn: null,
+        toContractEndsOn: null,
         changedById: BOSS.id,
       },
     });
@@ -379,6 +482,37 @@ describe('ClientsService queries and archive', () => {
       expect(result.total).toBe(1);
       expect(result.page).toBe(1);
       expect(result.pageSize).toBe(10);
+    });
+
+    it('sets contractEndsInDays only for a contract ending within 7 India days (T-773)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // 23:00 UTC on 31 Oct is already 1 Nov in India.
+      vi.setSystemTime(new Date('2026-10-31T23:00:00Z'));
+      try {
+        const endsOn = (value: string | null) =>
+          clientFindMany.mockResolvedValueOnce([
+            {
+              ...sampleRow,
+              contractEndsOn: value ? new Date(`${value}T00:00:00.000Z`) : null,
+            },
+          ]);
+        const days = async (value: string | null) => {
+          endsOn(value);
+          const { items } = await service.list(BOSS, {
+            page: 1,
+            pageSize: 10,
+            sort: 'name',
+          });
+          return items[0]?.contractEndsInDays;
+        };
+        expect(await days('2026-11-07')).toBe(6);
+        expect(await days('2026-11-08')).toBe(7);
+        expect(await days('2026-11-09')).toBeNull();
+        expect(await days('2026-10-31')).toBeNull();
+        expect(await days(null)).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('filters by status and managerId when provided', async () => {

@@ -10,6 +10,7 @@ import {
   STAGES,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { contractsEnding } from '../clients/contract-expiry.js';
 import {
   attendancePeopleScope,
   attendanceScope,
@@ -43,8 +44,8 @@ import {
 } from './dto/dashboard.response.js';
 import { periodsAt, type DashboardPeriods } from './periods.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
-type Body = Pick<DashboardResponse, 'tiles' | 'pipeline'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Body = Pick<DashboardResponse, 'tiles' | 'pipeline' | 'contractsEnding'>;
 type Db = Prisma.TransactionClient;
 
 function tile(
@@ -148,7 +149,14 @@ export class DashboardService {
     if (canSeeInvoiceTiles(user.role)) {
       tiles.push(...(await this.invoiceTiles(db, user, periods)));
     }
-    return { tiles, pipeline: await this.pipeline(db, user) };
+    return {
+      tiles,
+      pipeline: await this.pipeline(db, user),
+      // The contract alert (T-773) is for the roles that run clients; the widget hides it at 0.
+      ...(canManage(user.role)
+        ? { contractsEnding: await contractsEnding(db, user, periods.today) }
+        : {}),
+    };
   }
 
   private async recruiter(

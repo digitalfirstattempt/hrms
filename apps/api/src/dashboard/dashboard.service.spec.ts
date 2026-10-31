@@ -27,6 +27,7 @@ function setup() {
     expense: model(),
     payslip: model(),
     task: model(),
+    client: { ...model(), findMany: vi.fn().mockResolvedValue([]) },
     // The invoice sums answer 0 too; `fields` holds the column references the overdue filter compares.
     invoice: {
       aggregate: vi.fn().mockResolvedValue({ _sum: {} }),
@@ -44,7 +45,7 @@ function setup() {
 
 const keysFor = async (role: Role) => {
   const { service } = setup();
-  const body = await service.get({ id: ME, role }, NOW);
+  const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
   return { body, keys: body.tiles.map((t) => t.key) };
 };
 
@@ -56,7 +57,7 @@ describe('DashboardService', () => {
         prisma: { $transaction: ReturnType<typeof vi.fn> };
       }
     ).prisma;
-    await service.get({ id: ME, role: 'BOSS' }, NOW);
+    await service.get({ id: ME, reportsToId: null, role: 'BOSS' }, NOW);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction.mock.calls[0][1]).toEqual({
       isolationLevel: 'RepeatableRead',
@@ -68,7 +69,7 @@ describe('DashboardService', () => {
   it('counts joinings this month by joining date for live submissions at Joined now (T-432, D-095)', async () => {
     for (const role of ['BOSS', 'RECRUITER'] as const) {
       const { service, db } = setup();
-      await service.get({ id: ME, role }, NOW);
+      await service.get({ id: ME, reportsToId: null, role }, NOW);
       const and = db.joining.count.mock.calls[0][0].where.AND;
       expect(and).toContainEqual(JOINED_JOINING);
       expect(and).toContainEqual({
@@ -151,7 +152,10 @@ describe('DashboardService', () => {
 
   it('gives Accounts finance tiles and no pipeline, without reading submissions', async () => {
     const { service, db } = setup();
-    const body = await service.get({ id: ME, role: 'ACCOUNTS' }, NOW);
+    const body = await service.get(
+      { id: ME, reportsToId: null, role: 'ACCOUNTS' },
+      NOW,
+    );
     expect(body.pipeline).toBeUndefined();
     expect(body.tiles.map((t) => t.unit)).toEqual([
       'COUNT',
@@ -177,7 +181,7 @@ describe('DashboardService', () => {
         .mockResolvedValueOnce({
           _sum: { totalPaise: 1_180_000, settledPaise: 180_000 },
         });
-      const body = await service.get({ id: ME, role }, NOW);
+      const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
       expect(body.tiles.find((t) => t.key === 'invoicesOutstanding')).toEqual({
         key: 'invoicesOutstanding',
         label: 'Outstanding invoices',
@@ -195,7 +199,7 @@ describe('DashboardService', () => {
     }
     for (const role of ['MANAGER', 'TL', 'RECRUITER'] as const) {
       const { service, db } = setup();
-      await service.get({ id: ME, role }, NOW);
+      await service.get({ id: ME, reportsToId: null, role }, NOW);
       expect(db.invoice.aggregate).not.toHaveBeenCalled();
     }
   });
@@ -206,7 +210,10 @@ describe('DashboardService', () => {
       _count: { _all: 2 },
       _sum: { amountPaise: 30_000 },
     });
-    const body = await service.get({ id: ME, role: 'ACCOUNTS' }, NOW);
+    const body = await service.get(
+      { id: ME, reportsToId: null, role: 'ACCOUNTS' },
+      NOW,
+    );
     const pending = body.tiles.find((t) => t.key === 'pendingExpensesAmount');
     expect(pending?.value).toBe(30_000);
     expect(
@@ -219,15 +226,65 @@ describe('DashboardService', () => {
     db.submission.groupBy.mockResolvedValue([
       { stage: 'SELECTED', _count: { _all: 3 } },
     ]);
-    const body = await service.get({ id: ME, role: 'TL' }, NOW);
+    const body = await service.get(
+      { id: ME, reportsToId: null, role: 'TL' },
+      NOW,
+    );
     expect(body.pipeline!.find((p) => p.stage === 'SELECTED')?.count).toBe(3);
     expect(body.pipeline!.find((p) => p.stage === 'INTERESTED')?.count).toBe(0);
   });
 
   it('applies the caller scope with AND on submissions', async () => {
     const { service, db } = setup();
-    await service.get({ id: ME, role: 'RECRUITER' }, NOW);
+    await service.get({ id: ME, reportsToId: null, role: 'RECRUITER' }, NOW);
     const where = db.submission.count.mock.calls[0][0].where;
     expect(where.AND).toContainEqual({ ownerId: ME });
+  });
+
+  it('adds the contract alert for the Owner and a Manager only, over their client scope (T-773)', async () => {
+    for (const role of [
+      'BOSS',
+      'MANAGER',
+      'TL',
+      'RECRUITER',
+      'ACCOUNTS',
+    ] as const) {
+      const { service, db } = setup();
+      db.client.count.mockResolvedValue(2);
+      db.client.findMany.mockResolvedValue([
+        {
+          id: ME,
+          code: 3,
+          name: 'Deepa Textiles',
+          contractEndsOn: new Date('2026-10-18T00:00:00.000Z'),
+        },
+      ]);
+      const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
+      if (role === 'BOSS' || role === 'MANAGER') {
+        expect(body.contractsEnding).toEqual({
+          withinDays: 7,
+          total: 2,
+          items: [
+            {
+              id: ME,
+              code: 3,
+              name: 'Deepa Textiles',
+              contractEndsOn: '2026-10-18',
+              daysLeft: 4,
+            },
+          ],
+        });
+        // 14 Oct + 7 days: the window ends on the 21st.
+        expect(
+          db.client.findMany.mock.calls[0][0].where.AND[1].contractEndsOn,
+        ).toEqual({
+          gte: new Date('2026-10-14T00:00:00.000Z'),
+          lte: new Date('2026-10-21T00:00:00.000Z'),
+        });
+      } else {
+        expect(body.contractsEnding).toBeUndefined();
+        expect(db.client.findMany).not.toHaveBeenCalled();
+      }
+    }
   });
 });

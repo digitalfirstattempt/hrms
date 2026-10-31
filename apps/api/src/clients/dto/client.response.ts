@@ -78,6 +78,22 @@ export class ClientResponse {
   @ApiProperty({ type: String, format: 'date', nullable: true })
   closingDate: string | null;
 
+  /** Business date, `YYYY-MM-DD` (T-773). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  contractStartsOn: string | null;
+
+  /** Business date, `YYYY-MM-DD`, never before `contractStartsOn` (T-773). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  contractEndsOn: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set.',
+  })
+  contractEndsInDays: number | null;
+
   @ApiProperty({ type: ClientManager })
   manager: ClientManager;
 
