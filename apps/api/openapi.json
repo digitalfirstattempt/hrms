@@ -6637,6 +6637,27 @@
         ]
       }
     },
+    "/dashboard/activity": {
+      "get": {
+        "operationId": "ActivityController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityFeedResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Activity"
+        ]
+      }
+    },
     "/dashboard/revenue": {
       "get": {
         "operationId": "RevenueController_get",
@@ -18867,6 +18888,96 @@
           "periods",
           "tiles",
           "alerts"
+        ]
+      },
+      "ActivityEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STAGE_MOVED",
+              "SUBMISSION_CREATED",
+              "CANDIDATE_ADDED",
+              "INTERVIEW_SCHEDULED",
+              "JOINING_SCHEDULED",
+              "OFFER_LETTER_PREPARED"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "candidateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateName": {
+            "type": "string"
+          },
+          "requirementTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
+          "toStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "at",
+          "actorName",
+          "candidateId",
+          "candidateName",
+          "requirementTitle",
+          "fromStage",
+          "toStage"
+        ]
+      },
+      "ActivityFeedResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEvent"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "RevenueMonth": {

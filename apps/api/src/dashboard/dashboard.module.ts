@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
+import { ActivityController } from './activity.controller.js';
+import { ActivityService } from './activity.service.js';
 import { DashboardController } from './dashboard.controller.js';
 import { DashboardService } from './dashboard.service.js';
 import { RevenueController } from './revenue.controller.js';
@@ -12,9 +14,15 @@ import { TeamPerformersService } from './team-performers.service.js';
   imports: [AppSettingsModule],
   controllers: [
     DashboardController,
+    ActivityController,
     RevenueController,
     TeamPerformersController,
   ],
-  providers: [DashboardService, RevenueService, TeamPerformersService],
+  providers: [
+    DashboardService,
+    ActivityService,
+    RevenueService,
+    TeamPerformersService,
+  ],
 })
 export class DashboardModule {}

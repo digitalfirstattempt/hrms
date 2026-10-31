@@ -1828,6 +1828,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ActivityController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/revenue": {
         parameters: {
             query?: never;
@@ -5166,6 +5182,25 @@ export interface components {
             interviewOutcomes?: components["schemas"]["InterviewOutcomeCount"][];
             alerts: components["schemas"]["DashboardAlert"][];
             contractsEnding?: components["schemas"]["ContractsEnding"];
+        };
+        ActivityEvent: {
+            id: string;
+            /** @enum {string} */
+            kind: "STAGE_MOVED" | "SUBMISSION_CREATED" | "CANDIDATE_ADDED" | "INTERVIEW_SCHEDULED" | "JOINING_SCHEDULED" | "OFFER_LETTER_PREPARED";
+            /** Format: date-time */
+            at: string;
+            actorName: string;
+            /** Format: uuid */
+            candidateId: string;
+            candidateName: string;
+            requirementTitle: string | null;
+            /** @enum {string|null} */
+            fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            /** @enum {string|null} */
+            toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+        };
+        ActivityFeedResponse: {
+            items: components["schemas"]["ActivityEvent"][];
         };
         RevenueMonth: {
             month: string;
@@ -11625,6 +11660,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+        };
+    };
+    ActivityController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityFeedResponse"];
                 };
             };
         };
