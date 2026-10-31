@@ -66,9 +66,11 @@ describe('GSTIN state codes', () => {
 });
 
 describe('defaultDueDate', () => {
-  it('is 30 days after the invoice date, across a month end', () => {
-    expect(defaultDueDate('2026-10-13')).toBe('2026-11-12');
-    expect(defaultDueDate('2026-12-15')).toBe('2027-01-14');
+  it('is the given days after the invoice date, across a month end', () => {
+    expect(defaultDueDate('2026-10-13', 30)).toBe('2026-11-12');
+    expect(defaultDueDate('2026-12-15', 30)).toBe('2027-01-14');
+    expect(defaultDueDate('2026-10-13', 45)).toBe('2026-11-27');
+    expect(defaultDueDate('2026-10-13', 1)).toBe('2026-10-14');
   });
 });
 

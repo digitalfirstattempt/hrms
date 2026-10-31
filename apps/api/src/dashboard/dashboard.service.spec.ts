@@ -1,7 +1,15 @@
-import type { Role } from '@fa/shared';
+import { APP_SETTINGS, type AppSettingKey, type Role } from '@fa/shared';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DashboardService } from './dashboard.service.js';
+
+/** Settings at their registry defaults, like an Owner who changed nothing. */
+const settings = {
+  get: vi.fn((key: AppSettingKey) =>
+    Promise.resolve(APP_SETTINGS[key].default),
+  ),
+} as unknown as AppSettingsService;
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const NOW = new Date('2026-10-14T10:00:00Z'); // Wednesday, 15:30 in India
@@ -43,7 +51,7 @@ function setup() {
   };
   return {
     db,
-    service: new DashboardService(prisma as unknown as PrismaService),
+    service: new DashboardService(prisma as unknown as PrismaService, settings),
   };
 }
 

@@ -10,17 +10,15 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import type { ContractsEnding } from './dto/contracts-ending.response.js';
 
-/**
- * A contract ending today or within this many days raises the alert (T-773, D-113): the "Contract
- * ends in N days" chip on the clients list and the dashboard tile. A client that is closed or
- * archived has nothing left to renew, so it never raises it.
- */
-export const CONTRACT_ALERT_DAYS = 7;
-
 /** The most clients the dashboard alert lists; the clients list has the rest. */
 const ALERT_LISTED = 5;
 
-/** Whole India days until the contract ends while the alert applies (0 to `CONTRACT_ALERT_DAYS`), else `null`. */
+/**
+ * Whole India days until the contract ends while the alert applies, else `null`. A contract ending
+ * today or within `alertDays` (the Owner's setting `clients.contractAlertDays`, T-791) raises the
+ * alert (T-773, D-113): the "Contract ends in N days" chip and the dashboard tile. A client that is
+ * closed or archived has nothing left to renew, so it never raises it.
+ */
 export function contractEndsInDays(
   client: {
     status: ClientStatus;
@@ -28,21 +26,25 @@ export function contractEndsInDays(
     contractEndsOn: Date | null;
   },
   today: string,
+  alertDays: number,
 ): number | null {
   if (!client.contractEndsOn || client.archivedAt || client.status === 'CLOSED')
     return null;
   const days = daysBetween(today, fromDbDate(client.contractEndsOn));
-  return days >= 0 && days <= CONTRACT_ALERT_DAYS ? days : null;
+  return days >= 0 && days <= alertDays ? days : null;
 }
 
 /** The same rule as `contractEndsInDays`, as a Prisma filter. */
-function contractAlertWhere(today: string): Prisma.ClientWhereInput {
+function contractAlertWhere(
+  today: string,
+  alertDays: number,
+): Prisma.ClientWhereInput {
   return {
     archivedAt: null,
     status: { not: 'CLOSED' },
     contractEndsOn: {
       gte: toDbDate(today),
-      lte: toDbDate(addDays(today, CONTRACT_ALERT_DAYS)),
+      lte: toDbDate(addDays(today, alertDays)),
     },
   };
 }
@@ -52,9 +54,10 @@ export async function contractsEnding(
   db: Prisma.TransactionClient,
   caller: Pick<SessionUser, 'id' | 'role' | 'reportsToId'>,
   today: string,
+  alertDays: number,
 ): Promise<ContractsEnding> {
   const where: Prisma.ClientWhereInput = {
-    AND: [clientScope(caller), contractAlertWhere(today)],
+    AND: [clientScope(caller), contractAlertWhere(today, alertDays)],
   };
   const rows = await db.client.findMany({
     where,
@@ -64,7 +67,7 @@ export async function contractsEnding(
   });
   const total = await db.client.count({ where });
   return {
-    withinDays: CONTRACT_ALERT_DAYS,
+    withinDays: alertDays,
     total,
     // The filter keeps only clients with an end date; `flatMap` narrows the type.
     items: rows.flatMap(({ contractEndsOn, ...row }) => {

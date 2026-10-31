@@ -21517,13 +21517,17 @@
           },
           "pageSize": {
             "type": "number"
+          },
+          "defaultDueDays": {
+            "type": "number"
           }
         },
         "required": [
           "items",
           "total",
           "page",
-          "pageSize"
+          "pageSize",
+          "defaultDueDays"
         ]
       },
       "InvoiceStatutoryResponse": {

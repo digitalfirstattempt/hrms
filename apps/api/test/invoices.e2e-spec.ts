@@ -616,6 +616,68 @@ describe('Invoices (e2e)', () => {
       });
     });
 
+    it("an empty due date follows the Owner's default due days, and a raised invoice keeps its own (T-791)", async () => {
+      const KEY = 'invoices.defaultDueDays';
+      const setDays = (cookie: string, value: number) =>
+        http()
+          .put(`/api/v1/settings/app/${KEY}`)
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send({ value });
+      const billableDays = async () =>
+        (
+          await get(
+            cookies.accounts,
+            '/invoices/billable-joinings?pageSize=1',
+          ).expect(200)
+        ).body.defaultDueDays as number;
+      const client = await makeClient();
+      try {
+        expect(await billableDays()).toBe(30);
+        const first = await raised(client.id, [
+          (await placement(client)).joiningId,
+        ]);
+        expect(first.dueDate).toBe(addDays(TODAY, 30));
+
+        // Only the Owner writes it, within 1 to 180.
+        await setDays(cookies.accounts, 45).expect(403);
+        await setDays(cookies.boss, 0).expect(400);
+        await setDays(cookies.boss, 181).expect(400);
+        await setDays(cookies.boss, 45).expect(200);
+
+        // Accounts raise and read it without being able to open the settings list.
+        expect(await billableDays()).toBe(45);
+        const second = await raised(client.id, [
+          (await placement(client)).joiningId,
+        ]);
+        expect(second.dueDate).toBe(addDays(TODAY, 45));
+        // A due date typed on the form still wins.
+        const typed = await raised(
+          client.id,
+          [(await placement(client)).joiningId],
+          { dueDate: addDays(TODAY, 5) },
+        );
+        expect(typed.dueDate).toBe(addDays(TODAY, 5));
+        // The invoice raised before the change keeps the due date it was raised with.
+        const again = await get(
+          cookies.accounts,
+          `/invoices/${first.id}`,
+        ).expect(200);
+        expect(again.body.dueDate).toBe(addDays(TODAY, 30));
+        expect(
+          await prisma.appSettingChange.findMany({
+            where: { settingKey: KEY },
+            select: { fromValue: true, toValue: true, changedById: true },
+          }),
+        ).toEqual([{ fromValue: 30, toValue: 45, changedById: boss.id }]);
+      } finally {
+        await prisma.appSetting.deleteMany({ where: { key: KEY } });
+        await prisma.appSettingChange.deleteMany({
+          where: { settingKey: KEY, changedById: boss.id },
+        });
+      }
+    });
+
     it('uses the dates it is given and keeps the due date after the invoice date', async () => {
       const client = await makeClient();
       const p = await placement(client);

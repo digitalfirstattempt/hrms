@@ -5865,6 +5865,7 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+            defaultDueDays: number;
         };
         InvoiceStatutoryResponse: {
             companyName: string | null;

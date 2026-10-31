@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { GST_RATE_PERCENT, MAX_INVOICE_PAISE } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   billableJoiningScope,
@@ -373,7 +374,10 @@ type RaiseLine = {
 
 @Injectable()
 export class InvoicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
 
   /** Cash received and TDS withheld over an invoice's live payments. */
   private async paymentTotals(invoiceId: string): Promise<PaymentTotals> {
@@ -529,6 +533,7 @@ export class InvoicesService {
       total: page.total,
       page: query.page,
       pageSize: query.pageSize,
+      defaultDueDays: await this.settings.get('invoices.defaultDueDays'),
     };
   }
 
@@ -737,7 +742,12 @@ export class InvoicesService {
     if (invoiceDate > today) {
       throw new BadRequestException("The invoice date can't be in the future.");
     }
-    const dueDate = dto.dueDate ?? defaultDueDate(invoiceDate);
+    const dueDate =
+      dto.dueDate ??
+      defaultDueDate(
+        invoiceDate,
+        await this.settings.get('invoices.defaultDueDays'),
+      );
     if (dueDate < invoiceDate) {
       throw new BadRequestException(
         "The due date can't be before the invoice date.",

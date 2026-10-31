@@ -19,9 +19,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { percentOf } from '../reports/report-metrics.js';
 import type { RevenueChartResponse } from './dto/revenue.response.js';
 
-/** How many India months the chart covers, this month included. */
-export const REVENUE_CHART_MONTHS = 6;
-
 /** The first day of each of the last `count` months up to the one holding `today`, oldest first. */
 export function monthStarts(today: string, count: number): string[] {
   const starts = [monthStartOf(today)];
@@ -36,7 +33,8 @@ export function monthStarts(today: string, count: number): string[] {
  * Invoiced (D-063): issued invoices dated in the month (`issuedBetween`) summed with `totalsArgs` /
  * `totalsOf` under `invoiceScope`, so a month here equals that report for the same caller and the
  * same first-to-last-day window, and a Manager counts only their own clients' invoices. The target
- * is the Owner's setting `revenue.monthlyTargetRupees`; it is the company's, so a Manager gets none.
+ * is the Owner's setting `revenue.monthlyTargetRupees`, and how many months it covers (this one
+ * included) is `dashboard.revenueChartMonths`; it is the company's, so a Manager gets none.
  */
 @Injectable()
 export class RevenueService {
@@ -52,7 +50,10 @@ export class RevenueService {
     if (!canManage(user.role)) {
       throw new ForbiddenException('You do not have permission to do this.');
     }
-    const starts = monthStarts(indiaDay(now), REVENUE_CHART_MONTHS);
+    const starts = monthStarts(
+      indiaDay(now),
+      await this.settings.get('dashboard.revenueChartMonths'),
+    );
     const sums = await this.prisma.$transaction(
       starts.map((start) =>
         this.prisma.invoice.aggregate(

@@ -34,6 +34,7 @@ describe('Dashboard revenue chart (e2e, T-780)', () => {
   const run = randomUUID().slice(0, 8);
   const clientIds: string[] = [];
   const TARGET_KEY = 'revenue.monthlyTargetRupees';
+  const MONTHS_KEY = 'dashboard.revenueChartMonths';
 
   const today = indiaDay(new Date());
   const starts = monthStarts(today, 6);
@@ -110,19 +111,27 @@ describe('Dashboard revenue chart (e2e, T-780)', () => {
     });
   }
 
-  async function setTarget(rupees: number) {
-    await request(app.getHttpServer())
-      .put(`/api/v1/settings/app/${TARGET_KEY}`)
+  async function setSetting(key: string, value: number, status = 200) {
+    return request(app.getHttpServer())
+      .put(`/api/v1/settings/app/${key}`)
       .set('Cookie', await sessionFor(boss))
       .set('X-Requested-With', 'e2e')
-      .send({ value: rupees })
-      .expect(200);
+      .send({ value })
+      .expect(status);
   }
+  const setTarget = (rupees: number) => setSetting(TARGET_KEY, rupees);
+  const resetSettings = async () => {
+    const keys = [TARGET_KEY, MONTHS_KEY];
+    await prisma.appSetting.deleteMany({ where: { key: { in: keys } } });
+    await prisma.appSettingChange.deleteMany({
+      where: { settingKey: { in: keys }, changedById: { in: userIds } },
+    });
+  };
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
     // No spec but this one writes the key; start from the default whatever an earlier run left.
-    await prisma.appSetting.deleteMany({ where: { key: TARGET_KEY } });
+    await resetSettings();
     boss = await person('BOSS', 'boss');
     manager = await person('MANAGER', 'manager', boss.id);
     otherManager = await person('MANAGER', 'other', boss.id);
@@ -143,10 +152,7 @@ describe('Dashboard revenue chart (e2e, T-780)', () => {
   });
 
   afterAll(async () => {
-    await prisma.appSetting.deleteMany({ where: { key: TARGET_KEY } });
-    await prisma.appSettingChange.deleteMany({
-      where: { settingKey: TARGET_KEY, changedById: { in: userIds } },
-    });
+    await resetSettings();
     await prisma.invoice.deleteMany({ where: { clientId: { in: clientIds } } });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
@@ -230,6 +236,47 @@ describe('Dashboard revenue chart (e2e, T-780)', () => {
     const cleared = await chart(boss);
     expect(cleared.targetPaise).toBeNull();
     expect(cleared.progressPercent).toBeNull();
+  });
+
+  it("covers the number of months the Owner's setting says, this month last (T-791)", async () => {
+    try {
+      await setSetting(MONTHS_KEY, 2, 400);
+      await setSetting(MONTHS_KEY, 13, 400);
+      await setSetting(MONTHS_KEY, 3);
+      const three = await chart(manager);
+      expect(three.months.map((m) => m.month)).toEqual(
+        starts.slice(3).map((s) => s.slice(0, 7)),
+      );
+      expect(three.months.map((m) => m.revenuePaise)).toEqual([
+        1_000_000, 2_360_000, 1_770_000,
+      ]);
+      // Revenue and the change come from the same months as before.
+      expect(three.changePercent).toBe(-25);
+
+      await setSetting(MONTHS_KEY, 12);
+      const twelve = await chart(manager);
+      expect(twelve.months).toHaveLength(12);
+      expect(twelve.months.map((m) => m.month)).toEqual(
+        monthStarts(today, 12).map((s) => s.slice(0, 7)),
+      );
+      expect(twelve.months.slice(6).map((m) => m.revenuePaise)).toEqual([
+        0, 0, 0, 1_000_000, 2_360_000, 1_770_000,
+      ]);
+
+      // The change is one audit row per edit, from the default 6.
+      const rows = await prisma.appSettingChange.findMany({
+        where: { settingKey: MONTHS_KEY, changedById: boss.id },
+        orderBy: { createdAt: 'asc' },
+        select: { fromValue: true, toValue: true },
+      });
+      expect(rows).toEqual([
+        { fromValue: 6, toValue: 3 },
+        { fromValue: 3, toValue: 12 },
+      ]);
+    } finally {
+      await prisma.appSetting.deleteMany({ where: { key: MONTHS_KEY } });
+    }
+    expect((await chart(manager)).months).toHaveLength(6);
   });
 
   it('never gives a Manager the company target', async () => {

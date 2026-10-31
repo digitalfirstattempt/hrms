@@ -36,7 +36,7 @@ describe('Clients (e2e)', () => {
 
   async function send(
     user: TestUser,
-    method: 'post' | 'patch',
+    method: 'post' | 'patch' | 'put',
     path: string,
     body?: object,
   ): Promise<Pending> {
@@ -1154,8 +1154,67 @@ describe('Clients (e2e)', () => {
       );
       expect(archivedRead.body.contractEndsInDays).toBeNull();
     });
-  });
 
+    it("the Owner's contract alert days move the chip and the dashboard alert, one audit row per change (T-791)", async () => {
+      const { manager, boss } = await org();
+      const KEY = 'clients.contractAlertDays';
+      const tag = randomUUID().slice(0, 8);
+      const created = await send(manager, 'post', '/clients', {
+        name: `Deepa Alert ${tag}`,
+        contractEndsOn: inDays(20),
+      }).then((r) => r.expect(201));
+      const set = (user: typeof boss, value: number) =>
+        send(user, 'put', `/settings/app/${KEY}`, { value });
+      const days = async () =>
+        (
+          await get(manager, `/clients/${created.body.id}`).then((r) =>
+            r.expect(200),
+          )
+        ).body.contractEndsInDays as number | null;
+      const withinDays = async () =>
+        (await get(manager, '/dashboard').then((r) => r.expect(200))).body
+          .contractsEnding.withinDays as number;
+      try {
+        expect(created.body.contractEndsInDays).toBeNull();
+        // Only the Owner writes it, and a value outside 1 to 90 is refused.
+        await set(manager, 30).then((r) => r.expect(403));
+        await set(boss, 0).then((r) => r.expect(400));
+        await set(boss, 91).then((r) => r.expect(400));
+        expect(
+          await prisma.appSettingChange.count({ where: { settingKey: KEY } }),
+        ).toBe(0);
+
+        await set(boss, 30).then((r) => r.expect(200));
+        expect(await days()).toBe(20);
+        expect(await withinDays()).toBe(30);
+        const list = await get(manager, `/clients?pageSize=100&q=${tag}`).then(
+          (r) => r.expect(200),
+        );
+        expect(list.body.items[0].contractEndsInDays).toBe(20);
+
+        await set(boss, 5).then((r) => r.expect(200));
+        expect(await days()).toBeNull();
+        expect(await withinDays()).toBe(5);
+        expect(
+          await prisma.appSettingChange.findMany({
+            where: { settingKey: KEY },
+            orderBy: { createdAt: 'asc' },
+            select: { fromValue: true, toValue: true, changedById: true },
+          }),
+        ).toEqual([
+          { fromValue: 7, toValue: 30, changedById: boss.id },
+          { fromValue: 30, toValue: 5, changedById: boss.id },
+        ]);
+      } finally {
+        await prisma.appSetting.deleteMany({ where: { key: KEY } });
+        await prisma.appSettingChange.deleteMany({
+          where: { settingKey: KEY, changedById: boss.id },
+        });
+      }
+      expect(await days()).toBeNull();
+      expect(await withinDays()).toBe(7);
+    });
+  });
   describe('/clients/:clientId/contacts', () => {
     it('keeps one primary contact and shows it on the client', async () => {
       const { manager, accounts } = await org();

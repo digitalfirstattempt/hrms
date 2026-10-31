@@ -10,6 +10,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ROLE_LABEL } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { indiaDay, monthStartOf } from '../common/date-only.js';
 import { frames } from '../common/prisma-exception.filter.js';
@@ -78,6 +79,7 @@ export class AssistantService {
     @Inject(ASSISTANT_MODEL) private readonly model: AssistantModel,
     private readonly tools: AssistantTools,
     private readonly throttle: AssistantThrottle,
+    private readonly settings: AppSettingsService,
   ) {}
 
   status(): { enabled: boolean } {
@@ -86,7 +88,7 @@ export class AssistantService {
 
   /**
    * Answers one question. `signal` ends it early (the browser went away); the question's own
-   * deadline ends it too. Everything that can refuse it runs before the first `await`.
+   * deadline ends it too. Everything that can refuse it runs before the first model call.
    */
   async ask(
     user: Caller,
@@ -101,7 +103,10 @@ export class AssistantService {
         'A conversation starts and ends with a question from you.',
       );
     }
-    const free = this.throttle.reserve(user.id);
+    const free = this.throttle.reserve(
+      user.id,
+      await this.settings.get('assistant.questionsPer10Min'),
+    );
     try {
       return await this.converse(
         user,

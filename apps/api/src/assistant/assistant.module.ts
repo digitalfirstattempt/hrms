@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { ReportsModule } from '../reports/reports.module.js';
 import { assistantModelProvider } from './assistant-model.js';
 import { AssistantController } from './assistant.controller.js';
@@ -9,7 +10,7 @@ import { Clock } from '../auth/login-throttle.js';
 
 /** The AI assistant (T-603, D-094): read-only lookups over other modules' data, run as the caller. */
 @Module({
-  imports: [ReportsModule],
+  imports: [AppSettingsModule, ReportsModule],
   controllers: [AssistantController],
   providers: [
     assistantModelProvider,
