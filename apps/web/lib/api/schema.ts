@@ -3140,6 +3140,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/report-builder/{dataset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportBuilderController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/report-builder/{dataset}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportBuilderController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/leaderboard": {
         parameters: {
             query?: never;
@@ -6616,6 +6648,22 @@ export interface components {
             page: number;
             pageSize: number;
             totals: ((string | number) | null)[];
+        };
+        BuilderResponse: {
+            /** @enum {string} */
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            title: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: date-time */
+            generatedAt: string;
+            columns: components["schemas"]["ReportColumn"][];
+            items: components["schemas"]["ReportRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         PerformancePerson: {
             /** Format: uuid */
@@ -15400,6 +15448,115 @@ export interface operations {
                 content?: never;
             };
             /** @description There is no such report. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportBuilderController_preview: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description Column keys, in the order shown. Repeat the key. */
+                columns: string[];
+                from?: string;
+                to?: string;
+                /** @description The dataset’s stage (submissions) or standing (invoices). Checked against its list in the service. */
+                filter?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Which dataset. */
+                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderResponse"];
+                };
+            };
+            /** @description A column, date or filter is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot use the builder. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such dataset. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportBuilderController_export: {
+        parameters: {
+            query: {
+                /** @description Search text. */
+                q?: string;
+                /** @description Column keys, in the order shown. Repeat the key. */
+                columns: string[];
+                from?: string;
+                to?: string;
+                /** @description The dataset’s stage (submissions) or standing (invoices). Checked against its list in the service. */
+                filter?: string;
+                format: "XLSX" | "PDF";
+            };
+            header?: never;
+            path: {
+                /** @description Which dataset. */
+                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every matching row as an Excel or PDF attachment; its row count equals the preview total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "application/pdf": string;
+                };
+            };
+            /** @description A column, date or filter is not valid, or the report has too many rows to download. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot use the builder. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such dataset. */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -1,4 +1,4 @@
-import type { ReportColumnFormat } from "@fa/shared";
+import { BUILDER_EXPORT_EXTENSION, type BuilderExportFormat, type ReportColumnFormat } from "@fa/shared";
 import { formatPaiseFixed } from "@/lib/money";
 
 /** One report cell: text, a number, or `null` when there is nothing to show (a rate over zero rows). */
@@ -23,4 +23,9 @@ export function formatCell(format: ReportColumnFormat, cell: Cell) {
 /** Name of the downloaded file: the report and the window it covers, as the API names it. */
 export function exportFileName(title: string, from: string, to: string) {
   return `${title.toLowerCase().replaceAll(" ", "-")}-${from}-to-${to}.csv`;
+}
+
+/** Name of a downloaded custom report: the dataset and the window it covers, as the API names it. */
+export function builderFileName(title: string, from: string, to: string, format: BuilderExportFormat) {
+  return `${title.toLowerCase()}-${from}-to-${to}.${BUILDER_EXPORT_EXTENSION[format]}`;
 }

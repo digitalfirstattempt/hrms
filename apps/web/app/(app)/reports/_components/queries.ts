@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { RECRUITER_COMPARE_MIN, type ReportKind } from "@fa/shared";
+import { RECRUITER_COMPARE_MIN, type BuilderDataset, type ReportKind } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -46,5 +46,26 @@ export function useComparableRecruiters(params: { q?: string; page: number; page
     queryKey: ["reports", "compare", "people", params],
     queryFn: () => unwrap(api.GET("/reports/compare/people", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+export type Builder = components["schemas"]["BuilderResponse"];
+export type BuilderParams = NonNullable<operations["ReportBuilderController_preview"]["parameters"]["query"]>;
+export type BuilderDownloadParams = NonNullable<operations["ReportBuilderController_export"]["parameters"]["query"]>;
+
+/** One page of the custom report (`GET /report-builder/:dataset`): the chosen columns, and the total the download will hold. */
+export function useBuilder(dataset: BuilderDataset, params: BuilderParams) {
+  return useQuery({
+    queryKey: ["reports", "builder", dataset, params],
+    queryFn: () => unwrap(api.GET("/report-builder/{dataset}", { params: { path: { dataset }, query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The custom report as an Excel or PDF file (`GET /report-builder/:dataset/export`): every matching row, not the page on screen. */
+export function useBuilderDownload() {
+  return useMutation({
+    mutationFn: ({ dataset, params }: { dataset: BuilderDataset; params: BuilderDownloadParams }) =>
+      unwrap(api.GET("/report-builder/{dataset}/export", { params: { path: { dataset }, query: params }, parseAs: "blob" })),
   });
 }
