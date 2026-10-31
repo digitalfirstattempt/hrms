@@ -245,6 +245,11 @@ model User {
   performanceTargetsSet                 PerformanceTarget[]                   @relation("PerformanceTargetSetBy")
   rewardsReceived                       PerformanceReward[]                   @relation("PerformanceRewardRecipient")
   rewardsGranted                        PerformanceReward[]                   @relation("PerformanceRewardGrantedBy")
+  assetsCreated                         Asset[]                               @relation("AssetCreatedBy")
+  assetsArchived                        Asset[]                               @relation("AssetArchivedBy")
+  assetAssignments                      AssetAssignment[]                     @relation("AssetAssignmentHolder")
+  assetsAssigned                        AssetAssignment[]                     @relation("AssetAssignmentAssignedBy")
+  assetsTakenBack                       AssetAssignment[]                     @relation("AssetAssignmentReturnedBy")
 
   @@index([reportsToId])
   @@index([role])
@@ -334,6 +339,70 @@ model EmployeeDocument {
   @@map("employee_documents")
 }
 
+enum AssetType {
+  LAPTOP
+  DESKTOP
+  MONITOR
+  MOBILE
+  SIM_CARD
+  HEADSET
+  ACCESS_CARD
+  OTHER
+}
+
+/// A piece of company property (T-774, F-053, D-102): a laptop, a phone, a SIM. Agency-wide, no owner column. `tag` is the
+/// asset's own label, upper-case, unique among live assets (archived ones free their tag). Archived, never deleted.
+model Asset {
+  id           String    @id @default(uuid())
+  type         AssetType
+  tag          String
+  serial       String?
+  notes        String?
+  createdById  String
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  createdBy   User              @relation("AssetCreatedBy", fields: [createdById], references: [id])
+  archivedBy  User?             @relation("AssetArchivedBy", fields: [archivedById], references: [id])
+  assignments AssetAssignment[]
+
+  @@unique([tag], where: raw("\"archivedAt\" IS NULL"))
+  @@index([createdById])
+  @@index([archivedById])
+  @@index([type, archivedAt])
+  @@map("assets")
+}
+
+/// One stretch of a person holding an asset (T-774, D-102). It is its own log: `createdAt` and `assignedById` say who gave it
+/// out and when, `returnedAt` and `returnedById` who took it back and when; `fromDate` and `returnedOn` are the business days.
+/// Never updated except to return it, never deleted. At most one row per asset has `returnedOn` null (partial unique index).
+model AssetAssignment {
+  id           String    @id @default(uuid())
+  assetId      String
+  userId       String
+  fromDate     DateTime  @db.Date
+  returnedOn   DateTime? @db.Date
+  assignedById String
+  returnedById String?
+  returnedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  asset      Asset @relation(fields: [assetId], references: [id])
+  user       User  @relation("AssetAssignmentHolder", fields: [userId], references: [id])
+  assignedBy User  @relation("AssetAssignmentAssignedBy", fields: [assignedById], references: [id])
+  returnedBy User? @relation("AssetAssignmentReturnedBy", fields: [returnedById], references: [id])
+
+  @@unique([assetId], where: raw("\"returnedOn\" IS NULL"))
+  @@index([userId, returnedOn, fromDate])
+  @@index([assetId, fromDate])
+  @@index([assignedById])
+  @@index([returnedById])
+  @@map("asset_assignments")
+}
+
 /// An employee's Aadhaar, PAN and bank details (T-407, D-096), one row per person. The three `*Cipher` columns hold
 /// `keyId.iv.tag.ciphertext` (AES-256-GCM, base64) written and read only by `EmployeeIdentityService`; the plain
 /// columns are not secret. Every column but `userId` may be null: Aadhaar in particular is optional. No search or
@@ -396,41 +465,41 @@ model EmployeeIdentityEvent {
 
 /// A company First Attempt hires for, under an agreement.
 model Client {
-  id             String         @id @default(uuid())
+  id               String         @id @default(uuid())
   /// Human code, shown as CLI-0001.
-  code           Int            @unique @default(autoincrement())
-  name           String
-  status         ClientStatus   @default(ACTIVE)
+  code             Int            @unique @default(autoincrement())
+  name             String
+  status           ClientStatus   @default(ACTIVE)
   /// Free text, e.g. BFSI, BPO.
-  industry       String?
+  industry         String?
   /// GST number as given (15 characters). The API DTO checks the format (T-202).
-  gstin          String?
+  gstin            String?
   /// Billing address. `city` is the location shown in the client list.
-  address        String?
-  city           String?
+  address          String?
+  city             String?
   /// Decides intra-state (CGST + SGST) or inter-state (IGST) GST on invoices.
-  state          String?
+  state            String?
   /// Lock-in: days after joining before a placement is billable. Maturity date = joining date + billingDays.
-  billingDays    Int?
+  billingDays      Int?
   /// When the fee is earned (D-012). The amount is feePaise.
-  feeModel       ClientFeeModel @default(PER_JOINING)
+  feeModel         ClientFeeModel @default(PER_JOINING)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
-  feePaise       Int?
+  feePaise         Int?
   /// Joinings the client expects under the agreement, shown as joined / target.
-  targetJoinings Int?
+  targetJoinings   Int?
   /// Optional end date of the agreement.
-  closingDate    DateTime?      @db.Date
+  closingDate      DateTime?      @db.Date
   /// The agreement's dates (T-773, D-113). The end is never before the start (CHECK) and drives the "Contract ends in N days" alert.
-  contractStartsOn DateTime?    @db.Date
-  contractEndsOn   DateTime?    @db.Date
+  contractStartsOn DateTime?      @db.Date
+  contractEndsOn   DateTime?      @db.Date
   /// The Manager who runs this client. Manager data scope filters on it.
-  managerId      String
-  createdById    String
-  archivedAt     DateTime?
+  managerId        String
+  createdById      String
+  archivedAt       DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
-  archivedById   String?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  archivedById     String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   manager      User            @relation("ClientManager", fields: [managerId], references: [id])
   createdBy    User            @relation("ClientCreatedBy", fields: [createdById], references: [id])
@@ -449,22 +518,22 @@ model Client {
 
 /// Audit log: one row per change of a client's manager or status, and the first row when it is created (T-208, D-062).
 model ClientChange {
-  id            String        @id @default(uuid())
-  clientId      String
+  id                   String        @id @default(uuid())
+  clientId             String
   /// Null on the first row, when the client is created.
-  fromManagerId String?
-  toManagerId   String
+  fromManagerId        String?
+  toManagerId          String
   /// Null on the first row, when the client is created.
-  fromStatus    ClientStatus?
-  toStatus      ClientStatus
+  fromStatus           ClientStatus?
+  toStatus             ClientStatus
   /// The contract dates before and after (T-773, D-113). Null means no date; on rows older than T-773 all four are null.
-  fromContractStartsOn DateTime? @db.Date
-  toContractStartsOn   DateTime? @db.Date
-  fromContractEndsOn   DateTime? @db.Date
-  toContractEndsOn     DateTime? @db.Date
-  changedById   String
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  fromContractStartsOn DateTime?     @db.Date
+  toContractStartsOn   DateTime?     @db.Date
+  fromContractEndsOn   DateTime?     @db.Date
+  toContractEndsOn     DateTime?     @db.Date
+  changedById          String
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   client      Client @relation(fields: [clientId], references: [id])
   fromManager User?  @relation("ClientChangeFromManager", fields: [fromManagerId], references: [id])

@@ -1,9 +1,11 @@
 "use client";
 
-import { EMPLOYEE_TYPE_LABEL, canReadEmployeeDocuments, canReadEmployeeIdentity } from "@fa/shared";
+import { EMPLOYEE_TYPE_LABEL, canManageAssets, canReadEmployeeDocuments, canReadEmployeeIdentity } from "@fa/shared";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { EmployeeAssets } from "./employee-assets";
 import { EmployeeDocuments } from "./employee-documents";
 import { EmployeeIdentity } from "./employee-identity";
 import { EmployeeHistory } from "./employee-history";
@@ -13,8 +15,11 @@ import type { Employee } from "./queries";
 /**
  * One employee in a right-hand sheet: the profile fields the directory already shows, their
  * identity and bank details (T-407, D-096) and documents (T-408, D-056) for the roles that may read them, and their role, line and archive
- * history for the people who may edit them (`canSeeHistory`, T-450, D-060). The checks only hide
- * the sections; the API answers 403 or 404 to anyone else.
+ * history for the people who may edit them (`canSeeHistory`, T-450, D-060). Where the caller may
+ * read the person's company assets (T-774, D-102: their own, or the Owner and a Manager for the people
+ * they may edit) the sheet has an Assets tab; assign and take back follow `canSeeHistory` too, and
+ * an archived person only gets Take back. The checks only hide the sections; the API answers 403 or
+ * 404 to anyone else.
  */
 export function EmployeeDetailSheet({
   employee,
@@ -36,6 +41,23 @@ export function EmployeeDetailSheet({
         ["Joined", employee.joiningDate ? formatBusinessDate(employee.joiningDate) : null],
       ]
     : [];
+  const mayManageAssets = canManageAssets(me.role) && canSeeHistory;
+  const assetsShown = employee !== null && (employee.id === me.id || mayManageAssets);
+  const profile = employee && (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+        {fields.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
+          </div>
+        ))}
+      </dl>
+      {canReadEmployeeIdentity(me, employee.id) && <EmployeeIdentity key={`identity-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />}
+      {canReadEmployeeDocuments(me, employee.id) && <EmployeeDocuments key={employee.id} employeeId={employee.id} employeeName={employee.name} />}
+      {canSeeHistory && <EmployeeHistory key={`history-${employee.id}`} employeeId={employee.id} />}
+    </div>
+  );
   return (
     <Sheet open={employee !== null} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
@@ -44,18 +66,23 @@ export function EmployeeDetailSheet({
           <SheetDescription className="flex items-center gap-2">{employee ? <RoleBadge role={employee.role} /> : "Employee details."}</SheetDescription>
         </SheetHeader>
         {employee && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-              {fields.map(([label, value]) => (
-                <div key={label} className="contents">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-                </div>
-              ))}
-            </dl>
-            {canReadEmployeeIdentity(me, employee.id) && <EmployeeIdentity key={`identity-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />}
-            {canReadEmployeeDocuments(me, employee.id) && <EmployeeDocuments key={employee.id} employeeId={employee.id} employeeName={employee.name} />}
-            {canSeeHistory && <EmployeeHistory key={`history-${employee.id}`} employeeId={employee.id} />}
+          <div className="px-4 pb-6">
+            {assetsShown ? (
+              <Tabs key={employee.id} defaultValue="profile">
+                <TabsList>
+                  <TabsTrigger value="profile">Profile</TabsTrigger>
+                  <TabsTrigger value="assets">Assets</TabsTrigger>
+                </TabsList>
+                <TabsContent value="profile" className="pt-2">
+                  {profile}
+                </TabsContent>
+                <TabsContent value="assets" className="pt-2">
+                  <EmployeeAssets employeeId={employee.id} employeeName={employee.name} mayManage={mayManageAssets} mayAssign={mayManageAssets && employee.archivedAt === null} />
+                </TabsContent>
+              </Tabs>
+            ) : (
+              profile
+            )}
           </div>
         )}
       </SheetContent>

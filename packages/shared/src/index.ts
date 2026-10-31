@@ -28,3 +28,4 @@ export * from "./performance.js";
 export * from "./month.js";
 export * from "./app-settings.js";
 export * from "./payroll.js";
+export * from "./assets.js";
