@@ -12,6 +12,7 @@ import {
 } from './helpers.js';
 
 const MINUTE_MS = 60 * 1000;
+const LEAD_KEY = 'interviews.reminderLeadMinutes';
 
 type Item = {
   id: string;
@@ -134,11 +135,27 @@ describe('Interview reminders (e2e)', () => {
     return res.body.id as string;
   }
 
+  const setLead = (cookie: string, value: number) =>
+    http()
+      .put(`/api/v1/settings/app/${LEAD_KEY}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send({ value });
+  const resetLead = async () => {
+    await prisma.appSetting.deleteMany({ where: { key: LEAD_KEY } });
+    await prisma.appSettingChange.deleteMany({
+      where: { settingKey: LEAD_KEY, changedById: { in: userIds } },
+    });
+  };
+
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    // Start from the default whatever an earlier run left.
+    await resetLead();
   });
 
   afterAll(async () => {
+    await resetLead();
     const mine = { candidate: { ownerId: { in: userIds } } };
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
@@ -311,5 +328,42 @@ describe('Interview reminders (e2e)', () => {
     await http()
       .get('/api/v1/notifications?kind=INTERVIEW_REMINDER')
       .expect(401);
+  });
+
+  it("the Owner's lead time setting moves the window, with one audit row per change (T-789)", async () => {
+    const t = await team();
+    const bossCookie = await sessionFor(t.boss);
+    const { submissionId } = await submit(t.recCookie, t.requirement.id);
+    await schedule(t.recCookie, submissionId, 45);
+    expect(await reminders(t.recCookie)).toEqual([]);
+
+    try {
+      // Only the Owner writes it, and a value outside the range is refused.
+      await setLead(t.managerCookie, 60).expect(403);
+      await setLead(bossCookie, 1).expect(400);
+      expect(
+        await prisma.appSettingChange.count({
+          where: { settingKey: LEAD_KEY },
+        }),
+      ).toBe(0);
+
+      await setLead(bossCookie, 60).expect(200);
+      expect(await reminders(t.recCookie)).toHaveLength(1);
+      expect(await reminders(t.tlCookie)).toHaveLength(1);
+      expect(
+        await prisma.appSettingChange.findMany({
+          where: { settingKey: LEAD_KEY },
+          select: { fromValue: true, toValue: true, changedById: true },
+        }),
+      ).toEqual([{ fromValue: 30, toValue: 60, changedById: t.boss.id }]);
+
+      // Shorter again: an interview 45 minutes out is no longer inside the window.
+      await setLead(bossCookie, 10).expect(200);
+      const later = await submit(t.recCookie, t.requirement.id);
+      await schedule(t.recCookie, later.submissionId, 20);
+      expect(await reminders(t.recCookie)).toHaveLength(1);
+    } finally {
+      await resetLead();
+    }
   });
 });

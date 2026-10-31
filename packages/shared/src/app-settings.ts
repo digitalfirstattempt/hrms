@@ -37,6 +37,15 @@ export type SettingDefinition = {
  * Never rename or reuse a key: stored values and audit rows are keyed by it.
  */
 export const APP_SETTINGS = {
+  "interviews.reminderLeadMinutes": {
+    type: "integer",
+    default: 30,
+    min: 5,
+    max: 240,
+    label: "Interview reminder lead time (minutes)",
+    description:
+      "A recruiter and their Team Lead get an in-app reminder this many minutes before a scheduled interview starts. Interviews already inside the window when you change it are reminded at their next bell check.",
+  },
   "invoices.reminderMinDays": {
     type: "integer",
     default: 3,
