@@ -836,6 +836,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/data-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataLogController_list"];
+        put?: never;
+        post: operations["DataLogController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-log/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataLogController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DataLogController_update"];
+        trace?: never;
+    };
+    "/data-log/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DataLogController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients": {
         parameters: {
             query?: never;
@@ -4181,6 +4229,63 @@ export interface components {
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             note?: string | null;
+        };
+        DataLogEntryResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @example 9876543210 */
+            phone: string;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            /** @enum {string} */
+            status: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+            /** Format: date */
+            nextFollowUpOn: string | null;
+            remark: string | null;
+            owner: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        DataLogEntryPage: {
+            items: components["schemas"]["DataLogEntryResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateDataLogEntryDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example +91 98765 43210 */
+            phone: string;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            /** @enum {string} */
+            status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+            /**
+             * Format: date
+             * @example 2026-11-10
+             */
+            nextFollowUpOn?: string | null;
+            remark?: string | null;
+        };
+        UpdateDataLogEntryDto: {
+            /** @example Deepa */
+            name?: string;
+            /** @example +91 98765 43210 */
+            phone?: string;
+            /** @enum {string} */
+            source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            /** @enum {string} */
+            status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+            /**
+             * Format: date
+             * @example 2026-11-10
+             */
+            nextFollowUpOn?: string | null;
+            remark?: string | null;
         };
         ClientManager: {
             /** Format: uuid */
@@ -9298,6 +9403,171 @@ export interface operations {
             };
             /** @description Someone else moved it meanwhile. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataLogController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+                status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryPage"];
+                };
+            };
+        };
+    };
+    DataLogController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDataLogEntryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your data log already has this phone number. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataLogController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataLogController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDataLogEntryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your data log already has this phone number. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataLogController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                };
+            };
+            /** @description Not found, archived or not yours. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

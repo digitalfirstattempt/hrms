@@ -3106,6 +3106,246 @@
         ]
       }
     },
+    "/data-log": {
+      "get": {
+        "operationId": "DataLogController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NAUKRI",
+                "LINKEDIN",
+                "INDEED",
+                "APNA",
+                "WORK_INDIA",
+                "SHINE",
+                "FOUNDIT",
+                "INSTAGRAM",
+                "FACEBOOK",
+                "WHATSAPP",
+                "REFERRAL",
+                "WALK_IN",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "CONTACTED",
+                "INTERESTED",
+                "CALLBACK",
+                "NOT_INTERESTED",
+                "CLOSED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      },
+      "post": {
+        "operationId": "DataLogController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDataLogEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "409": {
+            "description": "Your data log already has this phone number."
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      }
+    },
+    "/data-log/{id}": {
+      "get": {
+        "operationId": "DataLogController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      },
+      "patch": {
+        "operationId": "DataLogController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDataLogEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "404": {
+            "description": "Not found, archived or not yours."
+          },
+          "409": {
+            "description": "Your data log already has this phone number."
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      }
+    },
+    "/data-log/{id}/archive": {
+      "post": {
+        "operationId": "DataLogController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, archived or not yours."
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      }
+    },
     "/clients": {
       "get": {
         "operationId": "ClientsController_list",
@@ -15526,6 +15766,221 @@
         "required": [
           "stage"
         ]
+      },
+      "DataLogEntryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "INTERESTED",
+              "CALLBACK",
+              "NOT_INTERESTED",
+              "CLOSED"
+            ]
+          },
+          "nextFollowUpOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "source",
+          "status",
+          "nextFollowUpOn",
+          "remark",
+          "owner",
+          "createdAt",
+          "archivedAt"
+        ]
+      },
+      "DataLogEntryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataLogEntryResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateDataLogEntryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "INTERESTED",
+              "CALLBACK",
+              "NOT_INTERESTED",
+              "CLOSED"
+            ]
+          },
+          "nextFollowUpOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-11-10"
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "source"
+        ]
+      },
+      "UpdateDataLogEntryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "INTERESTED",
+              "CALLBACK",
+              "NOT_INTERESTED",
+              "CLOSED"
+            ]
+          },
+          "nextFollowUpOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-11-10"
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          }
+        }
       },
       "ClientManager": {
         "type": "object",

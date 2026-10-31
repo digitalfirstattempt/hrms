@@ -4,7 +4,6 @@ import {
   type ClientFeeModel,
   type ClientStatus,
 } from '@fa/shared';
-import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -21,6 +20,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { OptionalDay } from '../../common/optional-day.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /** GSTIN: 2-digit state code, PAN (5 letters, 4 digits, 1 letter), entity number, `Z`, check character. */
@@ -33,27 +33,6 @@ const INT_MAX = 2_147_483_647;
 const unlessUndefined = ValidateIf(
   (_: object, value: unknown) => value !== undefined,
 );
-
-/** An optional `YYYY-MM-DD` business date; `null` clears it. */
-function OptionalDay(label: string, example: string) {
-  return applyDecorators(
-    ApiPropertyOptional({
-      type: String,
-      format: 'date',
-      nullable: true,
-      example,
-    }),
-    Transform(trimOrNull),
-    IsOptional(),
-    Matches(/^\d{4}-\d{2}-\d{2}$/, {
-      message: `Enter the ${label} as YYYY-MM-DD.`,
-    }),
-    IsISO8601(
-      { strict: true },
-      { message: `Enter a real ${label} as YYYY-MM-DD.` },
-    ),
-  );
-}
 
 export class CreateClientDto {
   @ApiProperty({ example: 'Deepa Textiles Pvt Ltd' })

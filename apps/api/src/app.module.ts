@@ -18,6 +18,7 @@ import { CompanySettingsModule } from './company-settings/company-settings.modul
 import { LeavePolicyModule } from './leave-policy/leave-policy.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { AssetsModule } from './assets/assets.module.js';
+import { DataLogModule } from './data-log/data-log.module.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
@@ -56,6 +57,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     RequirementsModule,
     CandidatesModule,
     LeadsModule,
+    DataLogModule,
     SubmissionsModule,
     ClientsModule,
     ExpensesModule,

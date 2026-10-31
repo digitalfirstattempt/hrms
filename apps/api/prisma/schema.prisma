@@ -262,6 +262,7 @@ model User {
   vendorAssignmentsMade                 VendorRequirement[]                   @relation("VendorRequirementAssignedBy")
   vendorLoginsMade                      VendorUser[]                          @relation("VendorUserCreatedBy")
   convertedLeads                        Lead[]                                @relation("LeadConvertedBy")
+  dataLogEntries                        DataLogEntry[]                        @relation("DataLogOwner")
   attendanceDays                        AttendanceDay[]                       @relation("AttendanceUser")
   leaveRequests                         LeaveRequest[]                        @relation("LeaveRequester")
   leaveStatusChanges                    LeaveStatusChange[]                   @relation("LeaveStatusChangeBy")
@@ -1858,6 +1859,43 @@ model Lead {
   @@index([location])
   @@index([createdAt])
   @@map("leads")
+}
+
+/// Where a person in a Team Lead's data log stands (T-795, D-TBD). Matches `DATA_LOG_STATUSES` in @fa/shared.
+enum DataLogStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  CALLBACK
+  NOT_INTERESTED
+  CLOSED
+}
+
+/// One row of a Team Lead's own lead tracking sheet (T-795, D-TBD, F-038). Not a lead and not a
+/// candidate: nothing links it to either. `ownerId` is the Team Lead who wrote it (session user).
+model DataLogEntry {
+  id             String        @id @default(uuid())
+  name           String
+  /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). CHECK data_log_entries_phone_mobile.
+  /// Unique per owner, archived rows too: two Team Leads may log the same person.
+  phone          String
+  source         LeadSource
+  status         DataLogStatus @default(NEW)
+  /// Business day of the next follow-up, India (`YYYY-MM-DD` in the API).
+  nextFollowUpOn DateTime?     @db.Date
+  remark         String?
+  ownerId        String
+  archivedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  owner User @relation("DataLogOwner", fields: [ownerId], references: [id])
+
+  @@unique([ownerId, phone])
+  @@index([ownerId, createdAt])
+  @@index([ownerId, status])
+  @@index([ownerId, source])
+  @@map("data_log_entries")
 }
 
 /// Where a leave request is (T-402, D-033). Matches `LEAVE_STATUSES` in @fa/shared.

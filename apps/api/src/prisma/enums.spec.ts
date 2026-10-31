@@ -4,6 +4,7 @@ import {
   IDENTITY_EVENT_KINDS,
   IDENTITY_FIELDS,
   CLIENT_STATUSES,
+  DATA_LOG_STATUSES,
   EMPLOYEE_TYPES,
   EXPENSE_CATEGORIES,
   EXPENSE_STATUSES,
@@ -50,6 +51,7 @@ import {
   AssetType,
   ClientFeeModel,
   ClientStatus,
+  DataLogStatus,
   EmployeeIdentityEventKind,
   EmployeeIdentityField,
   EmployeeType,
@@ -104,6 +106,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['JoiningDocumentStatus', JoiningDocumentStatus, JOINING_DOCUMENT_STATUSES],
     ['AssetType', AssetType, ASSET_TYPES],
     ['ClientStatus', ClientStatus, CLIENT_STATUSES],
+    ['DataLogStatus', DataLogStatus, DATA_LOG_STATUSES],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
     ['EmployeeIdentityField', EmployeeIdentityField, IDENTITY_FIELDS],
     [
