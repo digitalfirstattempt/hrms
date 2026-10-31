@@ -27,24 +27,24 @@ describe("navForRole", () => {
     BOSS: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
       "employees", "attendance", "tasks", "performance", "invoices", "payments", "expenses", "payroll",
-      "announcements", "feedback", "chat", "reports", "ai",
+      "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     MANAGER: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
       "employees", "attendance", "tasks", "performance", "my-payslips", "invoices", "payments", "expenses",
-      "announcements", "feedback", "chat", "reports", "ai",
+      "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     TL: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads",
-      "employees", "attendance", "tasks", "performance", "my-payslips", "announcements", "feedback", "reports", "ai",
+      "employees", "attendance", "tasks", "performance", "my-payslips", "announcements", "policies", "feedback", "reports", "ai",
     ],
     RECRUITER: [
       "dashboard", "requirements", "candidates", "interviews", "follow-ups",
-      "employees", "attendance", "tasks", "performance", "my-payslips", "announcements", "feedback", "chat",
+      "employees", "attendance", "tasks", "performance", "my-payslips", "announcements", "policies", "feedback", "chat",
     ],
     ACCOUNTS: [
       "dashboard", "clients", "joinings", "vendors", "employees", "attendance",
-      "invoices", "payments", "expenses", "payroll", "announcements", "reports",
+      "invoices", "payments", "expenses", "payroll", "announcements", "policies", "reports",
     ],
   };
 

@@ -110,12 +110,17 @@ describe('Lead import file size limits and MIME/content validation', () => {
   });
 
   it('parses valid CSV records and quotes correctly', () => {
-    const text = 'name,phone,source\n"Deepa, S",9876543210,Portal\n"John ""Johnny""",9123456789,Referral';
+    const text =
+      'name,phone,source\n"Deepa, S",9876543210,Portal\n"John ""Johnny""",9123456789,Referral';
     const records = parseCsv(text);
     expect(records).toHaveLength(3);
     expect(records[0].fields).toEqual(['name', 'phone', 'source']);
     expect(records[1].fields).toEqual(['Deepa, S', '9876543210', 'Portal']);
-    expect(records[2].fields).toEqual(['John "Johnny"', '9123456789', 'Referral']);
+    expect(records[2].fields).toEqual([
+      'John "Johnny"',
+      '9123456789',
+      'Referral',
+    ]);
   });
 
   it('throws LeadCsvError on unclosed quote', () => {

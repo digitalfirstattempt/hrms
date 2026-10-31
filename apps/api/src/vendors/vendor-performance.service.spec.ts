@@ -252,35 +252,31 @@ describe('VendorPerformanceService.list', () => {
   });
 
   it('supports open date bounds: from-only and to-only', async () => {
-    db.$queryRaw
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          vendors: 0,
-          supplied: 0,
-          submitted: 0,
-          shortlisted: 0,
-          placed: 0,
-          seconds: null,
-        },
-      ]);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        vendors: 0,
+        supplied: 0,
+        submitted: 0,
+        shortlisted: 0,
+        placed: 0,
+        seconds: null,
+      },
+    ]);
     db.vendor.findMany.mockResolvedValueOnce([]);
 
     await service.list(boss, makeQuery({ from: '2026-06-01' }));
     expect(db.$queryRaw).toHaveBeenCalled();
 
-    db.$queryRaw
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          vendors: 0,
-          supplied: 0,
-          submitted: 0,
-          shortlisted: 0,
-          placed: 0,
-          seconds: null,
-        },
-      ]);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        vendors: 0,
+        supplied: 0,
+        submitted: 0,
+        shortlisted: 0,
+        placed: 0,
+        seconds: null,
+      },
+    ]);
     db.vendor.findMany.mockResolvedValueOnce([]);
 
     await service.list(boss, makeQuery({ to: '2026-10-31' }));
@@ -421,18 +417,16 @@ describe('VendorPerformanceService.list', () => {
     'successPercent',
     '-successPercent',
   ] as const)('applies order by for sort option "%s"', async (sort) => {
-    db.$queryRaw
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          vendors: 0,
-          supplied: 0,
-          submitted: 0,
-          shortlisted: 0,
-          placed: 0,
-          seconds: null,
-        },
-      ]);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        vendors: 0,
+        supplied: 0,
+        submitted: 0,
+        shortlisted: 0,
+        placed: 0,
+        seconds: null,
+      },
+    ]);
     db.vendor.findMany.mockResolvedValueOnce([]);
 
     const result = await service.list(boss, makeQuery({ sort }));

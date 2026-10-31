@@ -215,6 +215,9 @@ model User {
   expenseStatusChanges   ExpenseStatusChange[]         @relation("ExpenseStatusChangeBy")
   announcements          Announcement[]                @relation("AnnouncementCreatedBy")
   pollVotes              AnnouncementPollVote[]        @relation("AnnouncementPollVoter")
+  policiesPublished      Policy[]                      @relation("PolicyCreatedBy")
+  policyAcknowledgements PolicyAcknowledgement[]       @relation("PolicyAcknowledgementUser")
+  policyChangesMade      PolicyChange[]                @relation("PolicyChangeBy")
   dailyFeedback          DailyFeedback[]               @relation("FeedbackAuthor")
   feedbackReviewed       DailyFeedback[]               @relation("FeedbackReviewedBy")
   payslips               Payslip[]                     @relation("PayslipEmployee")
@@ -923,6 +926,67 @@ model AnnouncementPollVote {
   @@index([announcementId, optionId])
   @@index([userId])
   @@map("announcement_poll_votes")
+}
+
+/// A company policy (T-775, D-102): text only. `version` starts at 1 and each revision adds 1;
+/// every staff member acknowledges per version, so a revision asks everyone again.
+model Policy {
+  id          String    @id @default(uuid())
+  title       String
+  body        String
+  version     Int       @default(1)
+  createdById String
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy        User                    @relation("PolicyCreatedBy", fields: [createdById], references: [id])
+  acknowledgements PolicyAcknowledgement[]
+  changes          PolicyChange[]
+
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("policies")
+}
+
+/// One person's "I have read" for one version of a policy (T-775, D-102). `createdAt` is when. Unique
+/// per policy, user and version, so a second tick, even a concurrent one, adds nothing.
+model PolicyAcknowledgement {
+  id        String   @id @default(uuid())
+  policyId  String
+  userId    String
+  version   Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  policy Policy @relation(fields: [policyId], references: [id])
+  user   User   @relation("PolicyAcknowledgementUser", fields: [userId], references: [id])
+
+  @@unique([policyId, userId, version])
+  @@index([userId])
+  @@map("policy_acknowledgements")
+}
+
+/// The log of a policy's versions (T-775, D-102): one row when it is published (`fromVersion` null)
+/// and one per revision, with the text of the version it created. Nothing updates or deletes them.
+model PolicyChange {
+  id          String   @id @default(uuid())
+  policyId    String
+  /// Null on the first row, when the policy is published.
+  fromVersion Int?
+  toVersion   Int
+  title       String
+  body        String
+  changedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  policy    Policy @relation(fields: [policyId], references: [id])
+  changedBy User   @relation("PolicyChangeBy", fields: [changedById], references: [id])
+
+  @@index([policyId])
+  @@index([changedById])
+  @@map("policy_changes")
 }
 
 /// A recruiter's end-of-day update (T-404, D-018), one per recruiter per business day.

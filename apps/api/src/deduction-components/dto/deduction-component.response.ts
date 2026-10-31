@@ -1,4 +1,10 @@
-import { EMPLOYEE_TYPES, ROLES, type EmployeeType, type Page, type Role } from '@fa/shared';
+import {
+  EMPLOYEE_TYPES,
+  ROLES,
+  type EmployeeType,
+  type Page,
+  type Role,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PayComponentResponse } from '../../common/pay-component/pay-component.response.js';
 

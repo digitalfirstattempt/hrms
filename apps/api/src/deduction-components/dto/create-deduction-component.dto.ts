@@ -1,5 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { EMPLOYEE_TYPES, ROLES, type EmployeeType, type Role } from '@fa/shared';
+import {
+  EMPLOYEE_TYPES,
+  ROLES,
+  type EmployeeType,
+  type Role,
+} from '@fa/shared';
 import {
   ArrayUnique,
   IsArray,

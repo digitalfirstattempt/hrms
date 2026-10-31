@@ -36,9 +36,17 @@ describe('FeedbackService rules', () => {
     updateMany = vi.fn().mockResolvedValue({ count: 1 });
     findUniqueOrThrow = vi.fn().mockResolvedValue(row);
     const prisma = {
-      dailyFeedback: { findFirst, findMany, count, create, updateMany, findUniqueOrThrow },
-      $transaction: vi.fn(([many, total]: [Promise<unknown>, Promise<unknown>]) =>
-        Promise.all([many, total]),
+      dailyFeedback: {
+        findFirst,
+        findMany,
+        count,
+        create,
+        updateMany,
+        findUniqueOrThrow,
+      },
+      $transaction: vi.fn(
+        ([many, total]: [Promise<unknown>, Promise<unknown>]) =>
+          Promise.all([many, total]),
       ),
     } as unknown as PrismaService;
     service = new FeedbackService(prisma);
@@ -215,9 +223,7 @@ describe('FeedbackService rules', () => {
       expect(findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            AND: [
-              { author: { OR: [{ id: TL.id }, { reportsToId: TL.id }] } },
-            ],
+            AND: [{ author: { OR: [{ id: TL.id }, { reportsToId: TL.id }] } }],
           },
         }),
       );
@@ -297,7 +303,11 @@ describe('FeedbackService rules', () => {
               {
                 OR: [
                   { body: { contains: 'called', mode: 'insensitive' } },
-                  { author: { name: { contains: 'called', mode: 'insensitive' } } },
+                  {
+                    author: {
+                      name: { contains: 'called', mode: 'insensitive' },
+                    },
+                  },
                 ],
               },
             ],

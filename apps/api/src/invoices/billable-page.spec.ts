@@ -1,5 +1,9 @@
 import type { Prisma } from '../generated/prisma/client.js';
-import { billablePage, containsPattern, type BillableRef } from './billable-page.js';
+import {
+  billablePage,
+  containsPattern,
+  type BillableRef,
+} from './billable-page.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -47,11 +51,15 @@ describe('billablePage', () => {
   it('returns empty refs when count is zero and skips the data query', async () => {
     queryRaw.mockResolvedValueOnce([{ total: 0 }]);
 
-    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
-      skip: 0,
-      take: 10,
-      today: '2026-10-24',
-    });
+    const result = await billablePage(
+      db as unknown as Prisma.TransactionClient,
+      BOSS,
+      {
+        skip: 0,
+        take: 10,
+        today: '2026-10-24',
+      },
+    );
 
     expect(result).toEqual({ refs: [], total: 0 });
     expect(queryRaw).toHaveBeenCalledTimes(1);
@@ -60,11 +68,15 @@ describe('billablePage', () => {
   it('defaults to total 0 when count query returns empty array', async () => {
     queryRaw.mockResolvedValueOnce([]);
 
-    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
-      skip: 0,
-      take: 10,
-      today: '2026-10-24',
-    });
+    const result = await billablePage(
+      db as unknown as Prisma.TransactionClient,
+      BOSS,
+      {
+        skip: 0,
+        take: 10,
+        today: '2026-10-24',
+      },
+    );
 
     expect(result).toEqual({ refs: [], total: 0 });
     expect(queryRaw).toHaveBeenCalledTimes(1);
@@ -73,11 +85,15 @@ describe('billablePage', () => {
   it('skips data query when skip is greater than or equal to total', async () => {
     queryRaw.mockResolvedValueOnce([{ total: 5 }]);
 
-    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
-      skip: 5,
-      take: 10,
-      today: '2026-10-24',
-    });
+    const result = await billablePage(
+      db as unknown as Prisma.TransactionClient,
+      BOSS,
+      {
+        skip: 5,
+        take: 10,
+        today: '2026-10-24',
+      },
+    );
 
     expect(result).toEqual({ refs: [], total: 5 });
     expect(queryRaw).toHaveBeenCalledTimes(1);
@@ -106,11 +122,15 @@ describe('billablePage', () => {
       .mockResolvedValueOnce([{ total: 25 }])
       .mockResolvedValueOnce(mockRefs);
 
-    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
-      skip: 0,
-      take: 10,
-      today: '2026-10-24',
-    });
+    const result = await billablePage(
+      db as unknown as Prisma.TransactionClient,
+      BOSS,
+      {
+        skip: 0,
+        take: 10,
+        today: '2026-10-24',
+      },
+    );
 
     expect(result).toEqual({ refs: mockRefs, total: 25 });
     expect(queryRaw).toHaveBeenCalledTimes(2);
@@ -126,11 +146,15 @@ describe('billablePage', () => {
       .mockResolvedValueOnce([{ total: 30 }])
       .mockResolvedValueOnce(mockRefs);
 
-    const result = await billablePage(db as unknown as Prisma.TransactionClient, BOSS, {
-      skip: 20,
-      take: 10,
-      today: '2026-10-24',
-    });
+    const result = await billablePage(
+      db as unknown as Prisma.TransactionClient,
+      BOSS,
+      {
+        skip: 20,
+        take: 10,
+        today: '2026-10-24',
+      },
+    );
 
     expect(result).toEqual({ refs: mockRefs, total: 30 });
     expect(queryRaw).toHaveBeenCalledTimes(2);

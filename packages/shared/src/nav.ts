@@ -8,7 +8,8 @@ export type NavIcon =
   | "LayoutDashboard" | "Building2" | "ClipboardList" | "Users" | "CalendarDays" | "UserCheck" | "PhoneCall"
   | "Magnet" | "Handshake" | "IdCard" | "CalendarClock" | "ListChecks" | "Trophy"
   | "FileText" | "Wallet" | "Receipt" | "Banknote"
-  | "Megaphone" | "MessageSquareText" | "MessagesSquare" | "BarChart3" | "Sparkles" | "Settings";
+  | "Megaphone" | "MessageSquareText" | "MessagesSquare" | "BarChart3" | "Sparkles" | "Settings"
+  | "ScrollText";
 
 export interface NavItem {
   slug: string;
@@ -81,6 +82,7 @@ export const NAV: NavSection[] = [
     title: "Engage",
     items: [
       { slug: "announcements", title: "Announcements", icon: "Megaphone", purpose: "Share news and updates with the people who report to you." },
+      { slug: "policies", title: "Policies", icon: "ScrollText", purpose: "Read the company policies and confirm you have read each version." },
       { slug: "feedback", title: "Daily feedback", icon: "MessageSquareText", purpose: "End-of-day updates from recruiters, reviewed by their team lead, manager or the owner.", roles: RECRUITING },
       { slug: "chat", title: "Chat", icon: "MessagesSquare", purpose: "Company chat for quick questions and updates.", roles: LEADERSHIP_RECRUITER },
     ],

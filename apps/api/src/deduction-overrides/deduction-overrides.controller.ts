@@ -51,7 +51,9 @@ export class DeductionOverridesController {
   @Get('changes')
   @ApiOkResponse({ type: DeductionOverrideChangePage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the log.' })
-  changes(@Query() query: PaginationQuery): Promise<DeductionOverrideChangePage> {
+  changes(
+    @Query() query: PaginationQuery,
+  ): Promise<DeductionOverrideChangePage> {
     return this.overrides.changes(query);
   }
 
@@ -59,8 +61,12 @@ export class DeductionOverridesController {
   @ApiCreatedResponse({ type: DeductionOverrideResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiForbiddenResponse({ description: 'Only the Owner adds them.' })
-  @ApiNotFoundResponse({ description: 'The person or deduction was not found.' })
-  @ApiConflictResponse({ description: 'The person already has one for this deduction.' })
+  @ApiNotFoundResponse({
+    description: 'The person or deduction was not found.',
+  })
+  @ApiConflictResponse({
+    description: 'The person already has one for this deduction.',
+  })
   create(
     @CurrentUser() user: SessionUser,
     @Body() body: CreateDeductionOverrideDto,

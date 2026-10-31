@@ -38,7 +38,10 @@ describe('AgreementUploadInterceptor', () => {
 
   it('passes through and returns handler observable on valid request', async () => {
     const superInterceptSpy = vi
-      .spyOn(Object.getPrototypeOf(AgreementUploadInterceptor.prototype), 'intercept')
+      .spyOn(
+        Object.getPrototypeOf(AgreementUploadInterceptor.prototype),
+        'intercept',
+      )
       .mockResolvedValue(of({ uploaded: true }));
 
     const result$ = await interceptor.intercept(mockContext, mockNext);
@@ -52,9 +55,9 @@ describe('AgreementUploadInterceptor', () => {
       'intercept',
     ).mockRejectedValue(new PayloadTooLargeException('File too large'));
 
-    await expect(
-      interceptor.intercept(mockContext, mockNext),
-    ).rejects.toThrow(new BadRequestException(AGREEMENT_TOO_LARGE));
+    await expect(interceptor.intercept(mockContext, mockNext)).rejects.toThrow(
+      new BadRequestException(AGREEMENT_TOO_LARGE),
+    );
   });
 
   it('translates BadRequestException (e.g. multiple files or wrong field) to AGREEMENT_ONE_FILE', async () => {
@@ -63,9 +66,9 @@ describe('AgreementUploadInterceptor', () => {
       'intercept',
     ).mockRejectedValue(new BadRequestException('Unexpected field'));
 
-    await expect(
-      interceptor.intercept(mockContext, mockNext),
-    ).rejects.toThrow(new BadRequestException(AGREEMENT_ONE_FILE));
+    await expect(interceptor.intercept(mockContext, mockNext)).rejects.toThrow(
+      new BadRequestException(AGREEMENT_ONE_FILE),
+    );
   });
 
   it('rethrows unexpected errors without modification', async () => {
@@ -75,9 +78,9 @@ describe('AgreementUploadInterceptor', () => {
       'intercept',
     ).mockRejectedValue(error);
 
-    await expect(
-      interceptor.intercept(mockContext, mockNext),
-    ).rejects.toThrow(error);
+    await expect(interceptor.intercept(mockContext, mockNext)).rejects.toThrow(
+      error,
+    );
   });
 });
 

@@ -92,7 +92,11 @@ function checked(input: {
     value: input.value,
     capPaise: input.capPaise ?? null,
   };
-  const message = payComponentFieldsError({ ...fields, kind: input.kind, value: input.value });
+  const message = payComponentFieldsError({
+    ...fields,
+    kind: input.kind,
+    value: input.value,
+  });
   if (message) throw new BadRequestException(message);
   return fields;
 }
@@ -236,7 +240,8 @@ export class DeductionOverridesService {
           : {
               kind: dto.kind ?? from.kind,
               value: dto.value ?? from.value,
-              capPaise: dto.capPaise === undefined ? from.capPaise : dto.capPaise,
+              capPaise:
+                dto.capPaise === undefined ? from.capPaise : dto.capPaise,
             }),
       });
       if (JSON.stringify(next) === JSON.stringify(from)) return current;
@@ -260,7 +265,10 @@ export class DeductionOverridesService {
   }
 
   /** Archives an override: later payslips use the component's own rule again. 404 when gone or already archived. */
-  async archive(caller: Caller, id: string): Promise<DeductionOverrideResponse> {
+  async archive(
+    caller: Caller,
+    id: string,
+  ): Promise<DeductionOverrideResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
       const current = await tx.deductionOverride.findFirst({
         where: { id, archivedAt: null },

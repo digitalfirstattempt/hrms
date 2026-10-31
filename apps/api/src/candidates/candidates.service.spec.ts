@@ -119,7 +119,11 @@ describe('CandidatesService.uploadResume', () => {
 
   it('refuses when the file is empty', async () => {
     await expect(
-      service.uploadResume(caller, id, { ...pdf, size: 0, buffer: Buffer.alloc(0) }),
+      service.uploadResume(caller, id, {
+        ...pdf,
+        size: 0,
+        buffer: Buffer.alloc(0),
+      }),
     ).rejects.toThrow(new BadRequestException('The resume file is empty.'));
     expect(storage.write).not.toHaveBeenCalled();
   });
@@ -385,12 +389,10 @@ describe('CandidatesService duplicates', () => {
       resumeSizeBytes: null,
       resumeUploadedAt: null,
     });
-    await service.create(
-      caller,
-      { name: 'Deepa', phone },
-      undefined,
-      { vendorId: 'vendor-123', vendorConsentAt: consentDate },
-    );
+    await service.create(caller, { name: 'Deepa', phone }, undefined, {
+      vendorId: 'vendor-123',
+      vendorConsentAt: consentDate,
+    });
     expect(prisma.candidate.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -418,17 +420,17 @@ describe('CandidatesService duplicates', () => {
       .mockResolvedValueOnce([]);
     const p2002 = uniqueViolation();
     prisma.candidate.create.mockRejectedValue(p2002);
-    await expect(
-      service.create(caller, { name: 'Deepa', phone }),
-    ).rejects.toBe(p2002);
+    await expect(service.create(caller, { name: 'Deepa', phone })).rejects.toBe(
+      p2002,
+    );
   });
 
   it('rethrows non-unique error on create unchanged without duplicate check', async () => {
     const dbError = new Error('deadlock detected');
     prisma.candidate.create.mockRejectedValue(dbError);
-    await expect(
-      service.create(caller, { name: 'Deepa', phone }),
-    ).rejects.toBe(dbError);
+    await expect(service.create(caller, { name: 'Deepa', phone })).rejects.toBe(
+      dbError,
+    );
     expect(prisma.candidate.findMany).toHaveBeenCalledTimes(1);
   });
 
@@ -642,8 +644,9 @@ describe('CandidatesService.list', () => {
         findMany: vi.fn().mockResolvedValue([candidateRow]),
         count: vi.fn().mockResolvedValue(1),
       },
-      $transaction: vi.fn(([findMany, count]: [Promise<unknown>, Promise<unknown>]) =>
-        Promise.all([findMany, count]),
+      $transaction: vi.fn(
+        ([findMany, count]: [Promise<unknown>, Promise<unknown>]) =>
+          Promise.all([findMany, count]),
       ),
     };
     service = new CandidatesService(
@@ -689,7 +692,11 @@ describe('CandidatesService.list', () => {
     [60, '60_DAYS'],
     [90, '90_DAYS'],
   ])('filters notice period for %i days (%s)', async (days) => {
-    await service.list(caller, { page: 1, pageSize: 20, maxNoticePeriodDays: days });
+    await service.list(caller, {
+      page: 1,
+      pageSize: 20,
+      maxNoticePeriodDays: days,
+    });
     expect(prisma.candidate.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -729,7 +736,9 @@ describe('CandidatesService.list', () => {
     expect(prisma.candidate.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          AND: expect.arrayContaining([expect.objectContaining({ OR: expect.any(Array) })]),
+          AND: expect.arrayContaining([
+            expect.objectContaining({ OR: expect.any(Array) }),
+          ]),
         }),
       }),
     );
@@ -857,7 +866,11 @@ describe('CandidatesService.downloadResume', () => {
   });
 
   it('streams file when resume exists', async () => {
-    const stream = new Readable({ read() { this.push(null); } });
+    const stream = new Readable({
+      read() {
+        this.push(null);
+      },
+    });
     prisma.candidate.findFirst.mockResolvedValueOnce({
       resumeKey: 'resume-key',
       resumeFileName: 'Deepa.pdf',

@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AssistantModule } from './assistant/assistant.module.js';
 import { AnnouncementsModule } from './announcements/announcements.module.js';
+import { PoliciesModule } from './policies/policies.module.js';
 import { EarningComponentsModule } from './earning-components/earning-components.module.js';
 import { EmployerContributionComponentsModule } from './employer-contribution-components/employer-contribution-components.module.js';
 import { DeductionComponentsModule } from './deduction-components/deduction-components.module.js';
@@ -56,6 +57,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     ExpensesModule,
     PayrollModule,
     AnnouncementsModule,
+    PoliciesModule,
     FeedbackModule,
     TasksModule,
     MeetingsModule,

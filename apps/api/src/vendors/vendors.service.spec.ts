@@ -344,9 +344,7 @@ describe('VendorsService', () => {
 
       await expect(
         service.createLogin(manager, 'v-1', loginDto),
-      ).rejects.toThrow(
-        new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL),
-      );
+      ).rejects.toThrow(new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL));
       expect(vendorUser.create).not.toHaveBeenCalled();
     });
 
@@ -404,8 +402,10 @@ describe('VendorsService', () => {
     });
 
     it('handles unique constraint race condition when vendor login is taken (409)', async () => {
-      vendor.findFirst
-        .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }); // editable()
+      vendor.findFirst.mockResolvedValueOnce({
+        id: 'v-1',
+        ownerId: manager.id,
+      }); // editable()
       user.findFirst.mockResolvedValue(null);
       vendorUser.findFirst
         .mockResolvedValueOnce(null) // pre-check passes
@@ -423,8 +423,10 @@ describe('VendorsService', () => {
     });
 
     it('handles unique constraint race condition when email is taken by another vendor (409)', async () => {
-      vendor.findFirst
-        .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }); // editable()
+      vendor.findFirst.mockResolvedValueOnce({
+        id: 'v-1',
+        ownerId: manager.id,
+      }); // editable()
       user.findFirst.mockResolvedValue(null);
       vendorUser.findFirst
         .mockResolvedValueOnce(null) // pre-check passes
@@ -442,8 +444,10 @@ describe('VendorsService', () => {
     });
 
     it('rethrows non-unique database errors on vendorUser create', async () => {
-      vendor.findFirst
-        .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }); // editable()
+      vendor.findFirst.mockResolvedValueOnce({
+        id: 'v-1',
+        ownerId: manager.id,
+      }); // editable()
       user.findFirst.mockResolvedValue(null);
       vendorUser.findFirst.mockResolvedValue(null);
       vendorUser.create.mockRejectedValue(new Error('Database disk error'));
