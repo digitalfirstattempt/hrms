@@ -8,7 +8,7 @@ import { ClientEscalationPage } from './dto/client-escalation.response.js';
 import { ListClientEscalationsQuery } from './dto/list-client-escalations.query.js';
 
 /**
- * Escalations across clients (T-784, D-114): the Owner's view of every client, a Manager's of the
+ * Escalations across clients (T-784, D-115): the Owner's view of every client, a Manager's of the
  * clients they run. Filter with `status=OPEN` for what needs attention now.
  */
 @Controller('client-escalations')

@@ -52,7 +52,7 @@ function toResponse(row: EscalationRow): ClientEscalationResponse {
 }
 
 /**
- * Client escalations (T-784, F-078, D-114): an issue at a client that needs immediate attention,
+ * Client escalations (T-784, F-078, D-115): an issue at a client that needs immediate attention,
  * raised with a note and resolved once with a note. Owner and Manager only; a Manager acts on the
  * clients they run (`clientEscalationScope`). Every step writes a `client_escalation_changes` row in
  * the same transaction, under the client's row lock (so a reassignment or archive in between is
@@ -62,7 +62,7 @@ function toResponse(row: EscalationRow): ClientEscalationResponse {
 export class ClientEscalationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Escalations of every client in scope, newest first. Clients that are archived are left out. */
+  /** Escalations of every client in scope, open ones first, then newest first. Clients that are archived are left out. */
   listAll(
     caller: Caller,
     query: ListClientEscalationsQuery,
@@ -70,7 +70,7 @@ export class ClientEscalationsService {
     return this.page(caller, query, { client: { archivedAt: null } });
   }
 
-  /** One client's escalations, newest first. 404 when the client is not in the caller's scope. */
+  /** One client's escalations, open ones first, then newest first. 404 when the client is not in the caller's scope. */
   async listForClient(
     caller: Caller,
     clientId: string,
@@ -164,7 +164,7 @@ export class ClientEscalationsService {
       this.prisma.clientEscalation.findMany({
         where,
         select: ESCALATION_SELECT,
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.clientEscalation.count({ where }),

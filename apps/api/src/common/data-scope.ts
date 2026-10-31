@@ -86,7 +86,7 @@ export function clientContactScope(
 }
 
 /**
- * The clients whose escalations the caller may see or act on (T-784, D-114): the Owner all; a Manager
+ * The clients whose escalations the caller may see or act on (T-784, D-115): the Owner all; a Manager
  * those they run (same rule as `clientScope`); TL, Recruiter and Accounts none, even though they may
  * read the client.
  */

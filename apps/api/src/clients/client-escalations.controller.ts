@@ -27,7 +27,7 @@ import { RaiseClientEscalationDto } from './dto/raise-client-escalation.dto.js';
 import { ResolveClientEscalationDto } from './dto/resolve-client-escalation.dto.js';
 
 /**
- * One client's escalations (T-784, F-078, D-114). Owner and Manager only: a Manager works on the
+ * One client's escalations (T-784, F-078, D-115). Owner and Manager only: a Manager works on the
  * clients they run, out of scope is 404.
  */
 @Controller('clients/:clientId/escalations')

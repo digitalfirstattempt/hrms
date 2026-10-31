@@ -559,7 +559,7 @@ model ClientChange {
   @@map("client_changes")
 }
 
-/// An issue at a client that needs immediate attention (T-784, F-078, D-114). Raised OPEN with a note,
+/// An issue at a client that needs immediate attention (T-784, F-078, D-115). Raised OPEN with a note,
 /// resolved once with a note; never reopened, never deleted. The resolved columns are all set when
 /// `status` is RESOLVED and all null otherwise (CHECK). Every step also writes `client_escalation_changes`.
 model ClientEscalation {
@@ -587,7 +587,7 @@ model ClientEscalation {
 }
 
 /// Audit log: one row per escalation step, raised (`fromStatus` null) and resolved: who, when, from,
-/// to, and the note given at that step (T-784, D-114). Written in the same transaction as the step.
+/// to, and the note given at that step (T-784, D-115). Written in the same transaction as the step.
 model ClientEscalationChange {
   id           String                  @id @default(uuid())
   escalationId String

@@ -19,7 +19,7 @@ export class ClientEscalationClient {
   name: string;
 }
 
-/** An issue at a client that needs immediate attention (T-784, D-114). */
+/** An issue at a client that needs immediate attention (T-784, D-115). */
 export class ClientEscalationResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;

@@ -400,7 +400,7 @@ describe('data scope', () => {
     );
   });
 
-  describe('clientEscalationScope (T-784, D-114)', () => {
+  describe('clientEscalationScope (T-784, D-115)', () => {
     it.each<[Role, object]>([
       ['BOSS', {}],
       ['MANAGER', { managerId: ME }],

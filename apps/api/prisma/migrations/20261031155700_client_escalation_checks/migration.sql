@@ -1,4 +1,4 @@
--- A resolved escalation carries who, when and how; an open one carries none of them (T-784, D-114).
+-- A resolved escalation carries who, when and how; an open one carries none of them (T-784, D-115).
 -- Prisma cannot express CHECK constraints, so they live in SQL only.
 ALTER TABLE "client_escalations"
   ADD CONSTRAINT "client_escalations_resolution_check" CHECK (

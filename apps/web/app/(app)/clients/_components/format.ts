@@ -7,3 +7,8 @@ import { canManage, type Role } from "@fa/shared";
 export function canWriteClients(role: Role) {
   return canManage(role);
 }
+
+/** Who sees and raises client escalations: the Owner and Managers (D-115, F-078). The API enforces it and the client's scope. */
+export function canSeeEscalations(role: Role) {
+  return canManage(role);
+}

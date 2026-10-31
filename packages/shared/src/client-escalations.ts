@@ -1,5 +1,5 @@
 /**
- * Client escalation status (T-784, F-078, D-114). The API's Prisma enum `ClientEscalationStatus`
+ * Client escalation status (T-784, F-078, D-115). The API's Prisma enum `ClientEscalationStatus`
  * uses this list. An escalation is raised OPEN and ends RESOLVED; it is never reopened.
  */
 export const CLIENT_ESCALATION_STATUSES = ["OPEN", "RESOLVED"] as const;
