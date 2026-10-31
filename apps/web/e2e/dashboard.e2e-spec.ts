@@ -35,6 +35,8 @@ for (const role of ROLES) {
     for (const action of QUICK_ACTIONS) {
       await expect(quick.getByRole("link", { name: QUICK_ACTION_LABEL[action] })).toHaveCount(quickActionsForRole(role).includes(action) ? 1 : 0);
     }
+    // Alerts and to-dos (T-779): every role has at least the policies alert, so the panel is there.
+    await expect(page.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
     expect(errors).toEqual([]);
   });
 }

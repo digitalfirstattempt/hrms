@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { INTERVIEW_OUTCOMES, ROLES, STAGES } from '@fa/shared';
+import {
+  ALERTS,
+  INTERVIEW_OUTCOMES,
+  ROLES,
+  STAGES,
+  alertsForRole,
+  type AlertKind,
+} from '@fa/shared';
 import request from 'supertest';
 import {
   addDays,
@@ -378,6 +385,12 @@ describe('Dashboard (e2e, T-601)', () => {
       where: { expenseId: { in: expenseIds } },
     });
     await prisma.expense.deleteMany({ where: { id: { in: expenseIds } } });
+    await prisma.dailyFeedback.deleteMany({
+      where: { authorId: { in: userIds } },
+    });
+    await prisma.policyAcknowledgement.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.task.deleteMany({ where: { assigneeId: { in: userIds } } });
     await prisma.leaveRequest.deleteMany({
       where: { userId: { in: userIds } },
@@ -821,4 +834,191 @@ describe('Dashboard (e2e, T-601)', () => {
     expect((await dashboard(fx.recruiter)).interviewOutcomes).toBeUndefined();
     expect((await dashboard(fx.accounts)).interviewOutcomes).toBeUndefined();
   });
+
+  /** The alert of `kind`, or undefined when the role does not get it. */
+  const alertOf = (body: DashboardResponse, kind: AlertKind) =>
+    body.alerts.find((a) => a.kind === kind);
+
+  /** The `total` of a list route, which an alert's link opens. */
+  async function listed(cookie: string, path: string) {
+    const res = await request(app.getHttpServer())
+      .get(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .expect(200);
+    return (res.body as { total: number }).total;
+  }
+
+  it('alerts (T-779): each role gets only the kinds it can act on, with the registry label and link', async () => {
+    for (const role of ROLES) {
+      const user = {
+        BOSS: fx.boss,
+        MANAGER: fx.manager,
+        TL: fx.tl,
+        RECRUITER: fx.recruiter,
+        ACCOUNTS: fx.accounts,
+      }[role];
+      const body = await dashboard(user);
+      expect(body.alerts.map((a) => a.kind)).toEqual(alertsForRole(role));
+      for (const alert of body.alerts) {
+        expect(alert.label).toBe(ALERTS[alert.kind].label);
+        expect(alert.href).toBe(ALERTS[alert.kind].href);
+        expect(Number.isInteger(alert.count)).toBe(true);
+      }
+    }
+    // The Recruiter cannot open Feedback review, Joinings, Invoices or Vendor payments.
+    const mine = (await dashboard(fx.recruiter)).alerts.map((a) => a.kind);
+    expect(mine).toEqual(['INTERVIEWS_TO_UPDATE', 'POLICIES_TO_READ']);
+  });
+
+  it('alerts (T-779): Manager and TL counts are their scope and equal the list behind each link', async () => {
+    const tomorrow = addDays(periods.today, 1);
+    // The fixture's next-month joining is dated tomorrow on the last day of a month, so count from here.
+    const tomorrowBefore = async (user: TestUser) =>
+      alertOf(await dashboard(user), 'JOININGS_TOMORROW')?.count ?? 0;
+    const [managerBefore, tlBefore, otherTlBefore] = [
+      await tomorrowBefore(fx.manager),
+      await tomorrowBefore(fx.tl),
+      await tomorrowBefore(fx.otherTl),
+    ];
+    const own = await submit(fx.recruiter, requirementIds[0], 'SELECTED');
+    await prisma.joining.create({
+      data: {
+        submissionId: own.id,
+        joiningDate: toDbDate(tomorrow),
+        createdById: fx.manager.id,
+      },
+    });
+    const day = toDbDate(periods.today);
+    await prisma.dailyFeedback.create({
+      data: { authorId: fx.recruiter.id, date: day, body: 'Called 20 people' },
+    });
+    await prisma.dailyFeedback.create({
+      data: {
+        authorId: fx.otherRecruiter.id,
+        date: day,
+        body: 'Screened 5 profiles',
+      },
+    });
+
+    const manager = await dashboard(fx.manager);
+    // The Manager reads both teams, the TL only their own recruiter.
+    expect(alertOf(manager, 'FEEDBACK_TO_REVIEW')?.count).toBe(2);
+    expect(alertOf(manager, 'JOININGS_TOMORROW')?.count).toBe(
+      managerBefore + 1,
+    );
+    // The fixture's round at the start of this spec is Scheduled and its time has passed.
+    expect(alertOf(manager, 'INTERVIEWS_TO_UPDATE')?.count).toBe(1);
+
+    const tl = await dashboard(fx.tl);
+    expect(alertOf(tl, 'FEEDBACK_TO_REVIEW')?.count).toBe(1);
+    expect(alertOf(tl, 'JOININGS_TOMORROW')?.count).toBe(tlBefore + 1);
+    expect(alertOf(tl, 'INTERVIEWS_TO_UPDATE')?.count).toBe(1);
+
+    const otherTl = await dashboard(fx.otherTl);
+    expect(alertOf(otherTl, 'FEEDBACK_TO_REVIEW')?.count).toBe(1);
+    expect(alertOf(otherTl, 'JOININGS_TOMORROW')?.count).toBe(otherTlBefore);
+    expect(alertOf(otherTl, 'INTERVIEWS_TO_UPDATE')?.count).toBe(0);
+
+    // Each count is the total of the page its link opens, for the same person.
+    for (const [user, body] of [
+      [fx.manager, manager],
+      [fx.tl, tl],
+      [fx.otherTl, otherTl],
+    ] as const) {
+      const cookie = await sessionFor(user);
+      expect(alertOf(body, 'FEEDBACK_TO_REVIEW')?.count).toBe(
+        await listed(cookie, '/feedback?status=PENDING&pageSize=1'),
+      );
+      expect(alertOf(body, 'JOININGS_TOMORROW')?.count).toBe(
+        await listed(
+          cookie,
+          `/joinings?from=${tomorrow}&to=${tomorrow}&pageSize=1`,
+        ),
+      );
+      expect(alertOf(body, 'INTERVIEWS_TO_UPDATE')?.count).toBe(
+        await listed(
+          cookie,
+          '/interviews?when=PAST&outcome=SCHEDULED&pageSize=1',
+        ),
+      );
+    }
+
+    // A reviewed feedback leaves the count.
+    const feedback = await prisma.dailyFeedback.findFirstOrThrow({
+      where: { authorId: fx.recruiter.id },
+      select: { id: true },
+    });
+    await request(app.getHttpServer())
+      .post(`/api/v1/feedback/${feedback.id}/review`)
+      .set('Cookie', await sessionFor(fx.tl))
+      .set('X-Requested-With', 'e2e')
+      .send({})
+      .expect(200);
+    expect(alertOf(await dashboard(fx.tl), 'FEEDBACK_TO_REVIEW')?.count).toBe(
+      0,
+    );
+    expect(
+      alertOf(await dashboard(fx.manager), 'FEEDBACK_TO_REVIEW')?.count,
+    ).toBe(1);
+  });
+
+  it('alerts (T-779): policies to read fall once the person ticks the current version', async () => {
+    const policy = await request(app.getHttpServer())
+      .post('/api/v1/policies')
+      .set('Cookie', ownerCookie)
+      .set('X-Requested-With', 'e2e')
+      .send({ title: 'Dress code', body: 'Dress for the client.' })
+      .expect(201);
+    const { id, version } = policy.body as { id: string; version: number };
+    try {
+      const before = alertOf(await dashboard(fx.recruiter), 'POLICIES_TO_READ');
+      await request(app.getHttpServer())
+        .post(`/api/v1/policies/${id}/acknowledge`)
+        .set('Cookie', await sessionFor(fx.recruiter))
+        .set('X-Requested-With', 'e2e')
+        .send({ version })
+        .expect(200);
+      const after = alertOf(await dashboard(fx.recruiter), 'POLICIES_TO_READ');
+      expect(before?.count).toBeGreaterThanOrEqual(1);
+      expect(after?.count).toBe((before?.count ?? 0) - 1);
+      // The Accounts person has not ticked it.
+      expect(
+        alertOf(await dashboard(fx.accounts), 'POLICIES_TO_READ')?.count,
+      ).toBeGreaterThanOrEqual(1);
+    } finally {
+      await prisma.policyAcknowledgement.deleteMany({
+        where: { policyId: id },
+      });
+      await prisma.policyChange.deleteMany({ where: { policyId: id } });
+      await prisma.policy.delete({ where: { id } });
+    }
+  });
+
+  it(
+    'alerts (T-779): the Owner and Accounts counts equal the invoices to raise and vendor payouts lists',
+    async () => {
+      for (const [user, cookie] of [
+        [fx.boss, ownerCookie],
+        [fx.accounts, accountsCookie],
+      ] as const) {
+        await settled(async () => {
+          const body = await dashboard(user);
+          expect(alertOf(body, 'INVOICES_TO_RAISE')?.count).toBe(
+            await listed(cookie, '/invoices/billable-joinings?pageSize=1'),
+          );
+          expect(alertOf(body, 'VENDOR_PAYOUTS_DUE')?.count).toBe(
+            await listed(cookie, '/vendor-payouts?status=DUE&pageSize=1'),
+          );
+        });
+      }
+      // A Manager and a TL get neither kind.
+      expect(alertOf(await dashboard(fx.manager), 'INVOICES_TO_RAISE')).toBe(
+        undefined,
+      );
+      expect(alertOf(await dashboard(fx.tl), 'VENDOR_PAYOUTS_DUE')).toBe(
+        undefined,
+      );
+    },
+    WAIT_FOR_QUIET,
+  );
 });

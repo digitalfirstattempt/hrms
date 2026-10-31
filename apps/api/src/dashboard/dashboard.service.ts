@@ -38,6 +38,7 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { invoiceTotals, standingWhere } from '../invoices/invoice-totals.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { dashboardAlerts } from './alerts.js';
 import {
   DashboardResponse,
   DashboardTile,
@@ -75,7 +76,10 @@ export class DashboardService {
   async get(user: Caller, now = new Date()): Promise<DashboardResponse> {
     const periods = periodsAt(now);
     const body = await this.prisma.$transaction(
-      (db) => this.forRole(db, user, periods),
+      async (db) => ({
+        ...(await this.forRole(db, user, periods)),
+        alerts: await dashboardAlerts(db, user, { now, today: periods.today }),
+      }),
       READ_TRANSACTION,
     );
     return { generatedAt: now.toISOString(), periods, ...body };

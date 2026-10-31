@@ -1,6 +1,7 @@
 import { findNavItem } from "@fa/shared";
 import { PageHeader } from "@/components/patterns/page-header";
 import { moduleMetadata } from "@/components/patterns/module-placeholder";
+import { DashboardAlerts } from "./_components/alerts";
 import { ContractsEnding } from "./_components/contracts-ending";
 import { DashboardView } from "./_components/dashboard-view";
 import { InterviewStatusChart } from "./_components/interview-status-chart";
@@ -14,6 +15,7 @@ export default function DashboardPage() {
     <>
       <PageHeader title="Dashboard" description={findNavItem("dashboard")?.purpose} />
       <QuickActions />
+      <DashboardAlerts />
       <ContractsEnding />
       <DashboardView />
       <InterviewStatusChart />

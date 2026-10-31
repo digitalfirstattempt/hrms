@@ -17270,6 +17270,37 @@
           "count"
         ]
       },
+      "DashboardAlert": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "INVOICES_TO_RAISE",
+              "FEEDBACK_TO_REVIEW",
+              "JOININGS_TOMORROW",
+              "INTERVIEWS_TO_UPDATE",
+              "VENDOR_PAYOUTS_DUE",
+              "POLICIES_TO_READ"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "href": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "count",
+          "href"
+        ]
+      },
       "ContractEndingClient": {
         "type": "object",
         "properties": {
@@ -17349,6 +17380,12 @@
               "$ref": "#/components/schemas/InterviewOutcomeCount"
             }
           },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardAlert"
+            }
+          },
           "contractsEnding": {
             "$ref": "#/components/schemas/ContractsEnding"
           }
@@ -17356,7 +17393,8 @@
         "required": [
           "generatedAt",
           "periods",
-          "tiles"
+          "tiles",
+          "alerts"
         ]
       },
       "InterviewSubmissionSummary": {

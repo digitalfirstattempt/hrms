@@ -4694,6 +4694,13 @@ export interface components {
             outcome: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
             count: number;
         };
+        DashboardAlert: {
+            /** @enum {string} */
+            kind: "INVOICES_TO_RAISE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ";
+            label: string;
+            count: number;
+            href: string;
+        };
         ContractEndingClient: {
             /** Format: uuid */
             id: string;
@@ -4715,6 +4722,7 @@ export interface components {
             tiles: components["schemas"]["DashboardTile"][];
             pipeline?: components["schemas"]["PipelineStageCount"][];
             interviewOutcomes?: components["schemas"]["InterviewOutcomeCount"][];
+            alerts: components["schemas"]["DashboardAlert"][];
             contractsEnding?: components["schemas"]["ContractsEnding"];
         };
         InterviewSubmissionSummary: {

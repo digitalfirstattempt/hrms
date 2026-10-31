@@ -1,6 +1,8 @@
 import {
+  ALERT_KINDS,
   INTERVIEW_OUTCOMES,
   STAGES,
+  type AlertKind,
   type InterviewOutcome,
   type Stage,
 } from '@fa/shared';
@@ -66,6 +68,24 @@ export class InterviewOutcomeCount {
   count: number;
 }
 
+/** One alert or to-do: how many things wait, and the page that lists them (T-779). */
+export class DashboardAlert {
+  @ApiProperty({ enum: ALERT_KINDS })
+  kind: AlertKind;
+
+  /** What the count counts, e.g. "Invoices to raise". */
+  @ApiProperty()
+  label: string;
+
+  /** How many, inside the caller's data scope. Zero is sent so a role sees every alert it has. */
+  @ApiProperty()
+  count: number;
+
+  /** The page, filtered to exactly these items. */
+  @ApiProperty()
+  href: string;
+}
+
 /** `GET /dashboard`: the KPIs for the signed-in role. */
 export class DashboardResponse {
   @ApiProperty({ type: String, format: 'date-time' })
@@ -87,6 +107,13 @@ export class DashboardResponse {
    */
   @ApiPropertyOptional({ type: [InterviewOutcomeCount] })
   interviewOutcomes?: InterviewOutcomeCount[];
+
+  /**
+   * The alerts and to-dos for the caller's role (T-779, F-011), in `ALERT_KINDS` order. Only kinds
+   * the role can act on and whose page it can open; empty for a role with none.
+   */
+  @ApiProperty({ type: [DashboardAlert] })
+  alerts: DashboardAlert[];
 
   /** Client contracts ending within a week (T-773). Only for the Owner and Managers; the widget hides when `total` is 0. */
   @ApiPropertyOptional({ type: ContractsEnding })

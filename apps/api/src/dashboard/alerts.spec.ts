@@ -1,0 +1,91 @@
+import { ALERTS, ROLES, alertsForRole } from '@fa/shared';
+import type { Prisma } from '../generated/prisma/client.js';
+import { dashboardAlerts } from './alerts.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const NOW = new Date('2026-10-14T20:00:00Z'); // 15 Oct 01:30 in India
+const CTX = { now: NOW, today: '2026-10-15' };
+
+function setup(total = 3) {
+  const count = () => vi.fn().mockResolvedValue(total);
+  const db = {
+    dailyFeedback: { count: count() },
+    joining: { count: count() },
+    interview: { count: count() },
+    vendorPayout: { count: count() },
+    $queryRaw: vi.fn().mockResolvedValue([{ total }]),
+  };
+  return {
+    db,
+    run: (role: (typeof ROLES)[number]) =>
+      dashboardAlerts(
+        db as unknown as Prisma.TransactionClient,
+        { id: ME, reportsToId: null, role },
+        CTX,
+      ),
+  };
+}
+
+describe('dashboardAlerts', () => {
+  it('sends each role the alerts it can act on, with label, link and count, in registry order', async () => {
+    for (const role of ROLES) {
+      const { run } = setup(3);
+      const alerts = await run(role);
+      expect(alerts.map((a) => a.kind)).toEqual(alertsForRole(role));
+      for (const alert of alerts) {
+        expect(alert).toEqual({
+          kind: alert.kind,
+          label: ALERTS[alert.kind].label,
+          href: ALERTS[alert.kind].href,
+          count: 3,
+        });
+      }
+    }
+  });
+
+  it('counts nothing for a kind the role does not get', async () => {
+    const { db, run } = setup();
+    await run('RECRUITER');
+    expect(db.dailyFeedback.count).not.toHaveBeenCalled();
+    expect(db.joining.count).not.toHaveBeenCalled();
+    expect(db.vendorPayout.count).not.toHaveBeenCalled();
+    expect(db.interview.count).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a zero count so the role still sees the alert', async () => {
+    const { run } = setup(0);
+    const alerts = await run('BOSS');
+    expect(alerts).toHaveLength(alertsForRole('BOSS').length);
+    expect(alerts.every((a) => a.count === 0)).toBe(true);
+  });
+
+  it('counts joinings on tomorrow in India, for live submissions, over the caller scope with AND', async () => {
+    const { db, run } = setup();
+    await run('TL');
+    const and = db.joining.count.mock.calls[0][0].where.AND;
+    expect(and).toHaveLength(3);
+    expect(and).toContainEqual({
+      joiningDate: new Date('2026-10-16T00:00:00.000Z'),
+    });
+    expect(JSON.stringify(and)).toContain('archivedAt');
+  });
+
+  it('counts interviews still Scheduled whose time has passed', async () => {
+    const { db, run } = setup();
+    await run('MANAGER');
+    const and = db.interview.count.mock.calls[0][0].where.AND;
+    expect(and).toContainEqual({ scheduledAt: { lt: NOW } });
+    expect(and).toContainEqual({ status: 'SCHEDULED' });
+  });
+
+  it('counts feedback not yet reviewed and payouts still due, each over its scope', async () => {
+    const { db, run } = setup();
+    await run('BOSS');
+    expect(db.dailyFeedback.count.mock.calls[0][0].where.AND).toContainEqual({
+      reviewedAt: null,
+    });
+    expect(db.vendorPayout.count.mock.calls[0][0].where.AND).toContainEqual({
+      status: 'DUE',
+    });
+  });
+});

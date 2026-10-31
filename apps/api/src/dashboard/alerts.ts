@@ -1,0 +1,101 @@
+import { ALERTS, alertsForRole, type AlertKind } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import {
+  dailyFeedbackScope,
+  interviewScope,
+  joiningScope,
+  vendorPayoutScope,
+} from '../common/data-scope.js';
+import { addDays, toDbDate } from '../common/date-only.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { billableTotal } from '../invoices/billable-page.js';
+import type { DashboardAlert } from './dto/dashboard.response.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Db = Prisma.TransactionClient;
+
+/** What an alert counts against: the moment of the request and today's India day (`YYYY-MM-DD`). */
+export type AlertContext = { now: Date; today: string };
+
+/**
+ * One count per alert kind (T-779, F-011). `Record<AlertKind, ...>` makes a kind added to `@fa/shared`
+ * fail to compile until it has its count here. Each count is the filter of the page the alert links
+ * to (`ALERTS[kind].href`) composed with the caller's data scope, so the number equals that list's total.
+ */
+const COUNTS: Record<
+  AlertKind,
+  (db: Db, user: Caller, ctx: AlertContext) => Promise<number>
+> = {
+  // The billable list behind `/invoices?new=1`, which the Raise invoice sheet reads.
+  INVOICES_TO_RAISE: (db, user, ctx) => billableTotal(db, user, ctx),
+
+  // `GET /feedback?status=PENDING`.
+  FEEDBACK_TO_REVIEW: (db, user) =>
+    db.dailyFeedback.count({
+      where: { AND: [dailyFeedbackScope(user), { reviewedAt: null }] },
+    }),
+
+  // `GET /joinings` for tomorrow's India day.
+  JOININGS_TOMORROW: (db, user, ctx) =>
+    db.joining.count({
+      where: {
+        AND: [
+          joiningScope(user),
+          { submission: LIVE_SUBMISSION },
+          { joiningDate: toDbDate(addDays(ctx.today, 1)) },
+        ],
+      },
+    }),
+
+  // `GET /interviews?when=PAST&outcome=SCHEDULED`: the time has passed and nobody has marked the round.
+  INTERVIEWS_TO_UPDATE: (db, user, ctx) =>
+    db.interview.count({
+      where: {
+        AND: [
+          interviewScope(user),
+          { submission: LIVE_SUBMISSION },
+          { scheduledAt: { lt: ctx.now } },
+          { status: 'SCHEDULED' },
+        ],
+      },
+    }),
+
+  // `GET /vendor-payouts?status=DUE`.
+  VENDOR_PAYOUTS_DUE: (db, user) =>
+    db.vendorPayout.count({
+      where: { AND: [vendorPayoutScope(user), { status: 'DUE' }] },
+    }),
+
+  // Live policies whose current version the caller has not ticked. Prisma cannot compare a row's
+  // version with a related row's, so this is one SQL count.
+  POLICIES_TO_READ: async (db, user) => {
+    const [row] = await db.$queryRaw<{ total: number }[]>`
+      SELECT COUNT(*)::int AS "total" FROM "policies" p
+      WHERE p."archivedAt" IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM "policy_acknowledgements" a
+          WHERE a."policyId" = p."id" AND a."userId" = ${user.id} AND a."version" = p."version"
+        )`;
+    return row?.total ?? 0;
+  },
+};
+
+/** The alerts the caller's role sees, with their counts, in `ALERT_KINDS` order. */
+export async function dashboardAlerts(
+  db: Db,
+  user: Caller,
+  ctx: AlertContext,
+): Promise<DashboardAlert[]> {
+  const alerts: DashboardAlert[] = [];
+  for (const kind of alertsForRole(user.role)) {
+    const { label, href } = ALERTS[kind];
+    alerts.push({
+      kind,
+      label,
+      href,
+      count: await COUNTS[kind](db, user, ctx),
+    });
+  }
+  return alerts;
+}

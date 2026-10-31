@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { ALERT_KINDS, ALERTS, alertsForRole } from "./dashboard-alerts.js";
+import { canAccess, findNavItem } from "./nav.js";
+import { ROLES, type Role } from "./roles.js";
+
+describe("alertsForRole", () => {
+  // Who gets which alert. A change is a deliberate access change.
+  const expected: Record<Role, string[]> = {
+    BOSS: ["INVOICES_TO_RAISE", "FEEDBACK_TO_REVIEW", "JOININGS_TOMORROW", "INTERVIEWS_TO_UPDATE", "VENDOR_PAYOUTS_DUE", "POLICIES_TO_READ"],
+    MANAGER: ["FEEDBACK_TO_REVIEW", "JOININGS_TOMORROW", "INTERVIEWS_TO_UPDATE", "POLICIES_TO_READ"],
+    TL: ["FEEDBACK_TO_REVIEW", "JOININGS_TOMORROW", "INTERVIEWS_TO_UPDATE", "POLICIES_TO_READ"],
+    RECRUITER: ["INTERVIEWS_TO_UPDATE", "POLICIES_TO_READ"],
+    ACCOUNTS: ["INVOICES_TO_RAISE", "VENDOR_PAYOUTS_DUE", "POLICIES_TO_READ"],
+  };
+
+  for (const role of ROLES) {
+    it(`gives ${role} ${expected[role].join(", ")}`, () => {
+      expect(alertsForRole(role)).toEqual(expected[role]);
+    });
+  }
+
+  it("never links a role to a page it can't open", () => {
+    for (const role of ROLES) {
+      for (const kind of alertsForRole(role)) {
+        const item = findNavItem(ALERTS[kind].slug);
+        expect(item && canAccess(role, item)).toBe(true);
+      }
+    }
+  });
+
+  it("links every alert to its own module with a label and a role list", () => {
+    for (const kind of ALERT_KINDS) {
+      const { label, slug, href, roles } = ALERTS[kind];
+      expect(label.length).toBeGreaterThan(0);
+      expect(findNavItem(slug)).toBeDefined();
+      expect(href.startsWith(`/${slug}`)).toBe(true);
+      expect(roles.length).toBeGreaterThan(0);
+    }
+  });
+});
