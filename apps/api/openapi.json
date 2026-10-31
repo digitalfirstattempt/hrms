@@ -1627,6 +1627,88 @@
         ]
       }
     },
+    "/requirements/{id}/pipeline": {
+      "get": {
+        "operationId": "RequirementsController_pipelineOf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CV_SUBMITTED",
+                "SCREENING",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_COMPLETED",
+                "SELECTED",
+                "JOINED",
+                "DROPPED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementPipelinePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/assignment-changes": {
       "get": {
         "operationId": "RequirementsController_assignmentChanges",
@@ -13739,6 +13821,244 @@
           "pageSize"
         ]
       },
+      "SubmissionCandidateSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "currentCompany"
+        ]
+      },
+      "SubmissionPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PipelineInterview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "round": {
+            "type": "number"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "COMPLETED",
+              "NO_SHOW",
+              "CANCELLED"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "round",
+          "scheduledAt",
+          "status"
+        ]
+      },
+      "PipelineJoining": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joiningDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "id",
+          "joiningDate"
+        ]
+      },
+      "PipelineBilling": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "feePaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "invoiceId",
+          "number",
+          "feePaise"
+        ]
+      },
+      "PipelineCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "stageSince": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "selectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/SubmissionCandidateSummary"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "interviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineInterview"
+            }
+          },
+          "joining": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PipelineJoining"
+              }
+            ]
+          },
+          "billing": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PipelineBilling"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "stageSince",
+          "selectedAt",
+          "candidate",
+          "owner",
+          "interviews",
+          "joining"
+        ]
+      },
+      "RequirementStageCount": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "stage",
+          "total"
+        ]
+      },
+      "RequirementPipelinePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineCandidate"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementStageCount"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "stages"
+        ]
+      },
       "AssignmentChangeResponse": {
         "type": "object",
         "properties": {
@@ -14954,31 +15274,6 @@
           "requirementId"
         ]
       },
-      "SubmissionCandidateSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          },
-          "currentCompany": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "name",
-          "currentCompany"
-        ]
-      },
       "SubmissionClientSummary": {
         "type": "object",
         "properties": {
@@ -15017,22 +15312,6 @@
           "code",
           "title",
           "client"
-        ]
-      },
-      "SubmissionPerson": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
         ]
       },
       "SubmissionResponse": {

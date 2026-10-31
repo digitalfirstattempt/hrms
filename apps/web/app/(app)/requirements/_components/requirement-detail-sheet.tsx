@@ -1,7 +1,8 @@
 "use client";
 
 import { canSeeRequirementFee } from "@fa/shared";
-import { Archive, Pencil } from "lucide-react";
+import { Archive, GitBranch, Pencil } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
@@ -123,16 +124,23 @@ function RequirementDetail({
           <RequirementStatusBadge status={req.status} />
         </div>
         <SheetDescription>{[req.client.name, req.location].filter(Boolean).join(" · ")}</SheetDescription>
-        {canWrite && (
-          <div className="mt-2 flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(req)}>
-              <Pencil /> Edit
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
-              <Archive /> Archive
-            </Button>
-          </div>
-        )}
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/requirements/${req.id}`}>
+              <GitBranch /> Pipeline
+            </Link>
+          </Button>
+          {canWrite && (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => onEdit(req)}>
+                <Pencil /> Edit
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+                <Archive /> Archive
+              </Button>
+            </>
+          )}
+        </div>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
         {req.archivedAt && (

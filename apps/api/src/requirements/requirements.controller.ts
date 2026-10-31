@@ -26,11 +26,14 @@ import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import { ListRequirementsQuery } from './dto/list-requirements.query.js';
 import { RequirementChangePage } from './dto/requirement-change.response.js';
+import { RequirementPipelineQuery } from './dto/requirement-pipeline.query.js';
+import { RequirementPipelinePage } from './dto/requirement-pipeline.response.js';
 import {
   RequirementPage,
   RequirementResponse,
 } from './dto/requirement.response.js';
 import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
+import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementsService } from './requirements.service.js';
 
 /**
@@ -42,7 +45,10 @@ import { RequirementsService } from './requirements.service.js';
 @Controller('requirements')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class RequirementsController {
-  constructor(private readonly requirements: RequirementsService) {}
+  constructor(
+    private readonly requirements: RequirementsService,
+    private readonly pipeline: RequirementPipelineService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: RequirementPage })
@@ -61,6 +67,22 @@ export class RequirementsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<RequirementResponse> {
     return this.requirements.findOne(user, id);
+  }
+
+  /**
+   * The requirement's candidates by pipeline stage, with interviews, selection, joining and
+   * (Owner, Manager) billing (T-794). Rows follow `submissionScope`; an archived requirement
+   * still answers. Read-only.
+   */
+  @Get(':id/pipeline')
+  @ApiOkResponse({ type: RequirementPipelinePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  pipelineOf(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: RequirementPipelineQuery,
+  ): Promise<RequirementPipelinePage> {
+    return this.pipeline.pipeline(user, id, query);
   }
 
   /** Who was put on and taken off the requirement, and by whom (T-208, D-062). */

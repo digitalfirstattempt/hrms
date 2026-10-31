@@ -42,3 +42,14 @@ export const REQUIREMENT_FEE_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfie
 export function canSeeRequirementFee(role: Role): boolean {
   return REQUIREMENT_FEE_ROLES.some((r) => r === role);
 }
+
+/**
+ * Roles that see the invoice billing a candidate on a requirement's pipeline (T-794): the invoice
+ * readers who also have submissions in scope. The API leaves `billing` out of the pipeline for any
+ * other role. Accounts read invoices but have no submissions (`submissionScope`).
+ */
+export const REQUIREMENT_BILLING_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+export function canSeeRequirementBilling(role: Role): boolean {
+  return REQUIREMENT_BILLING_ROLES.some((r) => r === role);
+}

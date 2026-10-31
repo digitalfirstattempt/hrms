@@ -468,6 +468,22 @@ export interface paths {
         patch: operations["RequirementsController_update"];
         trace?: never;
     };
+    "/requirements/{id}/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_pipelineOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/assignment-changes": {
         parameters: {
             query?: never;
@@ -3715,6 +3731,66 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        SubmissionCandidateSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            currentCompany: string | null;
+        };
+        SubmissionPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PipelineInterview: {
+            /** Format: uuid */
+            id: string;
+            round: number;
+            /** Format: date-time */
+            scheduledAt: string;
+            /** @enum {string} */
+            status: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+        };
+        PipelineJoining: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            joiningDate: string;
+        };
+        PipelineBilling: {
+            /** Format: uuid */
+            invoiceId: string;
+            number: string;
+            feePaise: number;
+        };
+        PipelineCandidate: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** Format: date-time */
+            stageSince: string;
+            /** Format: date-time */
+            selectedAt: string | null;
+            candidate: components["schemas"]["SubmissionCandidateSummary"];
+            owner: components["schemas"]["SubmissionPerson"];
+            interviews: components["schemas"]["PipelineInterview"][];
+            joining: components["schemas"]["PipelineJoining"] | null;
+            billing?: components["schemas"]["PipelineBilling"] | null;
+        };
+        RequirementStageCount: {
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            total: number;
+        };
+        RequirementPipelinePage: {
+            items: components["schemas"]["PipelineCandidate"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            stages: components["schemas"]["RequirementStageCount"][];
+        };
         AssignmentChangeResponse: {
             /** Format: uuid */
             id: string;
@@ -4042,13 +4118,6 @@ export interface components {
             /** Format: uuid */
             requirementId: string;
         };
-        SubmissionCandidateSummary: {
-            /** Format: uuid */
-            id: string;
-            code: number;
-            name: string;
-            currentCompany: string | null;
-        };
         SubmissionClientSummary: {
             /** Format: uuid */
             id: string;
@@ -4060,11 +4129,6 @@ export interface components {
             code: number;
             title: string;
             client: components["schemas"]["SubmissionClientSummary"];
-        };
-        SubmissionPerson: {
-            /** Format: uuid */
-            id: string;
-            name: string;
         };
         SubmissionResponse: {
             /** Format: uuid */
@@ -8214,6 +8278,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_pipelineOf: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementPipelinePage"];
+                };
             };
             /** @description Not found or outside your scope. */
             404: {
