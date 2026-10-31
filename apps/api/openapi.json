@@ -6308,6 +6308,27 @@
         ]
       }
     },
+    "/dashboard/team-performers": {
+      "get": {
+        "operationId": "TeamPerformersController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamPerformersResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TeamPerformers"
+        ]
+      }
+    },
     "/interviews": {
       "get": {
         "operationId": "InterviewsController_list",
@@ -17357,6 +17378,70 @@
           "generatedAt",
           "periods",
           "tiles"
+        ]
+      },
+      "TeamPerformer": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "tiedWith": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "submissions",
+          "joinings",
+          "tiedWith"
+        ]
+      },
+      "TeamPerformersResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "teamSize": {
+            "type": "number"
+          },
+          "top": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamPerformer"
+              }
+            ]
+          },
+          "lowest": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamPerformer"
+              }
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "teamSize",
+          "top",
+          "lowest"
         ]
       },
       "InterviewSubmissionSummary": {

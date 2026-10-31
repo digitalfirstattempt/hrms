@@ -1748,6 +1748,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/team-performers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TeamPerformersController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/interviews": {
         parameters: {
             query?: never;
@@ -4716,6 +4732,21 @@ export interface components {
             pipeline?: components["schemas"]["PipelineStageCount"][];
             interviewOutcomes?: components["schemas"]["InterviewOutcomeCount"][];
             contractsEnding?: components["schemas"]["ContractsEnding"];
+        };
+        TeamPerformer: {
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            submissions: number;
+            joinings: number;
+            tiedWith: number;
+        };
+        TeamPerformersResponse: {
+            /** @example 2026-10 */
+            month: string;
+            teamSize: number;
+            top: components["schemas"]["TeamPerformer"] | null;
+            lowest: components["schemas"]["TeamPerformer"] | null;
         };
         InterviewSubmissionSummary: {
             /** Format: uuid */
@@ -10661,6 +10692,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+        };
+    };
+    TeamPerformersController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamPerformersResponse"];
                 };
             };
         };
