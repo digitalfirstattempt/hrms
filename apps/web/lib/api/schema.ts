@@ -628,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/{candidateId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidateNotesController_list"];
+        put?: never;
+        post: operations["CandidateNotesController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leads": {
         parameters: {
             query?: never;
@@ -3870,6 +3886,29 @@ export interface components {
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
             vendorRemark?: string | null;
+        };
+        CandidateNoteAuthor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CandidateNoteResponse: {
+            /** Format: uuid */
+            id: string;
+            body: string;
+            author: components["schemas"]["CandidateNoteAuthor"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CandidateNotePage: {
+            items: components["schemas"]["CandidateNoteResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateCandidateNoteDto: {
+            /** @example Called, will confirm the notice period by Friday. */
+            body: string;
         };
         PersonSummary: {
             /** Format: uuid */
@@ -8573,6 +8612,78 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateNotesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateNotePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateNotesController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCandidateNoteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateNoteResponse"];
+                };
+            };
+            /** @description Empty or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, outside your scope, or archived. */
             404: {
                 headers: {
                     [name: string]: unknown;

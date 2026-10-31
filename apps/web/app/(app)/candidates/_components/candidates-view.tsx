@@ -1,7 +1,7 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isRecruiter } from "@fa/shared";
-import { Lock, Plus, Users } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canNoteCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { Lock, MessageCircle, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -21,6 +21,7 @@ import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { whatsappLink } from "@/lib/whatsapp";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
 import { OwnerFilter } from "./owner-filter";
@@ -50,11 +51,30 @@ export function CandidatesView() {
   return <CandidateList title={item.title} purpose={item.purpose} />;
 }
 
+/** Opens a WhatsApp chat with the candidate in a new tab (`wa.me`, no API; T-793, F-030). */
+function WhatsAppLink({ candidate }: { candidate: Candidate }) {
+  const link = whatsappLink(candidate.phone);
+  if (!link) return null;
+  return (
+    <a
+      href={link}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`WhatsApp ${candidate.name}`}
+      title="Open WhatsApp"
+      className="ml-1.5 inline-flex size-6 items-center justify-center rounded-md align-middle text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <MessageCircle className="size-4" />
+    </a>
+  );
+}
+
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   // A Recruiter only ever sees their own candidates, so there is nobody to filter by.
   const canFilterOwner = !isRecruiter(me.role);
+  const canWhatsApp = canNoteCandidate(me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const location = searchParams.get("location") ?? "";
@@ -186,7 +206,10 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                         </span>
                       </button>
                     </TableCell>
-                    <TableCell className="tabular whitespace-nowrap">{candidate.phone}</TableCell>
+                    <TableCell className="tabular whitespace-nowrap">
+                      {candidate.phone}
+                      {canWhatsApp && candidate.archivedAt === null && <WhatsAppLink candidate={candidate} />}
+                    </TableCell>
                     <TableCell>{candidate.currentCompany ?? NONE}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatExperience(candidate.experienceMonths) ?? NONE}</TableCell>
                     <TableCell className="text-right whitespace-nowrap">
