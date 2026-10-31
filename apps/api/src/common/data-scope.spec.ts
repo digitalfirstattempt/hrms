@@ -15,6 +15,7 @@ import {
   invoiceClientSql,
   invoiceScope,
   joiningScope,
+  offerLetterScope,
   leadScope,
   leaveScope,
   meetingScope,
@@ -317,6 +318,7 @@ describe('data scope', () => {
   describe.each([
     ['interviewScope', interviewScope],
     ['joiningScope', joiningScope],
+    ['offerLetterScope', offerLetterScope],
     ['stageChangeScope', stageChangeScope],
   ] as const)('%s follows the submission', (_name, scope) => {
     it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
@@ -590,6 +592,7 @@ describe('data scope', () => {
     ['candidateScope', candidateScope],
     ['interviewScope', interviewScope],
     ['joiningScope', joiningScope],
+    ['offerLetterScope', offerLetterScope],
     ['stageChangeScope', stageChangeScope],
     ['expenseScope', expenseScope],
     ['invoiceClientScope', invoiceClientScope],

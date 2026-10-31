@@ -1,14 +1,17 @@
-import { DEFAULT_PAGE_SIZE, type Stage } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, offerLetterFileName, type Stage } from "@fa/shared";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { invalidateStageDependents } from "@/lib/query-keys";
+import { saveBlob } from "@/lib/save-blob";
 
 export type Submission = components["schemas"]["SubmissionResponse"];
 export type StageChange = components["schemas"]["StageChangeResponse"];
 export type MoveSubmissionBody = components["schemas"]["MoveSubmissionDto"];
 export type CreateSubmissionBody = components["schemas"]["CreateSubmissionDto"];
+export type OfferLetter = components["schemas"]["OfferLetterResponse"];
+export type CreateOfferLetterBody = components["schemas"]["CreateOfferLetterDto"];
 
 /** Every key of the board starts with the module slug, then "pipeline", so one invalidation refreshes every column and the open card. */
 const PIPELINE = ["candidates", "pipeline"] as const;
@@ -80,5 +83,33 @@ export function useCandidateOptions(q: string) {
     queryKey: [...PIPELINE, "candidate-options", q],
     queryFn: () => unwrap(api.GET("/candidates", { params: { query: { q: q || undefined, pageSize: PICKER_SIZE } } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of a candidate's offer letter versions, newest first (`GET /offer-letters?submissionId=`, T-785). */
+export function useOfferLetters(submissionId: string, page: number) {
+  return useQuery({
+    queryKey: [...PIPELINE, "offer-letters", submissionId, page],
+    queryFn: () => unwrap(api.GET("/offer-letters", { params: { query: { submissionId, page, pageSize: DEFAULT_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Saves the next version of the letter (`POST /offer-letters`). */
+export function useCreateOfferLetter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateOfferLetterBody) => unwrap(api.POST("/offer-letters", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...PIPELINE, "offer-letters"] }),
+  });
+}
+
+/** Fetches a letter's PDF through the API client and hands it to the browser as a download. */
+export function useDownloadOfferLetter() {
+  return useMutation({
+    mutationFn: async (letter: OfferLetter) => {
+      const blob = await unwrap(api.GET("/offer-letters/{id}/pdf", { params: { path: { id: letter.id } }, parseAs: "blob" }));
+      saveBlob(blob, offerLetterFileName(letter));
+    },
   });
 }

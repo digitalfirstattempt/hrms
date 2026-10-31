@@ -1844,6 +1844,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/offer-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OfferLettersController_list"];
+        put?: never;
+        post: operations["OfferLettersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offer-letters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OfferLettersController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offer-letters/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OfferLettersController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/company-settings": {
         parameters: {
             query?: never;
@@ -4847,6 +4895,42 @@ export interface components {
             /** @example 60000000 */
             annualCtcPaise?: number | null;
             note?: string | null;
+        };
+        OfferLetterResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            submissionId: string;
+            version: number;
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            designation: string;
+            annualCtcPaise: number;
+            candidateName: string;
+            clientName: string;
+            jobTitle: string;
+            body: string;
+            renderedBody: string;
+            createdBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OfferLetterPage: {
+            items: components["schemas"]["OfferLetterResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateOfferLetterDto: {
+            /** Format: uuid */
+            submissionId: string;
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            /** @example Senior analyst */
+            designation: string;
+            /** @example 60000000 */
+            annualCtcPaise: number;
+            body?: string | null;
         };
         CompanySettingsResponse: {
             gstin: string | null;
@@ -11014,6 +11098,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JoiningChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OfferLettersController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                submissionId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferLetterPage"];
+                };
+            };
+        };
+    };
+    OfferLettersController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOfferLetterDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferLetterResponse"];
+                };
+            };
+            /** @description Invalid input, a candidate who is not selected, a past joining date, or nothing changed since the last version. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The candidate is not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OfferLettersController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferLetterResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OfferLettersController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offer letter as a PDF, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             /** @description Not found or outside your scope. */

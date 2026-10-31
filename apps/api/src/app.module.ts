@@ -25,6 +25,7 @@ import { HealthModule } from './health/health.module.js';
 import { InterviewsModule } from './interviews/interviews.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { JoiningsModule } from './joinings/joinings.module.js';
+import { OfferLettersModule } from './offer-letters/offer-letters.module.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MeetingsModule } from './meetings/meetings.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -68,6 +69,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     DashboardModule,
     InterviewsModule,
     JoiningsModule,
+    OfferLettersModule,
     CompanySettingsModule,
     LeavePolicyModule,
     AppSettingsModule,

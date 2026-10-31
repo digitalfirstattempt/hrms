@@ -621,6 +621,11 @@ export function joiningScope(user: Caller): Prisma.JoiningWhereInput {
   return { submission: submissionScope(user) };
 }
 
+/** Offer letters follow their submission (T-785, D-114). */
+export function offerLetterScope(user: Caller): Prisma.OfferLetterWhereInput {
+  return { submission: submissionScope(user) };
+}
+
 /** Stage-change log rows follow their submission. */
 export function stageChangeScope(
   user: Caller,

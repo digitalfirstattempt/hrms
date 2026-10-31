@@ -6882,6 +6882,170 @@
         ]
       }
     },
+    "/offer-letters": {
+      "get": {
+        "operationId": "OfferLettersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "submissionId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferLetterPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OfferLetters"
+        ]
+      },
+      "post": {
+        "operationId": "OfferLettersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOfferLetterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferLetterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a candidate who is not selected, a past joining date, or nothing changed since the last version."
+          },
+          "404": {
+            "description": "The candidate is not found or outside your scope."
+          }
+        },
+        "tags": [
+          "OfferLetters"
+        ]
+      }
+    },
+    "/offer-letters/{id}": {
+      "get": {
+        "operationId": "OfferLettersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferLetterResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "OfferLetters"
+        ]
+      }
+    },
+    "/offer-letters/{id}/pdf": {
+      "get": {
+        "operationId": "OfferLettersController_pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offer letter as a PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "OfferLetters"
+        ]
+      }
+    },
     "/company-settings": {
       "get": {
         "operationId": "CompanySettingsController_get",
@@ -17846,6 +18010,130 @@
         },
         "required": [
           "joiningDate"
+        ]
+      },
+      "OfferLetterResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "designation": {
+            "type": "string"
+          },
+          "annualCtcPaise": {
+            "type": "integer"
+          },
+          "candidateName": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "renderedBody": {
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "submissionId",
+          "version",
+          "joiningDate",
+          "designation",
+          "annualCtcPaise",
+          "candidateName",
+          "clientName",
+          "jobTitle",
+          "body",
+          "renderedBody",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "OfferLetterPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferLetterResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateOfferLetterDto": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "designation": {
+            "type": "string",
+            "example": "Senior analyst",
+            "maxLength": 120
+          },
+          "annualCtcPaise": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 60000000
+          },
+          "body": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "submissionId",
+          "joiningDate",
+          "designation",
+          "annualCtcPaise"
         ]
       },
       "CompanySettingsResponse": {
