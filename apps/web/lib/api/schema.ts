@@ -1844,6 +1844,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/joinings/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JoiningDocumentsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/joinings/{id}/documents/{documentType}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["JoiningDocumentsController_set"];
+        trace?: never;
+    };
     "/company-settings": {
         parameters: {
             query?: never;
@@ -4803,6 +4835,7 @@ export interface components {
             /** @example 2026-11-03 */
             joiningDate: string;
             annualCtcPaise: number | null;
+            pendingDocuments: number;
             submission: components["schemas"]["JoiningSubmissionSummary"];
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -4847,6 +4880,23 @@ export interface components {
             /** @example 60000000 */
             annualCtcPaise?: number | null;
             note?: string | null;
+        };
+        JoiningDocumentResponse: {
+            /** @enum {string} */
+            documentType: "ID_PROOF" | "ADDRESS_PROOF" | "EDUCATION_CERTIFICATES" | "RELIEVING_LETTER" | "PAYSLIPS" | "PHOTO";
+            /** @enum {string} */
+            status: "PENDING" | "RECEIVED" | "WAIVED";
+            tickedBy: components["schemas"]["SubmissionPerson"] | null;
+            /** Format: date-time */
+            tickedAt: string | null;
+        };
+        JoiningDocumentsResponse: {
+            items: components["schemas"]["JoiningDocumentResponse"][];
+            pendingCount: number;
+        };
+        SetJoiningDocumentDto: {
+            /** @enum {string} */
+            status: "PENDING" | "RECEIVED" | "WAIVED";
         };
         CompanySettingsResponse: {
             gstin: string | null;
@@ -11015,6 +11065,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JoiningChangePage"];
                 };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JoiningDocumentsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningDocumentsResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JoiningDocumentsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                documentType: "ID_PROOF" | "ADDRESS_PROOF" | "EDUCATION_CERTIFICATES" | "RELIEVING_LETTER" | "PAYSLIPS" | "PHOTO";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetJoiningDocumentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningDocumentResponse"];
+                };
+            };
+            /** @description Invalid input or unknown document. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your scope. */
             404: {

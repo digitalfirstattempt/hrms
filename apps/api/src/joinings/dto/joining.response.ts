@@ -34,6 +34,10 @@ export class JoiningResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   annualCtcPaise: number | null;
 
+  /** Joining-kit documents still pending, of `JOINING_DOCUMENT_TYPES` (T-768, D-114). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  pendingDocuments: number;
+
   @ApiProperty({ type: JoiningSubmissionSummary })
   submission: JoiningSubmissionSummary;
 

@@ -3,7 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import { JOINING_DOCUMENT_TYPES, type Role } from '@fa/shared';
 import { joiningScope, submissionScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
@@ -91,6 +91,7 @@ const joiningRow = (
   submission: { id: SUBMISSION },
   createdBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-20T05:00:00.000Z'),
+  _count: { documents: 2 },
 });
 
 const prismaError = (code: string) =>
@@ -488,6 +489,17 @@ describe('JoiningsService.list: scope wiring', () => {
       joiningDate: '2026-11-02',
       createdAt: '2026-10-20T05:00:00.000Z',
     });
+  });
+
+  it('counts the documents still pending as the list less those ticked off (T-768)', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joiningRow()]);
+    prisma.joining.count.mockResolvedValue(1);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0].pendingDocuments).toBe(
+      JOINING_DOCUMENT_TYPES.length - 2,
+    );
+    expect(page.items[0]).not.toHaveProperty('_count');
   });
 });
 

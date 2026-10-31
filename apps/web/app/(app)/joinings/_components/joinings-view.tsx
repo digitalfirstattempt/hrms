@@ -1,12 +1,12 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canScheduleJoining, findNavItem, isMonth } from "@fa/shared";
-import { Lock, Pencil, Plus, UserCheck } from "lucide-react";
+import { FileCheck, Lock, Pencil, Plus, UserCheck } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
-import { StageBadge } from "@/components/patterns/status-badge";
+import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { formatBusinessDate, formatBusinessDay } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { JoiningDocumentsSheet } from "./joining-documents-sheet";
 import { JoiningSheet } from "./joining-sheet";
 import { useJoinings, type Joining } from "./queries";
 import { JOINING_VIEWS, joiningView, joiningsFilter, type JoiningView } from "./views";
@@ -41,6 +42,7 @@ export function JoiningsView() {
   const queryMonth = searchParams.get("month") ?? "";
   const filter = joiningsFilter(view, queryMonth);
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
+  const [documents, setDocuments] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
   const { data, isPending, error, isFetching } = useJoinings(filter, page, DEFAULT_PAGE_SIZE, allowed);
   // Only the people who schedule joinings (the API's write roles) get the button.
@@ -107,6 +109,7 @@ export function JoiningsView() {
                   <TableHead className="text-overline uppercase">Joining date</TableHead>
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="text-overline uppercase">Stage</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Documents</TableHead>
                   {canSchedule && (
                     <TableHead className="w-28">
                       <span className="sr-only">Actions</span>
@@ -124,9 +127,15 @@ export function JoiningsView() {
                         <span className="font-mono">{candidateCode(joining.submission.candidate.code)}</span> · {joining.submission.requirement.title},{" "}
                         {joining.submission.requirement.client.name}
                       </p>
+                      <div className="mt-1 md:hidden">
+                        <DocumentsButton joining={joining} onOpen={setDocuments} />
+                      </div>
                     </TableCell>
                     <TableCell>
                       <StageBadge stage={joining.submission.stage} />
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <DocumentsButton joining={joining} onOpen={setDocuments} />
                     </TableCell>
                     {canSchedule && (
                       <TableCell className="text-right">
@@ -145,7 +154,19 @@ export function JoiningsView() {
           </div>
         )}
       </div>
+      <JoiningDocumentsSheet joining={documents} onOpenChange={(open) => !open && setDocuments(null)} />
       <JoiningSheet key={sheet?.joining?.id ?? "new"} open={sheet !== null} onOpenChange={(open) => !open && setSheet(null)} joining={sheet?.joining} />
     </>
+  );
+}
+
+/** "N pending" or "Complete" for a joining's kit; opens the documents sheet (T-768, D-114). */
+function DocumentsButton({ joining, onOpen }: { joining: Joining; onOpen: (joining: Joining) => void }) {
+  const pending = joining.pendingDocuments;
+  return (
+    <Button variant="ghost" size="sm" aria-label={`Documents for ${joining.submission.candidate.name}: ${pending === 0 ? "complete" : `${pending} pending`}`} onClick={() => onOpen(joining)}>
+      <FileCheck />
+      <StatusBadge tone={pending === 0 ? "success" : "warning"}>{pending === 0 ? "Complete" : `${pending} pending`}</StatusBadge>
+    </Button>
   );
 }
