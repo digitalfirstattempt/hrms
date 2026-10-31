@@ -1,5 +1,10 @@
-import { UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
 import {
@@ -8,7 +13,13 @@ import {
   MAX_FAILURES_PER_EMAIL,
   TooManyLoginAttemptsException,
 } from './login-throttle.js';
-import { hashPassword } from './password.js';
+import {
+  PASSWORD_CHANGED_ELSEWHERE,
+  SAME_PASSWORD,
+  WRONG_CURRENT_PASSWORD,
+  hashPassword,
+  verifyPassword,
+} from './password.js';
 import { OutsideShiftException } from './shift.js';
 
 const deepa = {
@@ -31,13 +42,17 @@ describe('AuthService', () => {
     signOptions: { expiresIn: 60 },
   });
   let findFirst: ReturnType<typeof vi.fn>;
+  let update: ReturnType<typeof vi.fn>;
   let service: AuthService;
   let throttle: LoginThrottle;
   const IP = '203.0.113.7';
 
   beforeEach(() => {
     findFirst = vi.fn();
-    const prisma = { user: { findFirst } } as unknown as PrismaService;
+    update = vi.fn();
+    const prisma = {
+      user: { findFirst, update },
+    } as unknown as PrismaService;
     throttle = new LoginThrottle(new Clock());
     service = new AuthService(prisma, jwt, throttle);
   });
@@ -335,6 +350,34 @@ describe('AuthService', () => {
       expect(findFirst).not.toHaveBeenCalled();
     });
 
+    it('accepts a token whose ver is the password change time (T-787)', async () => {
+      const changed = new Date('2026-10-10T12:30:00.000Z');
+      findFirst.mockResolvedValue({ ...deepaRow, passwordChangedAt: changed });
+      const token = await jwt.signAsync({
+        sub: deepa.id,
+        ver: changed.getTime(),
+      });
+      await expect(service.userFromToken(token)).resolves.toEqual(deepa);
+    });
+
+    it('returns null for a token issued before the password was changed (T-787)', async () => {
+      const changed = new Date('2026-10-10T12:30:00.000Z');
+      findFirst.mockResolvedValue({ ...deepaRow, passwordChangedAt: changed });
+      const old = await jwt.signAsync({ sub: deepa.id });
+      await expect(service.userFromToken(old)).resolves.toBeNull();
+      const older = await jwt.signAsync({
+        sub: deepa.id,
+        ver: changed.getTime() - 1000,
+      });
+      await expect(service.userFromToken(older)).resolves.toBeNull();
+    });
+
+    it('returns null for a token with a ver when the password was never changed', async () => {
+      findFirst.mockResolvedValue({ ...deepaRow, passwordChangedAt: null });
+      const token = await jwt.signAsync({ sub: deepa.id, ver: 1 });
+      await expect(service.userFromToken(token)).resolves.toBeNull();
+    });
+
     it('returns null for a vendor session token, whatever id it carries (T-701)', async () => {
       const token = await jwt.signAsync({
         sub: deepa.id,
@@ -343,6 +386,90 @@ describe('AuthService', () => {
       });
       await expect(service.userFromToken(token)).resolves.toBeNull();
       expect(findFirst).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changePassword (T-787)', () => {
+    const LATER = new Date('2026-10-10T12:30:05.000Z');
+
+    it('hashes the new password, guards on the old hash, and returns a token for the new version', async () => {
+      const oldHash = await hashPassword('old-password');
+      findFirst.mockResolvedValue({ id: deepa.id, passwordHash: oldHash });
+      update.mockResolvedValue({ id: deepa.id, passwordChangedAt: LATER });
+
+      const token = await service.changePassword(
+        deepa,
+        'old-password',
+        'new-password-1',
+        IP,
+      );
+
+      const payload = await jwt.verifyAsync<Record<string, unknown>>(token);
+      expect(payload).toMatchObject({ sub: deepa.id, ver: LATER.getTime() });
+      const call = update.mock.calls[0][0] as {
+        where: { id: string; passwordHash: string };
+        data: { passwordHash: string; passwordChangedAt: Date };
+      };
+      expect(call.where).toEqual({ id: deepa.id, passwordHash: oldHash });
+      expect(call.data.passwordHash).not.toContain('new-password-1');
+      await expect(
+        verifyPassword(call.data.passwordHash, 'new-password-1'),
+      ).resolves.toBe(true);
+      expect(call.data.passwordChangedAt).toBeInstanceOf(Date);
+    });
+
+    it('refuses a wrong current password and counts it against the sign-in throttle', async () => {
+      findFirst.mockResolvedValue({
+        id: deepa.id,
+        passwordHash: await hashPassword('old-password'),
+      });
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i += 1) {
+        await expect(
+          service.changePassword(deepa, 'wrong', 'new-password-1', IP),
+        ).rejects.toThrow(WRONG_CURRENT_PASSWORD);
+      }
+      await expect(
+        service.changePassword(deepa, 'old-password', 'new-password-1', IP),
+      ).rejects.toThrow(TooManyLoginAttemptsException);
+      // The same email is locked for sign-in too: one counter.
+      await expect(
+        service.login(deepa.email, 'old-password', IP),
+      ).rejects.toThrow(TooManyLoginAttemptsException);
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a new password equal to the current one', async () => {
+      findFirst.mockResolvedValue({
+        id: deepa.id,
+        passwordHash: await hashPassword('old-password'),
+      });
+      await expect(
+        service.changePassword(deepa, 'old-password', 'old-password', IP),
+      ).rejects.toThrow(new BadRequestException(SAME_PASSWORD));
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('answers 401 when the user is gone', async () => {
+      findFirst.mockResolvedValue(null);
+      await expect(
+        service.changePassword(deepa, 'old-password', 'new-password-1', IP),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('answers 409 when the password changed between the check and the write', async () => {
+      findFirst.mockResolvedValue({
+        id: deepa.id,
+        passwordHash: await hashPassword('old-password'),
+      });
+      update.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('gone', {
+          code: 'P2025',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(
+        service.changePassword(deepa, 'old-password', 'new-password-1', IP),
+      ).rejects.toThrow(new ConflictException(PASSWORD_CHANGED_ELSEWHERE));
     });
   });
 });

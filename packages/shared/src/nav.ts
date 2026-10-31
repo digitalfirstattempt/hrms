@@ -100,7 +100,7 @@ export const NAV: NavSection[] = [
 ];
 
 export const NAV_FOOTER: NavItem[] = [
-  { slug: "settings", title: "Settings", icon: "Settings", purpose: "The Owner sets company details, leave, shifts, payroll and the agency's rules here." },
+  { slug: "settings", title: "Settings", icon: "Settings", purpose: "Everyone sees their profile and changes their password here. The Owner also sets company details, leave, shifts, payroll and the agency's rules." },
 ];
 
 export const ALL_NAV_ITEMS: NavItem[] = [...NAV.flatMap((s) => s.items), ...NAV_FOOTER];

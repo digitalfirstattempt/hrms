@@ -19,7 +19,7 @@ import {
 import type { Request, Response } from 'express';
 import { VendorPortal } from './audience.decorator.js';
 import { CurrentVendor } from './current-vendor.decorator.js';
-import { ChangeVendorPasswordDto } from './dto/change-vendor-password.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { VendorSessionResponse } from './dto/vendor-session.response.js';
 import { TooManyLoginAttemptsException } from './login-throttle.js';
@@ -105,7 +105,7 @@ export class VendorAuthController {
   })
   async changePassword(
     @CurrentVendor() vendor: VendorSession,
-    @Body() body: ChangeVendorPasswordDto,
+    @Body() body: ChangePasswordDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {

@@ -10,7 +10,13 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { normalizeEmail } from './email.js';
 import { LoginThrottle } from './login-throttle.js';
-import { hashPassword, verifyPassword } from './password.js';
+import {
+  PASSWORD_CHANGED_ELSEWHERE,
+  SAME_PASSWORD,
+  WRONG_CURRENT_PASSWORD,
+  hashPassword,
+  verifyPassword,
+} from './password.js';
 import { VENDOR_TOKEN_TYPE, type VendorSession } from './vendor-session.js';
 
 /** The vendor must be active and not archived for its login to work (T-701, D-040). */
@@ -32,11 +38,6 @@ const VENDOR_LOGIN_SELECT = {
 } as const;
 
 const BAD_LOGIN = 'Email or password is incorrect.';
-export const WRONG_CURRENT_PASSWORD = 'Your current password is incorrect.';
-export const SAME_PASSWORD =
-  'Choose a password different from your current one.';
-export const PASSWORD_CHANGED_ELSEWHERE =
-  'Your password was just changed. Please sign in again.';
 
 /** `typ` marks the token as a vendor one; `ver` is the login's `updatedAt`, so a password reset ends it. */
 type VendorJwtPayload = { sub: string; typ: string; ver: number };

@@ -166,6 +166,124 @@ describe('Auth (e2e)', () => {
     await login(other.email, PASSWORD).expect(200);
   });
 
+  describe('POST /auth/password (T-787)', () => {
+    const NEW_PASSWORD = 'a-brand-new-staff-password';
+
+    function change(cookie: string | undefined, body: object) {
+      const req = request(app.getHttpServer())
+        .post('/api/v1/auth/password')
+        .set('X-Requested-With', 'fetch');
+      return (cookie ? req.set('Cookie', cookie) : req).send(body);
+    }
+
+    async function signIn(email: string, password = PASSWORD) {
+      const res = await login(email, password).expect(200);
+      return sessionCookie(res)!.split(';')[0];
+    }
+
+    it('changes the password, ends every other session and keeps the caller signed in', async () => {
+      const deepa = await createDeepa('RECRUITER');
+      const phone = await signIn(deepa.email);
+      const laptop = await signIn(deepa.email);
+
+      const res = await change(phone, {
+        currentPassword: PASSWORD,
+        newPassword: NEW_PASSWORD,
+      }).expect(204);
+      const fresh = sessionCookie(res)!;
+      expect(fresh).toMatch(/; HttpOnly/);
+      const freshToken = fresh.split(';')[0];
+
+      const me = (cookie: string) =>
+        request(app.getHttpServer())
+          .get('/api/v1/auth/me')
+          .set('Cookie', cookie);
+      // The other open session and the old cookie of the caller end.
+      await me(laptop).expect(401);
+      await me(phone).expect(401);
+      // The cookie set by the change works, and so does a later sign-in with the new password.
+      await me(freshToken).expect(200).expect(deepa);
+      await login(deepa.email, PASSWORD).expect(401);
+      const next = await signIn(deepa.email, NEW_PASSWORD);
+      await me(next).expect(200);
+      // A second change on top of the first still works and ends the one before it.
+      const again = await change(freshToken, {
+        currentPassword: NEW_PASSWORD,
+        newPassword: 'yet-another-staff-password',
+      }).expect(204);
+      await me(next).expect(401);
+      await me(sessionCookie(again)!.split(';')[0]).expect(200);
+    });
+
+    it('refuses a wrong current password, an unchanged one and a short one, and changes nothing', async () => {
+      const deepa = await createDeepa('RECRUITER');
+      const cookie = await signIn(deepa.email);
+
+      const wrong = await change(cookie, {
+        currentPassword: 'not-the-password',
+        newPassword: NEW_PASSWORD,
+      }).expect(400);
+      expect(wrong.body.message).toBe('Your current password is incorrect.');
+      expect(sessionCookie(wrong)).toBeUndefined();
+      await change(cookie, {
+        currentPassword: PASSWORD,
+        newPassword: PASSWORD,
+      }).expect(400);
+      const short = await change(cookie, {
+        currentPassword: PASSWORD,
+        newPassword: 'short',
+      }).expect(400);
+      expect(short.body.fields.newPassword).toBeDefined();
+      await change(cookie, { newPassword: NEW_PASSWORD }).expect(400);
+
+      await request(app.getHttpServer())
+        .get('/api/v1/auth/me')
+        .set('Cookie', cookie)
+        .expect(200);
+      await login(deepa.email, PASSWORD).expect(200);
+    });
+
+    it('shares the sign-in throttle: five wrong current passwords lock the email, with Retry-After', async () => {
+      const deepa = await createDeepa('RECRUITER');
+      const cookie = await signIn(deepa.email);
+      for (let i = 0; i < 5; i += 1) {
+        await change(cookie, {
+          currentPassword: 'wrong-password',
+          newPassword: NEW_PASSWORD,
+        }).expect(400);
+      }
+      const locked = await change(cookie, {
+        currentPassword: PASSWORD,
+        newPassword: NEW_PASSWORD,
+      }).expect(429);
+      expect(Number(locked.headers['retry-after'])).toBeGreaterThan(14 * 60);
+      expect(sessionCookie(locked)).toBeUndefined();
+      // The same counter locks sign-in, and the password was not changed.
+      await login(deepa.email, PASSWORD).expect(429);
+    });
+
+    it('needs a session', async () => {
+      await change(undefined, {
+        currentPassword: PASSWORD,
+        newPassword: NEW_PASSWORD,
+      }).expect(401);
+    });
+
+    it.each(['BOSS', 'MANAGER', 'TL', 'ACCOUNTS'] as const)(
+      'works for a %s',
+      async (role) => {
+        const boss = role === 'BOSS' ? undefined : await createDeepa('BOSS');
+        const deepa = await createDeepa(role, boss?.id);
+        const cookie = await signIn(deepa.email);
+        await change(cookie, {
+          currentPassword: PASSWORD,
+          newPassword: NEW_PASSWORD,
+        }).expect(204);
+        await login(deepa.email, NEW_PASSWORD).expect(200);
+      },
+    );
+  });
+
   it('logout clears the session cookie', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/logout')

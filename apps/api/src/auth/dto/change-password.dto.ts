@@ -1,8 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
-/** A vendor changing its own portal password (T-706, D-080). */
-export class ChangeVendorPasswordDto {
+/** A person changing their own password: staff (T-787, D-122) or a vendor (T-706, D-080). One rule for both. */
+export class ChangePasswordDto {
   @ApiProperty({ format: 'password' })
   @IsString()
   @IsNotEmpty({ message: 'Enter your current password.' })
