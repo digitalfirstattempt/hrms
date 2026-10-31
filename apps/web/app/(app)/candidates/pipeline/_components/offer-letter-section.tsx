@@ -1,28 +1,47 @@
 "use client";
 
-import { OFFER_LETTER_BODY_MAX, OFFER_LETTER_DEFAULT_BODY, OFFER_LETTER_DESIGNATION_MAX, OFFER_LETTER_PLACEHOLDERS, OFFER_LETTER_STAGE, STAGE_LABEL } from "@fa/shared";
-import { Download, Eye, EyeOff, FilePlus, Pencil } from "lucide-react";
+import {
+  OFFER_LETTER_BODY_MAX,
+  OFFER_LETTER_DEFAULT_BODY,
+  OFFER_LETTER_DESIGNATION_MAX,
+  OFFER_LETTER_EMAIL_STATUS_LABEL,
+  OFFER_LETTER_PLACEHOLDERS,
+  OFFER_LETTER_STAGE,
+  STAGE_LABEL,
+} from "@fa/shared";
+import { Download, Eye, EyeOff, FilePlus, History, Mail, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTime, todayInIndia } from "@/lib/datetime";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
-import { useCreateOfferLetter, useDownloadOfferLetter, useOfferLetters, type OfferLetter, type Submission } from "./queries";
+import {
+  OFFER_EMAILS_SHOWN,
+  useCreateOfferLetter,
+  useDownloadOfferLetter,
+  useEmailOfferLetter,
+  useOfferLetterEmails,
+  useOfferLetters,
+  type OfferLetter,
+  type Submission,
+} from "./queries";
 
 const PLACEHOLDER_HINT = OFFER_LETTER_PLACEHOLDERS.map((p) => `{{${p.key}}}`).join(", ");
 
 /**
  * The offer letter of one candidate (T-785, D-120): prepare it once the candidate is Selected, edit it
  * (each save is a new version and the earlier ones stay), preview a version and download it as a PDF.
- * Nothing is emailed (D-019). The API checks the role, the scope and the stage; this only hides.
+ * A saved version can be emailed to the candidate by hand (T-790, D-122). The API checks the role, the scope and the stage; this only hides.
  */
 export function OfferLetterSection({ submission }: { submission: Submission }) {
   const [page, setPage] = useState(1);
@@ -76,11 +95,14 @@ export function OfferLetterSection({ submission }: { submission: Submission }) {
   );
 }
 
-/** One saved version: its values, who prepared it and when, a preview of the text and the PDF. */
+/** One saved version: its values, who prepared it and when, a preview of the text, the PDF and mailing it to the candidate. */
 function OfferLetterVersion({ letter, isCurrent }: { letter: OfferLetter; isCurrent: boolean }) {
   const [previewing, setPreviewing] = useState(false);
+  const [emailing, setEmailing] = useState(false);
+  const [showingEmails, setShowingEmails] = useState(false);
   const download = useDownloadOfferLetter();
   const previewId = `offer-letter-preview-${letter.id}`;
+  const emailsId = `offer-letter-emails-${letter.id}`;
 
   return (
     <li className="grid gap-2 rounded-md border px-3 py-2 text-sm">
@@ -107,13 +129,99 @@ function OfferLetterVersion({ letter, isCurrent }: { letter: OfferLetter; isCurr
         >
           <Download /> {download.isPending ? "Preparing…" : "Download PDF"}
         </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setEmailing(true)}>
+          <Mail /> Email to candidate
+        </Button>
+        <Button type="button" variant="outline" size="sm" aria-expanded={showingEmails} aria-controls={emailsId} onClick={() => setShowingEmails(!showingEmails)}>
+          <History /> {showingEmails ? "Hide emails" : "Emails sent"}
+        </Button>
       </div>
+      {showingEmails && <OfferLetterEmailList id={emailsId} letterId={letter.id} />}
+      <OfferLetterEmailDialog letter={emailing ? letter : null} onOpenChange={(open) => !open && setEmailing(false)} />
       {previewing && (
         <div id={previewId} className="rounded-md bg-muted px-3 py-2 text-sm break-words whitespace-pre-line">
           {letter.renderedBody}
         </div>
       )}
     </li>
+  );
+}
+
+/** Confirms mailing a version's PDF to the candidate. The API picks the address and applies every rule; its refusals (no email, email not set up) and a mail server failure show as a toast. */
+function OfferLetterEmailDialog({ letter, onOpenChange }: { letter: OfferLetter | null; onOpenChange: (open: boolean) => void }) {
+  const send = useEmailOfferLetter();
+  const onSend = (target: OfferLetter) =>
+    send.mutate(target, {
+      onSuccess: (row) => {
+        toast.success(`Offer letter version ${row.version} emailed to ${row.toEmail}.`);
+        onOpenChange(false);
+      },
+      onError: (error) => {
+        toast.error(errorMessage(error));
+        onOpenChange(false);
+      },
+    });
+
+  return (
+    <Dialog open={letter !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {letter && (
+          <>
+            <DialogHeader>
+              <DialogTitle>{`Email version ${letter.version} to ${letter.candidateName}?`}</DialogTitle>
+              <DialogDescription>
+                The offer letter PDF goes to the candidate&apos;s email address on file, with a short note. You can send it again later; every send is listed under the version.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button type="button" disabled={send.isPending} onClick={() => onSend(letter)}>
+                {send.isPending ? "Sending…" : "Send email"}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Every attempt to mail one version, latest first: who, when, to which address, and whether the mail server accepted it (it does not say the candidate received it). */
+function OfferLetterEmailList({ id, letterId }: { id: string; letterId: string }) {
+  const { data, isPending, error } = useOfferLetterEmails(letterId, true);
+  if (error) return <LoadError error={error} compact />;
+  if (isPending) return <Skeleton id={id} className="h-10" />;
+  if (data.items.length === 0) {
+    return (
+      <p id={id} className="text-xs text-muted-foreground">
+        Not emailed yet.
+      </p>
+    );
+  }
+  return (
+    <div id={id} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+        {data.items.map((mail) => (
+          <li key={mail.id} className="flex min-w-0 items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{mail.toEmail}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {mail.sentBy.name} · {formatDateTime(mail.createdAt)}
+              </span>
+              {mail.error && <span className="block break-words text-xs text-danger">{mail.error}</span>}
+            </span>
+            <StatusBadge tone={mail.status === "SENT" ? "success" : "danger"}>{OFFER_LETTER_EMAIL_STATUS_LABEL[mail.status]}</StatusBadge>
+          </li>
+        ))}
+      </ul>
+      {data.total > data.items.length && (
+        <p className="text-xs text-muted-foreground">
+          Showing the latest {OFFER_EMAILS_SHOWN} of {data.total}.
+        </p>
+      )}
+    </div>
   );
 }
 

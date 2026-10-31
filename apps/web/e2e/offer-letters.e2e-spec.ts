@@ -62,3 +62,37 @@ test("a Manager prepares an offer letter, edits it into version 2 and downloads 
   await second.getByRole("button", { name: "Download PDF" }).click();
   expect((await download).suggestedFilename()).toMatch(/^offer-letter-deepa-candidate-[a-z0-9]+-v2\.pdf$/);
 });
+
+// T-790 (D-122): a version is emailed to the candidate by hand. A candidate without an email is refused with the API's
+// sentence and nothing is logged (no mail server is needed for that, so the spec holds with email off).
+test("a Manager is told when the candidate has no email, and nothing is logged", async ({ page }) => {
+  const run = Date.now().toString(36);
+  const candidateName = `Deepa Candidate ${run}`;
+  await signInAs(page, "MANAGER");
+
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
+  const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
+  const requirement = await post("/requirements", { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
+  const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
+  await post(`/submissions/${submission.id}/move`, { stage: "SELECTED" });
+  await post("/offer-letters", { submissionId: submission.id, joiningDate: "2099-01-05", designation: "Telecaller", annualCtcPaise: 60_000_000 });
+
+  await page.goto(`/candidates/pipeline?q=${encodeURIComponent(candidateName)}`);
+  await page.getByRole("region", { name: STAGE_LABEL.SELECTED, exact: true }).getByRole("button", { name: new RegExp(`^${candidateName}`) }).click();
+  const detail = page.getByRole("dialog", { name: candidateName, exact: true });
+  const version = detail.getByRole("listitem").filter({ hasText: "Version 1" });
+
+  await version.getByRole("button", { name: "Email to candidate" }).click();
+  const confirm = page.getByRole("dialog", { name: `Email version 1 to ${candidateName}?` });
+  await confirm.getByRole("button", { name: "Send email" }).click();
+  await expect(page.getByText("The candidate has no email address.", { exact: false })).toBeVisible();
+
+  await version.getByRole("button", { name: "Emails sent" }).click();
+  await expect(version.getByText("Not emailed yet.")).toBeVisible();
+});
