@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { JOINING_DOCUMENT_TYPES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { joiningScope, submissionScope } from '../common/data-scope.js';
 import {
@@ -52,13 +53,18 @@ const JOINING_SELECT = {
   submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
+  /** Documents ticked off (T-768, D-121); the pending count is the list's length minus this. */
+  _count: {
+    select: { documents: { where: { status: { not: 'PENDING' } } } },
+  },
 } satisfies Prisma.JoiningSelect;
 
 type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
 
-function toResponse(row: JoiningRow): JoiningResponse {
+function toResponse({ _count, ...row }: JoiningRow): JoiningResponse {
   return {
     ...row,
+    pendingDocuments: JOINING_DOCUMENT_TYPES.length - _count.documents,
     joiningDate: fromDbDate(row.joiningDate) as string,
     createdAt: row.createdAt.toISOString(),
   };
@@ -260,6 +266,17 @@ export class JoiningsService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /** 404 unless the joining is of a live submission in the caller's scope. */
+  async assertVisible(caller: Caller, id: string): Promise<void> {
+    const row = await this.prisma.joining.findFirst({
+      where: {
+        AND: [{ id }, joiningScope(caller), { submission: LIVE_SUBMISSION }],
+      },
+      select: { id: true },
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
   }
 
   /** A joining of an active submission in the caller's scope, or 404. */

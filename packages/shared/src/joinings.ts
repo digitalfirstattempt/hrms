@@ -12,3 +12,36 @@ export const JOINING_READ_ROLES = [...JOINING_WRITE_ROLES, "ACCOUNTS"] as const 
 export function canScheduleJoining(role: Role): boolean {
   return JOINING_WRITE_ROLES.some((r) => r === role);
 }
+
+/**
+ * The documents every joiner brings on the first day (T-768, D-121): one list for every client, the
+ * only place it is written. The Prisma enum `JoiningDocumentType` follows it.
+ */
+export const JOINING_DOCUMENT_TYPES = [
+  "ID_PROOF",
+  "ADDRESS_PROOF",
+  "EDUCATION_CERTIFICATES",
+  "RELIEVING_LETTER",
+  "PAYSLIPS",
+  "PHOTO",
+] as const;
+export type JoiningDocumentType = (typeof JOINING_DOCUMENT_TYPES)[number];
+
+export const JOINING_DOCUMENT_LABEL: Record<JoiningDocumentType, string> = {
+  ID_PROOF: "ID proof",
+  ADDRESS_PROOF: "Address proof",
+  EDUCATION_CERTIFICATES: "Education certificates",
+  RELIEVING_LETTER: "Relieving letter",
+  PAYSLIPS: "Last 3 payslips",
+  PHOTO: "Passport photo",
+};
+
+/** Where a document stands. A document nobody has touched has no row and counts as pending. */
+export const JOINING_DOCUMENT_STATUSES = ["PENDING", "RECEIVED", "WAIVED"] as const;
+export type JoiningDocumentStatus = (typeof JOINING_DOCUMENT_STATUSES)[number];
+
+export const JOINING_DOCUMENT_STATUS_LABEL: Record<JoiningDocumentStatus, string> = {
+  PENDING: "Pending",
+  RECEIVED: "Received",
+  WAIVED: "Waived",
+};

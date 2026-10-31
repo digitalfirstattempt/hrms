@@ -196,6 +196,7 @@ model User {
   interviewChanges                      InterviewChange[]                     @relation("InterviewChangeBy")
   joiningChanges                        JoiningChange[]                       @relation("JoiningChangeBy")
   offerLetters                          OfferLetter[]                         @relation("OfferLetterCreatedBy")
+  joiningDocumentsTicked                JoiningDocument[]                     @relation("JoiningDocumentTickedBy")
   deductionComponentsCreated            DeductionComponent[]                  @relation("DeductionComponentCreatedBy")
   deductionComponentChanges             DeductionComponentChange[]            @relation("DeductionComponentChangeBy")
   deductionOverrides                    DeductionOverride[]                   @relation("DeductionOverrideSubject")
@@ -934,6 +935,8 @@ model Joining {
   submission    Submission      @relation(fields: [submissionId], references: [id])
   createdBy     User            @relation("JoiningCreatedBy", fields: [createdById], references: [id])
   changes       JoiningChange[]
+  /// Documents the joiner has handed in or been excused from (T-768, D-121); a type with no row is pending.
+  documents     JoiningDocument[]
   /// Invoice lines that bill this joining; at most one is in force (partial unique index, T-501).
   invoiceLines  InvoiceLine[]
   /// The vendor payouts raised on this joining; at most one is live (partial unique index, T-702).
@@ -944,6 +947,41 @@ model Joining {
   @@index([joiningDate])
   @@index([createdById])
   @@map("joinings")
+}
+
+/// One document of the joining kit that has been ticked off (T-768, D-121). A type with no row is
+/// still pending; unticking sets PENDING and keeps the row. `tickedById` / `tickedAt` are the last change.
+model JoiningDocument {
+  id           String                @id @default(uuid())
+  joiningId    String
+  documentType JoiningDocumentType
+  status       JoiningDocumentStatus
+  tickedById   String
+  tickedAt     DateTime              @default(now())
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  joining  Joining @relation(fields: [joiningId], references: [id])
+  tickedBy User    @relation("JoiningDocumentTickedBy", fields: [tickedById], references: [id])
+
+  @@unique([joiningId, documentType])
+  @@index([tickedById])
+  @@map("joining_documents")
+}
+
+enum JoiningDocumentType {
+  ID_PROOF
+  ADDRESS_PROOF
+  EDUCATION_CERTIFICATES
+  RELIEVING_LETTER
+  PAYSLIPS
+  PHOTO
+}
+
+enum JoiningDocumentStatus {
+  PENDING
+  RECEIVED
+  WAIVED
 }
 
 /// Audit log: one row per change of a joining date, so a re-done date keeps its history (T-305, D-037).

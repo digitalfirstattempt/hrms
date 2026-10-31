@@ -7,6 +7,7 @@ import type { JoiningsFilter } from "./views";
 export type Joining = components["schemas"]["JoiningResponse"];
 export type CreateJoiningBody = components["schemas"]["CreateJoiningDto"];
 export type UpdateJoiningBody = components["schemas"]["UpdateJoiningDto"];
+export type JoiningDocument = components["schemas"]["JoiningDocumentResponse"];
 
 /** Every key of this module starts with the slug. */
 const JOININGS = "joinings";
@@ -42,6 +43,24 @@ export function useMoveJoining() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateJoiningBody }) => unwrap(api.PATCH("/joinings/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/** The joining kit of one joining (`GET /joinings/:id/documents`): every document on the list and where it stands. */
+export function useJoiningDocuments(id: string) {
+  return useQuery({
+    queryKey: [JOININGS, "documents", id],
+    queryFn: () => unwrap(api.GET("/joinings/{id}/documents", { params: { path: { id } } })),
+  });
+}
+
+/** Sets one document to Pending, Received or Waived (`PATCH /joinings/:id/documents/:documentType`); the list's pending counts refresh too. */
+export function useSetJoiningDocument(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ documentType, status }: Pick<JoiningDocument, "documentType" | "status">) =>
+      unwrap(api.PATCH("/joinings/{id}/documents/{documentType}", { params: { path: { id, documentType } }, body: { status } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
   });
 }

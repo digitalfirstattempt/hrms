@@ -7317,6 +7317,101 @@
         ]
       }
     },
+    "/joinings/{id}/documents": {
+      "get": {
+        "operationId": "JoiningDocumentsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoiningDocumentsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JoiningDocuments"
+        ]
+      }
+    },
+    "/joinings/{id}/documents/{documentType}": {
+      "patch": {
+        "operationId": "JoiningDocumentsController_set",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentType",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "ID_PROOF",
+                "ADDRESS_PROOF",
+                "EDUCATION_CERTIFICATES",
+                "RELIEVING_LETTER",
+                "PAYSLIPS",
+                "PHOTO"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetJoiningDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoiningDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unknown document."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JoiningDocuments"
+        ]
+      }
+    },
     "/company-settings": {
       "get": {
         "operationId": "CompanySettingsController_get",
@@ -18944,6 +19039,10 @@
             "type": "integer",
             "nullable": true
           },
+          "pendingDocuments": {
+            "type": "integer",
+            "minimum": 0
+          },
           "submission": {
             "$ref": "#/components/schemas/JoiningSubmissionSummary"
           },
@@ -18959,6 +19058,7 @@
           "id",
           "joiningDate",
           "annualCtcPaise",
+          "pendingDocuments",
           "submission",
           "createdBy",
           "createdAt"
@@ -19228,6 +19328,84 @@
           "joiningDate",
           "designation",
           "annualCtcPaise"
+        ]
+      },
+      "JoiningDocumentResponse": {
+        "type": "object",
+        "properties": {
+          "documentType": {
+            "type": "string",
+            "enum": [
+              "ID_PROOF",
+              "ADDRESS_PROOF",
+              "EDUCATION_CERTIFICATES",
+              "RELIEVING_LETTER",
+              "PAYSLIPS",
+              "PHOTO"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "RECEIVED",
+              "WAIVED"
+            ]
+          },
+          "tickedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "tickedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "documentType",
+          "status",
+          "tickedBy",
+          "tickedAt"
+        ]
+      },
+      "JoiningDocumentsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JoiningDocumentResponse"
+            }
+          },
+          "pendingCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "pendingCount"
+        ]
+      },
+      "SetJoiningDocumentDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "RECEIVED",
+              "WAIVED"
+            ]
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "CompanySettingsResponse": {
