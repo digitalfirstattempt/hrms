@@ -1,4 +1,4 @@
-import { MAX_PAGE_SIZE, type Role } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, type Role, type Stage } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -9,6 +9,7 @@ export type Requirement = components["schemas"]["RequirementResponse"];
 export type CreateRequirementBody = components["schemas"]["CreateRequirementDto"];
 export type UpdateRequirementBody = components["schemas"]["UpdateRequirementDto"];
 export type RequirementListParams = NonNullable<operations["RequirementsController_list"]["parameters"]["query"]>;
+export type PipelineCandidate = components["schemas"]["PipelineCandidate"];
 export type Employee = components["schemas"]["EmployeeResponse"];
 export type AssignmentChange = components["schemas"]["AssignmentChangeResponse"];
 export type RequirementChange = components["schemas"]["RequirementChangeResponse"];
@@ -30,6 +31,19 @@ export function useRequirement(id: string) {
   return useQuery({
     queryKey: [REQUIREMENTS, "detail", id],
     queryFn: () => unwrap(api.GET("/requirements/{id}", { params: { path: { id } } })),
+  });
+}
+
+/**
+ * One page of a requirement's candidates by stage (`GET /requirements/:id/pipeline`, T-794), all stages or one. The page also
+ * carries the count of every stage. The key is listed in `STAGE_DEPENDENT_KEYS`, so a stage move on the board refreshes it.
+ */
+export function useRequirementPipeline(id: string, stage: Stage | undefined, page: number) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "pipeline", id, stage ?? "all", page],
+    queryFn: () =>
+      unwrap(api.GET("/requirements/{id}/pipeline", { params: { path: { id }, query: { stage, page, pageSize: DEFAULT_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
   });
 }
 

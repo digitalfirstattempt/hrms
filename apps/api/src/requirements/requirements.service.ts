@@ -40,7 +40,7 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
  */
 export const MAX_ASSIGNEES = 50;
 
-const NOT_FOUND = 'This requirement was not found.';
+export const NOT_FOUND = 'This requirement was not found.';
 
 const ALREADY_ASSIGNED = 'This person is already assigned to this requirement.';
 

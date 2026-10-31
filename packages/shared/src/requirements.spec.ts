@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSeeRequirementFee, REQUIREMENT_FEE_ROLES } from "./requirements.js";
+import { canSeeRequirementBilling, canSeeRequirementFee, REQUIREMENT_FEE_ROLES } from "./requirements.js";
 import { ROLES, type Role } from "./roles.js";
 
 describe("canSeeRequirementFee (D-022)", () => {
@@ -21,5 +21,11 @@ describe("canSeeRequirementFee (D-022)", () => {
     for (const role of ROLES) {
       expect(canSeeRequirementFee(role)).toBe((REQUIREMENT_FEE_ROLES as readonly string[]).includes(role));
     }
+  });
+});
+
+describe("canSeeRequirementBilling (T-794)", () => {
+  it("pins the allowed set: Owner and Manager", () => {
+    expect(ROLES.filter(canSeeRequirementBilling)).toEqual(["BOSS", "MANAGER"]);
   });
 });

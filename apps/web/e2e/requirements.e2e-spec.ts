@@ -123,3 +123,47 @@ test("a Manager picks the client and the team lead by searching (T-719)", async 
   await sheet.getByRole("button", { name: "Assign", exact: true }).click();
   await expect(sheet.getByText("Assigned (1)")).toBeVisible();
 });
+
+test("the requirement page groups its candidates by stage and opens from the sheet (T-794)", async ({ page }) => {
+  const run = Date.now().toString(36);
+  await signInAs(page, "MANAGER");
+  const send = async (path: string, data: object) => {
+    const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
+  const client = await send("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
+  const title = `Telecaller ${run}`;
+  const requirement = await send("/requirements", { clientId: client.id, title, openings: 2 });
+  const phone = () => `9${Math.floor(Math.random() * 1_000_000_000).toString().padStart(9, "0")}`;
+  const names = [`Deepa One ${run}`, `Deepa Two ${run}`];
+  for (const name of names) {
+    const candidate = await send("/candidates", { name, phone: phone() });
+    await send("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
+  }
+  const second = await (await page.request.get(`${API_URL}/submissions?q=${encodeURIComponent(names[1])}`)).json();
+  await send(`/submissions/${second.items[0].id}/move`, { stage: "SCREENING" });
+
+  // From the list: open the sheet, follow Pipeline.
+  await page.goto("/requirements");
+  await page.getByRole("textbox", { name: /Search/ }).fill(title);
+  await page.getByRole("textbox", { name: /Search/ }).press("Enter");
+  await page.getByRole("button", { name: new RegExp(title) }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Pipeline" }).click();
+  await expect(page).toHaveURL(new RegExp(`/requirements/${requirement.id}$`));
+
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  const group = page.getByRole("group", { name: "Filter by stage" });
+  await expect(group.getByRole("button", { name: /^All\s*2$/ })).toBeVisible();
+  await expect(group.getByRole("button", { name: /^Interested\s*1$/ })).toBeVisible();
+  await expect(group.getByRole("button", { name: /^Screening\s*1$/ })).toBeVisible();
+  await expect(page.getByText(names[0])).toBeVisible();
+  await expect(page.getByText(names[1])).toBeVisible();
+
+  // The stage filter lives in the URL and narrows the list.
+  await group.getByRole("button", { name: /^Screening/ }).click();
+  await expect.poll(() => urlParams(page).get("stage")).toBe("SCREENING");
+  await expect(page.getByText(names[1])).toBeVisible();
+  await expect(page.getByText(names[0])).toHaveCount(0);
+});
