@@ -7,7 +7,6 @@ import {
   COMPANY_SETTINGS_READ_ROLES,
   COMPANY_SETTINGS_WRITE_ROLES,
   GST_RATE_PERCENT,
-  INVOICE_DUE_DAYS,
   INVOICE_STANDING_LABEL,
   INVOICE_STANDINGS,
   INVOICE_STATUS_LABEL,
@@ -80,9 +79,8 @@ describe("invoice lists and limits", () => {
     expect([...INVOICE_STANDINGS]).toEqual(["OPEN", "PART_PAID", "PAID", "OVERDUE", "VOID"]);
   });
 
-  it("pins GST at 18% and the due date at 30 days", () => {
+  it("pins GST at 18%", () => {
     expect(GST_RATE_PERCENT).toBe(18);
-    expect(INVOICE_DUE_DAYS).toBe(30);
   });
 
   it("caps an invoice at one Postgres integer of paise and 100 lines", () => {

@@ -3,7 +3,12 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { MAX_INVOICE_PAISE } from '@fa/shared';
+import {
+  APP_SETTINGS,
+  type AppSettingKey,
+  MAX_INVOICE_PAISE,
+} from '@fa/shared';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -14,6 +19,13 @@ import {
   selectionBillableFrom,
 } from './invoices.service.js';
 import { STATUTORY_SELECT } from './statutory.js';
+
+/** Settings at their registry defaults, like an Owner who changed nothing. */
+const settings = {
+  get: vi.fn((key: AppSettingKey) =>
+    Promise.resolve(APP_SETTINGS[key].default),
+  ),
+} as unknown as AppSettingsService;
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const CLIENT = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
@@ -136,7 +148,7 @@ describe('selectionBillableFrom', () => {
 
 describe('InvoicesService.raise', () => {
   function service(prisma: object) {
-    return new InvoicesService(prisma as unknown as PrismaService);
+    return new InvoicesService(prisma as unknown as PrismaService, settings);
   }
   const dto = { clientId: CLIENT, joiningIds: [JOINING] };
 
@@ -390,7 +402,7 @@ function raiseMock(
 }
 
 const raiseService = (prisma: object) =>
-  new InvoicesService(prisma as unknown as PrismaService);
+  new InvoicesService(prisma as unknown as PrismaService, settings);
 
 /** The `data` of the nth `invoice.create` call. */
 function written(prisma: ReturnType<typeof raiseMock>, call = 0) {
@@ -1328,7 +1340,7 @@ describe('InvoicesService.list', () => {
       },
       $transaction: vi.fn((promises: unknown[]) => Promise.all(promises)),
     } as unknown as PrismaService;
-    service = new InvoicesService(prisma);
+    service = new InvoicesService(prisma, settings);
   });
 
   it('returns formatted invoices and totals for default query', async () => {
@@ -1525,7 +1537,7 @@ describe('InvoicesService.findOne', () => {
       invoice: { findFirst },
       payment: { aggregate: paymentAggregate },
     } as unknown as PrismaService;
-    service = new InvoicesService(prisma);
+    service = new InvoicesService(prisma, settings);
   });
 
   it('returns invoice detail including line items and payment totals', async () => {
@@ -1635,7 +1647,7 @@ describe('InvoicesService.billable', () => {
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     } as unknown as PrismaService;
 
-    const service = new InvoicesService(prisma);
+    const service = new InvoicesService(prisma, settings);
     const result = await service.billable(
       ACCOUNTS,
       { page: 1, pageSize: 10 },
@@ -1750,7 +1762,7 @@ describe('InvoicesService.billable', () => {
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     } as unknown as PrismaService;
 
-    const service = new InvoicesService(prisma);
+    const service = new InvoicesService(prisma, settings);
     const result = await service.billable(
       ACCOUNTS,
       { page: 1, pageSize: 10 },

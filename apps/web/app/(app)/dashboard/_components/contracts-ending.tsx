@@ -8,7 +8,7 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { useDashboard } from "./queries";
 
 /**
- * Alert for client contracts ending within a week (T-773, D-113). The API sends `contractsEnding` to the
+ * Alert for client contracts ending soon (T-773, D-113; the window is the Owner's `clients.contractAlertDays`, 7 by default). The API sends `contractsEnding` to the
  * Owner and Managers only; nothing shows for other roles, while loading, or when no contract is ending.
  */
 export function ContractsEnding() {

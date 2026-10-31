@@ -4,7 +4,8 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { MANAGEMENT_ROLES } from '@fa/shared';
+import { APP_SETTINGS, MANAGEMENT_ROLES, type AppSettingKey } from '@fa/shared';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ClientContactsService } from './client-contacts.service.js';
 import {
@@ -12,6 +13,13 @@ import {
   managerIdFor,
   parseClientCode,
 } from './clients.service.js';
+
+/** Settings at their registry defaults, like an Owner who changed nothing. */
+const settings = {
+  get: vi.fn((key: AppSettingKey) =>
+    Promise.resolve(APP_SETTINGS[key].default),
+  ),
+} as unknown as AppSettingsService;
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -109,7 +117,7 @@ describe('ClientsService rules', () => {
         return Promise.resolve(fn);
       }),
     } as unknown as PrismaService;
-    service = new ClientsService(prisma);
+    service = new ClientsService(prisma, settings);
   });
 
   it('sets the manager and creator from the session for a Manager', async () => {
@@ -455,7 +463,7 @@ describe('ClientsService queries and archive', () => {
       }),
     } as unknown as PrismaService;
 
-    service = new ClientsService(prisma);
+    service = new ClientsService(prisma, settings);
   });
 
   describe('list', () => {
@@ -741,7 +749,7 @@ describe('ClientsService list, findOne, archive and history', () => {
       },
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma);
+    const s = new ClientsService(prisma, settings);
     const res = await s.list(BOSS, {
       page: 1,
       pageSize: 20,
@@ -767,7 +775,7 @@ describe('ClientsService list, findOne, archive and history', () => {
       },
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma);
+    const s = new ClientsService(prisma, settings);
     const found = await s.findOne(BOSS, id(10));
     expect(found.id).toBe(id(10));
 
@@ -786,7 +794,7 @@ describe('ClientsService list, findOne, archive and history', () => {
       },
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma);
+    const s = new ClientsService(prisma, settings);
     const archived = await s.archive(BOSS, id(10));
     expect(archived.archivedAt).toBeTruthy();
   });
@@ -799,7 +807,7 @@ describe('ClientsService list, findOne, archive and history', () => {
       },
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma);
+    const s = new ClientsService(prisma, settings);
     await expect(s.archive(BOSS, id(10))).rejects.toThrow(NotFoundException);
   });
 
@@ -828,7 +836,7 @@ describe('ClientsService list, findOne, archive and history', () => {
       $transaction: vi.fn().mockResolvedValue([[changeRow], 1]),
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma);
+    const s = new ClientsService(prisma, settings);
     const history = await s.changes(BOSS, id(10), { page: 1, pageSize: 10 });
     expect(history.total).toBe(1);
     expect(history.items[0]?.toStatus).toBe('ACTIVE');

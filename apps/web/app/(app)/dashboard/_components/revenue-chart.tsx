@@ -13,7 +13,7 @@ import { barPercent, changeLabel, chartScale, formatPaiseCompact, shortMonth } f
 import { useRevenueChart, type RevenueChart as Revenue } from "./revenue-queries";
 
 /**
- * Revenue for the Owner and Managers (T-780, F-012): the last six months as bars, this month against last month and, for the
+ * Revenue for the Owner and Managers (T-780, F-012): the last months as bars (the Owner's `dashboard.revenueChartMonths`, 6 by default), this month against last month and, for the
  * Owner, progress to the monthly target. Revenue is Reports' Invoiced (issued invoices by invoice date, GST included); the
  * API counts every number and a Manager's are their own clients' only. The bars are a picture of the list under them.
  */
@@ -73,35 +73,38 @@ function Chart({ data, owner }: { data: Revenue; owner: boolean }) {
         </Link>
       </div>
 
-      <div className="pt-5">
-        <div className="relative flex h-44 items-end gap-2 border-b" aria-hidden="true">
-          {targetPaise !== null && (
-            <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-warning" style={{ bottom: `${barPercent(targetPaise, scale)}%` }}>
-              <span className="absolute -top-5 right-0 text-xs text-muted-foreground">Target</span>
-            </div>
-          )}
-          {months.map((m, i) => (
-            <div key={m.month} className="flex h-full flex-1 items-end">
-              <div
-                className={cn("w-full rounded-t-sm", i === months.length - 1 ? "bg-chart-1" : "bg-chart-1/40")}
-                style={{ height: `${barPercent(m.revenuePaise, scale)}%`, minHeight: m.revenuePaise > 0 ? 2 : 0 }}
-                title={`${formatMonth(m.month)}: ${formatPaise(m.revenuePaise)}`}
-              />
-            </div>
-          ))}
+      {/* More than six months keep a readable column width and scroll sideways on a phone. */}
+      <div className="overflow-x-auto pt-5">
+        <div className={cn(months.length > 6 && "min-w-[33rem]")}>
+          <div className="relative flex h-44 items-end gap-2 border-b" aria-hidden="true">
+            {targetPaise !== null && (
+              <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-warning" style={{ bottom: `${barPercent(targetPaise, scale)}%` }}>
+                <span className="absolute -top-5 right-0 text-xs text-muted-foreground">Target</span>
+              </div>
+            )}
+            {months.map((m, i) => (
+              <div key={m.month} className="flex h-full flex-1 items-end">
+                <div
+                  className={cn("w-full rounded-t-sm", i === months.length - 1 ? "bg-chart-1" : "bg-chart-1/40")}
+                  style={{ height: `${barPercent(m.revenuePaise, scale)}%`, minHeight: m.revenuePaise > 0 ? 2 : 0 }}
+                  title={`${formatMonth(m.month)}: ${formatPaise(m.revenuePaise)}`}
+                />
+              </div>
+            ))}
+          </div>
+          <ul className="mt-2 flex gap-2 text-center" aria-label="Revenue by month">
+            {months.map((m) => (
+              <li key={m.month} className="min-w-0 flex-1">
+                <span className="block text-xs text-muted-foreground" title={formatMonth(m.month)}>
+                  {shortMonth(m.month)}
+                </span>
+                <span className="tabular block text-xs font-medium" title={formatPaise(m.revenuePaise)}>
+                  {formatPaiseCompact(m.revenuePaise)}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
-        <ul className="mt-2 grid grid-cols-6 gap-2 text-center" aria-label="Revenue by month">
-          {months.map((m) => (
-            <li key={m.month} className="min-w-0">
-              <span className="block text-xs text-muted-foreground" title={formatMonth(m.month)}>
-                {shortMonth(m.month)}
-              </span>
-              <span className="tabular block text-xs font-medium" title={formatPaise(m.revenuePaise)}>
-                {formatPaiseCompact(m.revenuePaise)}
-              </span>
-            </li>
-          ))}
-        </ul>
       </div>
     </div>
   );

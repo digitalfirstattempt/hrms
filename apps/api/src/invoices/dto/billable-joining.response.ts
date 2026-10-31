@@ -89,4 +89,8 @@ export class BillableJoiningPage implements Page<BillableJoiningResponse> {
 
   @ApiProperty()
   pageSize: number;
+
+  /** The Owner's setting `invoices.defaultDueDays`, so the raise form can say when an empty due date falls (Accounts cannot read the settings list). */
+  @ApiProperty()
+  defaultDueDays: number;
 }

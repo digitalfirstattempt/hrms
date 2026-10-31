@@ -10,6 +10,7 @@ import {
   isRecruiter,
   STAGES,
 } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { contractsEnding } from '../clients/contract-expiry.js';
 import {
@@ -71,7 +72,10 @@ function tile(
  */
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
 
   async get(user: Caller, now = new Date()): Promise<DashboardResponse> {
     const periods = periodsAt(now);
@@ -168,7 +172,14 @@ export class DashboardService {
         : {}),
       // The contract alert (T-773) is for the roles that run clients; the widget hides it at 0.
       ...(canManage(user.role)
-        ? { contractsEnding: await contractsEnding(db, user, periods.today) }
+        ? {
+            contractsEnding: await contractsEnding(
+              db,
+              user,
+              periods.today,
+              await this.settings.get('clients.contractAlertDays'),
+            ),
+          }
         : {}),
     };
   }

@@ -37,6 +37,33 @@ export type SettingDefinition = {
  * Never rename or reuse a key: stored values and audit rows are keyed by it.
  */
 export const APP_SETTINGS = {
+  "assistant.questionsPer10Min": {
+    type: "integer",
+    default: 20,
+    min: 1,
+    max: 100,
+    label: "AI assistant questions per person per 10 minutes",
+    description:
+      "How many questions one person may ask the AI assistant in a 10-minute window; the next one is refused with the wait. It resets when the API restarts.",
+  },
+  "clients.contractAlertDays": {
+    type: "integer",
+    default: 7,
+    min: 1,
+    max: 90,
+    label: "Contract alert days",
+    description:
+      "A client contract ending today or within this many days shows \"Contract ends in N days\" on the clients list and in the dashboard alert for the Owner and Managers.",
+  },
+  "dashboard.revenueChartMonths": {
+    type: "integer",
+    default: 6,
+    min: 3,
+    max: 12,
+    label: "Revenue chart months",
+    description:
+      "How many months, this one included, the dashboard revenue chart shows for the Owner and Managers.",
+  },
   "interviews.reminderLeadMinutes": {
     type: "integer",
     default: 30,
@@ -45,6 +72,15 @@ export const APP_SETTINGS = {
     label: "Interview reminder lead time (minutes)",
     description:
       "A recruiter and their Team Lead get an in-app reminder this many minutes before a scheduled interview starts. Interviews already inside the window when you change it are reminded at their next bell check.",
+  },
+  "invoices.defaultDueDays": {
+    type: "integer",
+    default: 30,
+    min: 1,
+    max: 180,
+    label: "Default invoice due days",
+    description:
+      "An invoice raised with no due date falls due this many days after its invoice date. An invoice already raised keeps the due date it was raised with.",
   },
   "invoices.reminderMinDays": {
     type: "integer",

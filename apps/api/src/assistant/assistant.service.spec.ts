@@ -7,6 +7,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { Clock } from '../auth/login-throttle.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { MAX_ASSISTANT_MESSAGES } from '@fa/shared';
@@ -22,7 +23,6 @@ import {
 } from './assistant.service.js';
 import {
   AssistantThrottle,
-  QUESTIONS_PER_WINDOW,
   QUESTION_WINDOW_MS,
   TooManyQuestionsException,
 } from './assistant-throttle.js';
@@ -82,6 +82,9 @@ describe('systemPrompt', () => {
   });
 });
 
+/** The Owner's setting `assistant.questionsPer10Min`, at its default. */
+const QUESTIONS_PER_WINDOW = 20;
+
 describe('AssistantService', () => {
   /** A clock the tests move by hand, for the throttle. */
   const clock = { at: 1_000_000 };
@@ -91,6 +94,7 @@ describe('AssistantService', () => {
   ) {
     const run = vi.fn<AssistantTools['run']>();
     const model = { enabled, create: vi.fn(create) };
+    const getSetting = vi.fn(() => Promise.resolve(QUESTIONS_PER_WINDOW));
     const throttle = new AssistantThrottle({
       now: () => clock.at,
     } as unknown as Clock);
@@ -98,8 +102,9 @@ describe('AssistantService', () => {
       model,
       { run } as unknown as AssistantTools,
       throttle,
+      { get: getSetting } as unknown as AppSettingsService,
     );
-    return { service, run, model, throttle };
+    return { service, run, model, throttle, getSetting };
   }
 
   /** The errors the service logs, as one string each. */
@@ -541,6 +546,22 @@ describe('AssistantService', () => {
         retryAfterSeconds: QUESTION_WINDOW_MS / 1000,
       });
       expect(model.create).toHaveBeenCalledTimes(QUESTIONS_PER_WINDOW);
+    });
+
+    it("reads the Owner's limit on every question (T-791)", async () => {
+      const { service, getSetting, model } = build();
+      getSetting.mockResolvedValue(2);
+      await service.ask(user, ask('one'));
+      await service.ask(user, ask('two'));
+      await expect(service.ask(user, ask('three'))).rejects.toMatchObject({
+        message: expect.stringMatching(/You have asked 2 questions/) as string,
+      });
+      expect(getSetting).toHaveBeenCalledWith('assistant.questionsPer10Min');
+      getSetting.mockResolvedValue(3);
+      await expect(service.ask(user, ask('three'))).resolves.toMatchObject({
+        answer: 'Hello.',
+      });
+      expect(model.create).toHaveBeenCalledTimes(3);
     });
 
     it('lets them ask again when the window is over', async () => {

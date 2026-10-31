@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isOwner, MANAGEMENT_ROLES, type ClientStatus } from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
@@ -107,7 +108,11 @@ function assertContractOrder(
   }
 }
 
-function toResponse(row: ClientRow, today: string): ClientResponse {
+function toResponse(
+  row: ClientRow,
+  today: string,
+  alertDays: number,
+): ClientResponse {
   const {
     contacts,
     closingDate,
@@ -122,7 +127,7 @@ function toResponse(row: ClientRow, today: string): ClientResponse {
     closingDate: fromDbDate(closingDate),
     contractStartsOn: fromDbDate(contractStartsOn),
     contractEndsOn: fromDbDate(contractEndsOn),
-    contractEndsInDays: contractEndsInDays(row, today),
+    contractEndsInDays: contractEndsInDays(row, today, alertDays),
     primaryContact: contacts[0] ?? null,
     archivedAt: archivedAt?.toISOString() ?? null,
     createdAt: createdAt.toISOString(),
@@ -131,7 +136,16 @@ function toResponse(row: ClientRow, today: string): ClientResponse {
 
 @Injectable()
 export class ClientsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
+
+  /** One client as the API sends it: the contract alert follows the Owner's setting. */
+  private async respond(row: ClientRow): Promise<ClientResponse> {
+    const alertDays = await this.settings.get('clients.contractAlertDays');
+    return toResponse(row, indiaDay(new Date()), alertDays);
+  }
 
   /** Active clients in the caller's scope. */
   async list(caller: Caller, query: ListClientsQuery): Promise<ClientPage> {
@@ -155,6 +169,7 @@ export class ClientsService {
     }
     const where: Prisma.ClientWhereInput = { AND: filters };
     const today = indiaDay(new Date());
+    const alertDays = await this.settings.get('clients.contractAlertDays');
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.client.findMany({
         where,
@@ -165,7 +180,7 @@ export class ClientsService {
       this.prisma.client.count({ where }),
     ]);
     return {
-      items: rows.map((row) => toResponse(row, today)),
+      items: rows.map((row) => toResponse(row, today, alertDays)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -179,7 +194,7 @@ export class ClientsService {
       select: CLIENT_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row, indiaDay(new Date()));
+    return this.respond(row);
   }
 
   async create(caller: Caller, dto: CreateClientDto): Promise<ClientResponse> {
@@ -212,7 +227,7 @@ export class ClientsService {
       });
       return created;
     });
-    return toResponse(row, indiaDay(new Date()));
+    return this.respond(row);
   }
 
   async update(
@@ -300,7 +315,7 @@ export class ClientsService {
       }
       return updated;
     });
-    return toResponse(row, indiaDay(new Date()));
+    return this.respond(row);
   }
 
   /** The manager and status log of one client in scope, newest first, paginated (D-062). */
@@ -376,7 +391,7 @@ export class ClientsService {
       where: { id },
       select: CLIENT_SELECT,
     });
-    return toResponse(row, indiaDay(new Date()));
+    return this.respond(row);
   }
 
   /** An active client in the caller's scope, or 404. Writes start here. */

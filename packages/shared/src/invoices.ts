@@ -27,9 +27,6 @@ export const INVOICE_STANDING_LABEL: Record<InvoiceStanding, string> = {
 /** GST charged on every invoice, in percent. Half is CGST and half SGST within a state; all of it is IGST between states. */
 export const GST_RATE_PERCENT = 18;
 
-/** Days from the invoice date to the default due date. */
-export const INVOICE_DUE_DAYS = 30;
-
 /** Most joinings one invoice can bill. */
 export const MAX_INVOICE_LINES = 100;
 

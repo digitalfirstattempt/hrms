@@ -7,7 +7,6 @@ import {
   type AssistantModel,
   type AssistantRequest,
 } from './../src/assistant/assistant-model.js';
-import { QUESTIONS_PER_WINDOW } from './../src/assistant/assistant-throttle.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -22,6 +21,10 @@ import {
  * model. One question at a time and a number per ten minutes, both answered 429 with
  * `Retry-After`; and a browser that goes away stops its question.
  */
+/** The Owner's setting `assistant.questionsPer10Min`, at its default. */
+const QUESTIONS_PER_WINDOW = 20;
+const LIMIT_KEY = 'assistant.questionsPer10Min';
+
 describe('AI assistant limits (e2e, T-603)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -97,6 +100,57 @@ describe('AI assistant limits (e2e, T-603)', () => {
 
   it('keeps counting for the person who is over, whatever they ask next', async () => {
     expect((await ask(manager)).status).toBe(429);
+  });
+
+  describe("the Owner's limit (T-791)", () => {
+    const setLimit = async (user: TestUser, value: number) =>
+      request(app.getHttpServer())
+        .put(`/api/v1/settings/app/${LIMIT_KEY}`)
+        .set('X-Requested-With', 'fetch')
+        .set('Cookie', await sessionFor(user))
+        .send({ value });
+    const reset = async (boss: TestUser) => {
+      await prisma.appSetting.deleteMany({ where: { key: LIMIT_KEY } });
+      await prisma.appSettingChange.deleteMany({
+        where: { settingKey: LIMIT_KEY, changedById: boss.id },
+      });
+    };
+
+    it('is read on every question, audited, and only the Owner changes it', async () => {
+      const boss = await createDeepa('BOSS');
+      const asker = await createDeepa('MANAGER', boss.id);
+      try {
+        await setLimit(asker, 2).then((r) => expect(r.status).toBe(403));
+        await setLimit(boss, 0).then((r) => expect(r.status).toBe(400));
+        await setLimit(boss, 101).then((r) => expect(r.status).toBe(400));
+        await setLimit(boss, 2).then((r) => expect(r.status).toBe(200));
+
+        expect((await ask(asker)).status).toBe(201);
+        expect((await ask(asker)).status).toBe(201);
+        const refused = await ask(asker);
+        expect(refused.status).toBe(429);
+        expect(refused.body.message).toMatch(
+          /You have asked 2 questions in the last 10 minutes\./,
+        );
+
+        // A higher limit lets the same person in again within the same window.
+        await setLimit(boss, 3).then((r) => expect(r.status).toBe(200));
+        expect((await ask(asker)).status).toBe(201);
+        expect((await ask(asker)).status).toBe(429);
+        expect(
+          await prisma.appSettingChange.findMany({
+            where: { settingKey: LIMIT_KEY, changedById: boss.id },
+            orderBy: { createdAt: 'asc' },
+            select: { fromValue: true, toValue: true },
+          }),
+        ).toEqual([
+          { fromValue: 20, toValue: 2 },
+          { fromValue: 2, toValue: 3 },
+        ]);
+      } finally {
+        await reset(boss);
+      }
+    });
   });
 
   describe('one question at a time', () => {

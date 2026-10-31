@@ -1,8 +1,4 @@
-import {
-  INVOICE_DUE_DAYS,
-  type InvoiceStanding,
-  type InvoiceStatus,
-} from '@fa/shared';
+import type { InvoiceStanding, InvoiceStatus } from '@fa/shared';
 import { addDays } from '../common/date-only.js';
 
 /** GST on an invoice, in integer paise (D-038). */
@@ -49,9 +45,9 @@ export function isInterState(
   return gstinStateCode(companyGstin) !== gstinStateCode(clientGstin);
 }
 
-/** The default due date: `INVOICE_DUE_DAYS` after the invoice date. */
-export function defaultDueDate(invoiceDate: string): string {
-  return addDays(invoiceDate, INVOICE_DUE_DAYS);
+/** The default due date: `dueDays` (the Owner's setting `invoices.defaultDueDays`) after the invoice date. */
+export function defaultDueDate(invoiceDate: string, dueDays: number): string {
+  return addDays(invoiceDate, dueDays);
 }
 
 /**

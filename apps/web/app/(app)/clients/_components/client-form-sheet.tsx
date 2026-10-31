@@ -209,7 +209,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
           <Field id="contractStartsOn" label="Contract starts">
             <Input id="contractStartsOn" name="contractStartsOn" type="date" defaultValue={client?.contractStartsOn ?? ""} />
           </Field>
-          <Field id="contractEndsOn" label="Contract ends" hint="Flagged on the list and dashboard a week before.">
+          <Field id="contractEndsOn" label="Contract ends" hint="Flagged on the list and dashboard shortly before it ends.">
             <Input id="contractEndsOn" name="contractEndsOn" type="date" defaultValue={client?.contractEndsOn ?? ""} />
           </Field>
         </div>
