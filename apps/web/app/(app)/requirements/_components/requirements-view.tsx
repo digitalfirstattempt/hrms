@@ -25,6 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
+import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -76,6 +77,8 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
   // `"new"` = the add form; a requirement = its edit form.
   const [editing, setEditing] = useState<Requirement | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+
+  useOpenCreateFromUrl(canWrite, () => setEditing("new"));
 
   const { data, isPending, error, isFetching } = useRequirements({
     q: q || undefined,

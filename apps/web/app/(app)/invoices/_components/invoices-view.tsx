@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate, monthRange } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
+import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -66,6 +67,8 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
   const canWrite = canWriteInvoices(me.role);
   const canSeeSettings = canReadCompanySettings(me.role);
   const [raising, setRaising] = useState(false);
+
+  useOpenCreateFromUrl(canWrite, () => setRaising(true));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [voiding, setVoiding] = useState<Invoice | null>(null);

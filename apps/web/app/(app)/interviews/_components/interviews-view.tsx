@@ -17,6 +17,7 @@ import { candidateCode } from "@/lib/codes";
 import { formatDateTime, isDay, mondayOf, todayInIndia } from "@/lib/datetime";
 import { useInterviews, type When } from "@/lib/interviews";
 import { useListParams } from "@/lib/list-params";
+import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { InterviewSheet } from "./interview-sheet";
@@ -48,6 +49,8 @@ export function InterviewsView() {
   const week = isDay(rawWeek) ? mondayOf(rawWeek) : thisWeek;
   const [sheet, setSheet] = useState<{ interview?: Interview } | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
+
+  useOpenCreateFromUrl(allowed, () => setSheet({}));
   const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, allowed && view !== "WEEK");
 
   const go = (nextView: View, nextPage = 1) =>
