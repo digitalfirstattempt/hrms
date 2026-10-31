@@ -12,16 +12,18 @@ import { EarningsSection } from "./earnings-section";
 import { EmployerContributionsSection } from "./employer-contributions-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
+import { NotificationPreferencesSection } from "./notification-preferences-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
 import { ShiftsSection } from "./shifts-section";
 
 type Section = { id: string; label: string; node: ReactNode };
 
-/** What every signed-in person has (T-787): who they are and their own password. */
+/** What every signed-in person has (T-787, T-788): who they are, their own password and which bell kinds they get. */
 const PERSONAL_SECTIONS: readonly Section[] = [
   { id: "profile", label: "Your profile", node: <ProfileSection /> },
   { id: "password", label: "Change password", node: <PasswordSection /> },
+  { id: "notifications", label: "Notifications", node: <NotificationPreferencesSection /> },
 ];
 
 /** The Owner's sections in the order the Owner meets them: the company, then working time, then pay, then the rules, then the links. */
@@ -46,7 +48,7 @@ export function SettingsView() {
     <>
       <PageHeader
         title="Settings"
-        description={owner ? "Your own profile and password, then the choices that set how the agency's rules work. A change applies at once and is logged." : "See your profile and change your password."}
+        description={owner ? "Your own profile, password and notifications, then the choices that set how the agency's rules work. A change applies at once and is logged." : "See your profile, change your password and choose your notifications."}
       />
       <nav aria-label="On this page" className="mb-6 flex flex-wrap gap-2">
         {sections.map(({ id, label }) => (
