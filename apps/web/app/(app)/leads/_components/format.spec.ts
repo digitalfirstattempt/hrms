@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { experienceInputToMonths, monthsToExperienceInput } from "./format";
+import { experienceInputToMonths, formatPercent, monthsToExperienceInput } from "./format";
 
 describe("experienceInputToMonths", () => {
   it("reads years as whole months", () => {
@@ -20,5 +20,14 @@ describe("experienceInputToMonths", () => {
       expect(experienceInputToMonths(monthsToExperienceInput(months))).toBe(months);
     }
     expect(monthsToExperienceInput(null)).toBe("");
+  });
+});
+
+describe("formatPercent", () => {
+  it("prints one decimal like Reports, and a dash when there were no submissions", () => {
+    expect(formatPercent(33.3)).toBe("33.3%");
+    expect(formatPercent(50)).toBe("50.0%");
+    expect(formatPercent(0)).toBe("0.0%");
+    expect(formatPercent(null)).toBe("—");
   });
 });

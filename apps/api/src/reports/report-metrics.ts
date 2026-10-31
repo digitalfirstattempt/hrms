@@ -1,10 +1,17 @@
+import { BadRequestException } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   interviewScope,
   joiningScope,
   submissionScope,
 } from '../common/data-scope.js';
-import { addDays, indiaDayStart, toDbDate } from '../common/date-only.js';
+import {
+  addDays,
+  indiaDay,
+  indiaDayStart,
+  monthStartOf,
+  toDbDate,
+} from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -15,6 +22,22 @@ export type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 /** A report's window: India business days, both ends included. */
 export type ReportRange = { from: string; to: string };
+
+/** The window of a report: this month so far when `from` or `to` is left out (T-771 shares it). */
+export function reportWindow(
+  query: { from?: string; to?: string },
+  now: Date,
+): ReportRange {
+  const today = indiaDay(now);
+  const from = query.from ?? monthStartOf(today);
+  const to = query.to ?? today;
+  if (from > to) {
+    throw new BadRequestException(
+      'The from date must be on or before the to date.',
+    );
+  }
+  return { from, to };
+}
 
 /** `DateTime` bounds of the range: 00:00 India time on `from` up to 00:00 on the day after `to`. */
 export function instants(range: ReportRange): { gte: Date; lt: Date } {

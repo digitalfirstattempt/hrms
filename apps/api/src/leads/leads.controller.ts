@@ -27,6 +27,8 @@ import { Roles } from '../auth/roles.decorator.js';
 import { AssignLeadDto } from './dto/assign-lead.dto.js';
 import { CreateLeadDto } from './dto/create-lead.dto.js';
 import { LeadAssignResponse } from './dto/lead-assign.response.js';
+import { LeadChannelsQuery } from './dto/lead-channels.query.js';
+import { LeadChannelsResponse } from './dto/lead-channels.response.js';
 import { LeadImportResponse } from './dto/lead-import.response.js';
 import { LeadPage, LeadResponse } from './dto/lead.response.js';
 import { ListLeadsQuery } from './dto/list-leads.query.js';
@@ -51,6 +53,16 @@ export class LeadsController {
     @Query() query: ListLeadsQuery,
   ): Promise<LeadPage> {
     return this.leads.list(user, query);
+  }
+
+  /** Before the `:id` routes, so `channels` is not read as an id. */
+  @Get('channels')
+  @ApiOkResponse({ type: LeadChannelsResponse })
+  channels(
+    @CurrentUser() user: SessionUser,
+    @Query() query: LeadChannelsQuery,
+  ): Promise<LeadChannelsResponse> {
+    return this.leads.channels(user, query);
   }
 
   /** Before the `:id` routes, so `import` is not read as an id. */

@@ -13,11 +13,13 @@ import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import { normalizePhone, PHONE_MESSAGE } from '../candidates/phone.js';
 import { leadScope } from '../common/data-scope.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { reportWindow } from '../reports/report-metrics.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
 import type { AssignLeadDto } from './dto/assign-lead.dto.js';
 import { CreateLeadDto } from './dto/create-lead.dto.js';
@@ -26,7 +28,10 @@ import type {
   LeadImportRejected,
   LeadImportResponse,
 } from './dto/lead-import.response.js';
+import type { LeadChannelsQuery } from './dto/lead-channels.query.js';
+import type { LeadChannelsResponse } from './dto/lead-channels.response.js';
 import type { LeadPage, LeadResponse } from './dto/lead.response.js';
+import { channelPerformance } from './lead-channels.js';
 import type { ListLeadsQuery } from './dto/list-leads.query.js';
 import type { UpdateLeadDto } from './dto/update-lead.dto.js';
 import { LeadCsvError, type LeadCsvRow, parseLeadCsv } from './lead-csv.js';
@@ -179,6 +184,20 @@ export class LeadsService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /** Per-channel counts over a window (`channelPerformance`, T-771, D-102), in one read transaction. */
+  async channels(
+    caller: Caller,
+    query: LeadChannelsQuery,
+    now = new Date(),
+  ): Promise<LeadChannelsResponse> {
+    const range = reportWindow(query, now);
+    const body = await this.prisma.$transaction(
+      (db) => channelPerformance(db, caller, range),
+      READ_TRANSACTION,
+    );
+    return { ...range, ...body };
   }
 
   /** One lead in the caller's scope, archived or not; 404 otherwise. */

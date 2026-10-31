@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/leads/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeadsController_channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leads/import": {
         parameters: {
             query?: never;
@@ -3238,6 +3254,30 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        LeadChannelRow: {
+            leads: number;
+            candidates: number;
+            submissions: number;
+            joinings: number;
+            successPercent: number | null;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+        };
+        LeadChannelCounts: {
+            leads: number;
+            candidates: number;
+            submissions: number;
+            joinings: number;
+            successPercent: number | null;
+        };
+        LeadChannelsResponse: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            items: components["schemas"]["LeadChannelRow"][];
+            totals: components["schemas"]["LeadChannelCounts"];
         };
         LeadImportRejected: {
             /** @example 4 */
@@ -7164,6 +7204,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    LeadsController_channels: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadChannelsResponse"];
+                };
             };
         };
     };

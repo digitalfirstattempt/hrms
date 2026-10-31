@@ -123,3 +123,27 @@ test("in an 800px window the Assign button stays in view while the table is wide
   const container = page.locator('[data-slot="table-container"]');
   expect(await container.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 });
+
+test("the Channels view lists every source with the API's counts and links a channel to its leads (T-771)", async ({ page }) => {
+  const run = Date.now().toString(36);
+  await signInAs(page, "MANAGER");
+  const response = await page.request.post(`${API_URL}/leads`, { data: { name: `Deepa Lead ${run}`, phone: randomPhone(), source: "WALK_IN" }, headers: WRITE_HEADERS });
+  expect(response.ok(), await response.text()).toBe(true);
+
+  await page.goto("/leads");
+  await page.getByRole("link", { name: "Channels" }).click();
+  await expect(page).toHaveURL(/\/leads\/channels$/);
+  await expect(page.getByRole("heading", { name: "Sourcing channels" })).toBeVisible();
+
+  // Every source has a row; Walk-in shows what the API counts for it, at least the lead just added.
+  const body = (await (await page.request.get(`${API_URL}/leads/channels`)).json()) as { items: { source: string; leads: number }[] };
+  const walkIn = body.items.find((row) => row.source === "WALK_IN");
+  expect(walkIn?.leads).toBeGreaterThanOrEqual(1);
+  const row = page.getByRole("row", { name: /^Walk-in / });
+  await expect(row.getByRole("cell").nth(1)).toHaveText(String(walkIn?.leads));
+  await expect(page.getByRole("row", { name: /^Naukri / })).toBeVisible();
+
+  // A channel name opens the lead list filtered to that source.
+  await row.getByRole("link", { name: "Walk-in" }).click();
+  await expect(page).toHaveURL(/\/leads\?source=WALK_IN$/);
+});

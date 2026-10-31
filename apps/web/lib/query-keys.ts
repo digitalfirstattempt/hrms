@@ -38,6 +38,7 @@ export function invalidateStaffOptions(queryClient: Invalidator) {
  * - `useVendorPerformance`: ["vendors", "performance", params] (shortlisted and placed come from stages)
  * - `useLeaderboard` (performance): ["performance", "leaderboard", params]
  * - `useReport` (reports): ["reports", kind, params]
+ * - `useLeadChannels` (leads): ["leads", "channels", params] (submissions and joinings per channel)
  */
 export const STAGE_DEPENDENT_KEYS = [
   ["invoices", "billable"],
@@ -47,6 +48,7 @@ export const STAGE_DEPENDENT_KEYS = [
   ["vendors", "performance"],
   ["performance", "leaderboard"],
   ["reports"],
+  ["leads", "channels"],
 ] as const;
 
 /** Marks every list that shows or counts a submission's stage stale. Fire and forget: the caller does not wait for refetches. */
