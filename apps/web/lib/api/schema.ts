@@ -2500,6 +2500,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/compare/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_comparable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_compare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/{kind}": {
         parameters: {
             query?: never;
@@ -5400,6 +5432,44 @@ export interface components {
             page: number;
             pageSize: number;
             totals: components["schemas"]["VendorPayoutTotals"];
+        };
+        CompareRecruiterOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            teamLead: string | null;
+        };
+        CompareRecruiterPage: {
+            items: components["schemas"]["CompareRecruiterOption"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RecruiterComparisonRow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            teamLead: string | null;
+            submissions: number;
+            interviews: number;
+            selections: number;
+            joinings: number;
+            successPercent: number | null;
+            submissionsTarget: number;
+            joiningsTarget: number;
+            submissionsTargetPercent: number | null;
+            joiningsTargetPercent: number | null;
+        };
+        RecruiterComparisonResponse: {
+            /** @example 2026-10 */
+            month: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: date-time */
+            generatedAt: string;
+            items: components["schemas"]["RecruiterComparisonRow"][];
         };
         ReportColumn: {
             key: string;
@@ -12478,6 +12548,82 @@ export interface operations {
             };
             /** @description No valid vendor session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_comparable: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareRecruiterPage"];
+                };
+            };
+            /** @description Your role cannot open this report. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_compare: {
+        parameters: {
+            query: {
+                /** @description The recruiters to compare, in column order. Repeat the key. */
+                userIds: string[];
+                /** @description The month to compare. Defaults to this month in India. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterComparisonResponse"];
+                };
+            };
+            /** @description The recruiters or month are not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot open this report. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A chosen recruiter is outside your data scope. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

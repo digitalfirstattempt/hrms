@@ -109,3 +109,7 @@ export type ReportColumnFormat = (typeof REPORT_COLUMN_FORMATS)[number];
 
 /** The most rows one CSV export holds. A report with more rows is refused (400) instead of cut short, so the file always matches the screen. */
 export const REPORT_EXPORT_MAX_ROWS = 1000;
+
+/** The fewest and the most recruiters one comparison holds (T-772, D-046): side by side needs two, and five columns still fit a screen. */
+export const RECRUITER_COMPARE_MIN = 2;
+export const RECRUITER_COMPARE_MAX = 5;
