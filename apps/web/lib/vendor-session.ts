@@ -6,7 +6,7 @@ import { errorMessage, unwrap } from "@/lib/api/errors";
 
 export type VendorSession = components["schemas"]["VendorSessionResponse"];
 type LoginBody = components["schemas"]["LoginDto"];
-type ChangePasswordBody = components["schemas"]["ChangeVendorPasswordDto"];
+type ChangePasswordBody = components["schemas"]["ChangePasswordDto"];
 
 /** Every query key of the vendor portal starts with this slug, apart from the staff app's keys (T-701, D-041). */
 export const VENDOR_PORTAL = "vendor-portal";

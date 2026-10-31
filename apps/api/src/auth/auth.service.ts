@@ -1,11 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
 import { normalizeEmail } from './email.js';
 import { LoginThrottle } from './login-throttle.js';
-import { hashPassword, verifyPassword } from './password.js';
+import {
+  PASSWORD_CHANGED_ELSEWHERE,
+  SAME_PASSWORD,
+  WRONG_CURRENT_PASSWORD,
+  hashPassword,
+  verifyPassword,
+} from './password.js';
 import { assertWithinShift } from './shift.js';
 
 /** The fields of a session user. Never add `passwordHash` here. */
@@ -22,8 +34,18 @@ const SHIFT_SELECT = { shiftStartMinute: true, shiftEndMinute: true } as const;
 
 const BAD_LOGIN = 'Email or password is incorrect.';
 
-/** `typ` is only on vendor tokens (T-701); a staff token never has it. */
-type JwtPayload = { sub: string; typ?: unknown };
+/**
+ * `typ` is only on vendor tokens (T-701); a staff token never has it. `ver` is only on a token
+ * issued after the user changed their own password (T-787, D-122): it is `passwordChangedAt`.
+ */
+type JwtPayload = { sub: string; typ?: unknown; ver?: number };
+
+/** The token claims for a user: `ver` only once the user has changed their password. */
+function claimsFor(id: string, passwordChangedAt: Date | null): JwtPayload {
+  return passwordChangedAt
+    ? { sub: id, ver: passwordChangedAt.getTime() }
+    : { sub: id };
+}
 
 @Injectable()
 export class AuthService {
@@ -52,14 +74,25 @@ export class AuthService {
     try {
       const found = await this.prisma.user.findFirst({
         where: { email: key, archivedAt: null },
-        select: { ...SESSION_USER_SELECT, ...SHIFT_SELECT, passwordHash: true },
+        select: {
+          ...SESSION_USER_SELECT,
+          ...SHIFT_SELECT,
+          passwordHash: true,
+          passwordChangedAt: true,
+        },
       });
       if (!found) {
         await verifyPassword(await this.dummyHash, password);
         attempt.fail();
         throw new UnauthorizedException(BAD_LOGIN);
       }
-      const { passwordHash, shiftStartMinute, shiftEndMinute, ...user } = found;
+      const {
+        passwordHash,
+        passwordChangedAt,
+        shiftStartMinute,
+        shiftEndMinute,
+        ...user
+      } = found;
       if (!(await verifyPassword(passwordHash, password))) {
         attempt.fail();
         throw new UnauthorizedException(BAD_LOGIN);
@@ -69,7 +102,7 @@ export class AuthService {
         { role: user.role, shiftStartMinute, shiftEndMinute },
         new Date(),
       );
-      const payload: JwtPayload = { sub: user.id };
+      const payload = claimsFor(user.id, passwordChangedAt);
       return { user, token: await this.jwt.signAsync(payload) };
     } finally {
       attempt.release();
@@ -81,6 +114,9 @@ export class AuthService {
    * is invalid or expired, or the user no longer exists or is archived. Outside the user's shift
    * it throws `OutsideShiftException` (403, D-028), so an open session stops working when the
    * shift ends and works again when it starts. The shift is read fresh, like the role.
+   *
+   * A token carrying `ver` (or none) must match the user's `passwordChangedAt`, so a password
+   * change ends every earlier token (T-787, D-122).
    *
    * With `allowOutsideShift` (a route marked `@AllowOutsideShift()`) only the shift check is
    * skipped; the token, the archived check and the fresh role stay.
@@ -100,10 +136,18 @@ export class AuthService {
     if (payload.typ !== undefined) return null;
     const found = await this.prisma.user.findFirst({
       where: { id: payload.sub, archivedAt: null },
-      select: { ...SESSION_USER_SELECT, ...SHIFT_SELECT },
+      select: {
+        ...SESSION_USER_SELECT,
+        ...SHIFT_SELECT,
+        passwordChangedAt: true,
+      },
     });
     if (!found) return null;
-    const { shiftStartMinute, shiftEndMinute, ...user } = found;
+    const { shiftStartMinute, shiftEndMinute, passwordChangedAt, ...user } =
+      found;
+    if (payload.ver !== passwordChangedAt?.getTime()) {
+      return null;
+    }
     if (!allowOutsideShift) {
       assertWithinShift(
         { role: user.role, shiftStartMinute, shiftEndMinute },
@@ -111,5 +155,61 @@ export class AuthService {
       );
     }
     return user;
+  }
+
+  /**
+   * A signed-in user changes their own password (T-787, D-122). The current password is checked
+   * first and counts against the sign-in throttle under the user's email, so a stolen session
+   * cannot guess it; a right one clears that counter like a sign-in. The write sets
+   * `passwordChangedAt`, which ends every other session (`userFromToken`); the caller gets a
+   * fresh token so the device that changed it stays signed in.
+   */
+  async changePassword(
+    user: SessionUser,
+    currentPassword: string,
+    newPassword: string,
+    ip: string,
+  ): Promise<string> {
+    const attempt = this.throttle.reserve(normalizeEmail(user.email), ip);
+    try {
+      const login = await this.prisma.user.findFirst({
+        where: { id: user.id, archivedAt: null },
+        select: { id: true, passwordHash: true },
+      });
+      if (!login) throw new UnauthorizedException('Please sign in.');
+      if (!(await verifyPassword(login.passwordHash, currentPassword))) {
+        attempt.fail();
+        throw new BadRequestException(WRONG_CURRENT_PASSWORD);
+      }
+      attempt.succeed();
+      if (currentPassword === newPassword) {
+        throw new BadRequestException(SAME_PASSWORD);
+      }
+      let updated: { id: string; passwordChangedAt: Date | null };
+      try {
+        // Guarded by the hash just verified: a change made in between is a 409, never overwritten.
+        updated = await this.prisma.user.update({
+          where: { id: login.id, passwordHash: login.passwordHash },
+          data: {
+            passwordHash: await hashPassword(newPassword),
+            passwordChangedAt: new Date(),
+          },
+          select: { id: true, passwordChangedAt: true },
+        });
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2025'
+        ) {
+          throw new ConflictException(PASSWORD_CHANGED_ELSEWHERE);
+        }
+        throw error;
+      }
+      return await this.jwt.signAsync(
+        claimsFor(updated.id, updated.passwordChangedAt),
+      );
+    } finally {
+      attempt.release();
+    }
   }
 }

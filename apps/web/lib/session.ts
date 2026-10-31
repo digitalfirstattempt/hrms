@@ -6,6 +6,7 @@ import { errorMessage, unwrap } from "@/lib/api/errors";
 
 export type SessionUser = components["schemas"]["SessionUser"];
 type LoginBody = components["schemas"]["LoginDto"];
+type ChangePasswordBody = components["schemas"]["ChangePasswordDto"];
 
 /** Query key of the signed-in user. Every other module key starts with its own slug. */
 export const SESSION_KEY = ["auth", "me"] as const;
@@ -47,4 +48,12 @@ export function useLogout() {
     onSuccess: () => window.location.replace("/login"),
     onError: (error) => toast.error(errorMessage(error)),
   });
+}
+
+/**
+ * `POST /auth/password` (T-787, D-122): the signed-in user's own password, checked against the current one.
+ * The API ends every other session and sets a fresh cookie, so this device stays signed in.
+ */
+export function useChangePassword() {
+  return useMutation({ mutationFn: (body: ChangePasswordBody) => unwrap(api.POST("/auth/password", { body })) });
 }

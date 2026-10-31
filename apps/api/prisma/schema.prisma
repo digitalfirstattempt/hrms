@@ -133,33 +133,36 @@ enum ExpenseCategory {
 }
 
 model User {
-  id               String           @id @default(uuid())
-  name             String
-  email            String           @unique
+  id                String           @id @default(uuid())
+  name              String
+  email             String           @unique
   /// argon2id hash (T-102). Never selected outside the auth service, never returned.
-  passwordHash     String
-  role             Role
+  passwordHash      String
+  /// When the user last changed their own password (T-787, D-122). Null = never. A session token
+  /// carries this as `ver` once set, so a change ends every earlier token. Never returned.
+  passwordChangedAt DateTime?
+  role              Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
-  reportsToId      String?
+  reportsToId       String?
   // Employee profile (T-401). Nullable or defaulted so users created before it stay valid.
-  joiningDate      DateTime?        @db.Date
+  joiningDate       DateTime?        @db.Date
   /// Free text: the business has no fixed department list yet.
-  department       String?
+  department        String?
   /// Free text job title, e.g. "Senior recruiter". Access comes from `role`, not this.
-  designation      String?
-  employeeType     EmployeeType     @default(FULL_TIME)
-  paymentFrequency PaymentFrequency @default(MONTHLY)
+  designation       String?
+  employeeType      EmployeeType     @default(FULL_TIME)
+  paymentFrequency  PaymentFrequency @default(MONTHLY)
   /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
   /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
-  salaryPaise      Int?
+  salaryPaise       Int?
   /// Shift (T-106, D-028): start and end as minutes after midnight, Asia/Kolkata (600 = 10:00).
   /// Both set or both null (null = no shift, no sign-in window). End before start = overnight.
   /// Outside it, everyone but the Owner is refused sign-in and every request (403 `OUTSIDE_SHIFT`).
-  shiftStartMinute Int?
-  shiftEndMinute   Int?
-  archivedAt       DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  shiftStartMinute  Int?
+  shiftEndMinute    Int?
+  archivedAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   reportsTo User?  @relation("UserReportsTo", fields: [reportsToId], references: [id])
   reports   User[] @relation("UserReportsTo")
@@ -520,16 +523,16 @@ model Client {
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
-  manager      User            @relation("ClientManager", fields: [managerId], references: [id])
-  createdBy    User            @relation("ClientCreatedBy", fields: [createdById], references: [id])
-  archivedBy   User?           @relation("ClientArchivedBy", fields: [archivedById], references: [id])
-  requirements Requirement[]
-  contacts     ClientContact[]
-  invoices     Invoice[]
-  changes      ClientChange[]
-  escalations  ClientEscalation[]
+  manager        User               @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy      User               @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy     User?              @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  requirements   Requirement[]
+  contacts       ClientContact[]
+  invoices       Invoice[]
+  changes        ClientChange[]
+  escalations    ClientEscalation[]
   /// Incentive rules limited to this client (T-783, D-119).
-  incentiveRules IncentiveRule[] @relation("IncentiveRuleClient")
+  incentiveRules IncentiveRule[]    @relation("IncentiveRuleClient")
 
   @@index([managerId])
   @@index([createdById])
@@ -573,20 +576,20 @@ model ClientChange {
 /// resolved once with a note; never reopened, never deleted. The resolved columns are all set when
 /// `status` is RESOLVED and all null otherwise (CHECK). Every step also writes `client_escalation_changes`.
 model ClientEscalation {
-  id             String                     @id @default(uuid())
+  id             String                 @id @default(uuid())
   clientId       String
   note           String
-  status         ClientEscalationStatus     @default(OPEN)
+  status         ClientEscalationStatus @default(OPEN)
   raisedById     String
   resolutionNote String?
   resolvedById   String?
   resolvedAt     DateTime?
-  createdAt      DateTime                   @default(now())
-  updatedAt      DateTime                   @updatedAt
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
 
-  client     Client                     @relation(fields: [clientId], references: [id])
-  raisedBy   User                       @relation("ClientEscalationRaisedBy", fields: [raisedById], references: [id])
-  resolvedBy User?                      @relation("ClientEscalationResolvedBy", fields: [resolvedById], references: [id])
+  client     Client                   @relation(fields: [clientId], references: [id])
+  raisedBy   User                     @relation("ClientEscalationRaisedBy", fields: [raisedById], references: [id])
+  resolvedBy User?                    @relation("ClientEscalationResolvedBy", fields: [resolvedById], references: [id])
   changes    ClientEscalationChange[]
 
   @@index([clientId, status])
@@ -932,8 +935,8 @@ model Joining {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  submission    Submission      @relation(fields: [submissionId], references: [id])
-  createdBy     User            @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+  submission    Submission        @relation(fields: [submissionId], references: [id])
+  createdBy     User              @relation("JoiningCreatedBy", fields: [createdById], references: [id])
   changes       JoiningChange[]
   /// Documents the joiner has handed in or been excused from (T-768, D-121); a type with no row is pending.
   documents     JoiningDocument[]

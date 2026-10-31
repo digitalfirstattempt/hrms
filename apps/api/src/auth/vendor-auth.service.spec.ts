@@ -12,13 +12,14 @@ import {
   TooManyLoginAttemptsException,
 } from './login-throttle.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { hashPassword, verifyPassword } from './password.js';
 import {
   PASSWORD_CHANGED_ELSEWHERE,
   SAME_PASSWORD,
-  VendorAuthService,
   WRONG_CURRENT_PASSWORD,
-} from './vendor-auth.service.js';
+  hashPassword,
+  verifyPassword,
+} from './password.js';
+import { VendorAuthService } from './vendor-auth.service.js';
 
 const UPDATED = new Date('2026-10-10T12:30:00.000Z');
 

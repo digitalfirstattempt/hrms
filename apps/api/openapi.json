@@ -82,6 +82,45 @@
         ]
       }
     },
+    "/auth/password": {
+      "post": {
+        "operationId": "AuthController_changePassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed; other sessions ended."
+          },
+          "400": {
+            "description": "Wrong current password, or the new one is invalid or unchanged."
+          },
+          "401": {
+            "description": "No valid session."
+          },
+          "403": {
+            "description": "Outside the user's shift (D-028): `code` is `OUTSIDE_SHIFT`, `message` gives the shift times. Every signed-in route answers the same way."
+          },
+          "409": {
+            "description": "The password was changed meanwhile."
+          },
+          "429": {
+            "description": "Too many wrong current passwords. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/vendor-portal/auth/login": {
       "post": {
         "operationId": "VendorAuthController_login",
@@ -128,7 +167,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChangeVendorPasswordDto"
+                "$ref": "#/components/schemas/ChangePasswordDto"
               }
             }
           }
@@ -12024,6 +12063,24 @@
           "reportsToId"
         ]
       },
+      "ChangePasswordDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password"
+          },
+          "newPassword": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
+      },
       "VendorSessionResponse": {
         "type": "object",
         "properties": {
@@ -12050,24 +12107,6 @@
           "name",
           "contactName",
           "email"
-        ]
-      },
-      "ChangeVendorPasswordDto": {
-        "type": "object",
-        "properties": {
-          "currentPassword": {
-            "type": "string",
-            "format": "password"
-          },
-          "newPassword": {
-            "type": "string",
-            "format": "password",
-            "minLength": 8
-          }
-        },
-        "required": [
-          "currentPassword",
-          "newPassword"
         ]
       },
       "HealthResponse": {

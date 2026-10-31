@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
@@ -18,6 +20,7 @@ import {
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
 import { CurrentUser } from './current-user.decorator.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { TooManyLoginAttemptsException } from './login-throttle.js';
 import { SessionUser } from './dto/session-user.response.js';
@@ -91,5 +94,50 @@ export class AuthController {
   @ApiForbiddenResponse({ description: OUTSIDE_SHIFT_DOC })
   me(@CurrentUser() user: SessionUser): SessionUser {
     return user;
+  }
+
+  /**
+   * The signed-in user changes their own password (T-787). Every other open session ends; this
+   * response sets a fresh cookie so the caller stays signed in.
+   */
+  @Post('password')
+  @HttpCode(204)
+  @ApiNoContentResponse({
+    description: 'Password changed; other sessions ended.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Wrong current password, or the new one is invalid or unchanged.',
+  })
+  @ApiUnauthorizedResponse({ description: 'No valid session.' })
+  @ApiForbiddenResponse({ description: OUTSIDE_SHIFT_DOC })
+  @ApiConflictResponse({ description: 'The password was changed meanwhile.' })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Too many wrong current passwords. `Retry-After` gives the wait in seconds.',
+  })
+  async changePassword(
+    @CurrentUser() user: SessionUser,
+    @Body() body: ChangePasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    try {
+      const token = await this.auth.changePassword(
+        user,
+        body.currentPassword,
+        body.newPassword,
+        req.ip ?? '',
+      );
+      res.cookie(sessionCookieName(this.config, SESSION_COOKIE), token, {
+        ...sessionCookieOptions(this.config),
+        maxAge: sessionTtlSeconds(this.config) * 1000,
+      });
+    } catch (err) {
+      if (err instanceof TooManyLoginAttemptsException) {
+        res.setHeader('Retry-After', String(err.retryAfterSeconds));
+      }
+      throw err;
+    }
   }
 }
