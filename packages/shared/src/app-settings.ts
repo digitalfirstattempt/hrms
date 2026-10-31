@@ -59,6 +59,15 @@ export const APP_SETTINGS = {
     description:
       "When off, only recruiters have monthly targets and a rank (D-055). When on, the Owner and Managers can set a Team Lead's targets, Team Leads are ranked in their own list (recruiter ranks do not change) and each Team Lead sees their own month.",
   },
+  "revenue.monthlyTargetRupees": {
+    type: "integer",
+    default: 0,
+    min: 0,
+    max: 10_000_000_000,
+    label: "Monthly revenue target (₹)",
+    description:
+      "The Owner's dashboard shows revenue (invoiced, GST included) against this amount in whole rupees. 0 means no target and hides the progress bar.",
+  },
   "salary.accountsMayTarget": {
     type: "choice",
     default: "belowManager",

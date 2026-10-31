@@ -5,6 +5,7 @@ import { ContractsEnding } from "./_components/contracts-ending";
 import { DashboardView } from "./_components/dashboard-view";
 import { InterviewStatusChart } from "./_components/interview-status-chart";
 import { QuickActions } from "./_components/quick-actions";
+import { RevenueChart } from "./_components/revenue-chart";
 import { TodaysInterviews } from "./_components/todays-interviews";
 
 export const metadata = moduleMetadata("dashboard");
@@ -16,6 +17,7 @@ export default function DashboardPage() {
       <QuickActions />
       <ContractsEnding />
       <DashboardView />
+      <RevenueChart />
       <InterviewStatusChart />
       <TodaysInterviews />
     </>
