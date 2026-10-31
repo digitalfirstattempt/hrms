@@ -27,6 +27,8 @@ function setup() {
     expense: model(),
     payslip: model(),
     task: model(),
+    dailyFeedback: model(),
+    vendorPayout: model(),
     client: { ...model(), findMany: vi.fn().mockResolvedValue([]) },
     // The invoice sums answer 0 too; `fields` holds the column references the overdue filter compares.
     invoice: {
@@ -34,6 +36,8 @@ function setup() {
       fields: { totalPaise: 'totalPaise' },
     },
   };
+  // The invoices to raise and policies to read counts are raw SQL; both answer 0 here.
+  Object.assign(db, { $queryRaw: vi.fn().mockResolvedValue([{ total: 0 }]) });
   const prisma = {
     $transaction: vi.fn((fn: (tx: typeof db) => unknown) => fn(db)),
   };

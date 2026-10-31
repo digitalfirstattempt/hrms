@@ -1,6 +1,7 @@
 export * from "./roles.js";
 export * from "./nav.js";
 export * from "./quick-actions.js";
+export * from "./dashboard-alerts.js";
 export * from "./stages.js";
 export * from "./clients.js";
 export * from "./requirements.js";

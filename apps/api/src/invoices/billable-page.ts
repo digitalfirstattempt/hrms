@@ -88,6 +88,25 @@ function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
       ${filter}`;
 }
 
+/** How many billable items there are, for the dashboard alert (T-779): the `total` of `billablePage`. */
+export async function billableTotal(
+  db: Prisma.TransactionClient,
+  caller: Caller,
+  query: Pick<BillablePageQuery, 'today'>,
+): Promise<number> {
+  const items = billableItems(caller, { ...query, skip: 0, take: 0 });
+  return countItems(db, items);
+}
+
+async function countItems(
+  db: Prisma.TransactionClient,
+  items: Prisma.Sql,
+): Promise<number> {
+  const [counted] = await db.$queryRaw<{ total: number }[]>`
+    SELECT COUNT(*)::int AS "total" FROM (${items}) i`;
+  return counted?.total ?? 0;
+}
+
 /** One page of the billable list, in order, and the count of every match. Run inside one transaction. */
 export async function billablePage(
   db: Prisma.TransactionClient,
@@ -95,9 +114,7 @@ export async function billablePage(
   query: BillablePageQuery,
 ): Promise<{ refs: BillableRef[]; total: number }> {
   const items = billableItems(caller, query);
-  const [counted] = await db.$queryRaw<{ total: number }[]>`
-    SELECT COUNT(*)::int AS "total" FROM (${items}) i`;
-  const total = counted?.total ?? 0;
+  const total = await countItems(db, items);
   const refs =
     query.skip < total
       ? await db.$queryRaw<BillableRef[]>`

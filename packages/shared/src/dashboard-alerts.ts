@@ -1,0 +1,53 @@
+import { INVOICE_WRITE_ROLES } from "./invoices.js";
+import { JOINING_WRITE_ROLES } from "./joinings.js";
+import { canAccess, findNavItem } from "./nav.js";
+import { ROLES, SCHEDULING_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
+import { VENDOR_PAYOUT_WRITE_ROLES } from "./vendors.js";
+
+/**
+ * Dashboard alerts and to-dos (T-779, F-011): a clickable count of things that wait for the signed-in person
+ * ("4 invoices to raise"). One registry, so a task adds an alert by adding its kind here and one count function in the
+ * API's `dashboard/alerts.ts` (its `Record` type fails to compile until it does); the dashboard widget renders
+ * whatever `GET /dashboard` sends and is never edited for a new kind.
+ *
+ * Each kind names the page it opens (`slug`, a `NavItem`, with the filter in `href`) and the roles it is for: the
+ * people who can act on it. `alertsForRole` also drops a kind whose page the role cannot open, so a link never leads
+ * to "No access". Roles only decide who sees an alert; the API counts inside the caller's data scope.
+ */
+export const ALERT_KINDS = [
+  "INVOICES_TO_RAISE",
+  "FEEDBACK_TO_REVIEW",
+  "JOININGS_TOMORROW",
+  "INTERVIEWS_TO_UPDATE",
+  "VENDOR_PAYOUTS_DUE",
+  "POLICIES_TO_READ",
+] as const;
+export type AlertKind = (typeof ALERT_KINDS)[number];
+
+export interface AlertInfo {
+  /** What the count counts, shown after the number ("invoices to raise"); the count carries the plural. */
+  label: string;
+  /** The module (`NavItem.slug`) the alert opens. */
+  slug: string;
+  /** The page, with the filter that lists exactly what the count counts. */
+  href: string;
+  /** Who the alert is for: the roles that can act on it. */
+  roles: readonly Role[];
+}
+
+export const ALERTS: Record<AlertKind, AlertInfo> = {
+  INVOICES_TO_RAISE: { label: "Invoices to raise", slug: "invoices", href: "/invoices?new=1", roles: INVOICE_WRITE_ROLES },
+  FEEDBACK_TO_REVIEW: { label: "Daily feedback to review", slug: "feedback", href: "/feedback?status=PENDING", roles: SCHEDULING_ROLES },
+  JOININGS_TOMORROW: { label: "Joinings tomorrow", slug: "joinings", href: "/joinings?view=tomorrow", roles: JOINING_WRITE_ROLES },
+  INTERVIEWS_TO_UPDATE: { label: "Interviews to update", slug: "interviews", href: "/interviews?when=PAST&outcome=SCHEDULED", roles: RECRUITING_ROLES },
+  VENDOR_PAYOUTS_DUE: { label: "Vendor payouts due", slug: "payments", href: "/payments?tab=vendors&status=DUE", roles: VENDOR_PAYOUT_WRITE_ROLES },
+  POLICIES_TO_READ: { label: "Policies to read", slug: "policies", href: "/policies", roles: ROLES },
+};
+
+/** The alerts `role` sees, in `ALERT_KINDS` order: the role acts on it, and the page is in its nav. */
+export function alertsForRole(role: Role): AlertKind[] {
+  return ALERT_KINDS.filter((kind) => {
+    const item = findNavItem(ALERTS[kind].slug);
+    return ALERTS[kind].roles.includes(role) && item !== undefined && canAccess(role, item);
+  });
+}
