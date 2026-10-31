@@ -2020,6 +2020,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/offer-letters/{id}/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OfferLetterEmailsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offer-letters/{id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OfferLetterEmailsController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/company-settings": {
         parameters: {
             query?: never;
@@ -5322,6 +5354,27 @@ export interface components {
             /** @example 60000000 */
             annualCtcPaise: number;
             body?: string | null;
+        };
+        OfferLetterEmailResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            offerLetterId: string;
+            version: number;
+            toEmail: string;
+            subject: string;
+            /** @enum {string} */
+            status: "SENT" | "FAILED";
+            error: string | null;
+            sentBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OfferLetterEmailPage: {
+            items: components["schemas"]["OfferLetterEmailResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         CompanySettingsResponse: {
             gstin: string | null;
@@ -12082,6 +12135,87 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OfferLetterEmailsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferLetterEmailPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OfferLetterEmailsController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mail was accepted by the mail server. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferLetterEmailResponse"];
+                };
+            };
+            /** @description The candidate has no email address. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Email is not set up. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The mail server did not accept the mail. */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

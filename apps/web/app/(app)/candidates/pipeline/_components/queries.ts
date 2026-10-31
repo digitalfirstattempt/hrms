@@ -16,6 +16,9 @@ export type CreateOfferLetterBody = components["schemas"]["CreateOfferLetterDto"
 /** Every key of the board starts with the module slug, then "pipeline", so one invalidation refreshes every column and the open card. */
 const PIPELINE = ["candidates", "pipeline"] as const;
 
+/** Mail attempts listed under one letter version. */
+export const OFFER_EMAILS_SHOWN = 10;
+
 /** Picker results shown at once while searching. */
 const PICKER_SIZE = 8;
 
@@ -111,5 +114,23 @@ export function useDownloadOfferLetter() {
       const blob = await unwrap(api.GET("/offer-letters/{id}/pdf", { params: { path: { id: letter.id } }, parseAs: "blob" }));
       saveBlob(blob, offerLetterFileName(letter));
     },
+  });
+}
+
+/** The mail attempts of one letter version, latest first (`GET /offer-letters/:id/emails`, T-790). Lazy: pass `enabled` once the list is opened. */
+export function useOfferLetterEmails(letterId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...PIPELINE, "offer-letter-emails", letterId],
+    queryFn: () => unwrap(api.GET("/offer-letters/{id}/emails", { params: { path: { id: letterId }, query: { page: 1, pageSize: OFFER_EMAILS_SHOWN } } })),
+    enabled,
+  });
+}
+
+/** Mails a letter version to the candidate (`POST /offer-letters/:id/email`, T-790). A refused or failed send can still be a history row, so the history reloads either way. */
+export function useEmailOfferLetter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (letter: OfferLetter) => unwrap(api.POST("/offer-letters/{id}/email", { params: { path: { id: letter.id } } })),
+    onSettled: (_data, _error, letter) => queryClient.invalidateQueries({ queryKey: [...PIPELINE, "offer-letter-emails", letter.id] }),
   });
 }

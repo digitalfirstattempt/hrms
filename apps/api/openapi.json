@@ -7459,6 +7459,103 @@
         ]
       }
     },
+    "/offer-letters/{id}/emails": {
+      "get": {
+        "operationId": "OfferLetterEmailsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferLetterEmailPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "OfferLetterEmails"
+        ]
+      }
+    },
+    "/offer-letters/{id}/email": {
+      "post": {
+        "operationId": "OfferLetterEmailsController_send",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mail was accepted by the mail server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferLetterEmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The candidate has no email address."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Email is not set up."
+          },
+          "502": {
+            "description": "The mail server did not accept the mail."
+          }
+        },
+        "tags": [
+          "OfferLetterEmails"
+        ]
+      }
+    },
     "/company-settings": {
       "get": {
         "operationId": "CompanySettingsController_get",
@@ -19467,6 +19564,83 @@
           "joiningDate",
           "designation",
           "annualCtcPaise"
+        ]
+      },
+      "OfferLetterEmailResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offerLetterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number"
+          },
+          "toEmail": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SENT",
+              "FAILED"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "sentBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "offerLetterId",
+          "version",
+          "toEmail",
+          "subject",
+          "status",
+          "error",
+          "sentBy",
+          "createdAt"
+        ]
+      },
+      "OfferLetterEmailPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferLetterEmailResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "CompanySettingsResponse": {

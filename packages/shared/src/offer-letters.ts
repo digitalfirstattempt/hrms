@@ -46,3 +46,26 @@ export function offerLetterFileName(letter: { candidateName: string; version: nu
     .replace(/^-+|-+$/g, "");
   return `offer-letter-${slug || "candidate"}-v${letter.version}.pdf`;
 }
+
+/** The subject of the mail that carries a letter (T-790, D-122). Fixed for now; an editable wording is a later task. */
+export const OFFER_LETTER_EMAIL_SUBJECT = "Your offer letter from First Attempt";
+
+/**
+ * The note that goes with the letter's PDF (T-790, D-122), with the same `{{placeholders}}` as the letter. It names
+ * the position and the client the letter names, and nothing else (no CTC, no joining date: those are in the PDF).
+ */
+export const OFFER_LETTER_EMAIL_BODY = [
+  "Hello {{candidateName}},",
+  "Please find attached your offer letter from First Attempt for the position of {{designation}} with {{clientName}}.",
+  "If you have a question about it, reply to this email.",
+  "Thank you,\nFirst Attempt",
+].join("\n\n");
+
+/** `SENT` means the mail relay accepted the message, not that the candidate received it (D-099). The Prisma enum `OfferLetterEmailStatus` uses this list. */
+export const OFFER_LETTER_EMAIL_STATUSES = ["SENT", "FAILED"] as const;
+export type OfferLetterEmailStatus = (typeof OFFER_LETTER_EMAIL_STATUSES)[number];
+
+export const OFFER_LETTER_EMAIL_STATUS_LABEL: Record<OfferLetterEmailStatus, string> = {
+  SENT: "Sent",
+  FAILED: "Failed",
+};

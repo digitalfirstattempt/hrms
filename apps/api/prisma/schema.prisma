@@ -236,6 +236,7 @@ model User {
   createdInvoices                       Invoice[]                             @relation("InvoiceCreatedBy")
   invoicesVoided                        InvoiceVoid[]                         @relation("InvoiceVoidedBy")
   invoiceEmailsSent                     InvoiceEmail[]                        @relation("InvoiceEmailSentBy")
+  offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
   appSettingEdits                       AppSetting[]                          @relation("AppSettingUpdatedBy")
   appSettingChanges                     AppSettingChange[]                    @relation("AppSettingChangeBy")
@@ -1027,12 +1028,44 @@ model OfferLetter {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  submission Submission @relation(fields: [submissionId], references: [id])
-  createdBy  User       @relation("OfferLetterCreatedBy", fields: [createdById], references: [id])
+  submission Submission         @relation(fields: [submissionId], references: [id])
+  createdBy  User               @relation("OfferLetterCreatedBy", fields: [createdById], references: [id])
+  emails     OfferLetterEmail[]
 
   @@unique([submissionId, version])
   @@index([createdById])
   @@map("offer_letters")
+}
+
+/// SENT = the mail relay accepted it, not that the candidate got it. Matches `OFFER_LETTER_EMAIL_STATUSES` in @fa/shared.
+enum OfferLetterEmailStatus {
+  SENT
+  FAILED
+}
+
+/// One attempt to mail an offer letter version to its candidate (T-790, D-122): who, when, to which address, and
+/// whether the relay accepted it. A failed attempt is a row too. Never updated or deleted. Shaped like `invoice_emails`.
+model OfferLetterEmail {
+  id                String                 @id @default(uuid())
+  offerLetterId     String
+  /// The address the mail went to, as it was on the candidate then.
+  toEmail           String
+  subject           String
+  status            OfferLetterEmailStatus
+  /// Why a FAILED attempt failed, cut short; never holds a credential.
+  error             String?
+  /// The `Message-ID` the relay accepted the mail under (SENT only).
+  providerMessageId String?
+  sentById          String
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  offerLetter OfferLetter @relation(fields: [offerLetterId], references: [id])
+  sentBy      User        @relation("OfferLetterEmailSentBy", fields: [sentById], references: [id])
+
+  @@index([offerLetterId, createdAt])
+  @@index([sentById])
+  @@map("offer_letter_emails")
 }
 
 /// A business expense, logged by Owner, Manager or Accounts and approved or rejected (T-503).
