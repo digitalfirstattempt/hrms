@@ -1,7 +1,7 @@
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
 import { JOINING_WRITE_ROLES } from "./joinings.js";
 import { canAccess, findNavItem } from "./nav.js";
-import { ROLES, SCHEDULING_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
+import { MANAGEMENT_ROLES, ROLES, SCHEDULING_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
 import { VENDOR_PAYOUT_WRITE_ROLES } from "./vendors.js";
 
 /**
@@ -13,6 +13,9 @@ import { VENDOR_PAYOUT_WRITE_ROLES } from "./vendors.js";
  * Each kind names the page it opens (`slug`, a `NavItem`, with the filter in `href`) and the roles it is for: the
  * people who can act on it. `alertsForRole` also drops a kind whose page the role cannot open, so a link never leads
  * to "No access". Roles only decide who sees an alert; the API counts inside the caller's data scope.
+ *
+ * A kind may also list its newest `ALERT_ITEMS_MAX` things, each a link (T-785b, "open client escalations" lists the
+ * clients); that is an optional second function in the API's `ITEMS` map, and the widget renders `items` when it comes.
  */
 export const ALERT_KINDS = [
   "INVOICES_TO_RAISE",
@@ -21,8 +24,17 @@ export const ALERT_KINDS = [
   "INTERVIEWS_TO_UPDATE",
   "VENDOR_PAYOUTS_DUE",
   "POLICIES_TO_READ",
+  "CLIENT_ESCALATIONS_OPEN",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
+
+/** How many of the newest things an alert may list under its count. */
+export const ALERT_ITEMS_MAX = 3;
+
+/** The link of one thing an alert lists: a client, and its open escalation, opens that client's sheet. */
+export function clientAlertHref(clientId: string): string {
+  return `/clients?open=${clientId}`;
+}
 
 export interface AlertInfo {
   /** What the count counts, shown after the number ("invoices to raise"); the count carries the plural. */
@@ -42,6 +54,7 @@ export const ALERTS: Record<AlertKind, AlertInfo> = {
   INTERVIEWS_TO_UPDATE: { label: "Interviews to update", slug: "interviews", href: "/interviews?when=PAST&outcome=SCHEDULED", roles: RECRUITING_ROLES },
   VENDOR_PAYOUTS_DUE: { label: "Vendor payouts due", slug: "payments", href: "/payments?tab=vendors&status=DUE", roles: VENDOR_PAYOUT_WRITE_ROLES },
   POLICIES_TO_READ: { label: "Policies to read", slug: "policies", href: "/policies", roles: ROLES },
+  CLIENT_ESCALATIONS_OPEN: { label: "Open client escalations", slug: "clients", href: "/clients", roles: MANAGEMENT_ROLES },
 };
 
 /** The alerts `role` sees, in `ALERT_KINDS` order: the role acts on it, and the page is in its nav. */

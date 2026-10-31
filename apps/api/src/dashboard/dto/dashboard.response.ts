@@ -68,6 +68,24 @@ export class InterviewOutcomeCount {
   count: number;
 }
 
+/** One thing an alert lists under its count, with the page that opens it (T-785b). */
+export class DashboardAlertItem {
+  /** Id of the thing listed (an escalation), unique within the alert. */
+  @ApiProperty()
+  id: string;
+
+  /** What it is, e.g. a client's name. */
+  @ApiProperty()
+  label: string;
+
+  /** A line about it, e.g. the escalation note. */
+  @ApiProperty()
+  detail: string;
+
+  @ApiProperty()
+  href: string;
+}
+
 /** One alert or to-do: how many things wait, and the page that lists them (T-779). */
 export class DashboardAlert {
   @ApiProperty({ enum: ALERT_KINDS })
@@ -84,6 +102,10 @@ export class DashboardAlert {
   /** The page, filtered to exactly these items. */
   @ApiProperty()
   href: string;
+
+  /** The newest few of the things counted, for the kinds that list them; the others send none. */
+  @ApiPropertyOptional({ type: [DashboardAlertItem] })
+  items?: DashboardAlertItem[];
 }
 
 /** `GET /dashboard`: the KPIs for the signed-in role. */

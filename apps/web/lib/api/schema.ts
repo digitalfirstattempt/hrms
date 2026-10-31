@@ -5136,12 +5136,19 @@ export interface components {
             outcome: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
             count: number;
         };
+        DashboardAlertItem: {
+            id: string;
+            label: string;
+            detail: string;
+            href: string;
+        };
         DashboardAlert: {
             /** @enum {string} */
-            kind: "INVOICES_TO_RAISE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ";
+            kind: "INVOICES_TO_RAISE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN";
             label: string;
             count: number;
             href: string;
+            items?: components["schemas"]["DashboardAlertItem"][];
         };
         ContractEndingClient: {
             /** Format: uuid */

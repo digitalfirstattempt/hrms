@@ -53,7 +53,9 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
 
   // `"new"` = the add form; a client = its edit form.
   const [editing, setEditing] = useState<Client | "new" | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The open client sheet lives in `?open=<id>`, so a dashboard alert can link straight to a client (T-785b).
+  const openId = searchParams.get("open");
+  const setOpenId = (id: string | null) => setParams({ open: id });
 
   const managers = useManagerOptions(meIsOwner);
   const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
