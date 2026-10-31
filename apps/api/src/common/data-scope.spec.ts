@@ -18,6 +18,7 @@ import {
   invoiceScope,
   joiningScope,
   offerLetterScope,
+  dataLogScope,
   leadScope,
   leaveScope,
   meetingScope,
@@ -314,6 +315,29 @@ describe('data scope', () => {
       ['ACCOUNTS', NOTHING],
     ])('%s', (role, where) => {
       expect(leadScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('dataLogScope', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      [
+        'MANAGER',
+        {
+          owner: {
+            OR: [
+              { id: ME },
+              { reportsToId: ME },
+              { reportsTo: { reportsToId: ME } },
+            ],
+          },
+        },
+      ],
+      ['TL', { ownerId: ME }],
+      ['RECRUITER', NOTHING],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(dataLogScope(as(role))).toEqual(where);
     });
   });
 
@@ -628,6 +652,7 @@ describe('data scope', () => {
     ['vendorScope', vendorScope],
     ['vendorScopeSql', vendorScopeSql],
     ['leadScope', leadScope],
+    ['dataLogScope', dataLogScope],
     ['payslipScope', payslipScope],
     ['userEditScope', userEditScope],
     ['clientContactScope', clientContactScope],

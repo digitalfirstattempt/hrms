@@ -552,6 +552,36 @@ export function leadScope(user: Caller): Prisma.LeadWhereInput {
 }
 
 /**
+ * Team Lead data log rows (T-795, D-TBD), by their owner: the Owner all; a Manager their own and
+ * those of the chain below them (reports and reports' reports, as `leadScope`); a TL only their
+ * own, not their team's. Recruiter and Accounts none. Only a TL writes, so a Manager's or the
+ * Owner's read is of the Team Leads' rows.
+ */
+export function dataLogScope(user: Caller): Prisma.DataLogEntryWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return {
+        owner: {
+          OR: [
+            { id: user.id },
+            { reportsToId: user.id },
+            { reportsTo: { reportsToId: user.id } },
+          ],
+        },
+      };
+    case 'TL':
+      return { ownerId: user.id };
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
  * Vendors (T-307, D-040), by the staff member who manages them (`ownerId`): the Owner and Accounts
  * (read-only; write routes leave Accounts out of `@Roles`) see all; a Manager their own; TL and
  * Recruiter none (they can't open Vendors).
