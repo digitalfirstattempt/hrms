@@ -22,7 +22,7 @@ export function monthDate(month: string): Date {
 }
 
 /** The instants `month` starts and the next one starts in India. */
-function monthInstants(month: string): { gte: Date; lt: Date } {
+export function monthInstants(month: string): { gte: Date; lt: Date } {
   const first = monthFirstDay(month);
   return {
     gte: indiaDayStart(first),

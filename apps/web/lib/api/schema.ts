@@ -2868,6 +2868,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/performance/me/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PerformanceController_mineOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/targets": {
         parameters: {
             query?: never;
@@ -6105,6 +6121,41 @@ export interface components {
             joiningsTarget: number;
             rank: number;
             outOf: number;
+        };
+        FunnelStepResponse: {
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            reached: number;
+        };
+        ConversionResponse: {
+            /** @enum {string} */
+            from: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string} */
+            to: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            ownPercent: number | null;
+            teamPercent: number | null;
+            /** @enum {string} */
+            verdict: "STRENGTH" | "WEAK" | "ON_PAR" | "NOT_ENOUGH_DATA";
+        };
+        ActivityDayResponse: {
+            /** @example 2026-10-14 */
+            day: string;
+            moves: number;
+        };
+        ActivityResponse: {
+            days: components["schemas"]["ActivityDayResponse"][];
+            total: number;
+        };
+        MyOverviewResponse: {
+            /** @example 2026-10 */
+            month: string;
+            submissions: number;
+            joinings: number;
+            teamSize: number;
+            funnel: components["schemas"]["FunnelStepResponse"][];
+            dropped: number;
+            conversions: components["schemas"]["ConversionResponse"][];
+            activity: components["schemas"]["ActivityResponse"];
         };
         SetTargetDto: {
             /**
@@ -14094,6 +14145,34 @@ export interface operations {
             };
             /** @description A team lead, while team leads have no targets or rank. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PerformanceController_mineOverview: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyOverviewResponse"];
+                };
+            };
+            /** @description The month is not valid. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -26,7 +26,7 @@ for (const role of ROLES) {
       await expect(page).toHaveURL(/tab=rewards/);
       await expect(page.getByText(/^No rewards for /).or(page.getByRole("article").first())).toBeVisible();
     } else {
-      await expect(page.getByRole("heading", { name: "My performance", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Targets & rewards", level: 1 })).toBeVisible();
       await expect(page.getByText("Your rank", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Your rewards" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Give reward" })).toHaveCount(0);
