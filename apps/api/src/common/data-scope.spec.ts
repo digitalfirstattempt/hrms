@@ -8,6 +8,8 @@ import {
   candidateScope,
   dailyFeedbackScope,
   clientContactScope,
+  clientEscalationScope,
+  escalationClientScope,
   clientScope,
   expenseScope,
   interviewScope,
@@ -398,6 +400,19 @@ describe('data scope', () => {
     );
   });
 
+  describe('clientEscalationScope (T-784, D-114)', () => {
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['MANAGER', { managerId: ME }],
+      ['TL', NOTHING],
+      ['RECRUITER', NOTHING],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, client) => {
+      expect(escalationClientScope(as(role))).toEqual(client);
+      expect(clientEscalationScope(as(role))).toEqual({ client });
+    });
+  });
+
   describe('attendancePeopleScope', () => {
     it.each<[Role, object]>([
       ['BOSS', {}],
@@ -613,6 +628,8 @@ describe('data scope', () => {
     ['payslipScope', payslipScope],
     ['userEditScope', userEditScope],
     ['clientContactScope', clientContactScope],
+    ['escalationClientScope', escalationClientScope],
+    ['clientEscalationScope', clientEscalationScope],
   ] as const)('%s names the unknown role when it throws', (_name, scope) => {
     const stranger = as('VENDOR' as unknown as Role);
     expect(() => scope(stranger)).toThrow(

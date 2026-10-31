@@ -5,6 +5,7 @@ import type { PaginationQuery } from '../common/pagination.query.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 import type {
   ClientContactPage,
   ClientContactResponse,
@@ -30,7 +31,6 @@ type ContactRow = Prisma.ClientContactGetPayload<{
   select: typeof CONTACT_SELECT;
 }>;
 
-const CLIENT_NOT_FOUND = 'This client was not found.';
 const CONTACT_NOT_FOUND = 'This contact was not found.';
 
 /** Clears `isPrimary` on the client's active contacts, before one of them becomes primary. */
@@ -39,20 +39,6 @@ function clearPrimary(tx: Prisma.TransactionClient, clientId: string) {
     where: { clientId, isPrimary: true, archivedAt: null },
     data: { isPrimary: false },
   });
-}
-
-/**
- * Locks the client's row so contact writes on one client run one at a time. Two make-primary calls
- * at once would otherwise both clear, then both write, and leave two primaries (READ COMMITTED).
- * The client is also re-checked here: archived in between is a 404. Prisma can't express
- * FOR UPDATE.
- */
-async function lockClient(tx: Prisma.TransactionClient, clientId: string) {
-  const [locked] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "clients"
-    WHERE "id" = ${clientId} AND "archivedAt" IS NULL
-    FOR UPDATE`;
-  if (!locked) throw new NotFoundException(CLIENT_NOT_FOUND);
 }
 
 function toResponse(row: ContactRow): ClientContactResponse {

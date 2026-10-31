@@ -85,6 +85,33 @@ export function clientContactScope(
   return { client: clientScope(user) };
 }
 
+/**
+ * The clients whose escalations the caller may see or act on (T-784, D-114): the Owner all; a Manager
+ * those they run (same rule as `clientScope`); TL, Recruiter and Accounts none, even though they may
+ * read the client.
+ */
+export function escalationClientScope(user: Caller): Prisma.ClientWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return { managerId: user.id };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Client escalations follow their client's `escalationClientScope`. */
+export function clientEscalationScope(
+  user: Caller,
+): Prisma.ClientEscalationWhereInput {
+  return { client: escalationClientScope(user) };
+}
+
 /** Submissions: Manager via requirement → client; TL and Recruiter by `ownerId`. */
 export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
   switch (user.role) {
