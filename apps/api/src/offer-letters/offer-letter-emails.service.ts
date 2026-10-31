@@ -50,7 +50,7 @@ function toResponse({ offerLetter, ...row }: Row): OfferLetterEmailResponse {
 }
 
 /**
- * Mailing an offer letter version to its candidate (T-790, D-122): the letter's PDF goes to the
+ * Mailing an offer letter version to its candidate (T-790, D-123): the letter's PDF goes to the
  * candidate's email through `MailService`, and every attempt, sent or failed, is a row in
  * `offer_letter_emails` (who, when, to which address, which version, the result). That row is the audit
  * entry. A person sends it by hand; nothing is sent automatically, and sending a version again is

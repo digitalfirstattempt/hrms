@@ -1043,7 +1043,7 @@ enum OfferLetterEmailStatus {
   FAILED
 }
 
-/// One attempt to mail an offer letter version to its candidate (T-790, D-122): who, when, to which address, and
+/// One attempt to mail an offer letter version to its candidate (T-790, D-123): who, when, to which address, and
 /// whether the relay accepted it. A failed attempt is a row too. Never updated or deleted. Shaped like `invoice_emails`.
 model OfferLetterEmail {
   id                String                 @id @default(uuid())

@@ -26,7 +26,7 @@ import {
 import { OfferLetterEmailsService } from './offer-letter-emails.service.js';
 
 /**
- * Mailing an offer letter version to its candidate (T-790, D-122) and the history of those mails.
+ * Mailing an offer letter version to its candidate (T-790, D-123) and the history of those mails.
  * Owner, Manager, TL and Recruiter (`OFFER_LETTER_ROLES`), each through `offerLetterScope`; a letter
  * out of scope is a 404 and Accounts is 403.
  */

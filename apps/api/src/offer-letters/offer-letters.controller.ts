@@ -32,7 +32,7 @@ import { OfferLettersService } from './offer-letters.service.js';
 /**
  * Offer letters (T-785, D-120): prepare a version, list a candidate's versions, read one and download
  * it as a PDF. Owner, Manager, TL and Recruiter, each through `offerLetterScope` (out of scope = 404).
- * Mailing a version is `OfferLetterEmailsController` (T-790, D-122).
+ * Mailing a version is `OfferLetterEmailsController` (T-790, D-123).
  */
 @Controller('offer-letters')
 @Roles(...OFFER_LETTER_ROLES)

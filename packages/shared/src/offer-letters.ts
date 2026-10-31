@@ -47,11 +47,11 @@ export function offerLetterFileName(letter: { candidateName: string; version: nu
   return `offer-letter-${slug || "candidate"}-v${letter.version}.pdf`;
 }
 
-/** The subject of the mail that carries a letter (T-790, D-122). Fixed for now; an editable wording is a later task. */
+/** The subject of the mail that carries a letter (T-790, D-123). Fixed for now; an editable wording is a later task. */
 export const OFFER_LETTER_EMAIL_SUBJECT = "Your offer letter from First Attempt";
 
 /**
- * The note that goes with the letter's PDF (T-790, D-122), with the same `{{placeholders}}` as the letter. It names
+ * The note that goes with the letter's PDF (T-790, D-123), with the same `{{placeholders}}` as the letter. It names
  * the position and the client the letter names, and nothing else (no CTC, no joining date: those are in the PDF).
  */
 export const OFFER_LETTER_EMAIL_BODY = [

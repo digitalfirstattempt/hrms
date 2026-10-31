@@ -45,7 +45,7 @@ function randomPhone(): string {
   return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
 
-// T-790 (D-122): mailing an offer letter version to its candidate, logged like invoice emails.
+// T-790 (D-123): mailing an offer letter version to its candidate, logged like invoice emails.
 // No network: the transport is nodemailer's jsonTransport, or one that refuses.
 describe('Offer letter emails (e2e)', () => {
   let app: INestApplication;

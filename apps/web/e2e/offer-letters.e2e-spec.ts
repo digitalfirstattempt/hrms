@@ -63,7 +63,7 @@ test("a Manager prepares an offer letter, edits it into version 2 and downloads 
   expect((await download).suggestedFilename()).toMatch(/^offer-letter-deepa-candidate-[a-z0-9]+-v2\.pdf$/);
 });
 
-// T-790 (D-122): a version is emailed to the candidate by hand. A candidate without an email is refused with the API's
+// T-790 (D-123): a version is emailed to the candidate by hand. A candidate without an email is refused with the API's
 // sentence and nothing is logged (no mail server is needed for that, so the spec holds with email off).
 test("a Manager is told when the candidate has no email, and nothing is logged", async ({ page }) => {
   const run = Date.now().toString(36);

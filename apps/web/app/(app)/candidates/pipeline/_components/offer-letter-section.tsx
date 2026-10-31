@@ -41,7 +41,7 @@ const PLACEHOLDER_HINT = OFFER_LETTER_PLACEHOLDERS.map((p) => `{{${p.key}}}`).jo
 /**
  * The offer letter of one candidate (T-785, D-120): prepare it once the candidate is Selected, edit it
  * (each save is a new version and the earlier ones stay), preview a version and download it as a PDF.
- * A saved version can be emailed to the candidate by hand (T-790, D-122). The API checks the role, the scope and the stage; this only hides.
+ * A saved version can be emailed to the candidate by hand (T-790, D-123). The API checks the role, the scope and the stage; this only hides.
  */
 export function OfferLetterSection({ submission }: { submission: Submission }) {
   const [page, setPage] = useState(1);

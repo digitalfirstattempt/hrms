@@ -9,7 +9,7 @@ import { renderOfferBody } from '../offer-letters/offer-letter-text.js';
 import type { MailMessage } from './mail.service.js';
 
 /**
- * The fixed mail that carries an offer letter to its candidate (T-790, D-122): the wording from
+ * The fixed mail that carries an offer letter to its candidate (T-790, D-123): the wording from
  * `@fa/shared` and the letter's PDF. It goes to the candidate's own address, so it names the position
  * and the client the letter names and nothing more.
  */

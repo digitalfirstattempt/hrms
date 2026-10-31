@@ -60,7 +60,7 @@ function toResponse(row: OfferLetterRow): OfferLetterResponse {
 
 /**
  * Offer letters (T-785, D-120): prepared for a candidate at Selected, stored, previewed and downloaded as
- * a PDF; mailed by `OfferLetterEmailsService` (T-790, D-122). Each save is a new version row, so an edit keeps the earlier letters. Rows
+ * a PDF; mailed by `OfferLetterEmailsService` (T-790, D-123). Each save is a new version row, so an edit keeps the earlier letters. Rows
  * follow `offerLetterScope` (the candidate's submission): a Recruiter reaches only their own candidates,
  * and a candidate outside the caller's scope is a 404.
  */
