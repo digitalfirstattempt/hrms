@@ -8059,6 +8059,27 @@
         ]
       }
     },
+    "/payments/overview": {
+      "get": {
+        "operationId": "PaymentsController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOverviewResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
     "/payments/{id}": {
       "get": {
         "operationId": "PaymentsController_findOne",
@@ -18890,6 +18911,25 @@
           "pageSize",
           "totalAmountPaise",
           "totalTdsPaise"
+        ]
+      },
+      "PaymentOverviewResponse": {
+        "type": "object",
+        "properties": {
+          "clientOutstandingPaise": {
+            "type": "number"
+          },
+          "vendorPayoutsDuePaise": {
+            "type": "number"
+          },
+          "totalPendingPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "clientOutstandingPaise",
+          "vendorPayoutsDuePaise",
+          "totalPendingPaise"
         ]
       },
       "RecordPaymentDto": {

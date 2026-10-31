@@ -605,3 +605,65 @@ describe('PaymentsService.list', () => {
     });
   });
 });
+
+describe('PaymentsService.overview', () => {
+  /** A prisma whose invoice sum and vendor payout groups are fixed. */
+  function overviewPrisma(invoiceSum: object, groups: object[]) {
+    const totalPaise = { ref: 'totalPaise' };
+    const prisma = {
+      invoice: {
+        fields: { totalPaise },
+        aggregate: vi.fn().mockResolvedValue({ _sum: invoiceSum }),
+      },
+      vendorPayout: { groupBy: vi.fn().mockResolvedValue(groups) },
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    };
+    return prisma;
+  }
+
+  const DUE = {
+    status: 'DUE',
+    _count: { _all: 2 },
+    _sum: { amountPaise: 700_000 },
+    _min: { dueOn: new Date('2026-10-20T00:00:00.000Z') },
+  };
+  const PAID = {
+    status: 'PAID',
+    _count: { _all: 1 },
+    _sum: { amountPaise: 900_000 },
+    _min: { dueOn: new Date('2026-10-01T00:00:00.000Z') },
+  };
+
+  it('adds what clients owe (total less settled) to what vendors are owed (DUE only)', async () => {
+    const prisma = overviewPrisma(
+      { totalPaise: 5_000_000, settledPaise: 1_000_000 },
+      [DUE, PAID],
+    );
+    await expect(service(prisma).overview(ACCOUNTS)).resolves.toEqual({
+      clientOutstandingPaise: 4_000_000,
+      vendorPayoutsDuePaise: 700_000,
+      totalPendingPaise: 4_700_000,
+    });
+  });
+
+  it('is zero in every part when nothing is pending', async () => {
+    const prisma = overviewPrisma({ totalPaise: null, settledPaise: null }, []);
+    await expect(service(prisma).overview(ACCOUNTS)).resolves.toEqual({
+      clientOutstandingPaise: 0,
+      vendorPayoutsDuePaise: 0,
+      totalPendingPaise: 0,
+    });
+  });
+
+  it("reads both parts under the caller's scope: a Manager gets their clients and their own vendors", async () => {
+    const prisma = overviewPrisma({ totalPaise: 0, settledPaise: 0 }, []);
+    await service(prisma).overview({ id: ME, role: 'MANAGER' });
+    const invoiceWhere = JSON.stringify(
+      prisma.invoice.aggregate.mock.calls[0]?.[0],
+    );
+    expect(invoiceWhere).toContain(ME);
+    expect(
+      JSON.stringify(prisma.vendorPayout.groupBy.mock.calls[0]?.[0]),
+    ).toContain(ME);
+  });
+});

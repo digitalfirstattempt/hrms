@@ -41,6 +41,7 @@ import { RecordPaymentSheet, type PayableInvoice } from "./record-payment-sheet"
 import { CancelPayoutDialog } from "./cancel-payout-dialog";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
 import { ReversePayoutDialog } from "./reverse-payout-dialog";
+import { PaymentOverviewStrip } from "./payment-overview-strip";
 import { VendorPaymentsTab } from "./vendor-payments-tab";
 
 const ALL = "all";
@@ -105,6 +106,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
           )
         }
       />
+      <PaymentOverviewStrip />
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null, status: null })} className="mb-4">
         <TabsList>
           <TabsTrigger value="payments">Payments</TabsTrigger>

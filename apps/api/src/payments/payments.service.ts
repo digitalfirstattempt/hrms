@@ -5,7 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { invoiceScope, paymentScope } from '../common/data-scope.js';
+import {
+  invoiceScope,
+  paymentScope,
+  vendorPayoutScope,
+} from '../common/data-scope.js';
 import {
   fromDbDate,
   indiaDay,
@@ -14,9 +18,13 @@ import {
 } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { outstandingOf } from '../invoices/gst.js';
+import { invoiceTotals, owingWhere } from '../invoices/invoice-totals.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { payoutTotals } from '../vendor-payouts/payout-totals.js';
+import type { PaymentOverviewResponse } from './dto/payment-overview.response.js';
 import type { ListPaymentsQuery } from './dto/list-payments.query.js';
 import type { PaymentPage, PaymentResponse } from './dto/payment.response.js';
 import type { RecordPaymentDto } from './dto/record-payment.dto.js';
@@ -117,6 +125,30 @@ type LockedInvoice = {
 @Injectable()
 export class PaymentsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * The pending amount split in two (T-778, D-102): what clients still owe (`invoiceTotals` over
+   * `invoiceScope` and `owingWhere`, as the Outstanding tab) and what vendors are still owed
+   * (`payoutTotals` over `vendorPayoutScope`, as the Vendor payments tab), read in one
+   * transaction so the parts and their sum are one moment. No second sum.
+   */
+  async overview(caller: Caller): Promise<PaymentOverviewResponse> {
+    const [client, vendor] = await this.prisma.$transaction(
+      async (tx) =>
+        Promise.all([
+          invoiceTotals(tx, {
+            AND: [invoiceScope(caller), owingWhere(this.prisma.invoice.fields)],
+          }),
+          payoutTotals(tx, vendorPayoutScope(caller)),
+        ]),
+      READ_TRANSACTION,
+    );
+    return {
+      clientOutstandingPaise: client.outstandingPaise,
+      vendorPayoutsDuePaise: vendor.duePaise,
+      totalPendingPaise: client.outstandingPaise + vendor.duePaise,
+    };
+  }
 
   async list(caller: Caller, query: ListPaymentsQuery): Promise<PaymentPage> {
     const filters: Prisma.PaymentWhereInput[] = [paymentScope(caller)];

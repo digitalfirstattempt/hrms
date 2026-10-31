@@ -61,6 +61,7 @@ describe('Payments (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const clientIds: string[] = [];
+  const vendorIds: string[] = [];
   const TODAY = indiaDay(new Date());
   /** Backdated invoice dates, in a financial year of this file's own (D-097; see `backdatedDays`). */
   const pastDay = backdatedDays(2014);
@@ -210,6 +211,10 @@ describe('Payments (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.vendorPayout.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
     const mine = { invoice: { clientId: { in: clientIds } } };
     await prisma.paymentReversal.deleteMany({ where: { payment: mine } });
     await prisma.payment.deleteMany({ where: mine });
@@ -793,6 +798,176 @@ describe('Payments (e2e)', () => {
       ).expect(200);
       expect(res.body.invoicedPaise).toBe(2 * 2_000_000_000 + TOTAL);
       expect(res.body.outstandingPaise).toBe(2 * 2_000_000_000 + TOTAL);
+    });
+  });
+
+  // T-778 (D-102): the pending amount split into client outstanding and vendor payouts due.
+  describe('GET /payments/overview', () => {
+    type Overview = {
+      clientOutstandingPaise: number;
+      vendorPayoutsDuePaise: number;
+      totalPendingPaise: number;
+    };
+    const overview = async (cookie: string) =>
+      (await get(cookie, '/payments/overview').expect(200)).body as Overview;
+
+    /** A payout in `status` for a new placement of `vendorId` (a joined candidate of a new client). */
+    async function payoutFor(
+      vendorId: string,
+      amountPaise: number,
+      status: 'DUE' | 'CANCELLED' = 'DUE',
+    ) {
+      const client = await prisma.client.create({
+        data: {
+          name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+          managerId: manager.id,
+          createdById: boss.id,
+        },
+        select: { id: true },
+      });
+      clientIds.push(client.id);
+      const candidate = await prisma.candidate.create({
+        data: {
+          name: `Deepa ${randomUUID().slice(0, 8)}`,
+          phone: randomPhone(),
+          ownerId: recruiter.id,
+        },
+        select: { id: true },
+      });
+      const requirement = await prisma.requirement.create({
+        data: {
+          clientId: client.id,
+          title: `Telecaller ${randomUUID().slice(0, 8)}`,
+          createdById: manager.id,
+        },
+        select: { id: true },
+      });
+      const submission = await prisma.submission.create({
+        data: {
+          candidateId: candidate.id,
+          requirementId: requirement.id,
+          ownerId: recruiter.id,
+          stage: 'JOINED',
+        },
+        select: { id: true },
+      });
+      const joining = await prisma.joining.create({
+        data: {
+          submissionId: submission.id,
+          joiningDate: toDbDate(addDays(TODAY, -5)),
+          createdById: manager.id,
+        },
+        select: { id: true },
+      });
+      await prisma.vendorPayout.create({
+        data: {
+          vendorId,
+          joiningId: joining.id,
+          kind: 'FLAT',
+          flatPaise: amountPaise,
+          amountPaise,
+          dueOn: toDbDate(addDays(TODAY, 10)),
+          status,
+          ...(status === 'CANCELLED' ? { cancelledReason: 'Left early.' } : {}),
+        },
+      });
+    }
+
+    async function vendorOf(ownerId: string) {
+      const vendor = await prisma.vendor.create({
+        data: {
+          name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
+          city: 'Pune',
+          contactName: 'Deepa',
+          contactPhone: randomPhone(),
+          ownerId,
+          createdById: boss.id,
+        },
+        select: { id: true },
+      });
+      vendorIds.push(vendor.id);
+      return vendor.id;
+    }
+
+    it('splits what is pending, and each part equals its own tab total (Manager scope)', async () => {
+      const before = await overview(cookies.manager);
+
+      // A client owes 3,248,000 after a part payment; one payout of 700,000 is due, one cancelled and one of another manager's vendor do not count.
+      const inv = await invoiceFor();
+      await recorded(inv.id, { amountPaise: 1_000_000 });
+      const vendorId = await vendorOf(manager.id);
+      await payoutFor(vendorId, 700_000);
+      await payoutFor(vendorId, 300_000, 'CANCELLED');
+      await payoutFor(await vendorOf(otherManager.id), 450_000);
+
+      const after = await overview(cookies.manager);
+      expect(after).toEqual({
+        clientOutstandingPaise: before.clientOutstandingPaise + 3_248_000,
+        vendorPayoutsDuePaise: before.vendorPayoutsDuePaise + 700_000,
+        totalPendingPaise: before.totalPendingPaise + 3_948_000,
+      });
+      expect(after.totalPendingPaise).toBe(
+        after.clientOutstandingPaise + after.vendorPayoutsDuePaise,
+      );
+
+      // Each part is the total its own tab reads.
+      const owing = await get(
+        cookies.manager,
+        '/invoices?outstanding=true',
+      ).expect(200);
+      expect(owing.body.outstandingPaise).toBe(after.clientOutstandingPaise);
+      const payouts = await get(cookies.manager, '/vendor-payouts').expect(200);
+      expect(payouts.body.totals.duePaise).toBe(after.vendorPayoutsDuePaise);
+
+      // Settling the invoice in full takes it out of the client part; the vendor part stays.
+      await recorded(inv.id, { amountPaise: 3_248_000 });
+      expect(await overview(cookies.manager)).toEqual({
+        clientOutstandingPaise: before.clientOutstandingPaise,
+        vendorPayoutsDuePaise: before.vendorPayoutsDuePaise + 700_000,
+        totalPendingPaise:
+          before.clientOutstandingPaise +
+          before.vendorPayoutsDuePaise +
+          700_000,
+      });
+    });
+
+    it('shows another Manager only their own clients and vendors', async () => {
+      const mine = await overview(cookies.otherManager);
+      const inv = await invoiceFor({ managerId: otherManager.id });
+      await payoutFor(await vendorOf(otherManager.id), 125_000);
+      const after = await overview(cookies.otherManager);
+      expect(after.clientOutstandingPaise).toBe(
+        mine.clientOutstandingPaise + inv.outstandingPaise,
+      );
+      // The payout's client belongs to the first manager, but the vendor is this one's: it is theirs by vendor, not by client.
+      expect(after.vendorPayoutsDuePaise).toBe(
+        mine.vendorPayoutsDuePaise + 125_000,
+      );
+    });
+
+    it('gives the Owner and Accounts every client and vendor, the same figures, and adds up (200)', async () => {
+      const [owner, acc] = [
+        await overview(cookies.boss),
+        await overview(cookies.accounts),
+      ];
+      const mgr = await overview(cookies.manager);
+      for (const view of [owner, acc]) {
+        expect(view.clientOutstandingPaise).toBeGreaterThanOrEqual(
+          mgr.clientOutstandingPaise,
+        );
+        expect(view.vendorPayoutsDuePaise).toBeGreaterThanOrEqual(
+          mgr.vendorPayoutsDuePaise,
+        );
+        expect(view.totalPendingPaise).toBe(
+          view.clientOutstandingPaise + view.vendorPayoutsDuePaise,
+        );
+      }
+    });
+
+    it('is 403 for a TL and a Recruiter, and needs a session (401)', async () => {
+      await get(cookies.tl, '/payments/overview').expect(403);
+      await get(cookies.recruiter, '/payments/overview').expect(403);
+      await http().get('/api/v1/payments/overview').expect(401);
     });
   });
 });
