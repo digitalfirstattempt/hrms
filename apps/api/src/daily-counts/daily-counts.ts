@@ -43,7 +43,7 @@ export function sumCounts(rows: Counts[]): Counts {
 }
 
 /**
- * Each person's counts summed over a month (T-796, D-TBD). People who logged nothing are not in the map; read them
+ * Each person's counts summed over a month (T-796, D-130). People who logged nothing are not in the map; read them
  * as zeros. One grouped query, so a page of people is one read.
  */
 export async function monthTotals(

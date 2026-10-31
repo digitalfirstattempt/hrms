@@ -29,7 +29,7 @@ const SUBMISSION = {
 } as const;
 
 /**
- * The "Live activity" feed (T-792, F-016, D-TBD): the newest events of the logs that already exist, merged. Each source
+ * The "Live activity" feed (T-792, F-016, D-126): the newest events of the logs that already exist, merged. Each source
  * is read in the caller's data scope (the builder of its own model, never a new one) on live submissions only, so a
  * Manager sees events on their own clients and the Owner everything. No table, no push: the web card asks again.
  */

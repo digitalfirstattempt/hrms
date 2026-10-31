@@ -30,7 +30,7 @@ import { ListDataLogQuery } from './dto/list-data-log.query.js';
 import { UpdateDataLogEntryDto } from './dto/update-data-log-entry.dto.js';
 
 /**
- * The Team Lead data log (T-795, D-TBD, F-038). Reads are open to the roles of the `leads`
+ * The Team Lead data log (T-795, D-129, F-038). Reads are open to the roles of the `leads`
  * `NavItem` (Owner, Manager, TL) through `dataLogScope`; only a TL writes, on their own rows.
  * Out of scope = 404; a Recruiter or Accounts gets 403.
  */

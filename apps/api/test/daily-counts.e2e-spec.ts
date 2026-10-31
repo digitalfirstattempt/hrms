@@ -15,7 +15,7 @@ import {
 } from './helpers.js';
 
 /**
- * Calls and activity (T-796, F-081, D-TBD): a person types in their own four counts for a day; a Recruiter's logged
+ * Calls and activity (T-796, F-081, D-130): a person types in their own four counts for a day; a Recruiter's logged
  * day shows in their month total, a TL sees the team on the leaderboard and in each person's month, and a day cannot be
  * edited after its month is locked (the Owner corrects it, with a reason).
  */

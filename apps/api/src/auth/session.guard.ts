@@ -32,7 +32,7 @@ export type SessionRequest = Request & { user: SessionUser };
  * A route marked `@AllowOutsideShift()` skips only the shift window (D-028), so a person can
  * still check out after their shift ended.
  *
- * Every signed-in staff request records the person's last activity for presence (T-798, D-TBD),
+ * Every signed-in staff request records the person's last activity for presence (T-798, D-132),
  * except a route marked `@PassiveRequest()` (a timer's poll, not something the person did).
  */
 @Injectable()

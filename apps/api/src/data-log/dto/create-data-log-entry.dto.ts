@@ -25,7 +25,7 @@ import { OptionalDay } from '../../common/optional-day.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /**
- * A new row in the caller's data log (T-795, D-TBD). Name, phone and source are required. The
+ * A new row in the caller's data log (T-795, D-129). Name, phone and source are required. The
  * owner is the caller (never sent). The phone must not already be in the caller's own data log,
  * archived rows included (409); another Team Lead may log the same person.
  */

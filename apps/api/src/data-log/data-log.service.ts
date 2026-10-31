@@ -70,7 +70,7 @@ export function dataLogSearch(q: string): Prisma.DataLogEntryWhereInput {
 }
 
 /**
- * The Team Lead data log (T-795, D-TBD, F-038): a Team Lead's own tracking sheet. Every read and
+ * The Team Lead data log (T-795, D-129, F-038): a Team Lead's own tracking sheet. Every read and
  * write is limited to `dataLogScope` (a TL's own rows; the Manager chain and the Owner read);
  * writes also to rows that are not archived. Anything else is 404. A phone is unique per owner,
  * archived rows included (409). Rows are archived, never deleted.

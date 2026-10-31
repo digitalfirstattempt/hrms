@@ -30,7 +30,7 @@ import {
 } from './dto/save-daily-count.dto.js';
 
 /**
- * Calls and activity (T-796, F-081, D-TBD). `me` is the caller's own days (Manager, Team Lead, Recruiter); a person
+ * Calls and activity (T-796, F-081, D-130). `me` is the caller's own days (Manager, Team Lead, Recruiter); a person
  * reads another's month through `people/:userId` inside their `peopleScope` (Owner, Manager, TL); the Owner alone
  * corrects a day of someone else or of a locked month.
  */

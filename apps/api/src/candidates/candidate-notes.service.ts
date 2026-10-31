@@ -28,7 +28,7 @@ function toResponse(row: NoteRow): CandidateNoteResponse {
 }
 
 /**
- * Candidate notes (T-793, F-030, D-TBD): a dated, append-only log beside the profile. A note
+ * Candidate notes (T-793, F-030, D-127): a dated, append-only log beside the profile. A note
  * follows its candidate's data scope (`candidateScope`; out of scope is 404). Reading works for an
  * archived candidate, adding does not. The author is always the caller.
  */

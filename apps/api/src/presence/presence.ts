@@ -1,7 +1,7 @@
 import type { PresenceStatus } from '@fa/shared';
 
 /**
- * Where someone is right now (T-798, F-054, D-TBD). Only a person with an open check-in is at work: an open break
+ * Where someone is right now (T-798, F-054, D-132). Only a person with an open check-in is at work: an open break
  * wins, else activity within `idleMinutes` is online and older (or none yet today) is idle. Everyone else is offline.
  * Pure: the caller loads the three facts and the Owner's idle threshold.
  */

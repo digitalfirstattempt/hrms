@@ -552,7 +552,7 @@ export function leadScope(user: Caller): Prisma.LeadWhereInput {
 }
 
 /**
- * Team Lead data log rows (T-795, D-TBD), by their owner: the Owner all; a Manager their own and
+ * Team Lead data log rows (T-795, D-129), by their owner: the Owner all; a Manager their own and
  * those of the chain below them (reports and reports' reports, as `leadScope`); a TL only their
  * own, not their team's. Recruiter and Accounts none. Only a TL writes, so a Manager's or the
  * Owner's read is of the Team Leads' rows.

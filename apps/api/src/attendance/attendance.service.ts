@@ -256,7 +256,7 @@ export class AttendanceService {
       );
     }
     // Only a still-open row changes, so a second click racing this one gets the same 409. An open
-    // break ends with the day (T-798, D-TBD), in the same transaction.
+    // break ends with the day (T-798, D-132), in the same transaction.
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.attendanceDay.updateMany({
         where: { id: record.id, checkOutAt: null },
@@ -284,7 +284,7 @@ export class AttendanceService {
   }
 
   /**
-   * Starts a break on the caller's open check-in (T-798, F-054, D-TBD). 409 when they are not checked
+   * Starts a break on the caller's open check-in (T-798, F-054, D-132). 409 when they are not checked
    * in, or already on a break (a racing second click hits the partial unique index).
    */
   async startBreak(

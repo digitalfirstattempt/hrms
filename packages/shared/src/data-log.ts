@@ -1,7 +1,7 @@
 import type { Role } from "./roles.js";
 
 /**
- * Where a person in a Team Lead's data log stands (T-795, D-TBD, F-038). The API's Prisma enum
+ * Where a person in a Team Lead's data log stands (T-795, D-129, F-038). The API's Prisma enum
  * `DataLogStatus` uses this list.
  */
 export const DATA_LOG_STATUSES = ["NEW", "CONTACTED", "INTERESTED", "CALLBACK", "NOT_INTERESTED", "CLOSED"] as const;

@@ -80,7 +80,7 @@ function infoOf(
 }
 
 /**
- * Presence (T-798, F-054, D-TBD): who is online, idle or on break right now. Not screen tracking: the facts are the
+ * Presence (T-798, F-054, D-132): who is online, idle or on break right now. Not screen tracking: the facts are the
  * last signed-in request (`touch`, from `SessionGuard`), today's open check-in and an open break. The status is
  * derived on read with the Owner's `presence.idleMinutes`, never stored.
  */

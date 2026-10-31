@@ -31,7 +31,7 @@ import { reportXlsx } from './report-xlsx.js';
 export type BuilderFile = { fileName: string; bytes: Buffer };
 
 /**
- * The custom report builder (T-797, D-TBD): a fixed dataset, the columns the caller's role may read,
+ * The custom report builder (T-797, D-131): a fixed dataset, the columns the caller's role may read,
  * and filters. The preview and the download run the same `where` (`report-builder.ts`), in one
  * repeatable-read transaction, so the file always holds exactly the preview's total.
  */

@@ -3,7 +3,7 @@ import type { ReportCell, ReportColumn } from './dto/report.response.js';
 import { rupeesText } from './report-csv.js';
 
 /**
- * A minimal Excel writer (T-797, D-TBD): one sheet, a bold frozen header row, text and numbers, money
+ * A minimal Excel writer (T-797, D-131): one sheet, a bold frozen header row, text and numbers, money
  * as a number with two decimals. An `.xlsx` is a zip of a few XML parts, written here with `node:zlib`
  * so the report builder needs no dependency (the PDFs are hand-written the same way, D-027).
  * Text goes in as an inline string, which a spreadsheet never evaluates, so a name that starts with

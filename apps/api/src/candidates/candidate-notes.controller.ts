@@ -26,7 +26,7 @@ import {
 import { CreateCandidateNoteDto } from './dto/create-candidate-note.dto.js';
 
 /**
- * A candidate's notes (T-793, F-030, D-TBD). Team Leads and Recruiters only, on candidates in their
+ * A candidate's notes (T-793, F-030, D-127). Team Leads and Recruiters only, on candidates in their
  * data scope: out of scope is 404, any other role is 403.
  */
 @Controller('candidates/:candidateId/notes')

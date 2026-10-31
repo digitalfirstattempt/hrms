@@ -826,7 +826,7 @@ model Candidate {
   tasks       Task[]
   /// The lead it was converted from (T-306); relation only, no column on candidates.
   lead        Lead?
-  /// Dated notes from the team (T-793, D-TBD).
+  /// Dated notes from the team (T-793, D-127).
   noteLog     CandidateNote[]
 
   @@index([ownerId])
@@ -836,7 +836,7 @@ model Candidate {
   @@map("candidates")
 }
 
-/// A note a recruiter or team lead adds to a candidate (T-793, F-030, D-TBD): who wrote it and when.
+/// A note a recruiter or team lead adds to a candidate (T-793, F-030, D-127): who wrote it and when.
 /// Append-only: never updated or deleted. The free-text `candidates.notes` column stays as the
 /// profile's own note; this is the dated log beside it.
 model CandidateNote {
@@ -1866,7 +1866,7 @@ model Lead {
   @@map("leads")
 }
 
-/// Where a person in a Team Lead's data log stands (T-795, D-TBD). Matches `DATA_LOG_STATUSES` in @fa/shared.
+/// Where a person in a Team Lead's data log stands (T-795, D-129). Matches `DATA_LOG_STATUSES` in @fa/shared.
 enum DataLogStatus {
   NEW
   CONTACTED
@@ -1876,7 +1876,7 @@ enum DataLogStatus {
   CLOSED
 }
 
-/// One row of a Team Lead's own lead tracking sheet (T-795, D-TBD, F-038). Not a lead and not a
+/// One row of a Team Lead's own lead tracking sheet (T-795, D-129, F-038). Not a lead and not a
 /// candidate: nothing links it to either. `ownerId` is the Team Lead who wrote it (session user).
 model DataLogEntry {
   id             String        @id @default(uuid())
@@ -1935,7 +1935,7 @@ model AttendanceDay {
   @@map("attendance_days")
 }
 
-/// A break inside a checked-in day, started and ended by the person (T-798, F-054, D-TBD). At most one open
+/// A break inside a checked-in day, started and ended by the person (T-798, F-054, D-132). At most one open
 /// (`endedAt` null) per day, a partial unique index. CHECK: `endedAt` not before `startedAt`. Closed with the day
 /// at check-out. Breaks do not change worked minutes (D-033). Deleted with their day.
 model AttendanceBreak {
@@ -1953,7 +1953,7 @@ model AttendanceBreak {
   @@map("attendance_breaks")
 }
 
-/// The last time a signed-in person sent a request that counts as activity (T-798, F-054, D-TBD). One row per
+/// The last time a signed-in person sent a request that counts as activity (T-798, F-054, D-132). One row per
 /// person, upserted at most every 30 seconds. Kept off `users` so a write on every request never touches that
 /// row's `updatedAt`. Read only through `PresenceService`. Deleted with the person (a log of activity, no history).
 model UserPresence {
@@ -2905,7 +2905,7 @@ model IncentiveEvent {
   @@map("incentive_events")
 }
 
-/// One person's own count of a working day (T-796, F-081, D-TBD): calls, lineups, interviews and selections,
+/// One person's own count of a working day (T-796, F-081, D-130): calls, lineups, interviews and selections,
 /// typed in by them. One row per person per India day; saving again replaces the four numbers. `day` is a
 /// business date. The month locks `DAILY_COUNT_GRACE_DAYS` days after it ends; after that only the Owner corrects
 /// a day, with a reason. `enteredById` is the last person to write the row.
@@ -2931,7 +2931,7 @@ model DailyCount {
   @@map("daily_counts")
 }
 
-/// Audit of `daily_counts` (T-796, D-TBD): one row per save that changed a day. `fromValue` / `toValue` are the
+/// Audit of `daily_counts` (T-796, D-130): one row per save that changed a day. `fromValue` / `toValue` are the
 /// four counts as JSON ({ calls, lineups, interviews, selections }); `fromValue` is null when the day was new.
 /// `reason` is set on an Owner correction. Written in the same transaction as the change. Never updated or deleted.
 model DailyCountChange {

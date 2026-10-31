@@ -36,7 +36,7 @@ type EntryPage = {
   pageSize: number;
 };
 
-// T-795 (D-TBD, F-038): the Team Lead data log.
+// T-795 (D-129, F-038): the Team Lead data log.
 describe('Data log (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

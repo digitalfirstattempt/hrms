@@ -68,7 +68,7 @@ export class AttendanceController {
     return this.attendance.checkOut(user);
   }
 
-  /** Breaks (T-798, D-TBD): the person's own, inside a day they are checked in. */
+  /** Breaks (T-798, D-132): the person's own, inside a day they are checked in. */
   @Post('break/start')
   @HttpCode(200)
   @ApiOkResponse({ type: TodayAttendanceResponse })
@@ -115,7 +115,7 @@ export class AttendanceController {
   }
 
   /**
-   * Who is online, idle or on break right now (T-798, F-054, D-TBD), for the people in the caller's
+   * Who is online, idle or on break right now (T-798, F-054, D-132), for the people in the caller's
    * attendance scope. Polled by the web board, so it is not activity itself.
    */
   @Get('presence')

@@ -33,7 +33,7 @@ const ALL = "all";
  * The Team Lead data log (T-795, F-038): a Team Lead's own sheet of people they are tracking, with
  * a status, a next follow-up and a remark. Only the Team Lead adds, edits and archives; their
  * Managers and the Owner read the rows in their reporting line. Search, source, status and page live
- * in the URL. The API limits the rows to the caller's scope (D-TBD).
+ * in the URL. The API limits the rows to the caller's scope (D-129).
  */
 export function DataLogView() {
   const me = useCurrentUser();

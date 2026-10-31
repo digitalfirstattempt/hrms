@@ -32,7 +32,7 @@ import type {
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 /**
- * Calls and activity (T-796, F-081, D-TBD). A Manager, Team Lead or Recruiter types in their own four counts for each
+ * Calls and activity (T-796, F-081, D-130). A Manager, Team Lead or Recruiter types in their own four counts for each
  * working day; the month locks `DAILY_COUNT_GRACE_DAYS` days after it ends and from then only the Owner corrects a day,
  * with a reason. Every save that changes a day writes an audit row in the same transaction. People above read the days
  * of the people in their `peopleScope`; the monthly totals on the leaderboard come from `monthTotals`.

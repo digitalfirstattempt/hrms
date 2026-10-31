@@ -1,7 +1,7 @@
 import { MY_PERFORMANCE_ROLES } from "./performance.js";
 
 /**
- * Calls and activity (T-796, F-081, D-TBD): each Manager, Team Lead and Recruiter types in their own four counts for a
+ * Calls and activity (T-796, F-081, D-130): each Manager, Team Lead and Recruiter types in their own four counts for a
  * working day. The API sums them per month for My performance and the Performance page; nothing is derived.
  */
 
