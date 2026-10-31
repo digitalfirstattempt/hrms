@@ -97,10 +97,15 @@ export async function pipelineMetrics(
   return { submissions, interviews, selections, joinings };
 }
 
+/** `part` as a percentage of `whole`, one decimal; `null` when `whole` is 0. It can pass 100. */
+export function percentOf(part: number, whole: number): number | null {
+  if (whole === 0) return null;
+  return Math.round((part * 1000) / whole) / 10;
+}
+
 /** Joinings as a percentage of submissions, one decimal; `null` when there were no submissions. */
 export function successPercent(metrics: Metrics): number | null {
-  if (metrics.submissions === 0) return null;
-  return Math.round((metrics.joinings * 1000) / metrics.submissions) / 10;
+  return percentOf(metrics.joinings, metrics.submissions);
 }
 
 /** The metric cells in column order: submissions, interviews, selections, joinings, success %. */

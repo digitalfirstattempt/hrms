@@ -9372,6 +9372,118 @@
         ]
       }
     },
+    "/reports/compare/people": {
+      "get": {
+        "operationId": "ReportsController_comparable",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareRecruiterPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role cannot open this report."
+          }
+        },
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/reports/compare": {
+      "get": {
+        "operationId": "ReportsController_compare",
+        "parameters": [
+          {
+            "name": "userIds",
+            "required": true,
+            "in": "query",
+            "description": "The recruiters to compare, in column order. Repeat the key.",
+            "schema": {
+              "minItems": 2,
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "description": "The month to compare. Defaults to this month in India.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterComparisonResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The recruiters or month are not valid."
+          },
+          "403": {
+            "description": "Your role cannot open this report."
+          },
+          "404": {
+            "description": "A chosen recruiter is outside your data scope."
+          }
+        },
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
     "/reports/{kind}": {
       "get": {
         "operationId": "ReportsController_list",
@@ -19962,6 +20074,147 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "CompareRecruiterOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "teamLead": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "teamLead"
+        ]
+      },
+      "CompareRecruiterPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompareRecruiterOption"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RecruiterComparisonRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "teamLead": {
+            "type": "string",
+            "nullable": true
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "interviews": {
+            "type": "number"
+          },
+          "selections": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "successPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "submissionsTarget": {
+            "type": "number"
+          },
+          "joiningsTarget": {
+            "type": "number"
+          },
+          "submissionsTargetPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "joiningsTargetPercent": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "teamLead",
+          "submissions",
+          "interviews",
+          "selections",
+          "joinings",
+          "successPercent",
+          "submissionsTarget",
+          "joiningsTarget",
+          "submissionsTargetPercent",
+          "joiningsTargetPercent"
+        ]
+      },
+      "RecruiterComparisonResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecruiterComparisonRow"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "from",
+          "to",
+          "generatedAt",
+          "items"
         ]
       },
       "ReportColumn": {

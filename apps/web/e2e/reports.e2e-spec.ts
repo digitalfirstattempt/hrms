@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { REPORT_LABEL, ROLE_LABEL, ROLES, reportsForRole } from "@fa/shared";
+import { RECRUITER_COMPARE_LABEL, REPORT_LABEL, ROLE_LABEL, ROLES, canOpenReport, reportsForRole } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { signInAs } from "./users";
 
@@ -22,13 +22,14 @@ for (const role of ROLES) {
       await expect(page.getByText("No reports for your role yet")).toBeVisible();
     } else {
       await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
-      await expect(page.getByRole("tab")).toHaveText(kinds.map((kind) => REPORT_LABEL[kind]));
+      const labels = kinds.map((kind) => REPORT_LABEL[kind]);
+      await expect(page.getByRole("tab")).toHaveText(canOpenReport(role, "RECRUITER") ? [...labels, RECRUITER_COMPARE_LABEL] : labels);
       await expect(page.getByRole("tab", { selected: true })).toHaveText(REPORT_LABEL[kinds[0]]);
 
       // The table (or its empty state) has loaded before the export is asked for.
       const total = page.getByRole("row").filter({ hasText: /^Total/ });
       await expect(total).toBeVisible();
-      const labels = (await page.getByRole("columnheader").allTextContents()).map((label) => label.trim().toLowerCase());
+      const columns = (await page.getByRole("columnheader").allTextContents()).map((label) => label.trim().toLowerCase());
 
       const download = page.waitForEvent("download");
       await page.getByRole("button", { name: "Export CSV" }).click();
@@ -36,8 +37,35 @@ for (const role of ROLES) {
       expect(file.suggestedFilename()).toMatch(/^[a-z-]+-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
       const csv = await readFile(await file.path(), "utf8");
       const header = csv.replace(/^﻿/, "").split("\r\n")[0].split(",");
-      expect(header.map((label) => label.toLowerCase())).toEqual(labels);
+      expect(header.map((label) => label.toLowerCase())).toEqual(columns);
     }
     expect(errors).toEqual([]);
   });
 }
+
+// The Compare tab (T-772): it opens from the tab row, asks for two to five recruiters, and the picker counts the ones ticked.
+// The numbers are compared with the Recruiter report in `apps/api/test/reports-compare.e2e-spec.ts`.
+test("compare recruiters tab", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await signInAs(page, "BOSS");
+  await page.goto("/reports");
+  await page.getByRole("tab", { name: RECRUITER_COMPARE_LABEL }).click();
+  await expect(page).toHaveURL(/report=compare/);
+  await expect(page.getByText("Pick recruiters to compare")).toBeVisible();
+  await expect(page.getByText("0 of 5 chosen")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export CSV" })).toHaveCount(0);
+
+  await page.getByRole("checkbox").first().check();
+  await expect(page.getByText("1 of 5 chosen")).toBeVisible();
+  await expect(page.getByText("Pick recruiters to compare")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the Compare tab is not offered to Accounts", async ({ page }) => {
+  await signInAs(page, "ACCOUNTS");
+  await page.goto("/reports");
+  await expect(page.getByRole("tab", { name: RECRUITER_COMPARE_LABEL })).toHaveCount(0);
+});

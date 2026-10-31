@@ -12,7 +12,7 @@ import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { useTeamLeadsRanked } from "./queries";
 import { Leaderboard } from "./leaderboard";
-import { MonthSwitch } from "./month-switch";
+import { MonthSwitch } from "@/components/patterns/month-switch";
 import { MyPerformance } from "./my-performance";
 import { RewardSheet } from "./reward-sheet";
 import { RewardsList } from "./rewards-list";

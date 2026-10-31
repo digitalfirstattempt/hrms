@@ -10,12 +10,22 @@ import {
   canOpenReport,
   type ReportKind,
 } from '@fa/shared';
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { indiaDay, monthStartOf } from '../common/date-only.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { CompareRecruitersQuery } from './dto/compare.query.js';
+import type {
+  CompareRecruiterPage,
+  RecruiterComparisonResponse,
+} from './dto/compare.response.js';
 import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import type { ReportResponse } from './dto/report.response.js';
+import {
+  comparableRecruiters,
+  compareRecruiters,
+  monthWindow,
+} from './recruiter-comparison.js';
 import { reportCsv } from './report-csv.js';
 import { REPORTS, type ReportFilters } from './report-defs.js';
 import {
@@ -123,6 +133,52 @@ export class ReportsService {
       READ_TRANSACTION,
     );
     return { from, to, ...metrics, successPercent: successPercent(metrics) };
+  }
+
+  /**
+   * The recruiters the caller may compare, a page of them by name (T-772): the same people as the
+   * Recruiter report, so the role that opens that report opens this (403 for the rest).
+   */
+  async comparable(
+    user: Caller,
+    query: PaginationQuery,
+  ): Promise<CompareRecruiterPage> {
+    this.assertMayCompare(user);
+    const body = await this.prisma.$transaction(
+      (db) => comparableRecruiters(db, user, query, pageArgs(query)),
+      READ_TRANSACTION,
+    );
+    return { ...body, page: query.page, pageSize: query.pageSize };
+  }
+
+  /**
+   * Two to five recruiters side by side for one India month (T-772, D-046): the Recruiter report's
+   * counts for the month's days and the month's targets. Every recruiter must be in the caller's
+   * scope, else 404 for the request.
+   */
+  async compare(
+    user: Caller,
+    query: CompareRecruitersQuery,
+    now = new Date(),
+  ): Promise<RecruiterComparisonResponse> {
+    this.assertMayCompare(user);
+    const month = query.month ?? indiaDay(now).slice(0, 7);
+    const items = await this.prisma.$transaction(
+      (db) => compareRecruiters(db, user, query.userIds, month),
+      READ_TRANSACTION,
+    );
+    return {
+      month,
+      ...monthWindow(month),
+      generatedAt: now.toISOString(),
+      items,
+    };
+  }
+
+  private assertMayCompare(user: Caller): void {
+    if (!canOpenReport(user.role, 'RECRUITER')) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
   }
 
   /** The window of a report: this month so far when `from` or `to` is left out. */

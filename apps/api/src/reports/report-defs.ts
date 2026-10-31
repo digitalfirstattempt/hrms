@@ -187,10 +187,13 @@ function padded(prefix: string, code: number): string {
   return `${prefix}-${String(code).padStart(4, '0')}`;
 }
 
-/** Active recruiters in the caller's people scope, narrowed by the name search. */
-function recruitersWhere(
+/**
+ * Active recruiters in the caller's people scope, narrowed by the name search. The Recruiter report's
+ * rows and the recruiter comparison (T-772) both come from it, so they offer the same people.
+ */
+export function recruitersWhere(
   user: Caller,
-  f: ReportFilters,
+  f: Pick<ReportFilters, 'q'>,
 ): Prisma.UserWhereInput {
   return {
     AND: [

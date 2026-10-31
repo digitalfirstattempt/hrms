@@ -10,6 +10,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   instants,
   metricCells,
+  percentOf,
   pipelineMetrics,
   successPercent,
   type Db,
@@ -151,6 +152,15 @@ describe('pipelineMetrics', () => {
         some: { toStage: 'SELECTED', createdAt: instants(RANGE) },
       },
     });
+  });
+});
+
+describe('percentOf', () => {
+  it('is one decimal, can pass 100, and is nothing over a whole of 0', () => {
+    expect(percentOf(1, 3)).toBe(33.3);
+    expect(percentOf(12, 8)).toBe(150);
+    expect(percentOf(0, 5)).toBe(0);
+    expect(percentOf(4, 0)).toBeNull();
   });
 });
 

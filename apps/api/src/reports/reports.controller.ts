@@ -20,6 +20,12 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { CompareRecruitersQuery } from './dto/compare.query.js';
+import {
+  CompareRecruiterPage,
+  RecruiterComparisonResponse,
+} from './dto/compare.response.js';
 import { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportResponse } from './dto/report.response.js';
 import { ReportsService } from './reports.service.js';
@@ -42,6 +48,33 @@ const KIND = {
 @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
+
+  // `compare` routes come before `:kind`, which would otherwise answer 404 "no such report".
+  @Get('compare/people')
+  @ApiOkResponse({ type: CompareRecruiterPage })
+  @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
+  comparable(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<CompareRecruiterPage> {
+    return this.reports.comparable(user, query);
+  }
+
+  @Get('compare')
+  @ApiOkResponse({ type: RecruiterComparisonResponse })
+  @ApiBadRequestResponse({
+    description: 'The recruiters or month are not valid.',
+  })
+  @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
+  @ApiNotFoundResponse({
+    description: 'A chosen recruiter is outside your data scope.',
+  })
+  compare(
+    @CurrentUser() user: SessionUser,
+    @Query() query: CompareRecruitersQuery,
+  ): Promise<RecruiterComparisonResponse> {
+    return this.reports.compare(user, query);
+  }
 
   @Get(':kind')
   @ApiParam(KIND)
