@@ -4,11 +4,13 @@ import { DashboardController } from './dashboard.controller.js';
 import { DashboardService } from './dashboard.service.js';
 import { RevenueController } from './revenue.controller.js';
 import { RevenueService } from './revenue.service.js';
+import { TeamPerformersController } from './team-performers.controller.js';
+import { TeamPerformersService } from './team-performers.service.js';
 
 /** Role dashboards (T-601, D-036): read-only KPIs over other modules' tables. */
 @Module({
   imports: [AppSettingsModule],
-  controllers: [DashboardController, RevenueController],
-  providers: [DashboardService, RevenueService],
+  controllers: [DashboardController, RevenueController, TeamPerformersController],
+  providers: [DashboardService, RevenueService, TeamPerformersService],
 })
 export class DashboardModule {}

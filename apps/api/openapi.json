@@ -3426,11 +3426,7 @@
             "required": false,
             "in": "query",
             "schema": {
-              "type": "string",
-              "enum": [
-                "OPEN",
-                "RESOLVED"
-              ]
+              "$ref": "#/components/schemas/Object"
             }
           }
         ],
@@ -3589,11 +3585,7 @@
             "required": false,
             "in": "query",
             "schema": {
-              "type": "string",
-              "enum": [
-                "OPEN",
-                "RESOLVED"
-              ]
+              "$ref": "#/components/schemas/Object"
             }
           }
         ],
@@ -6562,6 +6554,27 @@
         },
         "tags": [
           "Revenue"
+        ]
+      }
+    },
+    "/dashboard/team-performers": {
+      "get": {
+        "operationId": "TeamPerformersController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamPerformersResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TeamPerformers"
         ]
       }
     },
@@ -14678,11 +14691,7 @@
             "$ref": "#/components/schemas/ClientEscalationClient"
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "OPEN",
-              "RESOLVED"
-            ]
+            "type": "object"
           },
           "note": {
             "type": "string"
@@ -14756,8 +14765,7 @@
         "properties": {
           "note": {
             "type": "string",
-            "example": "Client reports two joiners did not report today and wants a call.",
-            "maxLength": 1000
+            "example": "Client reports two joiners did not report today and wants a call."
           }
         },
         "required": [
@@ -14769,8 +14777,7 @@
         "properties": {
           "note": {
             "type": "string",
-            "example": "Called the client; replacements start on Monday.",
-            "maxLength": 1000
+            "example": "Called the client; replacements start on Monday."
           }
         },
         "required": [
@@ -17661,15 +17668,7 @@
         "type": "object",
         "properties": {
           "kind": {
-            "type": "string",
-            "enum": [
-              "INVOICES_TO_RAISE",
-              "FEEDBACK_TO_REVIEW",
-              "JOININGS_TOMORROW",
-              "INTERVIEWS_TO_UPDATE",
-              "VENDOR_PAYOUTS_DUE",
-              "POLICIES_TO_READ"
-            ]
+            "type": "object"
           },
           "label": {
             "type": "string"
@@ -17826,6 +17825,70 @@
           "changePercent",
           "targetPaise",
           "progressPercent"
+        ]
+      },
+      "TeamPerformer": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "tiedWith": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "submissions",
+          "joinings",
+          "tiedWith"
+        ]
+      },
+      "TeamPerformersResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "teamSize": {
+            "type": "number"
+          },
+          "top": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamPerformer"
+              }
+            ]
+          },
+          "lowest": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamPerformer"
+              }
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "teamSize",
+          "top",
+          "lowest"
         ]
       },
       "InterviewSubmissionSummary": {
