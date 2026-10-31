@@ -1,0 +1,365 @@
+import { BadRequestException } from '@nestjs/common';
+import {
+  BUILDER_FILTER,
+  STAGE_LABEL,
+  INVOICE_STANDING_LABEL,
+  type BuilderDataset,
+  type InvoiceStanding,
+  type Stage,
+} from '@fa/shared';
+import {
+  candidateScope,
+  invoiceScope,
+  joiningScope,
+  submissionScope,
+} from '../common/data-scope.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
+import {
+  LIVE_SUBMISSION,
+  submissionSearch,
+} from '../common/live-submission.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { outstandingOf, standingOf } from '../invoices/gst.js';
+import { standingWhere } from '../invoices/invoice-totals.js';
+import type { ReportCell } from './dto/report.response.js';
+import type { PageArgs } from './report-defs.js';
+import {
+  instants,
+  type Caller,
+  type Db,
+  type ReportRange,
+} from './report-metrics.js';
+
+/**
+ * The datasets of the custom report builder (T-797, D-TBD, F-073). Each dataset is a fixed query over
+ * one table: the caller's data scope, the live rule and the date range are `AND`ed into one `where`
+ * that `count` and `find` share, so the preview total, every page and the downloaded file agree.
+ * Every column the dataset can show is in `BUILDER_COLUMNS` (`@fa/shared`); `find` returns each row's
+ * value for all of them and the service keeps the ones asked for. The job fee, the one column a
+ * role may be refused, is added to the `select` only when `fee` is true.
+ */
+
+/** The filters of a builder query: the window, the search and the dataset's own filter (stage or standing). */
+export type BuilderFilters = ReportRange & { q?: string; filter?: string };
+
+/** One row: its id and a value per column key. */
+export type BuilderRow = { id: string; values: Record<string, ReportCell> };
+
+export type BuilderDatasetDef = {
+  count(
+    db: Db,
+    user: Caller,
+    f: BuilderFilters,
+    today: string,
+  ): Promise<number>;
+  find(
+    db: Db,
+    user: Caller,
+    f: BuilderFilters,
+    page: PageArgs,
+    today: string,
+    fee: boolean,
+  ): Promise<BuilderRow[]>;
+};
+
+const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const });
+
+function padded(prefix: string, code: number): string {
+  return `${prefix}-${String(code).padStart(4, '0')}`;
+}
+
+/** `Date` to its India day. */
+const day = (at: Date) => indiaDay(at);
+
+/** `@db.Date` bounds of the window. */
+function dateRange(f: ReportRange): { gte: Date; lte: Date } {
+  return { gte: toDbDate(f.from), lte: toDbDate(f.to) };
+}
+
+/** The stage or standing a request names, or a 400. `undefined` = no filter. */
+export function builderFilterValue(
+  dataset: BuilderDataset,
+  value: string | undefined,
+): string | undefined {
+  if (!value) return undefined;
+  const allowed = BUILDER_FILTER[dataset];
+  if (!allowed) {
+    throw new BadRequestException('This dataset has no filter.');
+  }
+  if (!allowed.values.includes(value)) {
+    throw new BadRequestException(`Choose a valid ${allowed.noun}.`);
+  }
+  return value;
+}
+
+/** `CAND-0042`, `cand42` or `42` match that candidate's code. */
+function candidateCodeOf(q: string): number | null {
+  const match = /^(?:cand-?)?(\d{1,9})$/i.exec(q.trim());
+  return match ? Number(match[1]) : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Candidates
+
+function candidatesWhere(
+  user: Caller,
+  f: BuilderFilters,
+): Prisma.CandidateWhereInput {
+  const code = f.q ? candidateCodeOf(f.q) : null;
+  return {
+    AND: [
+      candidateScope(user),
+      { archivedAt: null },
+      { createdAt: instants(f) },
+      f.q
+        ? {
+            OR: [{ name: contains(f.q) }, ...(code === null ? [] : [{ code }])],
+          }
+        : {},
+    ],
+  };
+}
+
+const candidates: BuilderDatasetDef = {
+  count: (db, user, f) =>
+    db.candidate.count({ where: candidatesWhere(user, f) }),
+  async find(db, user, f, page) {
+    const rows = await db.candidate.findMany({
+      where: candidatesWhere(user, f),
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        currentCompany: true,
+        currentLocation: true,
+        experienceMonths: true,
+        noticePeriodDays: true,
+        education: true,
+        createdAt: true,
+        owner: { select: { name: true } },
+        vendor: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      skip: page.skip,
+      take: page.take,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      values: {
+        code: padded('CAND', r.code),
+        name: r.name,
+        recruiter: r.owner.name,
+        vendor: r.vendor?.name ?? null,
+        currentCompany: r.currentCompany,
+        currentLocation: r.currentLocation,
+        experienceMonths: r.experienceMonths,
+        noticePeriodDays: r.noticePeriodDays,
+        education: r.education,
+        added: day(r.createdAt),
+      },
+    }));
+  },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Submissions and joinings share the candidate, job, client and recruiter columns.
+
+/** What a submission contributes to a row; the job fee only when the caller may read it. */
+function submissionSelect(fee: boolean) {
+  return {
+    candidate: { select: { code: true, name: true } },
+    owner: { select: { name: true } },
+    requirement: {
+      select: {
+        code: true,
+        title: true,
+        client: { select: { name: true } },
+        ...(fee ? { feePaise: true } : {}),
+      },
+    },
+  } satisfies Prisma.SubmissionSelect;
+}
+
+type SubmissionBrief = {
+  candidate: { code: number; name: string };
+  owner: { name: string };
+  requirement: {
+    code: number;
+    title: string;
+    client: { name: string };
+    feePaise?: number | null;
+  };
+};
+
+function briefValues(s: SubmissionBrief): Record<string, ReportCell> {
+  return {
+    candidateCode: padded('CAND', s.candidate.code),
+    candidate: s.candidate.name,
+    jobCode: padded('REQ', s.requirement.code),
+    job: s.requirement.title,
+    client: s.requirement.client.name,
+    recruiter: s.owner.name,
+    jobFee: s.requirement.feePaise ?? null,
+  };
+}
+
+function submissionsWhere(
+  user: Caller,
+  f: BuilderFilters,
+): Prisma.SubmissionWhereInput {
+  return {
+    AND: [
+      submissionScope(user),
+      LIVE_SUBMISSION,
+      { createdAt: instants(f) },
+      // `builderFilterValue` has checked it is one of `STAGES`.
+      f.filter ? { stage: f.filter as Stage } : {},
+      f.q ? submissionSearch(f.q) : {},
+    ],
+  };
+}
+
+const submissions: BuilderDatasetDef = {
+  count: (db, user, f) =>
+    db.submission.count({ where: submissionsWhere(user, f) }),
+  async find(db, user, f, page, _today, fee) {
+    const rows = await db.submission.findMany({
+      where: submissionsWhere(user, f),
+      select: {
+        id: true,
+        stage: true,
+        createdAt: true,
+        updatedAt: true,
+        ...submissionSelect(fee),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      skip: page.skip,
+      take: page.take,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      values: {
+        ...briefValues(r),
+        stage: STAGE_LABEL[r.stage],
+        submitted: day(r.createdAt),
+        updated: day(r.updatedAt),
+      },
+    }));
+  },
+};
+
+function joiningsWhere(
+  user: Caller,
+  f: BuilderFilters,
+): Prisma.JoiningWhereInput {
+  return {
+    AND: [
+      joiningScope(user),
+      JOINED_JOINING,
+      { joiningDate: dateRange(f) },
+      f.q ? { submission: submissionSearch(f.q) } : {},
+    ],
+  };
+}
+
+const joinings: BuilderDatasetDef = {
+  count: (db, user, f) => db.joining.count({ where: joiningsWhere(user, f) }),
+  async find(db, user, f, page, _today, fee) {
+    const rows = await db.joining.findMany({
+      where: joiningsWhere(user, f),
+      select: {
+        id: true,
+        joiningDate: true,
+        submission: { select: submissionSelect(fee) },
+      },
+      orderBy: [{ joiningDate: 'desc' }, { id: 'asc' }],
+      skip: page.skip,
+      take: page.take,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      values: {
+        ...briefValues(r.submission),
+        joiningDate: fromDbDate(r.joiningDate),
+      },
+    }));
+  },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Invoices
+
+function invoicesWhere(
+  db: Db,
+  user: Caller,
+  f: BuilderFilters,
+  today: string,
+): Prisma.InvoiceWhereInput {
+  return {
+    AND: [
+      invoiceScope(user),
+      { invoiceDate: dateRange(f) },
+      // `builderFilterValue` has checked it is one of `INVOICE_STANDINGS`.
+      f.filter
+        ? standingWhere(f.filter as InvoiceStanding, today, db.invoice.fields)
+        : {},
+      f.q
+        ? { OR: [{ clientName: contains(f.q) }, { number: contains(f.q) }] }
+        : {},
+    ],
+  };
+}
+
+const invoices: BuilderDatasetDef = {
+  count: (db, user, f, today) =>
+    db.invoice.count({ where: invoicesWhere(db, user, f, today) }),
+  async find(db, user, f, page, today) {
+    const rows = await db.invoice.findMany({
+      where: invoicesWhere(db, user, f, today),
+      select: {
+        id: true,
+        number: true,
+        clientName: true,
+        invoiceDate: true,
+        dueDate: true,
+        status: true,
+        subtotalPaise: true,
+        cgstPaise: true,
+        sgstPaise: true,
+        igstPaise: true,
+        totalPaise: true,
+        settledPaise: true,
+      },
+      orderBy: [{ invoiceDate: 'desc' }, { number: 'desc' }, { id: 'asc' }],
+      skip: page.skip,
+      take: page.take,
+    });
+    return rows.map((r) => {
+      const dueDate = fromDbDate(r.dueDate);
+      return {
+        id: r.id,
+        values: {
+          number: r.number,
+          client: r.clientName,
+          invoiceDate: fromDbDate(r.invoiceDate),
+          dueDate,
+          standing:
+            INVOICE_STANDING_LABEL[standingOf({ ...r, dueDate }, today)],
+          subtotal: r.subtotalPaise,
+          gst: r.cgstPaise + r.sgstPaise + r.igstPaise,
+          total: r.totalPaise,
+          settled: r.settledPaise,
+          outstanding: outstandingOf(r),
+        },
+      };
+    });
+  },
+};
+
+export const BUILDER_DATASET_DEFS: Record<BuilderDataset, BuilderDatasetDef> = {
+  CANDIDATES: candidates,
+  SUBMISSIONS: submissions,
+  JOININGS: joinings,
+  INVOICES: invoices,
+};

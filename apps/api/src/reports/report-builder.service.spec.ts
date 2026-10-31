@@ -1,0 +1,212 @@
+import {
+  BUILDER_EXPORT_MAX_ROWS,
+  BUILDER_PDF_MAX_COLUMNS,
+  type Role,
+} from '@fa/shared';
+import { BadRequestException } from '@nestjs/common';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { BuilderQuery, ExportBuilderQuery } from './dto/builder.query.js';
+import { ReportBuilderService } from './report-builder.service.js';
+
+const NOW = new Date('2026-10-14T19:00:00Z'); // 00:30 on 15 Oct in India
+const caller = (role: Role) => ({ id: 'u1', role, reportsToId: null });
+
+/** A database that holds `candidates` rows' worth of count and no rows. */
+function setup(candidates = 0) {
+  const db = {
+    candidate: {
+      count: vi.fn().mockResolvedValue(candidates),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    submission: {
+      count: vi.fn().mockResolvedValue(0),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+  };
+  const prisma = {
+    $transaction: vi.fn((fn: (tx: typeof db) => unknown, _options?: unknown) =>
+      fn(db),
+    ),
+  };
+  return {
+    db,
+    prisma,
+    service: new ReportBuilderService(prisma as unknown as PrismaService),
+  };
+}
+
+const query = (columns: string[], extra: Partial<BuilderQuery> = {}) =>
+  ({ page: 1, pageSize: 20, columns, ...extra }) as BuilderQuery;
+const exportQuery = (
+  columns: string[],
+  extra: Partial<ExportBuilderQuery> = {},
+) => ({ format: 'XLSX', columns, ...extra }) as ExportBuilderQuery;
+
+describe('ReportBuilderService', () => {
+  it('defaults the window to this India month so far and reads in one repeatable-read transaction', async () => {
+    const { service, prisma } = setup();
+    const body = await service.preview(
+      caller('BOSS'),
+      'CANDIDATES',
+      query(['name']),
+      NOW,
+    );
+    expect(body.from).toBe('2026-10-01');
+    expect(body.to).toBe('2026-10-15');
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction.mock.calls[0][1]).toMatchObject({
+      isolationLevel: 'RepeatableRead',
+    });
+  });
+
+  it('answers an empty page, not an error', async () => {
+    const { service } = setup();
+    const body = await service.preview(
+      caller('MANAGER'),
+      'CANDIDATES',
+      query(['name', 'code']),
+      NOW,
+    );
+    expect(body.items).toEqual([]);
+    expect(body.total).toBe(0);
+    expect(body.columns.map((c) => c.key)).toEqual(['name', 'code']);
+  });
+
+  it('applies the caller scope: a Manager reads through the scope, never an unscoped where', async () => {
+    const { service, db } = setup();
+    await service.preview(
+      caller('MANAGER'),
+      'SUBMISSIONS',
+      query(['candidate']),
+      NOW,
+    );
+    const where = JSON.stringify(db.submission.count.mock.calls[0][0]);
+    expect(where).toContain('"managerId":"u1"');
+  });
+
+  it('rejects a column outside the dataset, an unknown one and a repeat', async () => {
+    const { service, db } = setup();
+    for (const columns of [['outstanding'], ['phone'], ['name', 'bogus']]) {
+      await expect(
+        service.preview(caller('BOSS'), 'CANDIDATES', query(columns), NOW),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(db.candidate.findMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects a column the role may not read, and never selects it', async () => {
+    const { service, db } = setup();
+    await expect(
+      service.preview(
+        caller('RECRUITER'),
+        'SUBMISSIONS',
+        query(['candidate', 'jobFee']),
+        NOW,
+      ),
+    ).rejects.toThrow('You cannot use one of the columns you chose.');
+    await service.preview(
+      caller('BOSS'),
+      'SUBMISSIONS',
+      query(['candidate']),
+      NOW,
+    );
+    expect(
+      JSON.stringify(db.submission.findMany.mock.calls[0][0]),
+    ).not.toContain('feePaise');
+    await service.preview(
+      caller('BOSS'),
+      'SUBMISSIONS',
+      query(['candidate', 'jobFee']),
+      NOW,
+    );
+    expect(JSON.stringify(db.submission.findMany.mock.calls[1][0])).toContain(
+      'feePaise',
+    );
+  });
+
+  it('refuses a stage on a dataset without one and a value outside the list', async () => {
+    const { service } = setup();
+    await expect(
+      service.preview(
+        caller('BOSS'),
+        'CANDIDATES',
+        query(['name'], { filter: 'JOINED' }),
+        NOW,
+      ),
+    ).rejects.toThrow('This dataset has no filter.');
+    await expect(
+      service.preview(
+        caller('BOSS'),
+        'SUBMISSIONS',
+        query(['candidate'], { filter: 'NOPE' }),
+        NOW,
+      ),
+    ).rejects.toThrow('Choose a valid stage.');
+    await expect(
+      service.preview(
+        caller('BOSS'),
+        'INVOICES',
+        query(['number'], { filter: 'JOINED' }),
+        NOW,
+      ),
+    ).rejects.toThrow('Choose a valid standing.');
+  });
+
+  it('refuses a download over the row cap with the number, and reads no rows', async () => {
+    const { service, db } = setup(BUILDER_EXPORT_MAX_ROWS + 1);
+    await expect(
+      service.export(caller('BOSS'), 'CANDIDATES', exportQuery(['name']), NOW),
+    ).rejects.toThrow(
+      `This report has ${BUILDER_EXPORT_MAX_ROWS + 1} rows and a download holds at most ${BUILDER_EXPORT_MAX_ROWS}.`,
+    );
+    expect(db.candidate.findMany).not.toHaveBeenCalled();
+  });
+
+  it('downloads exactly the cap', async () => {
+    const { service, db } = setup(BUILDER_EXPORT_MAX_ROWS);
+    const file = await service.export(
+      caller('BOSS'),
+      'CANDIDATES',
+      exportQuery(['name']),
+      NOW,
+    );
+    expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-15.xlsx');
+    expect(db.candidate.findMany.mock.calls[0][0]).toMatchObject({
+      skip: 0,
+      take: BUILDER_EXPORT_MAX_ROWS,
+    });
+  });
+
+  it('names a PDF and refuses one with too many columns before reading anything', async () => {
+    const { service, prisma } = setup();
+    const file = await service.export(
+      caller('BOSS'),
+      'CANDIDATES',
+      exportQuery(['name'], { format: 'PDF' }),
+      NOW,
+    );
+    expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-15.pdf');
+    prisma.$transaction.mockClear();
+    const many = [
+      'code',
+      'name',
+      'recruiter',
+      'vendor',
+      'currentCompany',
+      'currentLocation',
+      'experienceMonths',
+      'noticePeriodDays',
+      'education',
+    ];
+    expect(many.length).toBeGreaterThan(BUILDER_PDF_MAX_COLUMNS);
+    await expect(
+      service.export(
+        caller('BOSS'),
+        'CANDIDATES',
+        exportQuery(many, { format: 'PDF' }),
+        NOW,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});

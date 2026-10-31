@@ -8,10 +8,12 @@ import {
   REPORT_PURPOSE,
   REPORT_SEARCH_HINT,
   RECRUITER_COMPARE_LABEL,
+  BUILDER_TAB_LABEL,
   REPORT_STATUS_FILTER,
   ROLE_LABEL,
   canAccess,
   canOpenReport,
+  canUseReportBuilder,
   findNavItem,
   reportsForRole,
 } from "@fa/shared";
@@ -37,10 +39,13 @@ import { cn } from "@/lib/utils";
 import { exportFileName, formatCell, isNumeric } from "./format";
 import { useExportReport, useReport } from "./queries";
 import { RecruiterComparisonTab } from "./recruiter-comparison";
+import { ReportBuilder } from "./report-builder";
 
 const ALL = "all";
 /** The `?report=` value of the Compare tab, which is not a report kind: it puts recruiters side by side (T-772). */
 const COMPARE = "compare";
+/** The `?report=` value of the Custom report tab (T-797), which builds a report from a dataset, not one of the kinds. */
+const CUSTOM = "custom";
 
 /**
  * Reports (T-602, D-046): the standard performance reports over a date range, with search, a status
@@ -67,13 +72,15 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const kind = kinds.find((k) => k === searchParams.get("report")) ?? kinds[0] ?? null;
   const mayCompare = canOpenReport(me.role, "RECRUITER");
   const comparing = mayCompare && searchParams.get("report") === COMPARE;
+  const mayBuild = canUseReportBuilder(me.role);
+  const building = mayBuild && searchParams.get("report") === CUSTOM;
   const q = searchParams.get("q") ?? "";
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
   const statusFilter = kind ? REPORT_STATUS_FILTER[kind] : null;
   const status = statusFilter?.values.find((s) => s === searchParams.get("status"));
 
-  const { data, isPending, isPlaceholderData, error, isFetching } = useReport(comparing ? null : kind, {
+  const { data, isPending, isPlaceholderData, error, isFetching } = useReport(comparing || building ? null : kind, {
     q: q || undefined,
     from: from || undefined,
     to: to || undefined,
@@ -117,7 +124,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
         title={title}
         description={purpose}
         actions={
-          comparing ? null : (
+          comparing || building ? null : (
             <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.total === 0 || tooMany || exportReport.isPending}>
               <Download /> {exportReport.isPending ? "Exporting…" : "Export CSV"}
             </Button>
@@ -126,7 +133,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Tabs value={comparing ? COMPARE : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null })}>
+          <Tabs value={building ? CUSTOM : comparing ? COMPARE : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null, dataset: null, cols: null, filter: null })}>
             <TabsList>
               {kinds.map((k) => (
                 <TabsTrigger key={k} value={k}>
@@ -134,10 +141,13 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
                 </TabsTrigger>
               ))}
               {mayCompare && <TabsTrigger value={COMPARE}>{RECRUITER_COMPARE_LABEL}</TabsTrigger>}
+              {mayBuild && <TabsTrigger value={CUSTOM}>{BUILDER_TAB_LABEL}</TabsTrigger>}
             </TabsList>
           </Tabs>
         </div>
-        {comparing ? (
+        {building ? (
+          <ReportBuilder />
+        ) : comparing ? (
           <>
             <p className="text-sm text-muted-foreground">Put two to five recruiters side by side for a month: submissions, interviews, selections, joinings and how far each is toward the targets set for that month.</p>
             <RecruiterComparisonTab />

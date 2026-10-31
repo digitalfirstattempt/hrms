@@ -12146,6 +12146,239 @@
         ]
       }
     },
+    "/report-builder/{dataset}": {
+      "get": {
+        "operationId": "ReportBuilderController_preview",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "columns",
+            "required": true,
+            "in": "query",
+            "description": "Column keys, in the order shown. Repeat the key.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 30,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "description": "The dataset’s stage (submissions) or standing (invoices). Checked against its list in the service.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "path",
+            "description": "Which dataset.",
+            "schema": {
+              "enum": [
+                "CANDIDATES",
+                "SUBMISSIONS",
+                "JOININGS",
+                "INVOICES"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuilderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A column, date or filter is not valid."
+          },
+          "403": {
+            "description": "Your role cannot use the builder."
+          },
+          "404": {
+            "description": "There is no such dataset."
+          }
+        },
+        "tags": [
+          "ReportBuilder"
+        ]
+      }
+    },
+    "/report-builder/{dataset}/export": {
+      "get": {
+        "operationId": "ReportBuilderController_export",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "columns",
+            "required": true,
+            "in": "query",
+            "description": "Column keys, in the order shown. Repeat the key.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 30,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "description": "The dataset’s stage (submissions) or standing (invoices). Checked against its list in the service.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "XLSX",
+                "PDF"
+              ]
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "path",
+            "description": "Which dataset.",
+            "schema": {
+              "enum": [
+                "CANDIDATES",
+                "SUBMISSIONS",
+                "JOININGS",
+                "INVOICES"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every matching row as an Excel or PDF attachment; its row count equals the preview total.",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A column, date or filter is not valid, or the report has too many rows to download."
+          },
+          "403": {
+            "description": "Your role cannot use the builder."
+          },
+          "404": {
+            "description": "There is no such dataset."
+          }
+        },
+        "tags": [
+          "ReportBuilder"
+        ]
+      }
+    },
     "/performance/leaderboard": {
       "get": {
         "operationId": "PerformanceController_leaderboard",
@@ -25584,6 +25817,68 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "BuilderResponse": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "CANDIDATES",
+              "SUBMISSIONS",
+              "JOININGS",
+              "INVOICES"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportColumn"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "dataset",
+          "title",
+          "from",
+          "to",
+          "generatedAt",
+          "columns",
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "PerformancePerson": {
