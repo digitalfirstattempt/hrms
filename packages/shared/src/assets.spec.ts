@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ASSET_ROLES, ASSET_TYPES, ASSET_TYPE_LABEL, canManageAssets, canReadEmployeeAssets } from "./assets.js";
 import { ROLES } from "./roles.js";
 
-describe("asset access (D-102)", () => {
+describe("asset access (D-105)", () => {
   it("lets only the Owner and Managers manage assets", () => {
     expect(ROLES.filter(canManageAssets)).toEqual(["BOSS", "MANAGER"]);
     expect([...ASSET_ROLES]).toEqual(["BOSS", "MANAGER"]);

@@ -6,7 +6,7 @@ import { formatPaise } from "@/lib/money";
 import { usePaymentOverview } from "./queries";
 
 /**
- * What is pending, above the tabs (T-778, D-102): what clients still owe, what vendors are still
+ * What is pending, above the tabs (T-778, D-103): what clients still owe, what vendors are still
  * owed, and the two added up. The API works out all three; the first two are the totals the
  * Outstanding and Vendor payments tabs show with no filter, and link to those tabs. Never filtered.
  */

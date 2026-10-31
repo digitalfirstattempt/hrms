@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 /**
- * The pending money on the Payments page, split by who owes whom (T-778, D-102), as integer
+ * The pending money on the Payments page, split by who owes whom (T-778, D-103), as integer
  * paise over the caller's data scope. Both parts are the totals their own tab shows with no
  * filter; `totalPendingPaise` is their sum.
  */

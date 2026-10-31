@@ -22,7 +22,7 @@ const KOLKATA_CLOCK = new Intl.DateTimeFormat('en-IN', {
   minute: '2-digit',
 });
 
-/** The reminder sentence, with the start time in Asia/Kolkata (D-102). */
+/** The reminder sentence, with the start time in Asia/Kolkata (D-104). */
 export function reminderMessage(
   startsAt: Date,
   candidate: string,
@@ -34,7 +34,7 @@ export function reminderMessage(
 }
 
 /**
- * The interviews whose reminder is due for `caller` (T-770, D-102): scheduled, starting within the
+ * The interviews whose reminder is due for `caller` (T-770, D-104): scheduled, starting within the
  * lead time, candidate on the board and not dropped, and the caller owns the submission or is the
  * Team Lead of whoever does.
  */
@@ -61,7 +61,7 @@ export function dueInterviews(
 }
 
 /**
- * Raises interview reminders (T-770, D-102). Time has no write to hang a notification on and the
+ * Raises interview reminders (T-770, D-104). Time has no write to hang a notification on and the
  * API has no scheduler, so the recipient's own bell check (`NotificationsService`) calls `raiseFor`
  * first. The unique index on `(userId, interviewId, kind)` makes it once per interview and person.
  */

@@ -25,7 +25,7 @@ import { PolicyPendingSheet } from "./policy-pending-sheet";
 import { useAcknowledgePolicy, useArchivePolicy, usePolicies, type Policy } from "./queries";
 
 /**
- * Company policies (T-775, D-107): everyone reads them and confirms "I have read" for the current version; the Owner
+ * Company policies (T-775, D-108): everyone reads them and confirms "I have read" for the current version; the Owner
  * and Managers publish, revise, archive and see who still owes a tick. The role checks here only hide controls; the
  * API decides.
  */

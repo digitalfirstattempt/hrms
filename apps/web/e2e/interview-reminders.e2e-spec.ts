@@ -5,7 +5,7 @@ import { signInAs } from "./users";
 /** Phone in its stored form, random so runs never collide on the unique phone. */
 const randomPhone = () => `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}`;
 
-// T-770 (D-102): the reminder 30 minutes before an interview is a bell row and one toast per tab; a reload adds neither.
+// T-770 (D-104): the reminder 30 minutes before an interview is a bell row and one toast per tab; a reload adds neither.
 test("an interview 20 minutes away shows one toast and one bell reminder, and a reload does not raise a second", async ({ page }) => {
   const run = Date.now().toString(36);
   const candidateName = `Deepa Candidate ${run}`;

@@ -1,4 +1,4 @@
-/** Reminder toasts already shown in this browser tab, kept for the session so a reload does not show them again (T-770, D-102). */
+/** Reminder toasts already shown in this browser tab, kept for the session so a reload does not show them again (T-770, D-104). */
 const ANNOUNCED_KEY = "fa:announced-reminders";
 
 /** Ids kept; a person has a handful of reminders a day, so this never drops one still unread in practice. */

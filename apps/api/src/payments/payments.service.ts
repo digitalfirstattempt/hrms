@@ -127,7 +127,7 @@ export class PaymentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * The pending amount split in two (T-778, D-102): what clients still owe (`invoiceTotals` over
+   * The pending amount split in two (T-778, D-103): what clients still owe (`invoiceTotals` over
    * `invoiceScope` and `owingWhere`, as the Outstanding tab) and what vendors are still owed
    * (`payoutTotals` over `vendorPayoutScope`, as the Vendor payments tab), read in one
    * transaction so the parts and their sum are one moment. No second sum.

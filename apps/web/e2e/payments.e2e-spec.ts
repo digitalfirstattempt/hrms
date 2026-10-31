@@ -2,7 +2,7 @@ import { ROLE_LABEL } from "@fa/shared";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signInAs } from "./users";
 
-// The pending-amount strip above the Payments tabs (T-778, D-102): its two parts are the totals the
+// The pending-amount strip above the Payments tabs (T-778, D-103): its two parts are the totals the
 // Outstanding and Vendor payments tabs show, and the total is their sum. The sums themselves are
 // checked against the data in the API e2e suite (`apps/api/test/payments.e2e-spec.ts`).
 

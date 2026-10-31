@@ -27,7 +27,7 @@ import { CreateAssetDto } from './dto/create-asset.dto.js';
 import { ListAssetsQuery } from './dto/list-assets.query.js';
 
 /**
- * The company's assets (T-774, F-053, D-102): the stock a Manager or the Owner hands out from an
+ * The company's assets (T-774, F-053, D-105): the stock a Manager or the Owner hands out from an
  * employee's Assets tab. No page of its own, so no `NavItem`. `@Roles(...ASSET_ROLES)` on the
  * whole controller (Owner and Manager).
  */

@@ -10,7 +10,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { usePolicyChanges, type Policy } from "./queries";
 
-/** Every version of a policy with its text, newest first: what people were asked to read (D-107). */
+/** Every version of a policy with its text, newest first: what people were asked to read (D-108). */
 export function PolicyHistorySheet({ policy, onOpenChange }: { policy: Policy | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={policy !== null} onOpenChange={onOpenChange}>

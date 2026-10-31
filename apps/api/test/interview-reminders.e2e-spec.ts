@@ -23,7 +23,7 @@ type Item = {
 const randomPhone = () =>
   `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 
-// T-770 (D-102, F-034): the in-app reminder 30 minutes before a scheduled interview.
+// T-770 (D-104, F-034): the in-app reminder 30 minutes before a scheduled interview.
 describe('Interview reminders (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

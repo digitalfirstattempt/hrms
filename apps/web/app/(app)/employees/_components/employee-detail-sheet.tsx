@@ -16,7 +16,7 @@ import type { Employee } from "./queries";
  * One employee in a right-hand sheet: the profile fields the directory already shows, their
  * identity and bank details (T-407, D-096) and documents (T-408, D-056) for the roles that may read them, and their role, line and archive
  * history for the people who may edit them (`canSeeHistory`, T-450, D-060). Where the caller may
- * read the person's company assets (T-774, D-102: their own, or the Owner and a Manager for the people
+ * read the person's company assets (T-774, D-105: their own, or the Owner and a Manager for the people
  * they may edit) the sheet has an Assets tab; assign and take back follow `canSeeHistory` too, and
  * an archived person only gets Take back. The checks only hide the sections; the API answers 403 or
  * 404 to anyone else.

@@ -4,7 +4,7 @@ import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { trim } from '../../common/text.js';
 
-/** Text only (D-107): a policy has a title and a body, never a file. */
+/** Text only (D-108): a policy has a title and a body, never a file. */
 export class CreatePolicyDto {
   @ApiProperty({ example: 'Leave policy', maxLength: POLICY_TITLE_MAX })
   @Transform(trim)

@@ -5610,7 +5610,8 @@
                 "LEAVE_ASKED",
                 "LEAVE_DECIDED",
                 "LEAVE_CANCELLED",
-                "REWARD_GIVEN"
+                "REWARD_GIVEN",
+                "INTERVIEW_REMINDER"
               ]
             }
           }
@@ -6374,7 +6375,13 @@
             "required": false,
             "in": "query",
             "schema": {
-              "$ref": "#/components/schemas/Object"
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "COMPLETED",
+                "NO_SHOW",
+                "SELECTED"
+              ]
             }
           },
           {
@@ -10200,6 +10207,8 @@
             "in": "query",
             "description": "The recruiters to compare, in column order. Repeat the key.",
             "schema": {
+              "minItems": 2,
+              "maxItems": 5,
               "type": "array",
               "items": {
                 "type": "string",
@@ -16436,7 +16445,8 @@
               "LEAVE_ASKED",
               "LEAVE_DECIDED",
               "LEAVE_CANCELLED",
-              "REWARD_GIVEN"
+              "REWARD_GIVEN",
+              "INTERVIEW_REMINDER"
             ]
           },
           "message": {
@@ -17243,7 +17253,13 @@
         "type": "object",
         "properties": {
           "outcome": {
-            "type": "object"
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "COMPLETED",
+              "NO_SHOW",
+              "SELECTED"
+            ]
           },
           "count": {
             "type": "number"

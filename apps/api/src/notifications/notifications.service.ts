@@ -39,7 +39,7 @@ function toResponse(row: NotificationRow): NotificationResponse {
 /**
  * In-app notifications (T-403, D-019). Each person reads and marks only their own (`userId` =
  * caller, for every role). Other modules write them inside their own transactions; the one
- * exception is the interview reminder, raised here when its recipient checks (T-770, D-102).
+ * exception is the interview reminder, raised here when its recipient checks (T-770, D-104).
  */
 @Injectable()
 export class NotificationsService {

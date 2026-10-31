@@ -12,7 +12,7 @@ import {
   userIds,
 } from './helpers.js';
 
-// T-774 (F-053, D-102): company assets. The Owner and Managers add assets and assign or take them
+// T-774 (F-053, D-105): company assets. The Owner and Managers add assets and assign or take them
 // back (a Manager only for people in their chain); an employee reads their own list; an asset has
 // one open assignment at a time, also under concurrent requests.
 describe('Employee assets (e2e)', () => {

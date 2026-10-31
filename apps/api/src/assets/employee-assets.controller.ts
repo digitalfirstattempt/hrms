@@ -30,7 +30,7 @@ import { AssignAssetDto } from './dto/assign-asset.dto.js';
 import { ReturnAssetDto } from './dto/return-asset.dto.js';
 
 /**
- * An employee's assets (T-774, F-053, D-102), the Assets tab of the employee sheet. Assign and
+ * An employee's assets (T-774, F-053, D-105), the Assets tab of the employee sheet. Assign and
  * take back are `ASSET_ROLES` (Owner, Manager). The list has no `@Roles`: the service lets those
  * roles read and everyone else only their own (403 for another person's).
  */

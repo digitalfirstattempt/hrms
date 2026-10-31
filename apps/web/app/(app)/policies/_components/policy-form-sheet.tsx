@@ -12,7 +12,7 @@ import { usePublishPolicy, useRevisePolicy, type Policy } from "./queries";
 
 /**
  * Publish a new policy, or revise one (`policy` set): a revision publishes the next version, so everyone is asked
- * to acknowledge again (D-107). Text only; there is no file field.
+ * to acknowledge again (D-108). Text only; there is no file field.
  */
 export function PolicyFormSheet({ open, policy, onOpenChange }: { open: boolean; policy: Policy | null; onOpenChange: (open: boolean) => void }) {
   return (

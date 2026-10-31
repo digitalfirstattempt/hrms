@@ -39,7 +39,7 @@ export function standingWhere(
 
 /**
  * "Still owes money": an issued invoice whose settled amount is below its total (T-502). The
- * Outstanding tab (`GET /invoices?outstanding=true`) and the payments overview (T-778, D-102)
+ * Outstanding tab (`GET /invoices?outstanding=true`) and the payments overview (T-778, D-103)
  * both filter with this, so their totals cannot differ.
  */
 export function owingWhere(

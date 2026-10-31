@@ -170,7 +170,7 @@ export type CreateAssetBody = components["schemas"]["CreateAssetDto"];
 /** Size of the "assign an asset" picker: the stock is searched, never listed whole (T-719). */
 export const ASSET_PICKER_SIZE = 5;
 
-/** One page of what a person holds and held (`GET /employees/:id/assets`, D-102). 403 for a role with no access. */
+/** One page of what a person holds and held (`GET /employees/:id/assets`, D-105). 403 for a role with no access. */
 export function useEmployeeAssets(employeeId: string, page: number, pageSize: number) {
   return useQuery({
     queryKey: [EMPLOYEES, "assets", employeeId, { page, pageSize }],

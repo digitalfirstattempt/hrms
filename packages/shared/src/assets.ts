@@ -24,7 +24,7 @@ export const ASSET_SERIAL_MAX = 80;
 export const ASSET_NOTES_MAX = 500;
 
 /**
- * Roles that add and archive assets, and assign and take them back (T-774, D-102): the Owner, and a Manager for people in
+ * Roles that add and archive assets, and assign and take them back (T-774, D-105): the Owner, and a Manager for people in
  * their `userEditScope`. The API enforces both; the web app only hides the controls.
  */
 export const ASSET_ROLES = MANAGEMENT_ROLES;

@@ -74,7 +74,7 @@ function assertNotFuture(day: string, what: string, today: string) {
 }
 
 /**
- * Who holds what (T-774, F-053, D-102). Reading is `canReadEmployeeAssets` (Owner and Managers,
+ * Who holds what (T-774, F-053, D-105). Reading is `canReadEmployeeAssets` (Owner and Managers,
  * everyone their own; 403 for anyone else before a lookup). Assigning and taking back are the
  * Owner and Managers, for people in `userEditScope` (a Manager's chain of team leads and recruiters;
  * outside it is a 404). The assignment row is its own log: who gave it out and when, who took it

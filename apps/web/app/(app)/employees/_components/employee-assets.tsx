@@ -17,7 +17,7 @@ import { useEmployeeAssets, type AssetAssignment } from "./queries";
 const PAGE_SIZE = 10;
 
 /**
- * An employee's company assets (F-053, T-774, D-102): what they hold now, then what they held.
+ * An employee's company assets (F-053, T-774, D-105): what they hold now, then what they held.
  * The caller renders this only where the person may be read (the Owner and a Manager for people
  * in their reach, everyone their own). `mayManage` adds Take back, and `mayAssign` (an active
  * person too) the assign form. This only hides controls: the API answers 403 or 404 otherwise.

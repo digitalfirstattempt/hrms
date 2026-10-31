@@ -4460,7 +4460,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER";
             message: string;
             /** Format: uuid */
             taskId: string | null;
@@ -4690,7 +4690,8 @@ export interface components {
             count: number;
         };
         InterviewOutcomeCount: {
-            outcome: Record<string, never>;
+            /** @enum {string} */
+            outcome: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
             count: number;
         };
         ContractEndingClient: {
@@ -10169,7 +10170,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 unread?: boolean;
-                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN";
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER";
             };
             header?: never;
             path?: never;
@@ -10673,7 +10674,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-                outcome?: components["schemas"]["Object"];
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 submissionId?: string;
                 from?: string;
                 to?: string;

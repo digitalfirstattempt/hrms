@@ -57,7 +57,7 @@ function assertMayManage(caller: Caller) {
 }
 
 /**
- * The company's assets (T-774, F-053, D-102). The list is agency-wide: an asset has no owner or
+ * The company's assets (T-774, F-053, D-105). The list is agency-wide: an asset has no owner or
  * scope column, so the Owner and every Manager see all of it (a Manager's reach is limited when
  * they hand one to a person, in `EmployeeAssetsService`). Archived, never deleted; an asset
  * someone holds cannot be archived.

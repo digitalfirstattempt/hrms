@@ -38,7 +38,7 @@ export function useLatestNotifications(enabled: boolean) {
 }
 
 /**
- * A toast for each unread interview reminder that has not been shown in this tab (T-770, D-102). The bell's unread count
+ * A toast for each unread interview reminder that has not been shown in this tab (T-770, D-104). The bell's unread count
  * is what the API raises the reminder on, so a change of the count fetches the unread reminders; the ids shown are kept
  * in `sessionStorage`, so a reload does not toast them again.
  */

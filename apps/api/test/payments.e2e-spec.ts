@@ -801,7 +801,7 @@ describe('Payments (e2e)', () => {
     });
   });
 
-  // T-778 (D-102): the pending amount split into client outstanding and vendor payouts due.
+  // T-778 (D-103): the pending amount split into client outstanding and vendor payouts due.
   describe('GET /payments/overview', () => {
     type Overview = {
       clientOutstandingPaise: number;

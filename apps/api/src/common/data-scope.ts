@@ -272,7 +272,7 @@ export function billableJoiningScope(user: Caller): Prisma.JoiningWhereInput {
 }
 
 /**
- * People a caller tracks for policy acknowledgements (T-775, D-107). Policies themselves are
+ * People a caller tracks for policy acknowledgements (T-775, D-108). Policies themselves are
  * company-wide, so only the list of who still owes a tick is scoped. The Owner: everyone. A Manager:
  * their reporting chain, their direct reports (TLs, Recruiters, Accounts) and those people's reports;
  * never themselves or other Managers. Others: nobody.
