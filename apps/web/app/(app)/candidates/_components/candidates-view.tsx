@@ -17,6 +17,7 @@ import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { useListParams } from "@/lib/list-params";
+import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -63,6 +64,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
 
   // `"new"` = the add form; a candidate = its edit form.
   const [editing, setEditing] = useState<Candidate | "new" | null>(null);
+
+  useOpenCreateFromUrl(true, () => setEditing("new"));
   // `?candidate=<id>` (linked from a follow-up, T-410, or picked in ⌘K, T-769) opens that candidate's detail, also when the page is already open.
   const candidateParam = searchParams.get("candidate");
   const [openId, setOpenId] = useState<string | null>(candidateParam && UUID.test(candidateParam) ? candidateParam : null);

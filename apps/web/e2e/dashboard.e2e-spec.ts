@@ -1,4 +1,4 @@
-import { ROLE_LABEL, ROLES } from "@fa/shared";
+import { QUICK_ACTION_LABEL, QUICK_ACTION_SLUG, QUICK_ACTIONS, quickActionsForRole, ROLE_LABEL, ROLES } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { signInAs } from "./users";
 
@@ -30,6 +30,24 @@ for (const role of ROLES) {
     }
     // The interview status donut: Owner and Manager only (T-776).
     await expect(page.getByRole("heading", { name: "Interviews today by status" })).toHaveCount(role === "BOSS" || role === "MANAGER" ? 1 : 0);
+    // Quick actions (T-777): exactly the buttons the role's create routes allow.
+    const quick = page.getByRole("region", { name: "Quick actions" });
+    for (const action of QUICK_ACTIONS) {
+      await expect(quick.getByRole("link", { name: QUICK_ACTION_LABEL[action] })).toHaveCount(quickActionsForRole(role).includes(action) ? 1 : 0);
+    }
     expect(errors).toEqual([]);
   });
 }
+
+// Each quick action opens its module's own create form once and leaves no `?new=1` behind.
+test("quick actions open the create forms", async ({ page }) => {
+  await signInAs(page, "BOSS");
+  for (const action of QUICK_ACTIONS) {
+    await page.goto("/dashboard");
+    await page.getByRole("region", { name: "Quick actions" }).getByRole("link", { name: QUICK_ACTION_LABEL[action] }).click();
+    await expect(page).toHaveURL(new RegExp(`/${QUICK_ACTION_SLUG[action]}$`));
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});

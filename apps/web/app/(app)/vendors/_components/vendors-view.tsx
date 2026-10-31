@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { vendorCode } from "@/lib/codes";
 import { useListParams } from "@/lib/list-params";
+import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
@@ -55,6 +56,8 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   // `"new"` = the add form; a vendor = its edit form.
   const [editing, setEditing] = useState<Vendor | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+
+  useOpenCreateFromUrl(canWrite, () => setEditing("new"));
 
   const managers = useManagerOptions(meIsOwner);
   const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
