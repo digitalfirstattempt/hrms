@@ -1,4 +1,9 @@
-import { INTERVIEW_STATUSES, type InterviewStatus } from '@fa/shared';
+import {
+  INTERVIEW_OUTCOMES,
+  INTERVIEW_STATUSES,
+  type InterviewOutcome,
+  type InterviewStatus,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
@@ -23,6 +28,15 @@ export class ListInterviewsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(INTERVIEW_STATUSES, { message: 'Choose a valid status.' })
   status?: InterviewStatus;
+
+  /**
+   * The dashboard donut's segments (T-776, D-107): Scheduled and No show by status, Completed and
+   * Selected split by the candidate's stage. Cancelled interviews match none.
+   */
+  @ApiPropertyOptional({ enum: INTERVIEW_OUTCOMES })
+  @IsOptional()
+  @IsIn(INTERVIEW_OUTCOMES, { message: 'Choose a valid outcome.' })
+  outcome?: InterviewOutcome;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

@@ -1,4 +1,9 @@
-import { STAGES, type Stage } from '@fa/shared';
+import {
+  INTERVIEW_OUTCOMES,
+  STAGES,
+  type InterviewOutcome,
+  type Stage,
+} from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export const TILE_UNITS = ['COUNT', 'PAISE'] as const;
@@ -52,6 +57,14 @@ export class PipelineStageCount {
   count: number;
 }
 
+export class InterviewOutcomeCount {
+  @ApiProperty({ enum: INTERVIEW_OUTCOMES })
+  outcome: InterviewOutcome;
+
+  @ApiProperty()
+  count: number;
+}
+
 /** `GET /dashboard`: the KPIs for the signed-in role. */
 export class DashboardResponse {
   @ApiProperty({ type: String, format: 'date-time' })
@@ -66,4 +79,11 @@ export class DashboardResponse {
   /** Live submissions in scope per stage, every stage in `STAGES` order. Absent for roles without pipeline access. */
   @ApiPropertyOptional({ type: [PipelineStageCount] })
   pipeline?: PipelineStageCount[];
+
+  /**
+   * Today's (India day) interviews by outcome for the donut (T-776, D-107): every outcome in
+   * `INTERVIEW_OUTCOMES` order, cancelled interviews left out. Only for Owner and Manager.
+   */
+  @ApiPropertyOptional({ type: [InterviewOutcomeCount] })
+  interviewOutcomes?: InterviewOutcomeCount[];
 }

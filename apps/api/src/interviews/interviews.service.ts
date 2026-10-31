@@ -8,6 +8,7 @@ import type { InterviewStatus, Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { interviewScope, submissionScope } from '../common/data-scope.js';
 import { indiaDay, indiaDayRange } from '../common/date-only.js';
+import { interviewOutcomeWhere } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
   SUBMISSION_BRIEF_SELECT,
@@ -156,6 +157,7 @@ export class InterviewsService {
     const time = timeFilter(query, new Date());
     if (time.where) filters.push({ scheduledAt: time.where });
     if (query.status) filters.push({ status: query.status });
+    if (query.outcome) filters.push(interviewOutcomeWhere(query.outcome));
     if (query.submissionId) filters.push({ submissionId: query.submissionId });
     if (query.q) {
       filters.push({ submission: submissionSearch(query.q) });

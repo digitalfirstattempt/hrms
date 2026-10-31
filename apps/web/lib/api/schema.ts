@@ -4256,12 +4256,18 @@ export interface components {
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             count: number;
         };
+        InterviewOutcomeCount: {
+            /** @enum {string} */
+            outcome: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+            count: number;
+        };
         DashboardResponse: {
             /** Format: date-time */
             generatedAt: string;
             periods: components["schemas"]["DashboardPeriods"];
             tiles: components["schemas"]["DashboardTile"][];
             pipeline?: components["schemas"]["PipelineStageCount"][];
+            interviewOutcomes?: components["schemas"]["InterviewOutcomeCount"][];
         };
         InterviewSubmissionSummary: {
             /** Format: uuid */
@@ -9648,6 +9654,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 submissionId?: string;
                 from?: string;
                 to?: string;
