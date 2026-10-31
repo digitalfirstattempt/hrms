@@ -15,10 +15,11 @@ import { useCurrentUser } from "@/lib/session";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { ClientContacts } from "./client-contacts";
+import { ClientEscalations } from "./client-escalations";
 import { ClientHistory } from "./client-history";
 import { ClientStatusBadge } from "./client-status-badge";
 import { ContractChip } from "./contract-chip";
-import { canWriteClients } from "./format";
+import { canSeeEscalations, canWriteClients } from "./format";
 import { useArchiveClient, useClient, type Client } from "./queries";
 
 /** One client in a right-hand sheet: every field and its contacts. Edit and archive for the Owner and Managers. */
@@ -144,6 +145,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
             </div>
           ))}
         </dl>
+        {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />
         <ClientHistory clientId={client.id} />
       </div>

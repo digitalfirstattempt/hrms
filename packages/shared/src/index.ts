@@ -4,6 +4,7 @@ export * from "./quick-actions.js";
 export * from "./dashboard-alerts.js";
 export * from "./stages.js";
 export * from "./clients.js";
+export * from "./client-escalations.js";
 export * from "./requirements.js";
 export * from "./interviews.js";
 export * from "./employees.js";

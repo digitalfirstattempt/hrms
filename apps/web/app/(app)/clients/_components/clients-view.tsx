@@ -21,7 +21,8 @@ import { ClientDetailSheet } from "./client-detail-sheet";
 import { ClientFormSheet } from "./client-form-sheet";
 import { ClientStatusBadge } from "./client-status-badge";
 import { ContractChip } from "./contract-chip";
-import { canWriteClients } from "./format";
+import { OpenEscalations } from "./open-escalations";
+import { canSeeEscalations, canWriteClients } from "./format";
 import { useClients, useManagerOptions, type Client } from "./queries";
 
 const ALL = "all";
@@ -70,6 +71,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
     <>
       <PageHeader title={title} description={purpose} actions={addButton} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {canSeeEscalations(me.role) && <OpenEscalations onOpenClient={setOpenId} />}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name, code, city or GSTIN" label="Search clients" />
           <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>

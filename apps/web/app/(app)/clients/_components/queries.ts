@@ -12,6 +12,7 @@ export type ClientContact = components["schemas"]["ClientContactResponse"];
 export type CreateContactBody = components["schemas"]["CreateClientContactDto"];
 export type UpdateContactBody = components["schemas"]["UpdateClientContactDto"];
 export type ClientChange = components["schemas"]["ClientChangeResponse"];
+export type ClientEscalation = components["schemas"]["ClientEscalationResponse"];
 
 /**
  * Every key of this module starts with the slug, so one invalidation refreshes the list, the open
@@ -114,6 +115,42 @@ export function useArchiveContact(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/clients/{clientId}/contacts/{id}/archive", { params: { path: { clientId, id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+/** One page of a client's escalations, open ones first (`GET /clients/:clientId/escalations`, D-115). */
+export function useClientEscalations(clientId: string, page: number) {
+  return useQuery({
+    queryKey: [CLIENTS, "escalations", clientId, page],
+    queryFn: () => unwrap(api.GET("/clients/{clientId}/escalations", { params: { path: { clientId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the open escalations of every client in scope (`GET /client-escalations?status=OPEN`). */
+export function useOpenEscalations(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [CLIENTS, "open-escalations", page, pageSize],
+    queryFn: () => unwrap(api.GET("/client-escalations", { params: { query: { status: "OPEN", page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useRaiseEscalation(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (note: string) => unwrap(api.POST("/clients/{clientId}/escalations", { params: { path: { clientId } }, body: { note } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+/** Resolves an open escalation with a note (`POST /clients/:clientId/escalations/:id/resolve`). */
+export function useResolveEscalation(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) =>
+      unwrap(api.POST("/clients/{clientId}/escalations/{id}/resolve", { params: { path: { clientId, id } }, body: { note } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
   });
 }
