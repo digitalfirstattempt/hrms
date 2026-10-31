@@ -6,12 +6,14 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatDateTimeWithYear } from "@/lib/datetime";
+import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { ClientStatusBadge } from "./client-status-badge";
 import { useClientChanges, type ClientChange } from "./queries";
 
-/** What a row says: the first row says who runs the new client, a later one only what moved (D-062). */
+/** What a row says: the first row says who runs the new client, a later one only what moved (D-062, D-113). */
 function ChangeLines({ change }: { change: ClientChange }) {
+  const startsMoved = change.fromContractStartsOn !== change.toContractStartsOn;
+  const endsMoved = change.fromContractEndsOn !== change.toContractEndsOn;
   if (change.fromManager === null || change.fromStatus === null) {
     return (
       <>
@@ -20,6 +22,11 @@ function ChangeLines({ change }: { change: ClientChange }) {
           Run by {change.toManager.name}
           <ClientStatusBadge status={change.toStatus} />
         </span>
+        {(change.toContractStartsOn || change.toContractEndsOn) && (
+          <span>
+            <span className="font-medium">Contract</span> {formatBusinessDate(change.toContractStartsOn)} to {formatBusinessDate(change.toContractEndsOn)}
+          </span>
+        )}
       </>
     );
   }
@@ -41,11 +48,21 @@ function ChangeLines({ change }: { change: ClientChange }) {
           <ClientStatusBadge status={change.toStatus} />
         </span>
       )}
+      {startsMoved && (
+        <span>
+          <span className="font-medium">Contract starts</span> {formatBusinessDate(change.fromContractStartsOn)} → {formatBusinessDate(change.toContractStartsOn)}
+        </span>
+      )}
+      {endsMoved && (
+        <span>
+          <span className="font-medium">Contract ends</span> {formatBusinessDate(change.fromContractEndsOn)} → {formatBusinessDate(change.toContractEndsOn)}
+        </span>
+      )}
     </>
   );
 }
 
-/** Who changed this client's manager or status, newest first, server-paginated. */
+/** Who changed this client's manager, status or contract dates, newest first, server-paginated. */
 export function ClientHistory({ clientId }: { clientId: string }) {
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useClientChanges(clientId, page);
@@ -62,7 +79,7 @@ export function ClientHistory({ clientId }: { clientId: string }) {
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          No changes recorded. A change of manager or status will show here.
+          No changes recorded. A change of manager, status or contract date will show here.
         </p>
       ) : (
         <>

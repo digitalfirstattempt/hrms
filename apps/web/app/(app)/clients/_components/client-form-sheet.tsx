@@ -85,6 +85,8 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       billingDays: wholeOrNull(text("billingDays")),
       targetJoinings: wholeOrNull(text("targetJoinings")),
       closingDate: text("closingDate") || null,
+      contractStartsOn: text("contractStartsOn") || null,
+      contractEndsOn: text("contractEndsOn") || null,
     };
     const onSuccess = (saved: Client) => {
       toast.success(client ? `${saved.name} updated.` : `${saved.name} added.`);
@@ -201,6 +203,14 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               placeholder="20"
               className="tabular"
             />
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="contractStartsOn" label="Contract starts">
+            <Input id="contractStartsOn" name="contractStartsOn" type="date" defaultValue={client?.contractStartsOn ?? ""} />
+          </Field>
+          <Field id="contractEndsOn" label="Contract ends" hint="Flagged on the list and dashboard a week before.">
+            <Input id="contractEndsOn" name="contractEndsOn" type="date" defaultValue={client?.contractEndsOn ?? ""} />
           </Field>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">

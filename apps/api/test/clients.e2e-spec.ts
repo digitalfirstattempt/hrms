@@ -1095,12 +1095,14 @@ describe('Clients (e2e)', () => {
 
     it('contractEndsInDays is set from today to 7 days away (6 yes, 8 no) and read by every client role', async () => {
       const { manager, tl, accounts, boss } = await org();
+      // One tag in every name, so the list below finds only this test's clients among the shared rows.
+      const tag = randomUUID().slice(0, 8);
       const withEnd = async (
         offset: number | null,
         extra: { status?: 'CLOSED' | 'ON_HOLD' } = {},
       ) => {
         const created = await send(manager, 'post', '/clients', {
-          name: uniqueName(),
+          name: `Deepa Contract ${tag} ${randomUUID().slice(0, 4)}`,
           ...(offset === null ? {} : { contractEndsOn: inDays(offset) }),
           ...extra,
         }).then((r) => r.expect(201));
@@ -1130,10 +1132,9 @@ describe('Clients (e2e)', () => {
 
       // The list, the single read and every role that may read clients agree.
       for (const user of [manager, boss, accounts]) {
-        const list = await get(
-          user,
-          `/clients?pageSize=100&q=Deepa Textiles`,
-        ).then((r) => r.expect(200));
+        const list = await get(user, `/clients?pageSize=100&q=${tag}`).then(
+          (r) => r.expect(200),
+        );
         const byId = new Map(
           (
             list.body.items as {
