@@ -43,7 +43,7 @@ const COPY: Record<ReasonAction, { title: string; description: (incentive: Incen
   },
 };
 
-/** Reject, cancel or reverse an incentive, always with the reason its audit row keeps (T-783, D-114). */
+/** Reject, cancel or reverse an incentive, always with the reason its audit row keeps (T-783, D-119). */
 export function ReasonDialog({ request, onOpenChange }: { request: ReasonRequest | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={request !== null} onOpenChange={onOpenChange}>

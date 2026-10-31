@@ -195,6 +195,7 @@ model User {
   createdJoinings                       Joining[]                             @relation("JoiningCreatedBy")
   interviewChanges                      InterviewChange[]                     @relation("InterviewChangeBy")
   joiningChanges                        JoiningChange[]                       @relation("JoiningChangeBy")
+  offerLetters                          OfferLetter[]                         @relation("OfferLetterCreatedBy")
   deductionComponentsCreated            DeductionComponent[]                  @relation("DeductionComponentCreatedBy")
   deductionComponentChanges             DeductionComponentChange[]            @relation("DeductionComponentChangeBy")
   deductionOverrides                    DeductionOverride[]                   @relation("DeductionOverrideSubject")
@@ -836,6 +837,8 @@ model Submission {
   stageChanges SubmissionStageChange[]
   interviews   Interview[]
   joining      Joining?
+  /// Offer letter versions prepared for this candidate, oldest first (T-785).
+  offerLetters OfferLetter[]
   /// Selection-based invoice lines for this submission; at most one is in force (partial unique index, T-513).
   invoiceLines InvoiceLine[]
 
@@ -961,6 +964,34 @@ model JoiningChange {
   @@index([joiningId])
   @@index([changedById])
   @@map("joining_changes")
+}
+
+/// One version of an offer letter for a selected candidate (T-785, D-120). Append-only: an edit adds the
+/// next `version` and the earlier ones stay. The values and the names are copied when it is prepared, so a
+/// later rename of the candidate, client or job never changes a letter already made. `body` is the template
+/// text with its `{{placeholders}}`; the letter is rendered from the row, never stored rendered.
+/// CHECKs in the migration: `version > 0`, `annualCtcPaise > 0`.
+model OfferLetter {
+  id             String   @id @default(uuid())
+  submissionId   String
+  version        Int
+  joiningDate    DateTime @db.Date
+  designation    String
+  annualCtcPaise Int
+  body           String
+  candidateName  String
+  clientName     String
+  jobTitle       String
+  createdById    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+  createdBy  User       @relation("OfferLetterCreatedBy", fields: [createdById], references: [id])
+
+  @@unique([submissionId, version])
+  @@index([createdById])
+  @@map("offer_letters")
 }
 
 /// A business expense, logged by Owner, Manager or Accounts and approved or rejected (T-503).

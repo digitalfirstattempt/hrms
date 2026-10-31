@@ -30,7 +30,7 @@ import { useApproveIncentive, useIncentives, type Incentive } from "./queries";
 const ALL = "all";
 
 /**
- * "Incentives" (T-783, D-114): what each person in the caller's scope has earned, newest due day first, with what is
+ * "Incentives" (T-783, D-119): what each person in the caller's scope has earned, newest due day first, with what is
  * pending, approved and paid over every match (the API's `totals`). A Manager or the Owner approves, rejects and cancels;
  * the Owner and Accounts pay by hand and reverse a hand payment; the payroll run pays the rest on the payslip. Every
  * button follows the role and the status; the API decides.

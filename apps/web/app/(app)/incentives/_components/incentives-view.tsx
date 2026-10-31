@@ -16,7 +16,7 @@ import { useRefreshSweep } from "./queries";
 import { RulesTab } from "./rules-tab";
 
 /**
- * Incentives (T-783, F-071, D-114): rules, what people have earned under them, approval and payout. Everyone reads their
+ * Incentives (T-783, F-071, D-119): rules, what people have earned under them, approval and payout. Everyone reads their
  * own part (a Recruiter their own, a Team Lead their team, a Manager their chain, the Owner all, Accounts what is approved
  * or paid); the Owner and Managers also have the Rules tab and approve; the Owner and Accounts pay by hand. The role
  * checks here only pick what to show; the API decides. Tab, search, status and page live in the URL.

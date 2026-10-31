@@ -1,6 +1,6 @@
 "use client";
 
-import { STAGE_LABEL } from "@fa/shared";
+import { canPrepareOfferLetter, STAGE_LABEL } from "@fa/shared";
 import { MoveRight } from "lucide-react";
 import { useState } from "react";
 import { Pager } from "@/components/patterns/pager";
@@ -11,6 +11,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
+import { useCurrentUser } from "@/lib/session";
+import { OfferLetterSection } from "./offer-letter-section";
 import { useStageChanges, useSubmission, type Submission } from "./queries";
 
 /** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
@@ -33,6 +35,7 @@ export function SubmissionSheet({
 }
 
 function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMove: (submission: Submission) => void }) {
+  const me = useCurrentUser();
   const { data: sub, error } = useSubmission(submissionId);
 
   if (error) {
@@ -105,6 +108,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
             </div>
           ))}
         </dl>
+        {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} />}
         <StageHistory submissionId={sub.id} />
       </div>
     </>

@@ -23,7 +23,7 @@ import { useArchiveRule, useIncentiveRules, useUpdateRule, type IncentiveRule } 
 import { RuleSheet } from "./rule-sheet";
 
 /**
- * "Rules" (T-783, D-114): the incentive rules the Owner and Managers define. The Owner's cover everyone they name; a
+ * "Rules" (T-783, D-119): the incentive rules the Owner and Managers define. The Owner's cover everyone they name; a
  * Manager's cover only their own chain. A Manager reads the Owner's rules but cannot change them (`editable`).
  * `adding` opens the sheet from the page header's button.
  */

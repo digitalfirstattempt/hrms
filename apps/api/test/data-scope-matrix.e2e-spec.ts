@@ -21,6 +21,7 @@ import {
   leadScope,
   leaveScope,
   meetingScope,
+  offerLetterScope,
   paymentScope,
   payslipScope,
   peopleScope,
@@ -347,6 +348,24 @@ describe('Data scope role matrix (e2e)', () => {
         },
       })
     ).id;
+    const letter = (submissionId: string, createdById: string) =>
+      prisma.offerLetter.create({
+        data: {
+          submissionId,
+          version: 1,
+          joiningDate: DAY_DATE,
+          designation: 'Analyst',
+          annualCtcPaise: 60000000,
+          body: 'Dear {{candidateName}}',
+          candidateName: 'Deepa',
+          clientName: 'Deepa Textiles',
+          jobTitle: 'Analyst',
+          createdById,
+        },
+        select: { id: true },
+      });
+    f.offerLetterA = (await letter(subA.id, recA.id)).id;
+    f.offerLetterB = (await letter(subB.id, recB.id)).id;
     f.stageA = (
       await prisma.submissionStageChange.create({
         data: {
@@ -801,6 +820,7 @@ describe('Data scope role matrix (e2e)', () => {
     await prisma.vendorPayout.deleteMany({
       where: { joining: { createdById: { in: userIds } } },
     });
+    await prisma.offerLetter.deleteMany(where('createdById', userIds));
     await prisma.joining.deleteMany(where('createdById', userIds));
     await prisma.interview.deleteMany(where('createdById', userIds));
     await prisma.submissionStageChange.deleteMany(
@@ -1668,6 +1688,12 @@ describe('Data scope role matrix (e2e)', () => {
         select: { id: true },
       }),
     );
+    add('offerLetterScope', 'offerLetter', named('offerLetter'), (u, ids) =>
+      prisma.offerLetter.findMany({
+        where: { AND: [offerLetterScope(u), { id: { in: ids } }] },
+        select: { id: true },
+      }),
+    );
     add('stageChangeScope', 'stage', named('stage'), (u, ids) =>
       prisma.submissionStageChange.findMany({
         where: { AND: [stageChangeScope(u), { id: { in: ids } }] },
@@ -2087,6 +2113,7 @@ describe('Data scope role matrix (e2e)', () => {
         'submissionScope',
         'interviewScope',
         'joiningScope',
+        'offerLetterScope',
         'stageChangeScope',
         'leadScope',
         'vendorScope',

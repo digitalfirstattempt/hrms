@@ -15,7 +15,7 @@ import { formatPaise } from "@/lib/money";
 import { usePayIncentive, type Incentive } from "./queries";
 
 /**
- * "Pay now" (T-783, D-114): pays an approved incentive by hand, outside payroll, always its whole amount. Without it the
+ * "Pay now" (T-783, D-119): pays an approved incentive by hand, outside payroll, always its whole amount. Without it the
  * monthly payroll run pays the incentive on the payslip. The API refuses a date in the future or before the day it was
  * approved; the form only asks for the date, how and a reference.
  */
