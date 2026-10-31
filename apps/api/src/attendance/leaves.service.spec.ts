@@ -326,6 +326,7 @@ describe('LeavesService flows', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       user: {
+        findMany: vi.fn().mockResolvedValue([]),
         findUniqueOrThrow: vi.fn().mockResolvedValue({
           employeeType: 'FULL_TIME',
           joiningDate: null,
@@ -333,7 +334,7 @@ describe('LeavesService flows', () => {
         }),
       },
       leaveStatusChange: { create: vi.fn() },
-      notification: { create: vi.fn() },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma = {
       leaveRequest: {
@@ -611,12 +612,15 @@ describe('LeavesService flows', () => {
         }) as unknown,
         select: { id: true },
       });
-      expect(tx.notification.create).toHaveBeenCalledWith({
-        data: {
-          userId: MANAGER,
-          kind: 'LEAVE_ASKED',
-          message: 'Deepa asked for leave: 20 Oct 2026 to 21 Oct 2026 (2 days)',
-        },
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: MANAGER,
+            kind: 'LEAVE_ASKED',
+            message:
+              'Deepa asked for leave: 20 Oct 2026 to 21 Oct 2026 (2 days)',
+          },
+        ],
       });
       expect(prisma.leaveRequest.findFirst).toHaveBeenCalled();
     });
@@ -627,11 +631,11 @@ describe('LeavesService flows', () => {
         reportsTo: { id: MANAGER, archivedAt: new Date() },
       });
       await first.leaves.create(as('RECRUITER'), ask, NOW);
-      expect(first.tx.notification.create).not.toHaveBeenCalled();
+      expect(first.tx.notification.createMany).not.toHaveBeenCalled();
       const second = build(row('PENDING', { userId: ME }));
       second.tx.user.findUniqueOrThrow.mockResolvedValue({ reportsTo: null });
       await second.leaves.create(as('BOSS'), ask, NOW);
-      expect(second.tx.notification.create).not.toHaveBeenCalled();
+      expect(second.tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('refuses a leave type for another employee type (400), before counting anything', async () => {
@@ -1184,13 +1188,15 @@ describe('LeavesService flows', () => {
           note: 'Enjoy',
         },
       });
-      expect(tx.notification.create).toHaveBeenCalledWith({
-        data: {
-          userId: OTHER,
-          kind: 'LEAVE_DECIDED',
-          message:
-            'Deepa approved your leave: 20 Oct 2026 to 21 Oct 2026. Enjoy',
-        },
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: OTHER,
+            kind: 'LEAVE_DECIDED',
+            message:
+              'Deepa approved your leave: 20 Oct 2026 to 21 Oct 2026. Enjoy',
+          },
+        ],
       });
     });
 
@@ -1201,7 +1207,7 @@ describe('LeavesService flows', () => {
         leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(tx.leaveRequest.updateMany).not.toHaveBeenCalled();
-      expect(tx.notification.create).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('rejects without a balance check', async () => {
@@ -1216,7 +1222,7 @@ describe('LeavesService flows', () => {
         row('PENDING', { userId: ME, reportsToId: null }),
       );
       await leaves.decide(as('BOSS'), LEAVE, 'REJECTED', null, NOW);
-      expect(tx.notification.create).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('is a 409 when two people decide at once', async () => {
@@ -1254,12 +1260,14 @@ describe('LeavesService flows', () => {
           note: 'Plans changed',
         }) as unknown,
       });
-      expect(tx.notification.create).toHaveBeenCalledWith({
-        data: {
-          userId: MANAGER,
-          kind: 'LEAVE_CANCELLED',
-          message: 'Deepa cancelled their leave: 20 Oct 2026 to 21 Oct 2026',
-        },
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: MANAGER,
+            kind: 'LEAVE_CANCELLED',
+            message: 'Deepa cancelled their leave: 20 Oct 2026 to 21 Oct 2026',
+          },
+        ],
       });
     });
 
@@ -1272,11 +1280,11 @@ describe('LeavesService flows', () => {
         archivedAt: new Date(),
       });
       await archived.leaves.cancel(as('RECRUITER'), LEAVE, null, NOW);
-      expect(archived.tx.notification.create).not.toHaveBeenCalled();
+      expect(archived.tx.notification.createMany).not.toHaveBeenCalled();
       const none = build(row('PENDING', { userId: ME, reportsToId: null }));
       await none.leaves.cancel(as('BOSS'), LEAVE, null, NOW);
       expect(none.prisma.user.findUnique).not.toHaveBeenCalled();
-      expect(none.tx.notification.create).not.toHaveBeenCalled();
+      expect(none.tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('refuses approved leave that has started (409)', async () => {

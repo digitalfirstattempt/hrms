@@ -1,10 +1,23 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  NOTIFICATION_KIND_LABEL,
+  NOTIFICATION_KINDS,
+  isRequiredNotificationKind,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InterviewRemindersService } from './interview-reminders.service.js';
 import type { ListNotificationsQuery } from './dto/list-notifications.query.js';
+import type {
+  NotificationPreferences,
+  SetNotificationPreferencesDto,
+} from './dto/notification-preferences.dto.js';
 import type {
   NotificationCount,
   NotificationPage,
@@ -38,8 +51,9 @@ function toResponse(row: NotificationRow): NotificationResponse {
 
 /**
  * In-app notifications (T-403, D-019). Each person reads and marks only their own (`userId` =
- * caller, for every role). Other modules write them inside their own transactions; the one
- * exception is the interview reminder, raised here when its recipient checks (T-770, D-104).
+ * caller, for every role), and chooses which kinds they get (T-788, D-124). Other modules write
+ * them with `createNotifications` inside their own transactions; the one exception is the
+ * interview reminder, raised here when its recipient checks (T-770, D-104).
  */
 @Injectable()
 export class NotificationsService {
@@ -105,5 +119,34 @@ export class NotificationsService {
       data: { readAt: new Date() },
     });
     return { count };
+  }
+
+  /** The caller's own muted kinds. */
+  async preferences(caller: Caller): Promise<NotificationPreferences> {
+    const me = await this.prisma.user.findUniqueOrThrow({
+      where: { id: caller.id },
+      select: { mutedNotificationKinds: true },
+    });
+    return { muted: me.mutedNotificationKinds };
+  }
+
+  /** Replaces the caller's muted kinds. A required kind cannot be muted: 400, nothing stored. */
+  async setPreferences(
+    caller: Caller,
+    dto: SetNotificationPreferencesDto,
+  ): Promise<NotificationPreferences> {
+    const required = dto.muted.filter(isRequiredNotificationKind);
+    if (required.length > 0) {
+      const names = required.map((kind) => NOTIFICATION_KIND_LABEL[kind]);
+      throw new BadRequestException(
+        `You cannot turn off ${names.join(', ')}: they ask you to act or tell you a decision.`,
+      );
+    }
+    const muted = NOTIFICATION_KINDS.filter((kind) => dto.muted.includes(kind));
+    await this.prisma.user.update({
+      where: { id: caller.id },
+      data: { mutedNotificationKinds: muted },
+    });
+    return { muted };
   }
 }

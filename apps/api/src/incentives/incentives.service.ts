@@ -35,6 +35,7 @@ import type {
 } from './dto/incentive.response.js';
 import { IncentiveRaiseService } from './incentive-raise.service.js';
 import { INCENTIVE_CHANGED } from './incentive-sync.js';
+import { createNotifications } from '../common/create-notifications.js';
 
 type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
 
@@ -189,14 +190,14 @@ export class IncentivesService {
         byId: caller.id,
       });
       // The recipient is never the caller (checked above), so this never notifies the approver.
-      await tx.notification.create({
-        data: {
+      await createNotifications(tx, [
+        {
           userId: found.recipientId,
           kind: 'INCENTIVE_APPROVED',
           month: fromDbDate(found.month).slice(0, 7),
           message: `${caller.name} approved your incentive of ${formatRupees(found.amountPaise)} (${found.ruleName}, ${monthLabel(fromDbDate(found.month).slice(0, 7))}).`,
         },
-      });
+      ]);
     });
     return this.findOne(caller, id);
   }

@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { InterviewRemindersService } from './interview-reminders.service.js';
 import { NotificationsService } from './notifications.service.js';
@@ -24,6 +24,7 @@ describe('NotificationsService', () => {
     'findMany' | 'count' | 'findFirst' | 'update' | 'updateMany',
     ReturnType<typeof vi.fn>
   >;
+  let user: Record<'findUniqueOrThrow' | 'update', ReturnType<typeof vi.fn>>;
   let raiseFor: ReturnType<typeof vi.fn>;
   let service: NotificationsService;
 
@@ -37,8 +38,15 @@ describe('NotificationsService', () => {
       update: vi.fn(),
       updateMany: vi.fn(),
     };
+    user = {
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ mutedNotificationKinds: ['MEETING_INVITED'] }),
+      update: vi.fn().mockResolvedValue({}),
+    };
     const prisma = {
       notification,
+      user,
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     raiseFor = vi.fn().mockResolvedValue(undefined);
@@ -187,6 +195,46 @@ describe('NotificationsService', () => {
     expect(notification.updateMany).toHaveBeenCalledWith({
       where: { userId: ME.id, readAt: null },
       data: { readAt: NOW },
+    });
+  });
+
+  describe('preferences (T-788, D-124)', () => {
+    it("reads only the caller's own muted kinds", async () => {
+      await expect(service.preferences(ME)).resolves.toEqual({
+        muted: ['MEETING_INVITED'],
+      });
+      expect(user.findUniqueOrThrow).toHaveBeenCalledWith({
+        where: { id: ME.id },
+        select: { mutedNotificationKinds: true },
+      });
+    });
+
+    it("replaces the caller's muted kinds, in the shared order and without a user id from the client", async () => {
+      await expect(
+        service.setPreferences(ME, {
+          muted: ['INTERVIEW_REMINDER', 'TASK_ASSIGNED'],
+        }),
+      ).resolves.toEqual({ muted: ['TASK_ASSIGNED', 'INTERVIEW_REMINDER'] });
+      expect(user.update).toHaveBeenCalledWith({
+        where: { id: ME.id },
+        data: {
+          mutedNotificationKinds: ['TASK_ASSIGNED', 'INTERVIEW_REMINDER'],
+        },
+      });
+    });
+
+    it('clears every mute with an empty list', async () => {
+      await service.setPreferences(ME, { muted: [] });
+      expect(user.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { mutedNotificationKinds: [] } }),
+      );
+    });
+
+    it('refuses a required kind with 400 and stores nothing', async () => {
+      await expect(
+        service.setPreferences(ME, { muted: ['TASK_ASSIGNED', 'LEAVE_ASKED'] }),
+      ).rejects.toThrow(BadRequestException);
+      expect(user.update).not.toHaveBeenCalled();
     });
   });
 });

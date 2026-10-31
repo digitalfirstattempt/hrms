@@ -34,3 +34,28 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   INTERVIEW_REMINDER: "Interview reminder",
   INCENTIVE_APPROVED: "Incentive approved",
 };
+
+/**
+ * Kinds a person cannot turn off in Settings (T-788, D-124), each with the reason shown beside its disabled toggle.
+ * They are the ones that ask someone to act or tell them a decision about them. Every other kind can be muted.
+ * The only list of which kinds are required: the API refuses to store a mute for one and the notification writer
+ * ignores a stored one.
+ */
+const REQUIRED_NOTIFICATION_REASON: Partial<Record<NotificationKind, string>> = {
+  LEAVE_ASKED: "Someone is waiting for your approval.",
+  LEAVE_DECIDED: "It tells you the decision on your leave.",
+  INCENTIVE_APPROVED: "It tells you a decision about your pay.",
+  REWARD_GIVEN: "It tells you a reward was given to you.",
+};
+
+/** Why a kind cannot be turned off, or null when it can. */
+export function requiredNotificationReason(kind: NotificationKind): string | null {
+  return REQUIRED_NOTIFICATION_REASON[kind] ?? null;
+}
+
+export function isRequiredNotificationKind(kind: NotificationKind): boolean {
+  return requiredNotificationReason(kind) !== null;
+}
+
+/** The kinds a person may mute, in `NOTIFICATION_KINDS` order. */
+export const MUTABLE_NOTIFICATION_KINDS: readonly NotificationKind[] = NOTIFICATION_KINDS.filter((kind) => !isRequiredNotificationKind(kind));

@@ -5,6 +5,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { createNotifications } from '../common/create-notifications.js';
 
 type Caller = Pick<SessionUser, 'id'> & { role: Role };
 
@@ -91,8 +92,9 @@ export class InterviewRemindersService {
       take: MAX_PER_CHECK,
     });
     if (interviews.length === 0) return;
-    await this.prisma.notification.createMany({
-      data: interviews.map((interview) => ({
+    await createNotifications(
+      this.prisma,
+      interviews.map((interview) => ({
         userId: caller.id,
         kind: 'INTERVIEW_REMINDER' as const,
         interviewId: interview.id,
@@ -104,7 +106,7 @@ export class InterviewRemindersService {
           interview.round,
         ),
       })),
-      skipDuplicates: true,
-    });
+      { skipDuplicates: true },
+    );
   }
 }

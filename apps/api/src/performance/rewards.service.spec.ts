@@ -31,7 +31,8 @@ describe('RewardsService.grant', () => {
 
   let tx: {
     performanceReward: { create: ReturnType<typeof vi.fn> };
-    notification: { create: ReturnType<typeof vi.fn> };
+    notification: { createMany: ReturnType<typeof vi.fn> };
+    user: { findMany: ReturnType<typeof vi.fn> };
   };
   let prisma: {
     user: { findFirst: ReturnType<typeof vi.fn> };
@@ -52,7 +53,8 @@ describe('RewardsService.grant', () => {
           createdAt: NOW,
         }),
       },
-      notification: { create: vi.fn() },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
     };
     prisma = {
       user: { findFirst: vi.fn().mockResolvedValue({ id: ANN }) },
@@ -66,13 +68,15 @@ describe('RewardsService.grant', () => {
   it('notifies the recipient in the same transaction as the reward (T-430)', async () => {
     const res = await service.grant(manager, body, NOW);
     expect(res).toMatchObject({ id: REWARD, month: '2026-10' });
-    expect(tx.notification.create).toHaveBeenCalledWith({
-      data: {
-        userId: ANN,
-        kind: 'REWARD_GIVEN',
-        month: '2026-10',
-        message: 'Deepa gave you a reward for October 2026: Top recruiter',
-      },
+    expect(tx.notification.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: ANN,
+          kind: 'REWARD_GIVEN',
+          month: '2026-10',
+          message: 'Deepa gave you a reward for October 2026: Top recruiter',
+        },
+      ],
     });
   });
 
@@ -124,7 +128,8 @@ describe('RewardsService.grant (refusals)', () => {
   it('excludes the caller, archived people and other roles from the recipient lookup', async () => {
     const tx = {
       performanceReward: { create: vi.fn().mockResolvedValue(rewardRow) },
-      notification: { create: vi.fn() },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
     };
     const prisma = {
       user: { findFirst: vi.fn().mockResolvedValue({ id: ANN }) },

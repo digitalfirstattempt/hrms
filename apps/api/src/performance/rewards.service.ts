@@ -20,6 +20,7 @@ import type {
 } from './dto/performance.response.js';
 import { monthDate } from './performance-counts.js';
 import { currentMonth } from './performance.service.js';
+import { createNotifications } from '../common/create-notifications.js';
 
 type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'reportsToId'>;
 
@@ -154,14 +155,14 @@ export class RewardsService {
         select: REWARD_SELECT,
       });
       // The recipient is never the giver (checked above), so this never notifies the caller.
-      await tx.notification.create({
-        data: {
+      await createNotifications(tx, [
+        {
           userId: recipient.id,
           kind: 'REWARD_GIVEN',
           month: dto.month,
           message: rewardGivenMessage(user.name, row.title, dto.month),
         },
-      });
+      ]);
       return toResponse(row);
     });
   }
