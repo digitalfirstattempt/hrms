@@ -3453,6 +3453,12 @@ export interface components {
             targetJoinings: number | null;
             /** Format: date */
             closingDate: string | null;
+            /** Format: date */
+            contractStartsOn: string | null;
+            /** Format: date */
+            contractEndsOn: string | null;
+            /** @description Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set. */
+            contractEndsInDays: number | null;
             manager: components["schemas"]["ClientManager"];
             primaryContact: components["schemas"]["ClientPrimaryContact"] | null;
             /** Format: date-time */
@@ -3477,6 +3483,14 @@ export interface components {
             fromStatus: "ACTIVE" | "ON_HOLD" | "CLOSED" | null;
             /** @enum {string} */
             toStatus: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            /** Format: date */
+            fromContractStartsOn: string | null;
+            /** Format: date */
+            toContractStartsOn: string | null;
+            /** Format: date */
+            fromContractEndsOn: string | null;
+            /** Format: date */
+            toContractEndsOn: string | null;
             changedBy: components["schemas"]["ClientManager"];
             /** Format: date-time */
             createdAt: string;
@@ -3519,6 +3533,16 @@ export interface components {
              * @example 2027-03-31
              */
             closingDate?: string | null;
+            /**
+             * Format: date
+             * @example 2026-04-01
+             */
+            contractStartsOn?: string | null;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            contractEndsOn?: string | null;
         };
         UpdateClientDto: {
             /** @example Deepa Textiles Pvt Ltd */
@@ -3552,6 +3576,16 @@ export interface components {
              * @example 2027-03-31
              */
             closingDate?: string | null;
+            /**
+             * Format: date
+             * @example 2026-04-01
+             */
+            contractStartsOn?: string | null;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            contractEndsOn?: string | null;
         };
         ClientContactResponse: {
             /** Format: uuid */
@@ -4115,7 +4149,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN";
             message: string;
             /** Format: uuid */
             taskId: string | null;
@@ -4345,9 +4379,22 @@ export interface components {
             count: number;
         };
         InterviewOutcomeCount: {
-            /** @enum {string} */
-            outcome: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+            outcome: Record<string, never>;
             count: number;
+        };
+        ContractEndingClient: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            /** Format: date */
+            contractEndsOn: string;
+            daysLeft: number;
+        };
+        ContractsEnding: {
+            withinDays: number;
+            total: number;
+            items: components["schemas"]["ContractEndingClient"][];
         };
         DashboardResponse: {
             /** Format: date-time */
@@ -4356,6 +4403,7 @@ export interface components {
             tiles: components["schemas"]["DashboardTile"][];
             pipeline?: components["schemas"]["PipelineStageCount"][];
             interviewOutcomes?: components["schemas"]["InterviewOutcomeCount"][];
+            contractsEnding?: components["schemas"]["ContractsEnding"];
         };
         InterviewSubmissionSummary: {
             /** Format: uuid */
@@ -9304,7 +9352,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 unread?: boolean;
-                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER";
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN";
             };
             header?: never;
             path?: never;
@@ -9808,7 +9856,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                outcome?: components["schemas"]["Object"];
                 submissionId?: string;
                 from?: string;
                 to?: string;

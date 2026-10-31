@@ -5,6 +5,7 @@ import {
   type Stage,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ContractsEnding } from '../../clients/dto/contracts-ending.response.js';
 
 export const TILE_UNITS = ['COUNT', 'PAISE'] as const;
 export type TileUnit = (typeof TILE_UNITS)[number];
@@ -86,4 +87,8 @@ export class DashboardResponse {
    */
   @ApiPropertyOptional({ type: [InterviewOutcomeCount] })
   interviewOutcomes?: InterviewOutcomeCount[];
+
+  /** Client contracts ending within a week (T-773). Only for the Owner and Managers; the widget hides when `total` is 0. */
+  @ApiPropertyOptional({ type: ContractsEnding })
+  contractsEnding?: ContractsEnding;
 }

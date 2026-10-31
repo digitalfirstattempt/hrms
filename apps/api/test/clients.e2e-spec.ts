@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
+import { addDays, indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -896,6 +897,262 @@ describe('Clients (e2e)', () => {
         toStatus: 'ON_HOLD',
         toManagerId: otherManager.id,
       });
+    });
+  });
+
+  describe('contract dates (T-773, D-113)', () => {
+    const rows = (clientId: string) =>
+      prisma.clientChange.findMany({
+        where: { clientId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+    const day = (value: string | null) =>
+      value ? new Date(`${value}T00:00:00.000Z`) : null;
+    /** An India day `offset` days from today, `YYYY-MM-DD`. */
+    const inDays = (offset: number) => addDays(indiaDay(new Date()), offset);
+
+    it('are saved on create and edit, and read back as business dates', async () => {
+      const { manager } = await org();
+      const created = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        contractStartsOn: '2026-04-01',
+        contractEndsOn: '2027-03-31',
+      }).then((r) => r.expect(201));
+      expect(created.body).toMatchObject({
+        contractStartsOn: '2026-04-01',
+        contractEndsOn: '2027-03-31',
+        contractEndsInDays: null,
+      });
+      // The stored value is a calendar day, not an instant: no shift by the India offset.
+      const stored = await prisma.client.findUniqueOrThrow({
+        where: { id: created.body.id },
+        select: { contractStartsOn: true, contractEndsOn: true },
+      });
+      expect(stored).toEqual({
+        contractStartsOn: day('2026-04-01'),
+        contractEndsOn: day('2027-03-31'),
+      });
+
+      // A date left out stays; `null` clears.
+      const kept = await send(manager, 'patch', `/clients/${created.body.id}`, {
+        city: 'Pune',
+      }).then((r) => r.expect(200));
+      expect(kept.body).toMatchObject({
+        contractStartsOn: '2026-04-01',
+        contractEndsOn: '2027-03-31',
+      });
+      const cleared = await send(
+        manager,
+        'patch',
+        `/clients/${created.body.id}`,
+        { contractStartsOn: null },
+      ).then((r) => r.expect(200));
+      expect(cleared.body).toMatchObject({
+        contractStartsOn: null,
+        contractEndsOn: '2027-03-31',
+      });
+    });
+
+    it('refuse an end before the start, and a date that is not a real day', async () => {
+      const { manager } = await org();
+      const refused = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        contractStartsOn: '2026-12-01',
+        contractEndsOn: '2026-11-30',
+      }).then((r) => r.expect(400));
+      expect(refused.body.message).toBe(
+        'The contract end date cannot be before its start date.',
+      );
+      // The same day is fine.
+      await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        contractStartsOn: '2026-12-01',
+        contractEndsOn: '2026-12-01',
+      }).then((r) => r.expect(201));
+
+      const bad = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        contractEndsOn: '2027-02-30',
+      }).then((r) => r.expect(400));
+      expect(bad.body.fields).toHaveProperty('contractEndsOn');
+      await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        contractStartsOn: '01/04/2026',
+      }).then((r) => r.expect(400));
+    });
+
+    it('an edit that names one date is checked against the stored other, and a refusal writes nothing', async () => {
+      const { manager } = await org();
+      const created = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        contractStartsOn: '2026-12-01',
+        contractEndsOn: '2027-03-31',
+      }).then((r) => r.expect(201));
+      const path = `/clients/${created.body.id}`;
+      await send(manager, 'patch', path, {
+        contractEndsOn: '2026-11-30',
+      }).then((r) => r.expect(400));
+      await send(manager, 'patch', path, {
+        contractStartsOn: '2027-04-01',
+      }).then((r) => r.expect(400));
+      expect(await rows(created.body.id)).toHaveLength(1);
+      const after = await get(manager, path).then((r) => r.expect(200));
+      expect(after.body).toMatchObject({
+        contractStartsOn: '2026-12-01',
+        contractEndsOn: '2027-03-31',
+      });
+      // Moving both together is fine.
+      await send(manager, 'patch', path, {
+        contractStartsOn: '2027-04-01',
+        contractEndsOn: '2028-03-31',
+      }).then((r) => r.expect(200));
+    });
+
+    it('the database refuses an end before the start even past the API (CHECK)', async () => {
+      const { manager } = await org();
+      const client = await seedClient(manager);
+      await expect(
+        prisma.client.update({
+          where: { id: client.id },
+          data: {
+            contractStartsOn: day('2026-12-01'),
+            contractEndsOn: day('2026-11-30'),
+          },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it('a change is one row with who, from and to; an unchanged date writes none', async () => {
+      const { boss, manager } = await org();
+      const created = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        contractStartsOn: '2026-04-01',
+        contractEndsOn: '2027-03-31',
+      }).then((r) => r.expect(201));
+      const path = `/clients/${created.body.id}`;
+      // Sent as it already is: no row.
+      await send(manager, 'patch', path, {
+        contractEndsOn: '2027-03-31',
+      }).then((r) => r.expect(200));
+      await send(boss, 'patch', path, {
+        contractEndsOn: '2027-09-30',
+      }).then((r) => r.expect(200));
+      await send(manager, 'patch', path, {
+        contractStartsOn: null,
+        contractEndsOn: null,
+      }).then((r) => r.expect(200));
+
+      expect(await rows(created.body.id)).toMatchObject([
+        {
+          fromManagerId: null,
+          toManagerId: manager.id,
+          fromContractStartsOn: null,
+          toContractStartsOn: day('2026-04-01'),
+          fromContractEndsOn: null,
+          toContractEndsOn: day('2027-03-31'),
+          changedById: manager.id,
+        },
+        {
+          fromManagerId: manager.id,
+          toManagerId: manager.id,
+          fromStatus: 'ACTIVE',
+          toStatus: 'ACTIVE',
+          fromContractStartsOn: day('2026-04-01'),
+          toContractStartsOn: day('2026-04-01'),
+          fromContractEndsOn: day('2027-03-31'),
+          toContractEndsOn: day('2027-09-30'),
+          changedById: boss.id,
+        },
+        {
+          fromContractStartsOn: day('2026-04-01'),
+          toContractStartsOn: null,
+          fromContractEndsOn: day('2027-09-30'),
+          toContractEndsOn: null,
+          changedById: manager.id,
+        },
+      ]);
+      const log = await get(manager, `${path}/changes`).then((r) =>
+        r.expect(200),
+      );
+      expect(log.body.items[1]).toMatchObject({
+        fromContractEndsOn: '2027-03-31',
+        toContractEndsOn: '2027-09-30',
+        changedBy: { id: boss.id },
+      });
+    });
+
+    it('a manager and a date edited at once are one row', async () => {
+      const { boss, manager, otherManager } = await org();
+      const created = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      await send(boss, 'patch', `/clients/${created.body.id}`, {
+        managerId: otherManager.id,
+        contractEndsOn: '2027-03-31',
+      }).then((r) => r.expect(200));
+      expect(await rows(created.body.id)).toHaveLength(2);
+    });
+
+    it('contractEndsInDays is set from today to 7 days away (6 yes, 8 no) and read by every client role', async () => {
+      const { manager, tl, accounts, boss } = await org();
+      // One tag in every name, so the list below finds only this test's clients among the shared rows.
+      const tag = randomUUID().slice(0, 8);
+      const withEnd = async (
+        offset: number | null,
+        extra: { status?: 'CLOSED' | 'ON_HOLD' } = {},
+      ) => {
+        const created = await send(manager, 'post', '/clients', {
+          name: `Deepa Contract ${tag} ${randomUUID().slice(0, 4)}`,
+          ...(offset === null ? {} : { contractEndsOn: inDays(offset) }),
+          ...extra,
+        }).then((r) => r.expect(201));
+        return created.body as {
+          id: string;
+          contractEndsInDays: number | null;
+        };
+      };
+      const six = await withEnd(6);
+      const eight = await withEnd(8);
+      const seven = await withEnd(7);
+      const today = await withEnd(0);
+      const over = await withEnd(-1);
+      const none = await withEnd(null);
+      const closed = await withEnd(3, { status: 'CLOSED' });
+      const onHold = await withEnd(3, { status: 'ON_HOLD' });
+      expect(
+        [six, eight, seven, today, over, none, closed, onHold].map(
+          (c) => c.contractEndsInDays,
+        ),
+      ).toEqual([6, null, 7, 0, null, null, null, 3]);
+
+      const archived = await withEnd(2);
+      await send(manager, 'post', `/clients/${archived.id}/archive`).then((r) =>
+        r.expect(200),
+      );
+
+      // The list, the single read and every role that may read clients agree.
+      for (const user of [manager, boss, accounts]) {
+        const list = await get(user, `/clients?pageSize=100&q=${tag}`).then(
+          (r) => r.expect(200),
+        );
+        const byId = new Map(
+          (
+            list.body.items as {
+              id: string;
+              contractEndsInDays: number | null;
+            }[]
+          ).map((c) => [c.id, c.contractEndsInDays]),
+        );
+        expect(byId.get(six.id)).toBe(6);
+        expect(byId.get(eight.id)).toBeNull();
+      }
+      const detail = await get(tl, `/clients/${six.id}`);
+      // A TL under this manager reads their manager's clients.
+      expect((await detail.expect(200)).body.contractEndsInDays).toBe(6);
+      const archivedRead = await get(manager, `/clients/${archived.id}`).then(
+        (r) => r.expect(200),
+      );
+      expect(archivedRead.body.contractEndsInDays).toBeNull();
     });
   });
 

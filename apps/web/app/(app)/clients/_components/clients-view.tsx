@@ -13,13 +13,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useListParams } from "@/lib/list-params";
+import { clientCode } from "@/lib/codes";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ClientDetailSheet } from "./client-detail-sheet";
 import { ClientFormSheet } from "./client-form-sheet";
 import { ClientStatusBadge } from "./client-status-badge";
-import { canWriteClients, clientCode } from "./format";
+import { ContractChip } from "./contract-chip";
+import { canWriteClients } from "./format";
 import { useClients, useManagerOptions, type Client } from "./queries";
 
 const ALL = "all";
@@ -150,6 +152,11 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                           {client.industry && ` · ${client.industry}`}
                         </span>
                       </button>
+                      {client.contractEndsInDays !== null && (
+                        <span className="mt-1 block">
+                          <ContractChip days={client.contractEndsInDays} />
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell>
                       {client.primaryContact ? (

@@ -520,6 +520,67 @@ describe('Dashboard (e2e, T-601)', () => {
     expect(stageCounts(body)).toMatchObject({ INTERESTED: 1, SCREENING: 0 });
   });
 
+  it('contract alert (T-773): Owner and Manager only, ending today to 7 India days away, live clients in scope', async () => {
+    const otherManager = await createDeepa('MANAGER', fx.boss.id);
+    const client = async (
+      manager: TestUser,
+      offset: number | null,
+      extra: { status?: 'ACTIVE' | 'CLOSED'; archivedAt?: Date } = {},
+    ) => {
+      const row = await prisma.client.create({
+        data: {
+          name: `Deepa Contract ${randomUUID().slice(0, 8)}`,
+          managerId: manager.id,
+          createdById: fx.boss.id,
+          contractEndsOn:
+            offset === null ? null : toDbDate(addDays(periods.today, offset)),
+          ...extra,
+        },
+        select: { id: true, name: true },
+      });
+      clientIds.push(row.id);
+      return row;
+    };
+    const sixDays = await client(fx.manager, 6);
+    const sevenDays = await client(fx.manager, 7);
+    const endsToday = await client(fx.manager, 0);
+    await client(fx.manager, 8);
+    await client(fx.manager, -1);
+    await client(fx.manager, null);
+    await client(fx.manager, 3, { status: 'CLOSED' });
+    await client(fx.manager, 2, { archivedAt: new Date() });
+    await client(otherManager, 2);
+
+    const body = await dashboard(fx.manager);
+    expect(body.contractsEnding).toMatchObject({ withinDays: 7, total: 3 });
+    expect(body.contractsEnding?.items).toEqual([
+      expect.objectContaining({ id: endsToday.id, daysLeft: 0 }),
+      expect.objectContaining({
+        id: sixDays.id,
+        name: sixDays.name,
+        daysLeft: 6,
+        contractEndsOn: addDays(periods.today, 6),
+      }),
+      expect.objectContaining({ id: sevenDays.id, daysLeft: 7 }),
+    ]);
+
+    // The Owner sees every manager's: at least this spec's four, the other manager's included.
+    const owner = await dashboard(fx.boss);
+    expect(owner.contractsEnding?.withinDays).toBe(7);
+    expect(owner.contractsEnding?.total).toBeGreaterThanOrEqual(4);
+
+    // A manager with nothing ending gets the field with a total of 0 (the widget hides itself).
+    const quiet = await createDeepa('MANAGER', fx.boss.id);
+    expect((await dashboard(quiet)).contractsEnding).toEqual({
+      withinDays: 7,
+      total: 0,
+      items: [],
+    });
+    for (const user of [fx.tl, fx.recruiter, fx.accounts]) {
+      expect((await dashboard(user)).contractsEnding).toBeUndefined();
+    }
+  });
+
   it('Manager: the clients they manage, expenses but no payroll', async () => {
     const body = await dashboard(fx.manager);
     expect(value(body, 'openRequirements')).toBe(2);

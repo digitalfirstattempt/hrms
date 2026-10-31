@@ -14,6 +14,11 @@ export function candidateCode(code: number) {
   return padded("CAND", code);
 }
 
+/** Client code, "CLI-0001". Also what the clients list searches for. */
+export function clientCode(code: number) {
+  return padded("CLI", code);
+}
+
 /** Requirement code, "REQ-0001". */
 export function requirementCode(code: number) {
   return padded("REQ", code);

@@ -4936,8 +4936,7 @@
                 "LEAVE_ASKED",
                 "LEAVE_DECIDED",
                 "LEAVE_CANCELLED",
-                "REWARD_GIVEN",
-                "INTERVIEW_REMINDER"
+                "REWARD_GIVEN"
               ]
             }
           }
@@ -5701,13 +5700,7 @@
             "required": false,
             "in": "query",
             "schema": {
-              "type": "string",
-              "enum": [
-                "SCHEDULED",
-                "COMPLETED",
-                "NO_SHOW",
-                "SELECTED"
-              ]
+              "$ref": "#/components/schemas/Object"
             }
           },
           {
@@ -9533,8 +9526,6 @@
             "in": "query",
             "description": "The recruiters to compare, in column order. Repeat the key.",
             "schema": {
-              "minItems": 2,
-              "maxItems": 5,
               "type": "array",
               "items": {
                 "type": "string",
@@ -12899,6 +12890,21 @@
             "format": "date",
             "nullable": true
           },
+          "contractStartsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "contractEndsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "contractEndsInDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set."
+          },
           "manager": {
             "$ref": "#/components/schemas/ClientManager"
           },
@@ -12946,6 +12952,9 @@
           "feePaise",
           "targetJoinings",
           "closingDate",
+          "contractStartsOn",
+          "contractEndsOn",
+          "contractEndsInDays",
           "manager",
           "primaryContact",
           "archivedAt",
@@ -13015,6 +13024,26 @@
               "CLOSED"
             ]
           },
+          "fromContractStartsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "toContractStartsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "fromContractEndsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "toContractEndsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "changedBy": {
             "$ref": "#/components/schemas/ClientManager"
           },
@@ -13029,6 +13058,10 @@
           "toManager",
           "fromStatus",
           "toStatus",
+          "fromContractStartsOn",
+          "toContractStartsOn",
+          "fromContractEndsOn",
+          "toContractEndsOn",
           "changedBy",
           "createdAt"
         ]
@@ -13134,6 +13167,18 @@
             "format": "date",
             "nullable": true,
             "example": "2027-03-31"
+          },
+          "contractStartsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-04-01"
+          },
+          "contractEndsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-03-31"
           }
         },
         "required": [
@@ -13211,6 +13256,18 @@
             "maximum": 100000
           },
           "closingDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-03-31"
+          },
+          "contractStartsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-04-01"
+          },
+          "contractEndsOn": {
             "type": "string",
             "format": "date",
             "nullable": true,
@@ -15184,8 +15241,7 @@
               "LEAVE_ASKED",
               "LEAVE_DECIDED",
               "LEAVE_CANCELLED",
-              "REWARD_GIVEN",
-              "INTERVIEW_REMINDER"
+              "REWARD_GIVEN"
             ]
           },
           "message": {
@@ -15992,13 +16048,7 @@
         "type": "object",
         "properties": {
           "outcome": {
-            "type": "string",
-            "enum": [
-              "SCHEDULED",
-              "COMPLETED",
-              "NO_SHOW",
-              "SELECTED"
-            ]
+            "type": "object"
           },
           "count": {
             "type": "number"
@@ -16007,6 +16057,57 @@
         "required": [
           "outcome",
           "count"
+        ]
+      },
+      "ContractEndingClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contractEndsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "daysLeft": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "contractEndsOn",
+          "daysLeft"
+        ]
+      },
+      "ContractsEnding": {
+        "type": "object",
+        "properties": {
+          "withinDays": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractEndingClient"
+            }
+          }
+        },
+        "required": [
+          "withinDays",
+          "total",
+          "items"
         ]
       },
       "DashboardResponse": {
@@ -16036,6 +16137,9 @@
             "items": {
               "$ref": "#/components/schemas/InterviewOutcomeCount"
             }
+          },
+          "contractsEnding": {
+            "$ref": "#/components/schemas/ContractsEnding"
           }
         },
         "required": [

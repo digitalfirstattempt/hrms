@@ -4,6 +4,7 @@ import {
   type ClientFeeModel,
   type ClientStatus,
 } from '@fa/shared';
+import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -32,6 +33,27 @@ const INT_MAX = 2_147_483_647;
 const unlessUndefined = ValidateIf(
   (_: object, value: unknown) => value !== undefined,
 );
+
+/** An optional `YYYY-MM-DD` business date; `null` clears it. */
+function OptionalDay(label: string, example: string) {
+  return applyDecorators(
+    ApiPropertyOptional({
+      type: String,
+      format: 'date',
+      nullable: true,
+      example,
+    }),
+    Transform(trimOrNull),
+    IsOptional(),
+    Matches(/^\d{4}-\d{2}-\d{2}$/, {
+      message: `Enter the ${label} as YYYY-MM-DD.`,
+    }),
+    IsISO8601(
+      { strict: true },
+      { message: `Enter a real ${label} as YYYY-MM-DD.` },
+    ),
+  );
+}
 
 export class CreateClientDto {
   @ApiProperty({ example: 'Deepa Textiles Pvt Ltd' })
@@ -160,4 +182,15 @@ export class CreateClientDto {
     { message: 'Enter a real closing date as YYYY-MM-DD.' },
   )
   closingDate?: string | null;
+
+  /** When the contract starts, `YYYY-MM-DD` (T-773). */
+  @OptionalDay('contract start date', '2026-04-01')
+  contractStartsOn?: string | null;
+
+  /**
+   * When the contract ends, `YYYY-MM-DD`, never before `contractStartsOn` (T-773). The clients list
+   * and the dashboard warn when it is a week away.
+   */
+  @OptionalDay('contract end date', '2027-03-31')
+  contractEndsOn?: string | null;
 }

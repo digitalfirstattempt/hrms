@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
+import { clientCode } from "@/lib/codes";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
@@ -16,7 +17,8 @@ import { LoadError } from "@/components/patterns/load-error";
 import { ClientContacts } from "./client-contacts";
 import { ClientHistory } from "./client-history";
 import { ClientStatusBadge } from "./client-status-badge";
-import { canWriteClients, clientCode } from "./format";
+import { ContractChip } from "./contract-chip";
+import { canWriteClients } from "./format";
 import { useArchiveClient, useClient, type Client } from "./queries";
 
 /** One client in a right-hand sheet: every field and its contacts. Edit and archive for the Owner and Managers. */
@@ -99,6 +101,8 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     ["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]],
     ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],
     ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],
+    ["Contract starts", client.contractStartsOn && formatBusinessDay(client.contractStartsOn)],
+    ["Contract ends", client.contractEndsOn && formatBusinessDay(client.contractEndsOn)],
     ["Closing date", client.closingDate && formatBusinessDay(client.closingDate)],
     ["Added", formatDateTime(client.createdAt)],
   ];
@@ -110,6 +114,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{client.name}</SheetTitle>
           <ClientStatusBadge status={client.status} />
+          <ContractChip days={client.contractEndsInDays} />
         </div>
         <SheetDescription>{[client.industry, client.city].filter(Boolean).join(" · ") || "Client details and contacts."}</SheetDescription>
         {canWrite && (
