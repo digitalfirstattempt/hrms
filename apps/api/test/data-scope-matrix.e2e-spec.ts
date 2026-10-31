@@ -33,6 +33,8 @@ import {
   vendorCandidateScope,
   vendorRequirementScope,
   vendorPayoutScope,
+  incentiveRuleScope,
+  incentiveScope,
   vendorScope,
   vendorScopeSql,
 } from './../src/common/data-scope.js';
@@ -618,6 +620,53 @@ describe('Data scope role matrix (e2e)', () => {
     f.rewardB = await reward(recB.id, 'recB');
     f.rewardT = await reward(tlA.id, 'tlA');
 
+    // Incentives (T-783, D-114): a rule each from the Owner and the two Managers, and one monthly-slab incentive
+    // (no joining needed) each for recruiter A, recruiter B and TL A; recruiter A's is approved so Accounts sees it.
+    const incentiveRule = async (createdById: string, label: string) =>
+      (
+        await prisma.incentiveRule.create({
+          data: {
+            name: `Deepa ${label} ${TAG}`,
+            roleScope: 'RECRUITER',
+            kind: 'PER_JOINING',
+            amountPaise: 100_000,
+            activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+            createdById,
+          },
+        })
+      ).id;
+    f.incentiveRule_boss = await incentiveRule(boss.id, 'ruleBoss');
+    f.incentiveRule_A = await incentiveRule(mgrA.id, 'ruleA');
+    f.incentiveRule_B = await incentiveRule(mgrB.id, 'ruleB');
+    const incentive = async (
+      recipientId: string,
+      label: string,
+      approved: boolean,
+    ) =>
+      (
+        await prisma.incentive.create({
+          data: {
+            ruleId: f.incentiveRule_boss as string,
+            recipientId,
+            month: new Date('2026-01-01T00:00:00.000Z'),
+            ruleName: `Deepa ${label} ${TAG}`,
+            kind: 'SLAB',
+            ratePaise: 100_000,
+            joiningCount: 2,
+            amountPaise: 200_000,
+            dueOn: new Date('2026-02-01T00:00:00.000Z'),
+            ...(approved && {
+              status: 'APPROVED' as const,
+              approvedById: boss.id,
+              approvedAt: new Date('2026-02-02T00:00:00.000Z'),
+            }),
+          },
+        })
+      ).id;
+    f.incentive_A = await incentive(recA.id, 'recA', true);
+    f.incentive_B = await incentive(recB.id, 'recB', false);
+    f.incentive_T = await incentive(tlA.id, 'tlA', false);
+
     // Tasks: given to the A and B recruiters by their Managers.
     f.taskA = (
       await prisma.task.create({
@@ -719,6 +768,15 @@ describe('Data scope role matrix (e2e)', () => {
     await prisma.meeting.deleteMany(where('organizerId', userIds));
     await prisma.task.deleteMany(where('createdById', userIds));
     await prisma.dailyFeedback.deleteMany(where('authorId', userIds));
+    await prisma.incentiveEvent.deleteMany({
+      where: { incentive: { recipientId: { in: userIds } } },
+    });
+    await prisma.incentive.deleteMany(where('recipientId', userIds));
+    await prisma.incentiveRuleSlab.deleteMany({
+      where: { rule: { createdById: { in: userIds } } },
+    });
+    await prisma.incentiveRuleChange.deleteMany(where('changedById', userIds));
+    await prisma.incentiveRule.deleteMany(where('createdById', userIds));
     await prisma.performanceReward.deleteMany(where('recipientId', userIds));
     await prisma.announcement.deleteMany(where('createdById', userIds));
     await prisma.payslipVoid.deleteMany(where('voidedById', userIds));
@@ -1848,6 +1906,41 @@ describe('Data scope role matrix (e2e)', () => {
         }),
     );
     add(
+      'incentiveScope',
+      'incentive_',
+      {
+        boss: ['incentive_A', 'incentive_B', 'incentive_T'],
+        mgrA: ['incentive_A', 'incentive_T'],
+        mgrB: ['incentive_B'],
+        tlA: ['incentive_A', 'incentive_T'],
+        tlB: ['incentive_B'],
+        recA: ['incentive_A'],
+        recB: ['incentive_B'],
+        // Accounts sees only what is approved or paid.
+        acc: ['incentive_A'],
+      },
+      (u, ids) =>
+        prisma.incentive.findMany({
+          where: { AND: [incentiveScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
+      'incentiveRuleScope',
+      'incentiveRule_',
+      {
+        boss: ['incentiveRule_boss', 'incentiveRule_A', 'incentiveRule_B'],
+        // A Manager reads the Owner's rules and their own, never another Manager's.
+        mgrA: ['incentiveRule_boss', 'incentiveRule_A'],
+        mgrB: ['incentiveRule_boss', 'incentiveRule_B'],
+      },
+      (u, ids) =>
+        prisma.incentiveRule.findMany({
+          where: { AND: [incentiveRuleScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
       'taskScope',
       'task',
       {
@@ -2007,6 +2100,8 @@ describe('Data scope role matrix (e2e)', () => {
         'announcementScope',
         'dailyFeedbackScope',
         'rewardScope',
+        'incentiveScope',
+        'incentiveRuleScope',
         'taskScope',
         'meetingScope',
         'userEditScope',
@@ -2098,6 +2193,8 @@ describe('Data scope role matrix (e2e)', () => {
         () => announcementScope(stranger),
         () => dailyFeedbackScope(stranger),
         () => rewardScope(stranger),
+        () => incentiveScope(stranger),
+        () => incentiveRuleScope(stranger),
         () => peopleScope(stranger),
         () => taskScope(stranger),
         () => meetingScope(stranger),

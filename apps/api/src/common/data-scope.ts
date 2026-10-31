@@ -411,6 +411,51 @@ export function rewardScope(user: Caller): Prisma.PerformanceRewardWhereInput {
   }
 }
 
+/**
+ * Incentive rules (T-783, D-114), for reading and writing: the Owner all; a Manager the rules the
+ * Owner made and their own (never another Manager's); everyone else none. A Manager may not edit
+ * an Owner's rule: that is `IncentiveRulesService`, not this.
+ */
+export function incentiveRuleScope(
+  user: Caller,
+): Prisma.IncentiveRuleWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return {
+        OR: [{ createdById: user.id }, { createdBy: { role: 'BOSS' } }],
+      };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
+ * Incentives (T-783, D-114), for reading: the Owner all; a Manager and a TL the incentives of
+ * people in their `peopleScope` (a TL: themselves and their team); a Recruiter their own; Accounts
+ * the incentives that are approved or paid (what they may pay), never a pending one.
+ */
+export function incentiveScope(user: Caller): Prisma.IncentiveWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+    case 'TL':
+      return { recipient: peopleScope(user) };
+    case 'RECRUITER':
+      return { recipientId: user.id };
+    case 'ACCOUNTS':
+      return { status: { in: ['APPROVED', 'PAID'] } };
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** Tasks: the Owner sees all; others the tasks they created or whose assignee is in `peopleScope`. */
 export function taskScope(user: Caller): Prisma.TaskWhereInput {
   switch (user.role) {

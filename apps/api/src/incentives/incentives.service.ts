@@ -1,0 +1,450 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  canApproveIncentives,
+  canSeeRequirementFee,
+  type IncentiveStatus,
+} from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { incentiveScope } from '../common/data-scope.js';
+import {
+  fromDbDate,
+  indiaDay,
+  monthLabel,
+  toDbDate,
+} from '../common/date-only.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { PERSON_SELECT } from '../common/person-summary.response.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { formatRupees } from '../payments/rupees.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { ListIncentivesQuery } from './dto/list-incentives.query.js';
+import type { PayIncentiveDto } from './dto/pay-incentive.dto.js';
+import type {
+  IncentivePage,
+  IncentiveRefreshResponse,
+  IncentiveResponse,
+  IncentiveTotals,
+} from './dto/incentive.response.js';
+import { IncentiveRaiseService } from './incentive-raise.service.js';
+import { INCENTIVE_CHANGED } from './incentive-sync.js';
+
+type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
+
+const NOT_FOUND = 'This incentive was not found.';
+
+/** The fields of `IncentiveResponse`; the fee a percent incentive was worked out from only for the roles that read fees. */
+function incentiveSelect(caller: Caller) {
+  return {
+    id: true,
+    code: true,
+    ruleName: true,
+    kind: true,
+    recipient: { select: PERSON_SELECT },
+    joining: {
+      select: {
+        submission: {
+          select: {
+            candidate: { select: { id: true, code: true, name: true } },
+          },
+        },
+      },
+    },
+    month: true,
+    basisPoints: true,
+    ratePaise: true,
+    ...(canSeeRequirementFee(caller.role) && { feePaise: true }),
+    joiningCount: true,
+    amountPaise: true,
+    dueOn: true,
+    status: true,
+    approvedBy: { select: PERSON_SELECT },
+    reason: true,
+    paidVia: true,
+    paidOn: true,
+    method: true,
+    reference: true,
+    payslip: { select: { id: true, code: true } },
+    createdAt: true,
+  } satisfies Prisma.IncentiveSelect;
+}
+
+type IncentiveRow = Prisma.IncentiveGetPayload<{
+  select: ReturnType<typeof incentiveSelect>;
+}> & { feePaise?: number | null };
+
+function toResponse(row: IncentiveRow): IncentiveResponse {
+  const { joining, month, dueOn, paidOn, createdAt, feePaise, ...fields } = row;
+  return {
+    ...fields,
+    candidate: joining?.submission.candidate ?? null,
+    month: fromDbDate(month).slice(0, 7),
+    feePaise: feePaise ?? null,
+    dueOn: fromDbDate(dueOn),
+    paidOn: fromDbDate(paidOn),
+    createdAt: createdAt.toISOString(),
+  };
+}
+
+const OPEN_STATUSES = ['PENDING', 'APPROVED', 'PAID'] as const;
+
+/**
+ * Incentives as people read and settle them (T-783, D-114). They are raised by
+ * `IncentiveRaiseService` and lapsed by `incentive-sync.ts`; the Owner and Managers approve,
+ * reject and cancel (a Manager only inside their chain, never their own), the Owner and Accounts
+ * pay by hand and reverse a hand payment, and the monthly payroll run pays the rest on the
+ * payslip (`incentive-payroll.ts`). Every status change is a guarded update on the old status plus
+ * one `incentive_events` row in one transaction, so a race is a 409.
+ */
+@Injectable()
+export class IncentivesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly raiser: IncentiveRaiseService,
+  ) {}
+
+  /**
+   * Incentives in the caller's scope, latest due day first, with what is pending, approved and paid
+   * over every match. An approver's read first raises whatever has matured since (idempotent).
+   */
+  async list(
+    caller: Caller,
+    query: ListIncentivesQuery,
+    now: Date = new Date(),
+  ): Promise<IncentivePage> {
+    if (canApproveIncentives(caller.role)) await this.raiser.raise(now);
+    const filters: Prisma.IncentiveWhereInput[] = [incentiveScope(caller)];
+    if (query.month) filters.push({ month: toDbDate(`${query.month}-01`) });
+    if (query.status) filters.push({ status: query.status });
+    if (query.recipientId) filters.push({ recipientId: query.recipientId });
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        OR: [
+          { recipient: { name: contains } },
+          { ruleName: contains },
+          { joining: { submission: { candidate: { name: contains } } } },
+        ],
+      });
+    }
+    const where: Prisma.IncentiveWhereInput = { AND: filters };
+    const [rows, total, groups] = await this.prisma.$transaction(
+      async (tx) =>
+        Promise.all([
+          tx.incentive.findMany({
+            where,
+            select: incentiveSelect(caller),
+            orderBy: [{ dueOn: 'desc' }, { id: 'asc' }],
+            ...pageArgs(query),
+          }),
+          tx.incentive.count({ where }),
+          tx.incentive.groupBy({
+            by: ['status'],
+            where: { AND: [where, { status: { in: [...OPEN_STATUSES] } }] },
+            _sum: { amountPaise: true },
+            _count: { _all: true },
+          }),
+        ]),
+      READ_TRANSACTION,
+    );
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totals: totalsOf(groups),
+    };
+  }
+
+  /** Raises what has matured now (the same sweep a list does) and says how much. Owner and Manager. */
+  async refresh(now: Date = new Date()): Promise<IncentiveRefreshResponse> {
+    return this.raiser.raise(now);
+  }
+
+  /** Approves a pending incentive: the recipient is told. 403 for your own, 409 when it is not pending or its candidate left Joined. */
+  async approve(
+    caller: Caller,
+    id: string,
+    now: Date = new Date(),
+  ): Promise<IncentiveResponse> {
+    const found = await this.find(caller, id);
+    this.assertNotOwn(caller, found.recipientId);
+    this.assertStatus(found.status, ['PENDING'], 'approved');
+    await this.prisma.$transaction(async (tx) => {
+      await this.assertStillCounted(tx, found.joiningId);
+      await this.move(tx, id, ['PENDING'], {
+        data: {
+          status: 'APPROVED',
+          approvedById: caller.id,
+          approvedAt: now,
+        },
+        event: { kind: 'APPROVED', to: 'APPROVED', note: null },
+        byId: caller.id,
+      });
+      // The recipient is never the caller (checked above), so this never notifies the approver.
+      await tx.notification.create({
+        data: {
+          userId: found.recipientId,
+          kind: 'INCENTIVE_APPROVED',
+          month: fromDbDate(found.month).slice(0, 7),
+          message: `${caller.name} approved your incentive of ${formatRupees(found.amountPaise)} (${found.ruleName}, ${monthLabel(fromDbDate(found.month).slice(0, 7))}).`,
+        },
+      });
+    });
+    return this.findOne(caller, id);
+  }
+
+  /** Rejects a pending incentive with a reason; it is not raised again. */
+  async reject(
+    caller: Caller,
+    id: string,
+    reason: string,
+  ): Promise<IncentiveResponse> {
+    const found = await this.find(caller, id);
+    this.assertNotOwn(caller, found.recipientId);
+    this.assertStatus(found.status, ['PENDING'], 'rejected');
+    await this.prisma.$transaction((tx) =>
+      this.move(tx, id, ['PENDING'], {
+        data: { status: 'REJECTED', reason },
+        event: { kind: 'REJECTED', to: 'REJECTED', note: reason },
+        byId: caller.id,
+      }),
+    );
+    return this.findOne(caller, id);
+  }
+
+  /** Cancels a pending or approved incentive (an early leaver still at Joined, a slab month that no longer holds). A paid one stays paid. */
+  async cancel(
+    caller: Caller,
+    id: string,
+    reason: string,
+  ): Promise<IncentiveResponse> {
+    const found = await this.find(caller, id);
+    this.assertNotOwn(caller, found.recipientId);
+    this.assertStatus(found.status, ['PENDING', 'APPROVED'], 'cancelled');
+    await this.prisma.$transaction((tx) =>
+      this.move(tx, id, ['PENDING', 'APPROVED'], {
+        data: { status: 'CANCELLED', reason },
+        event: { kind: 'CANCELLED', to: 'CANCELLED', note: reason },
+        byId: caller.id,
+      }),
+    );
+    return this.findOne(caller, id);
+  }
+
+  /**
+   * Pays an approved incentive by hand, outside payroll (D-114): the whole amount, on `paidOn` (not
+   * in the future, not before the day it was approved), with the method and a reference. 409 when it is
+   * not approved or its candidate left Joined.
+   */
+  async pay(
+    caller: Caller,
+    id: string,
+    dto: PayIncentiveDto,
+    now: Date = new Date(),
+  ): Promise<IncentiveResponse> {
+    const today = indiaDay(now);
+    if (dto.paidOn > today) {
+      throw new BadRequestException("The date paid can't be in the future.");
+    }
+    const found = await this.find(caller, id);
+    this.assertStatus(found.status, ['APPROVED'], 'paid');
+    const approvedDay = found.approvedAt ? indiaDay(found.approvedAt) : null;
+    if (approvedDay && dto.paidOn < approvedDay) {
+      throw new BadRequestException(
+        "The date paid can't be before the day it was approved.",
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await this.assertStillCounted(tx, found.joiningId);
+      await this.move(tx, id, ['APPROVED'], {
+        data: {
+          status: 'PAID',
+          paidVia: 'DIRECT',
+          paidOn: toDbDate(dto.paidOn),
+          method: dto.method,
+          reference: dto.reference ?? null,
+          paidById: caller.id,
+        },
+        event: { kind: 'PAID', to: 'PAID', note: null },
+        byId: caller.id,
+      });
+    });
+    return this.findOne(caller, id);
+  }
+
+  /**
+   * Reverses a payment made by hand (a mistake is reversed and recorded again): back to approved,
+   * the payment cleared, the reason on the event. One paid on a payslip is reversed by voiding that
+   * payslip, so it is a 409 here.
+   */
+  async reverse(
+    caller: Caller,
+    id: string,
+    reason: string,
+  ): Promise<IncentiveResponse> {
+    const found = await this.find(caller, id);
+    this.assertStatus(found.status, ['PAID'], 'reversed');
+    if (found.paidVia === 'PAYSLIP') {
+      throw new ConflictException(
+        'This incentive was paid on a payslip. Void that payslip to take it back.',
+      );
+    }
+    await this.prisma.$transaction((tx) =>
+      this.move(tx, id, ['PAID'], {
+        data: {
+          status: 'APPROVED',
+          paidVia: null,
+          paidOn: null,
+          method: null,
+          reference: null,
+          paidById: null,
+        },
+        event: { kind: 'REVERSED', to: 'APPROVED', note: reason },
+        byId: caller.id,
+      }),
+    );
+    return this.findOne(caller, id);
+  }
+
+  /** What a write needs to know about an incentive in the caller's scope, or 404. */
+  private async find(caller: Caller, id: string) {
+    const row = await this.prisma.incentive.findFirst({
+      where: { AND: [{ id }, incentiveScope(caller)] },
+      select: {
+        status: true,
+        recipientId: true,
+        joiningId: true,
+        month: true,
+        ruleName: true,
+        amountPaise: true,
+        approvedAt: true,
+        paidVia: true,
+      },
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return row;
+  }
+
+  /** The re-read after a write. */
+  private async findOne(
+    caller: Caller,
+    id: string,
+  ): Promise<IncentiveResponse> {
+    const row = await this.prisma.incentive.findFirst({
+      where: { AND: [{ id }, incentiveScope(caller)] },
+      select: incentiveSelect(caller),
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return toResponse(row);
+  }
+
+  private assertNotOwn(caller: Caller, recipientId: string): void {
+    if (recipientId === caller.id) {
+      throw new ForbiddenException("You can't decide on your own incentive.");
+    }
+  }
+
+  private assertStatus(
+    status: IncentiveStatus,
+    allowed: readonly IncentiveStatus[],
+    verb: string,
+  ): void {
+    if (allowed.includes(status)) return;
+    throw new ConflictException(
+      `This incentive is ${status.toLowerCase()}, so it can't be ${verb}.`,
+    );
+  }
+
+  /** A per-joining incentive needs its candidate still at Joined (`JOINED_JOINING`); a slab month has no joining. */
+  private async assertStillCounted(
+    tx: Prisma.TransactionClient,
+    joiningId: string | null,
+  ): Promise<void> {
+    if (joiningId === null) return;
+    const counted = await tx.joining.count({
+      where: { AND: [{ id: joiningId }, JOINED_JOINING] },
+    });
+    if (counted === 0) {
+      throw new ConflictException(
+        "This candidate is no longer at Joined, so this incentive can't go ahead. Cancel it.",
+      );
+    }
+  }
+
+  /** The one write of a status change: guarded on the old status, then its event; a lost race is a 409. */
+  private async move(
+    tx: Prisma.TransactionClient,
+    id: string,
+    from: readonly IncentiveStatus[],
+    change: {
+      data: Prisma.IncentiveUncheckedUpdateManyInput;
+      event: {
+        kind: 'APPROVED' | 'REJECTED' | 'PAID' | 'REVERSED' | 'CANCELLED';
+        to: IncentiveStatus;
+        note: string | null;
+      };
+      byId: string;
+    },
+  ): Promise<void> {
+    const current = await tx.incentive.findFirst({
+      where: { id, status: { in: [...from] } },
+      select: { status: true },
+    });
+    const { count } = await tx.incentive.updateMany({
+      where: { id, status: { in: [...from] } },
+      data: change.data,
+    });
+    if (count === 0 || !current) throw new ConflictException(INCENTIVE_CHANGED);
+    await tx.incentiveEvent.create({
+      data: {
+        incentiveId: id,
+        kind: change.event.kind,
+        fromStatus: current.status,
+        toStatus: change.event.to,
+        note: change.event.note,
+        byId: change.byId,
+      },
+      select: { id: true },
+    });
+  }
+}
+
+function totalsOf(
+  groups: {
+    status: IncentiveStatus;
+    _sum: { amountPaise: number | null };
+    _count: { _all: number };
+  }[],
+): IncentiveTotals {
+  const totals: IncentiveTotals = {
+    pendingCount: 0,
+    pendingPaise: 0,
+    approvedCount: 0,
+    approvedPaise: 0,
+    paidCount: 0,
+    paidPaise: 0,
+  };
+  for (const group of groups) {
+    const paise = group._sum.amountPaise ?? 0;
+    const count = group._count._all;
+    if (group.status === 'PENDING') {
+      totals.pendingCount = count;
+      totals.pendingPaise = paise;
+    } else if (group.status === 'APPROVED') {
+      totals.approvedCount = count;
+      totals.approvedPaise = paise;
+    } else if (group.status === 'PAID') {
+      totals.paidCount = count;
+      totals.paidPaise = paise;
+    }
+  }
+  return totals;
+}

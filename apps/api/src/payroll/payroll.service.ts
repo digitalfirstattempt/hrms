@@ -19,7 +19,9 @@ import {
   addDays,
   fromDbDate,
   indiaDay,
+  indiaDayStart,
   monthEndOf,
+  nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
 import { ownPayslipScope, payslipScope } from '../common/data-scope.js';
@@ -33,6 +35,14 @@ import {
   financialYearOf,
 } from './deductions.js';
 import { computeEarnings } from './earnings.js';
+import {
+  INCENTIVE_LINE_NAME,
+  INCENTIVE_LINE_SORT_ORDER,
+  payableIncentives,
+  payIncentivesOnPayslip,
+  releaseIncentivesOfPayslip,
+  type PayableIncentives,
+} from '../incentives/incentive-payroll.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { weekdayOf } from '../leave-policy/working-days.js';
 import {
@@ -623,6 +633,16 @@ export class PayrollService {
     const rules = await this.leavePolicy.rules(period.first, period.last);
     const workingDays = workingDaysIn(period.first, period.last, rules);
 
+    // Approved incentives each monthly-paid person is owed go on the payslip as one earning line (T-783, D-114).
+    // A weekly payslip is gross only (D-093), so those people are paid their incentives by hand.
+    const incentivesByPerson: Map<string, PayableIncentives> = weekStart
+      ? new Map()
+      : await payableIncentives(
+          this.prisma,
+          people.map((p) => p.id),
+          indiaDayStart(nextMonthStartOf(period.first)),
+        );
+
     const paidThisYear = await this.paidThisYear(
       this.prisma,
       components,
@@ -664,6 +684,8 @@ export class PayrollService {
         typeof computeEarnings<(typeof earningComponents)[number]>
       >['lines']
     >();
+    /** Per person, the approved incentives the payslip about to be written pays. */
+    const incentivesToPay = new Map<string, PayableIncentives>();
     /** Per person, the employer contribution lines of the payslip about to be written. */
     const employerByPerson = new Map<
       string,
@@ -689,6 +711,8 @@ export class PayrollService {
         monthGrossPaise,
         share,
       );
+      const incentive = incentivesByPerson.get(person.id);
+      const incentivePaise = incentive?.totalPaise ?? 0;
       const unpaidLeaveHalfDays = unpaidHalfDaysIn(
         unpaidLeaves.get(person.id) ?? [],
         period.first,
@@ -704,7 +728,7 @@ export class PayrollService {
         componentsFor(components, person, overridesByPerson.get(person.id)),
         monthGrossPaise,
         paidThisYear.get(person.id),
-        earnings.totalPaise - unpaidLeavePaise,
+        earnings.totalPaise + incentivePaise - unpaidLeavePaise,
         share,
       );
       if (deductions.exceedsPay) {
@@ -721,7 +745,7 @@ export class PayrollService {
         month: monthDate,
         ...(weekStart && { weekStart: toDbDate(weekStart) }),
         grossPaise: person.salaryPaise,
-        earningsPaise: earnings.totalPaise,
+        earningsPaise: earnings.totalPaise + incentivePaise,
         unpaidLeaveHalfDays,
         unpaidLeavePaise,
         deductionsPaise: deductions.totalPaise,
@@ -730,6 +754,7 @@ export class PayrollService {
       });
       linesByPerson.set(person.id, deductions.lines);
       earningsByPerson.set(person.id, earnings.lines);
+      if (incentive) incentivesToPay.set(person.id, incentive);
       employerByPerson.set(person.id, employer.lines);
       const open = person.payslips.find(
         (slip) => slip.voided !== null && slip.voided.replacementId === null,
@@ -792,8 +817,31 @@ export class PayrollService {
           }),
         ),
       );
-      if (earningLines.length > 0)
-        await tx.payslipEarning.createMany({ data: earningLines });
+      const incentiveLines = rows.flatMap((row) => {
+        const incentive = incentivesToPay.get(row.userId);
+        if (!incentive) return [];
+        return [
+          {
+            payslipId: row.id,
+            componentId: null,
+            name: INCENTIVE_LINE_NAME,
+            kind: 'FLAT_PAISE' as const,
+            value: incentive.totalPaise,
+            capPaise: null,
+            amountPaise: incentive.totalPaise,
+            sortOrder: INCENTIVE_LINE_SORT_ORDER,
+          },
+        ];
+      });
+      if (earningLines.length + incentiveLines.length > 0)
+        await tx.payslipEarning.createMany({
+          data: [...earningLines, ...incentiveLines],
+        });
+      for (const row of rows) {
+        const incentive = incentivesToPay.get(row.userId);
+        if (incentive)
+          await payIncentivesOnPayslip(tx, row.id, incentive.ids, caller.id);
+      }
       const employerLines = rows.flatMap((row) =>
         (employerByPerson.get(row.userId) ?? []).map(
           ({ component, amountPaise }) => ({
@@ -930,6 +978,8 @@ export class PayrollService {
         data: { payslipId: id, reason, voidedById: caller.id, createdAt: now },
         select: { id: true },
       });
+      // The incentives it paid are owed again, for the replacement payslip (T-783, D-114).
+      await releaseIncentivesOfPayslip(tx, id, caller.id);
     });
     // Read back outside the transaction, like `withReplaces`.
     const audit = await this.prisma.payslipVoid.findUniqueOrThrow({

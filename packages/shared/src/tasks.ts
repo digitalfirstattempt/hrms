@@ -18,7 +18,7 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 };
 
 /** Why someone got an in-app notification (T-403, D-019). The API's Prisma enum `NotificationKind` uses this list. */
-export const NOTIFICATION_KINDS = ["TASK_ASSIGNED", "FOLLOW_UP_ASSIGNED", "MEETING_INVITED", "MEETING_RESCHEDULED", "MEETING_CANCELLED", "LEAVE_ASKED", "LEAVE_DECIDED", "LEAVE_CANCELLED", "REWARD_GIVEN", "INTERVIEW_REMINDER"] as const;
+export const NOTIFICATION_KINDS = ["TASK_ASSIGNED", "FOLLOW_UP_ASSIGNED", "MEETING_INVITED", "MEETING_RESCHEDULED", "MEETING_CANCELLED", "LEAVE_ASKED", "LEAVE_DECIDED", "LEAVE_CANCELLED", "REWARD_GIVEN", "INTERVIEW_REMINDER", "INCENTIVE_APPROVED"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
@@ -32,4 +32,5 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   LEAVE_CANCELLED: "Leave cancelled",
   REWARD_GIVEN: "Reward",
   INTERVIEW_REMINDER: "Interview reminder",
+  INCENTIVE_APPROVED: "Incentive approved",
 };
