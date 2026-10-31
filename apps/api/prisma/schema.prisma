@@ -928,7 +928,7 @@ model AnnouncementPollVote {
   @@map("announcement_poll_votes")
 }
 
-/// A company policy (T-775, D-102): text only. `version` starts at 1 and each revision adds 1;
+/// A company policy (T-775, D-107): text only. `version` starts at 1 and each revision adds 1;
 /// every staff member acknowledges per version, so a revision asks everyone again.
 model Policy {
   id          String    @id @default(uuid())
@@ -949,7 +949,7 @@ model Policy {
   @@map("policies")
 }
 
-/// One person's "I have read" for one version of a policy (T-775, D-102). `createdAt` is when. Unique
+/// One person's "I have read" for one version of a policy (T-775, D-107). `createdAt` is when. Unique
 /// per policy, user and version, so a second tick, even a concurrent one, adds nothing.
 model PolicyAcknowledgement {
   id        String   @id @default(uuid())
@@ -967,7 +967,7 @@ model PolicyAcknowledgement {
   @@map("policy_acknowledgements")
 }
 
-/// The log of a policy's versions (T-775, D-102): one row when it is published (`fromVersion` null)
+/// The log of a policy's versions (T-775, D-107): one row when it is published (`fromVersion` null)
 /// and one per revision, with the text of the version it created. Nothing updates or deletes them.
 model PolicyChange {
   id          String   @id @default(uuid())

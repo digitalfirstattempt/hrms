@@ -35,7 +35,7 @@ import { RevisePolicyDto } from './dto/revise-policy.dto.js';
 import { PoliciesService } from './policies.service.js';
 
 /**
- * Company policies (T-775, D-102). Every signed-in role reads them and acknowledges the current
+ * Company policies (T-775, D-107). Every signed-in role reads them and acknowledges the current
  * version (no `@Roles`, like the `policies` NavItem). The Owner and Managers publish, revise and
  * archive, and see who has not acknowledged yet.
  */
