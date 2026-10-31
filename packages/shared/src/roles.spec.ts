@@ -8,6 +8,7 @@ import {
   isOwner,
   isRecruiter,
   isRole,
+  isTeamLead,
   MANAGEMENT_ROLES,
   MANAGER_ASSIGNABLE_ROLES,
   OWNER_ROLE,
@@ -78,6 +79,7 @@ describe("role predicates", () => {
     expect(who(isOwner)).toEqual(["BOSS"]);
     expect(who(isRecruiter)).toEqual(["RECRUITER"]);
     expect(who(isManager)).toEqual(["MANAGER"]);
+    expect(who(isTeamLead)).toEqual(["TL"]);
     expect(who(isAccounts)).toEqual(["ACCOUNTS"]);
     expect(OWNER_ROLE).toBe("BOSS");
   });

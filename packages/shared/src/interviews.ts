@@ -23,3 +23,6 @@ export const INTERVIEW_OUTCOME_LABEL: Record<InterviewOutcome, string> = {
   NO_SHOW: "No show",
   SELECTED: "Selected",
 };
+
+/** Minutes before a scheduled interview that its recruiter and Team Lead get the in-app reminder (T-770, D-102). */
+export const INTERVIEW_REMINDER_LEAD_MINUTES = 30;

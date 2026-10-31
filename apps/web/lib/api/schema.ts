@@ -4115,7 +4115,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER";
             message: string;
             /** Format: uuid */
             taskId: string | null;
@@ -9304,6 +9304,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 unread?: boolean;
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER";
             };
             header?: never;
             path?: never;

@@ -1,10 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { InterviewRemindersService } from './interview-reminders.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const ME = { id: id(1) };
+const ME = { id: id(1), role: 'RECRUITER' as const };
 const NOW = new Date('2026-10-09T04:30:00Z');
 
 const row = (readAt: Date | null = null) => ({
@@ -23,6 +24,7 @@ describe('NotificationsService', () => {
     'findMany' | 'count' | 'findFirst' | 'update' | 'updateMany',
     ReturnType<typeof vi.fn>
   >;
+  let raiseFor: ReturnType<typeof vi.fn>;
   let service: NotificationsService;
 
   beforeEach(() => {
@@ -39,7 +41,10 @@ describe('NotificationsService', () => {
       notification,
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
-    service = new NotificationsService(prisma);
+    raiseFor = vi.fn().mockResolvedValue(undefined);
+    service = new NotificationsService(prisma, {
+      raiseFor,
+    } as unknown as InterviewRemindersService);
   });
 
   afterEach(() => {
@@ -97,6 +102,26 @@ describe('NotificationsService', () => {
       );
     });
 
+    it('filters one kind', async () => {
+      await service.list(ME, {
+        page: 1,
+        pageSize: 10,
+        unread: true,
+        kind: 'INTERVIEW_REMINDER',
+      });
+      expect(notification.count).toHaveBeenLastCalledWith({
+        where: { userId: ME.id, kind: 'INTERVIEW_REMINDER', readAt: null },
+      });
+    });
+
+    it('raises the due reminders before it reads (T-770)', async () => {
+      await service.list(ME, { page: 1, pageSize: 10 });
+      expect(raiseFor).toHaveBeenCalledWith(ME);
+      expect(raiseFor.mock.invocationCallOrder[0]).toBeLessThan(
+        notification.findMany.mock.invocationCallOrder[0],
+      );
+    });
+
     it('shows a read time as ISO', async () => {
       notification.findMany.mockResolvedValueOnce([row(NOW)]);
       const page = await service.list(ME, { page: 1, pageSize: 10 });
@@ -110,6 +135,14 @@ describe('NotificationsService', () => {
     expect(notification.count).toHaveBeenCalledWith({
       where: { userId: ME.id, readAt: null },
     });
+  });
+
+  it('raises the due reminders before it counts (T-770)', async () => {
+    await service.unreadCount(ME);
+    expect(raiseFor).toHaveBeenCalledWith(ME);
+    expect(raiseFor.mock.invocationCallOrder[0]).toBeLessThan(
+      notification.count.mock.invocationCallOrder[0],
+    );
   });
 
   describe('markRead', () => {

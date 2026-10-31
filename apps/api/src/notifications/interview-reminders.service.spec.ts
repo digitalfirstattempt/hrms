@@ -1,0 +1,118 @@
+import type { PrismaService } from '../prisma/prisma.service.js';
+import {
+  InterviewRemindersService,
+  dueInterviews,
+  reminderMessage,
+} from './interview-reminders.service.js';
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+// 10:00 India time.
+const NOW = new Date('2026-10-31T04:30:00Z');
+const MINUTE_MS = 60 * 1000;
+
+describe('dueInterviews', () => {
+  it('is a scheduled interview in the next 30 minutes on a live, undropped submission', () => {
+    const where = dueInterviews({ id: id(1), role: 'RECRUITER' }, NOW);
+    expect(where).toMatchObject({
+      status: 'SCHEDULED',
+      scheduledAt: {
+        gt: NOW,
+        lte: new Date(NOW.getTime() + 30 * MINUTE_MS),
+      },
+    });
+    expect(JSON.stringify(where.submission)).toContain(
+      '"stage":{"not":"DROPPED"}',
+    );
+    expect(JSON.stringify(where.submission)).toContain('"archivedAt":null');
+  });
+
+  it('names the submission owner only for a recruiter', () => {
+    const where = dueInterviews({ id: id(1), role: 'RECRUITER' }, NOW);
+    expect(where.submission).toEqual({
+      AND: [
+        expect.anything(),
+        { stage: { not: 'DROPPED' } },
+        { OR: [{ ownerId: id(1) }] },
+      ],
+    });
+  });
+
+  it("adds the team's submissions for a Team Lead, and not for a Manager", () => {
+    const tl = dueInterviews({ id: id(2), role: 'TL' }, NOW);
+    expect(JSON.stringify(tl.submission)).toContain(
+      JSON.stringify({ owner: { reportsToId: id(2), archivedAt: null } }),
+    );
+    const manager = dueInterviews({ id: id(3), role: 'MANAGER' }, NOW);
+    expect(JSON.stringify(manager.submission)).not.toContain('reportsToId');
+  });
+});
+
+describe('reminderMessage', () => {
+  it('writes the start time in India time', () => {
+    expect(
+      reminderMessage(NOW, 'Deepa', 'Telecaller', 'Deepa Textiles', 2),
+    ).toBe(
+      'Interview at 10:00 am: Deepa for Telecaller (Deepa Textiles), round 2.',
+    );
+  });
+});
+
+describe('InterviewRemindersService.raiseFor', () => {
+  const interview = {
+    id: id(10),
+    round: 1,
+    scheduledAt: new Date(NOW.getTime() + 20 * MINUTE_MS),
+    submission: {
+      candidate: { name: 'Deepa' },
+      requirement: { title: 'Telecaller', client: { name: 'Deepa Textiles' } },
+    },
+  };
+  let findMany: ReturnType<typeof vi.fn>;
+  let createMany: ReturnType<typeof vi.fn>;
+  let service: InterviewRemindersService;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    findMany = vi.fn().mockResolvedValue([interview]);
+    createMany = vi.fn().mockResolvedValue({ count: 1 });
+    service = new InterviewRemindersService({
+      interview: { findMany },
+      notification: { createMany },
+    } as unknown as PrismaService);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('writes one reminder per due interview and skips ones already written', async () => {
+    await service.raiseFor({ id: id(1), role: 'RECRUITER' });
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: id(1),
+          kind: 'INTERVIEW_REMINDER',
+          interviewId: id(10),
+          message:
+            'Interview at 10:20 am: Deepa for Telecaller (Deepa Textiles), round 1.',
+        },
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it('writes nothing when no interview is due', async () => {
+    findMany.mockResolvedValueOnce([]);
+    await service.raiseFor({ id: id(1), role: 'RECRUITER' });
+    expect(createMany).not.toHaveBeenCalled();
+  });
+
+  it('reads a bounded page', async () => {
+    await service.raiseFor({ id: id(1), role: 'RECRUITER' });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 50 }),
+    );
+  });
+});

@@ -4920,6 +4920,26 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TASK_ASSIGNED",
+                "FOLLOW_UP_ASSIGNED",
+                "MEETING_INVITED",
+                "MEETING_RESCHEDULED",
+                "MEETING_CANCELLED",
+                "LEAVE_ASKED",
+                "LEAVE_DECIDED",
+                "LEAVE_CANCELLED",
+                "REWARD_GIVEN",
+                "INTERVIEW_REMINDER"
+              ]
+            }
           }
         ],
         "responses": {
@@ -15164,7 +15184,8 @@
               "LEAVE_ASKED",
               "LEAVE_DECIDED",
               "LEAVE_CANCELLED",
-              "REWARD_GIVEN"
+              "REWARD_GIVEN",
+              "INTERVIEW_REMINDER"
             ]
           },
           "message": {

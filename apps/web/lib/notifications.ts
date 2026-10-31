@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import { notificationHref } from "@/lib/notification-href";
+import { pickUnannounced, readAnnounced, writeAnnounced } from "@/lib/reminder-toasts";
 
 export type AppNotification = components["schemas"]["NotificationResponse"];
 
@@ -30,6 +35,40 @@ export function useLatestNotifications(enabled: boolean) {
     queryFn: () => unwrap(api.GET("/notifications", { params: { query: { pageSize: BELL_PAGE_SIZE } } })),
     enabled,
   });
+}
+
+/**
+ * A toast for each unread interview reminder that has not been shown in this tab (T-770, D-102). The bell's unread count
+ * is what the API raises the reminder on, so a change of the count fetches the unread reminders; the ids shown are kept
+ * in `sessionStorage`, so a reload does not toast them again.
+ */
+export function useInterviewReminderToasts(unreadCount: number) {
+  const router = useRouter();
+  const { data } = useQuery({
+    queryKey: [NOTIFICATIONS, "reminders", unreadCount],
+    queryFn: () =>
+      unwrap(
+        api.GET("/notifications", {
+          params: { query: { unread: true, kind: "INTERVIEW_REMINDER", pageSize: BELL_PAGE_SIZE } },
+        }),
+      ),
+    enabled: unreadCount > 0,
+  });
+
+  useEffect(() => {
+    if (!data) return;
+    const announced = readAnnounced(sessionStorage);
+    const fresh = pickUnannounced(data.items, announced);
+    if (fresh.length === 0) return;
+    writeAnnounced(sessionStorage, [...announced, ...fresh.map((n) => n.id)]);
+    for (const notification of fresh) {
+      toast(notification.message, {
+        id: notification.id,
+        duration: 15_000,
+        action: { label: "Open", onClick: () => router.push(notificationHref(notification)) },
+      });
+    }
+  }, [data, router]);
 }
 
 export function useMarkNotificationRead() {
