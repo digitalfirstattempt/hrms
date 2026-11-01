@@ -256,7 +256,7 @@ export class JoiningsService {
   }
 
   /**
-   * Overrides the billing days of one placement (T-806, D-TBD): the Owner and Accounts, through the
+   * Overrides the billing days of one placement (T-806, D-140): the Owner and Accounts, through the
    * finance view of joinings (`billableJoiningScope`), because `joiningScope` gives Accounts none.
    * 404 outside it, 400 for the same days or a client billed per selection (its days are the
    * client's, D-052), 409 once the placement is on a live invoice or someone changed it first. The

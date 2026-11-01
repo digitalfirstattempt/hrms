@@ -16,7 +16,7 @@ import {
   SAME_BILLING_DAYS,
 } from './joinings.service.js';
 
-// T-806 (D-TBD): the per-placement billing days override.
+// T-806 (D-140): the per-placement billing days override.
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const JOINING = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const caller = (role: Role = 'ACCOUNTS') => ({ id: ME, role });
