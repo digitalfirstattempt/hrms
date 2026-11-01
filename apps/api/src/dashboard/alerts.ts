@@ -17,6 +17,7 @@ import { addDays, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { billableTotal } from '../invoices/billable-page.js';
+import { billingDueTotal } from '../invoices/billing-due-page.js';
 import type {
   DashboardAlert,
   DashboardAlertItem,
@@ -39,6 +40,9 @@ const COUNTS: Record<
 > = {
   // The billable list behind `/invoices?new=1`, which the Raise invoice sheet reads.
   INVOICES_TO_RAISE: (db, user, ctx) => billableTotal(db, user, ctx),
+
+  // `GET /invoices/billing-due?status=DUE`: placements whose maturity day is today or past (T-802).
+  BILLING_DUE: (db, user, ctx) => billingDueTotal(db, user, ctx),
 
   // `GET /feedback?status=PENDING`.
   FEEDBACK_TO_REVIEW: (db, user) =>

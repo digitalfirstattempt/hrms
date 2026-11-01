@@ -5532,7 +5532,7 @@ export interface components {
         };
         DashboardAlert: {
             /** @enum {string} */
-            kind: "INVOICES_TO_RAISE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN";
+            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN";
             label: string;
             count: number;
             href: string;

@@ -1015,15 +1015,60 @@ describe('Dashboard (e2e, T-601)', () => {
           expect(alertOf(body, 'VENDOR_PAYOUTS_DUE')?.count).toBe(
             await listed(cookie, '/vendor-payouts?status=DUE&pageSize=1'),
           );
+          expect(alertOf(body, 'BILLING_DUE')?.count).toBe(
+            await listed(cookie, '/invoices/billing-due?status=DUE&pageSize=1'),
+          );
         });
       }
       // A Manager and a TL get neither kind.
       expect(alertOf(await dashboard(fx.manager), 'INVOICES_TO_RAISE')).toBe(
         undefined,
       );
+      expect(alertOf(await dashboard(fx.manager), 'BILLING_DUE')).toBe(
+        undefined,
+      );
       expect(alertOf(await dashboard(fx.tl), 'VENDOR_PAYOUTS_DUE')).toBe(
         undefined,
       );
+    },
+    WAIT_FOR_QUIET,
+  );
+
+  it(
+    'alerts (T-802): placements due for billing count only matured, un-invoiced joinings and equal the due list',
+    async () => {
+      const cookie = ownerCookie;
+      const due = async (user: TestUser) =>
+        alertOf(await dashboard(user), 'BILLING_DUE')?.count ?? 0;
+      const before = await due(fx.boss);
+      const place = async (joiningDate: string, billingDays: number) => {
+        const sub = await submit(fx.recruiter, requirementIds[0], 'JOINED');
+        return prisma.joining.create({
+          data: {
+            submissionId: sub.id,
+            joiningDate: toDbDate(joiningDate),
+            billingDays,
+            createdById: fx.manager.id,
+          },
+          select: { id: true },
+        });
+      };
+      // Matured long ago, matures today (30 days after a joining 30 days ago), and not yet.
+      await place(addDays(periods.today, -10), 0);
+      await place(addDays(periods.today, -30), 30);
+      await place(addDays(periods.today, -30), 31);
+      await place(addDays(periods.today, 5), 0);
+
+      await settled(async () => {
+        const body = await dashboard(fx.boss);
+        expect(alertOf(body, 'BILLING_DUE')?.count).toBe(before + 2);
+        expect(alertOf(body, 'BILLING_DUE')?.count).toBe(
+          await listed(cookie, '/invoices/billing-due?status=DUE&pageSize=1'),
+        );
+        expect(await due(fx.accounts)).toBe(before + 2);
+      });
+      // A Manager and the TL get no billing alert, though the Manager may open the list.
+      expect(alertOf(await dashboard(fx.tl), 'BILLING_DUE')).toBe(undefined);
     },
     WAIT_FOR_QUIET,
   );

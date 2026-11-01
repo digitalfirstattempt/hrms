@@ -19,6 +19,7 @@ import { VENDOR_PAYOUT_WRITE_ROLES } from "./vendors.js";
  */
 export const ALERT_KINDS = [
   "INVOICES_TO_RAISE",
+  "BILLING_DUE",
   "FEEDBACK_TO_REVIEW",
   "JOININGS_TOMORROW",
   "INTERVIEWS_TO_UPDATE",
@@ -49,6 +50,7 @@ export interface AlertInfo {
 
 export const ALERTS: Record<AlertKind, AlertInfo> = {
   INVOICES_TO_RAISE: { label: "Invoices to raise", slug: "invoices", href: "/invoices?new=1", roles: INVOICE_WRITE_ROLES },
+  BILLING_DUE: { label: "Placements due for billing", slug: "invoices", href: "/invoices/billing-due?status=DUE", roles: INVOICE_WRITE_ROLES },
   FEEDBACK_TO_REVIEW: { label: "Daily feedback to review", slug: "feedback", href: "/feedback?status=PENDING", roles: SCHEDULING_ROLES },
   JOININGS_TOMORROW: { label: "Joinings tomorrow", slug: "joinings", href: "/joinings?view=tomorrow", roles: JOINING_WRITE_ROLES },
   INTERVIEWS_TO_UPDATE: { label: "Interviews to update", slug: "interviews", href: "/interviews?when=PAST&outcome=SCHEDULED", roles: RECRUITING_ROLES },

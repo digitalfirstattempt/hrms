@@ -73,3 +73,15 @@ export async function billingDuePage(
     LIMIT ${query.take} OFFSET ${query.skip}`;
   return { ids: rows.map((row) => row.id), total, counts };
 }
+
+/** How many placements are due, for the dashboard alert (T-779): the `DUE` count of `billingDuePage`. */
+export async function billingDueTotal(
+  db: Prisma.TransactionClient,
+  caller: Caller,
+  query: Pick<BillingDuePageQuery, 'today'>,
+): Promise<number> {
+  const items = dueItems(caller, { ...query, skip: 0, take: 0 });
+  const [row] = await db.$queryRaw<{ total: number }[]>`
+    SELECT COUNT(*)::int AS "total" FROM (${items}) i WHERE i."status" = 'DUE'`;
+  return row?.total ?? 0;
+}
