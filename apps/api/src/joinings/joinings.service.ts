@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import { JOINING_DOCUMENT_TYPES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { joiningScope, submissionScope } from '../common/data-scope.js';
+import {
+  billableJoiningScope,
+  joiningScope,
+  submissionScope,
+} from '../common/data-scope.js';
 import {
   addDays,
   fromDbDate,
@@ -27,11 +31,13 @@ import { maturesOn } from '../invoices/maturity.js';
 import { moveDuePayout } from '../vendor-payouts/payout-sync.js';
 import type { CreateJoiningDto } from './dto/create-joining.dto.js';
 import type {
+  JoiningBillingDaysResponse,
   JoiningChangePage,
   JoiningPage,
   JoiningResponse,
 } from './dto/joining.response.js';
 import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
+import type { SetBillingDaysDto } from './dto/set-billing-days.dto.js';
 import type { UpdateJoiningDto } from './dto/update-joining.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
@@ -44,6 +50,14 @@ export const ALREADY_SCHEDULED =
 export const SAME_DATE = 'This is already the joining date.';
 export const CHANGED_MEANWHILE =
   'Someone else just changed this joining date. Refresh to see it.';
+
+export const SAME_BILLING_DAYS = 'These are already the billing days.';
+export const BILLING_DAYS_ON_CLIENT =
+  'This client is billed per selection. Its billing days are set on the client.';
+export const CHANGED_MEANWHILE_BILLING =
+  'Someone else just changed these billing days, or the placement was invoiced. Refresh to see it.';
+export const ALREADY_BILLED =
+  'This placement is already on an invoice. Void the invoice to change its billing days.';
 
 const PERSON = { select: { id: true, name: true } } as const;
 
@@ -239,6 +253,75 @@ export class JoiningsService {
       });
     });
     return this.findOne(caller, id);
+  }
+
+  /**
+   * Overrides the billing days of one placement (T-806, D-TBD): the Owner and Accounts, through the
+   * finance view of joinings (`billableJoiningScope`), because `joiningScope` gives Accounts none.
+   * 404 outside it, 400 for the same days or a client billed per selection (its days are the
+   * client's, D-052), 409 once the placement is on a live invoice or someone changed it first. The
+   * maturity date follows with no second write. Who, when, from and to go to
+   * `joining_billing_changes` in the same transaction.
+   */
+  async setBillingDays(
+    caller: Caller,
+    id: string,
+    dto: SetBillingDaysDto,
+  ): Promise<JoiningBillingDaysResponse> {
+    const current = await this.prisma.joining.findFirst({
+      where: {
+        AND: [
+          { id },
+          billableJoiningScope(caller),
+          { submission: LIVE_SUBMISSION },
+        ],
+      },
+      select: {
+        joiningDate: true,
+        billingDays: true,
+        submission: {
+          select: {
+            requirement: { select: { client: { select: { feeModel: true } } } },
+          },
+        },
+        _count: { select: { invoiceLines: { where: { archivedAt: null } } } },
+      },
+    });
+    if (!current) throw new NotFoundException(NOT_FOUND);
+    if (current.submission.requirement.client.feeModel !== 'PER_JOINING') {
+      throw new BadRequestException(BILLING_DAYS_ON_CLIENT);
+    }
+    if (dto.billingDays === current.billingDays) {
+      throw new BadRequestException(SAME_BILLING_DAYS);
+    }
+    if (current._count.invoiceLines > 0) {
+      throw new ConflictException(ALREADY_BILLED);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.joining.updateMany({
+        where: {
+          id,
+          billingDays: current.billingDays,
+          invoiceLines: { none: { archivedAt: null } },
+        },
+        data: { billingDays: dto.billingDays },
+      });
+      if (count === 0) throw new ConflictException(CHANGED_MEANWHILE_BILLING);
+      await tx.joiningBillingChange.create({
+        data: {
+          joiningId: id,
+          fromDays: current.billingDays,
+          toDays: dto.billingDays,
+          changedById: caller.id,
+          note: dto.note ?? null,
+        },
+      });
+    });
+    return {
+      id,
+      billingDays: dto.billingDays,
+      maturesOn: maturesOn(current.joiningDate, dto.billingDays),
+    };
   }
 
   /** The change log of one joining, newest first, paginated. */

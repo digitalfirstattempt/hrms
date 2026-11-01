@@ -1,7 +1,8 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, MATURITY_STATUSES, MATURITY_STATUS_LABEL, ROLE_LABEL, canAccess, findNavItem, type MaturityStatus } from "@fa/shared";
-import { CalendarClock, Lock } from "lucide-react";
+import { useState } from "react";
+import { DEFAULT_PAGE_SIZE, MATURITY_STATUSES, MATURITY_STATUS_LABEL, ROLE_LABEL, canAccess, canWriteInvoices, findNavItem, type MaturityStatus } from "@fa/shared";
+import { CalendarClock, Lock, Pencil } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -9,6 +10,7 @@ import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { StatCard } from "@/components/patterns/stat-card";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -18,6 +20,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { BillingDaysDialog } from "./billing-days-dialog";
 import { useBillingDue, type BillingDue } from "./queries";
 import { InvoicesViewSwitch } from "./view-switch";
 
@@ -34,7 +37,8 @@ function maturityNote(days: number): string {
 /**
  * Billing due (T-802, D-TBD): the placements still to bill, each with the day it matures (joining
  * date + the client's billing days at the time it was scheduled). Same roles and scope as Invoices
- * (the API enforces them). Search, status and page live in the URL.
+ * (the API enforces them). Search, status and page live in the URL. The Owner and Accounts can edit
+ * one placement's billing days (T-806, D-TBD).
  */
 export function BillingDueView() {
   const me = useCurrentUser();
@@ -47,6 +51,9 @@ export function BillingDueView() {
 }
 
 function BillingDueList() {
+  const me = useCurrentUser();
+  const canEdit = canWriteInvoices(me.role);
+  const [editing, setEditing] = useState<BillingDue | null>(null);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = MATURITY_STATUSES.find((s) => s === searchParams.get("status"));
@@ -110,11 +117,12 @@ function BillingDueList() {
                   <TableHead className="text-overline uppercase">Matures</TableHead>
                   <TableHead className="hidden text-overline text-right uppercase sm:table-cell">Fee</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Status</TableHead>
+                  {canEdit && <TableHead className="w-12 text-overline uppercase"><span className="sr-only">Edit billing days</span></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.items.map((row) => (
-                  <DueRow key={row.joiningId} row={row} />
+                  <DueRow key={row.joiningId} row={row} onEdit={canEdit ? setEditing : undefined} />
                 ))}
               </TableBody>
             </Table>
@@ -124,13 +132,14 @@ function BillingDueList() {
           </div>
         )}
       </div>
+      <BillingDaysDialog row={editing} onOpenChange={(open) => !open && setEditing(null)} />
     </>
   );
 }
 
 const TONE: Record<MaturityStatus, "warning" | "info"> = { DUE: "warning", UPCOMING: "info" };
 
-function DueRow({ row }: { row: BillingDue }) {
+function DueRow({ row, onEdit }: { row: BillingDue; onEdit?: (row: BillingDue) => void }) {
   return (
     <TableRow>
       <TableCell className="min-w-48 max-w-80">
@@ -157,6 +166,13 @@ function DueRow({ row }: { row: BillingDue }) {
       <TableCell className="hidden sm:table-cell">
         <StatusBadge tone={TONE[row.status]}>{MATURITY_STATUS_LABEL[row.status]}</StatusBadge>
       </TableCell>
+      {onEdit && (
+        <TableCell>
+          <Button variant="ghost" size="icon" aria-label={`Edit billing days for ${row.candidate.name}`} onClick={() => onEdit(row)}>
+            <Pencil />
+          </Button>
+        </TableCell>
+      )}
     </TableRow>
   );
 }

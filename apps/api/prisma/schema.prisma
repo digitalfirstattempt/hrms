@@ -204,6 +204,7 @@ model User {
   createdJoinings                       Joining[]                             @relation("JoiningCreatedBy")
   interviewChanges                      InterviewChange[]                     @relation("InterviewChangeBy")
   joiningChanges                        JoiningChange[]                       @relation("JoiningChangeBy")
+  joiningBillingChanges                 JoiningBillingChange[]                @relation("JoiningBillingChangeBy")
   offerLetters                          OfferLetter[]                         @relation("OfferLetterCreatedBy")
   joiningDocumentsTicked                JoiningDocument[]                     @relation("JoiningDocumentTickedBy")
   deductionComponentsCreated            DeductionComponent[]                  @relation("DeductionComponentCreatedBy")
@@ -819,8 +820,8 @@ model Candidate {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  owner       User         @relation("CandidateOwner", fields: [ownerId], references: [id])
-  vendor      Vendor?      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  owner       User            @relation("CandidateOwner", fields: [ownerId], references: [id])
+  vendor      Vendor?         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   submissions Submission[]
   /// Follow-ups about this candidate (T-410).
   tasks       Task[]
@@ -971,17 +972,19 @@ model Joining {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  submission    Submission        @relation(fields: [submissionId], references: [id])
-  createdBy     User              @relation("JoiningCreatedBy", fields: [createdById], references: [id])
-  changes       JoiningChange[]
+  submission     Submission             @relation(fields: [submissionId], references: [id])
+  createdBy      User                   @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+  changes        JoiningChange[]
+  /// Who set the billing days of this placement, from what to what (T-806, D-TBD).
+  billingChanges JoiningBillingChange[]
   /// Documents the joiner has handed in or been excused from (T-768, D-121); a type with no row is pending.
-  documents     JoiningDocument[]
+  documents      JoiningDocument[]
   /// Invoice lines that bill this joining; at most one is in force (partial unique index, T-501).
-  invoiceLines  InvoiceLine[]
+  invoiceLines   InvoiceLine[]
   /// The vendor payouts raised on this joining; at most one is live (partial unique index, T-702).
-  vendorPayouts VendorPayout[]
+  vendorPayouts  VendorPayout[]
   /// The incentives raised on this joining by per-joining and percent rules (T-783, D-119).
-  incentives    Incentive[]
+  incentives     Incentive[]
 
   @@index([joiningDate])
   @@index([createdById])
@@ -1041,6 +1044,27 @@ model JoiningChange {
   @@index([joiningId])
   @@index([changedById])
   @@map("joining_changes")
+}
+
+/// One override of a placement's billing days by the Owner or Accounts (T-806, D-TBD): who, when,
+/// from and to. Written in the same transaction as the change. The days a joining is scheduled
+/// with are not logged here (they are the client's days then, see `joinings.billingDays`).
+model JoiningBillingChange {
+  id          String   @id @default(uuid())
+  joiningId   String
+  fromDays    Int
+  toDays      Int
+  changedById String
+  note        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  joining   Joining @relation(fields: [joiningId], references: [id])
+  changedBy User    @relation("JoiningBillingChangeBy", fields: [changedById], references: [id])
+
+  @@index([joiningId])
+  @@index([changedById])
+  @@map("joining_billing_changes")
 }
 
 /// One version of an offer letter for a selected candidate (T-785, D-120). Append-only: an edit adds the
