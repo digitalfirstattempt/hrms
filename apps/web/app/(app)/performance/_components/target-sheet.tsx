@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_MONTHLY_TARGET } from "@fa/shared";
+import { MAX_DAILY_TARGET, MAX_MONTHLY_TARGET } from "@fa/shared";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -43,6 +43,8 @@ function TargetForm({ row, month, onDone }: { row: LeaderboardRow; month: string
         month,
         submissionsTarget: wholeOrZero(data.get("submissionsTarget")),
         joiningsTarget: wholeOrZero(data.get("joiningsTarget")),
+        dailySubmissionsTarget: wholeOrZero(data.get("dailySubmissionsTarget")),
+        dailyJoiningsTarget: wholeOrZero(data.get("dailyJoiningsTarget")),
       },
       {
         onSuccess: () => {
@@ -61,6 +63,12 @@ function TargetForm({ row, month, onDone }: { row: LeaderboardRow; month: string
         </Field>
         <Field id="joiningsTarget" label="Joinings target" hint="Candidates who join this month. Leave 0 for no target.">
           <Input id="joiningsTarget" name="joiningsTarget" type="number" inputMode="numeric" min={0} max={MAX_MONTHLY_TARGET} step={1} defaultValue={row.joiningsTarget} />
+        </Field>
+        <Field id="dailySubmissionsTarget" label="Daily submissions target" hint="Candidates put forward each day of the month. Leave 0 for no daily goal.">
+          <Input id="dailySubmissionsTarget" name="dailySubmissionsTarget" type="number" inputMode="numeric" min={0} max={MAX_DAILY_TARGET} step={1} defaultValue={row.dailySubmissionsTarget} />
+        </Field>
+        <Field id="dailyJoiningsTarget" label="Daily joinings target" hint="Candidates who join each day of the month. Leave 0 for no daily goal.">
+          <Input id="dailyJoiningsTarget" name="dailyJoiningsTarget" type="number" inputMode="numeric" min={0} max={MAX_DAILY_TARGET} step={1} defaultValue={row.dailyJoiningsTarget} />
         </Field>
         <FormErrorNote />
       </div>

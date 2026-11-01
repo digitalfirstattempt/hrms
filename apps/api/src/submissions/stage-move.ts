@@ -42,7 +42,7 @@ export async function moveStage(
 
 /**
  * A pending stage-change request asked from a stage the submission has now left is out of date
- * (T-816, D-TBD): close it in the same transaction as the move, with a status-change row naming who
+ * (T-816, D-154): close it in the same transaction as the move, with a status-change row naming who
  * moved the candidate. An approval has already settled its own request, so it never matches here.
  */
 async function closeStaleRequest(

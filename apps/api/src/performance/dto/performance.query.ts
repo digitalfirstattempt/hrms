@@ -47,6 +47,14 @@ export class LeaderboardQuery extends PaginationQuery {
   sort?: (typeof LEADERBOARD_SORTS)[number];
 }
 
+/** `GET /performance/teams`: one month, paged. `q` matches the Team Lead's name. */
+export class TeamsQuery extends PaginationQuery {
+  @ApiPropertyOptional({ type: String, example: '2026-11' })
+  @IsOptional()
+  @Matches(MONTH_PATTERN, { message: MONTH_MESSAGE })
+  month?: string;
+}
+
 /** `GET /performance/rewards`: `q` matches the title or the recipient's name. */
 export class ListRewardsQuery extends PaginationQuery {
   @ApiPropertyOptional({

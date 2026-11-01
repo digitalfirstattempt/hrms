@@ -3499,8 +3499,7 @@
                 "PENDING",
                 "APPROVED",
                 "REJECTED",
-                "CANCELLED",
-                "OUT_OF_DATE"
+                "CANCELLED"
               ]
             }
           },
@@ -13949,6 +13948,108 @@
         ]
       }
     },
+    "/performance/teams": {
+      "get": {
+        "operationId": "PerformanceController_listTeams",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month is not valid."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
+    "/performance/teams/targets": {
+      "put": {
+        "operationId": "PerformanceController_setTeamTarget",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTeamTargetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamTargetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A number or the month is not valid."
+          },
+          "404": {
+            "description": "Not a team lead in your scope."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
     "/performance/rewards": {
       "get": {
         "operationId": "PerformanceController_listRewards",
@@ -18258,8 +18359,7 @@
               "PENDING",
               "APPROVED",
               "REJECTED",
-              "CANCELLED",
-              "OUT_OF_DATE"
+              "CANCELLED"
             ]
           },
           "requestedBy": {
@@ -29189,6 +29289,18 @@
           "joiningsTarget": {
             "type": "number"
           },
+          "todaySubmissions": {
+            "type": "number"
+          },
+          "todayJoinings": {
+            "type": "number"
+          },
+          "dailySubmissionsTarget": {
+            "type": "number"
+          },
+          "dailyJoiningsTarget": {
+            "type": "number"
+          },
           "activity": {
             "$ref": "#/components/schemas/DailyCountValues"
           }
@@ -29206,6 +29318,10 @@
           "badges",
           "submissionsTarget",
           "joiningsTarget",
+          "todaySubmissions",
+          "todayJoinings",
+          "dailySubmissionsTarget",
+          "dailyJoiningsTarget",
           "activity"
         ]
       },
@@ -29321,6 +29437,18 @@
           "joiningsTarget": {
             "type": "number"
           },
+          "todaySubmissions": {
+            "type": "number"
+          },
+          "todayJoinings": {
+            "type": "number"
+          },
+          "dailySubmissionsTarget": {
+            "type": "number"
+          },
+          "dailyJoiningsTarget": {
+            "type": "number"
+          },
           "rank": {
             "type": "number",
             "minimum": 1
@@ -29341,6 +29469,10 @@
           "points",
           "submissionsTarget",
           "joiningsTarget",
+          "todaySubmissions",
+          "todayJoinings",
+          "dailySubmissionsTarget",
+          "dailyJoiningsTarget",
           "rank",
           "outOf"
         ]
@@ -29528,6 +29660,18 @@
             "minimum": 0,
             "maximum": 10000,
             "example": 4
+          },
+          "dailySubmissionsTarget": {
+            "type": "number",
+            "minimum": 0,
+            "example": 3,
+            "description": "Submissions wanted each day of the month (T-817); 0 = none. Left out, the saved value stays."
+          },
+          "dailyJoiningsTarget": {
+            "type": "number",
+            "minimum": 0,
+            "example": 1,
+            "description": "Joinings wanted each day of the month (T-817); 0 = none. Left out, the saved value stays."
           }
         },
         "required": [
@@ -29554,6 +29698,12 @@
           "joiningsTarget": {
             "type": "number"
           },
+          "dailySubmissionsTarget": {
+            "type": "number"
+          },
+          "dailyJoiningsTarget": {
+            "type": "number"
+          },
           "setBy": {
             "$ref": "#/components/schemas/PerformancePerson"
           },
@@ -29564,6 +29714,134 @@
         },
         "required": [
           "userId",
+          "month",
+          "submissionsTarget",
+          "joiningsTarget",
+          "dailySubmissionsTarget",
+          "dailyJoiningsTarget",
+          "setBy",
+          "updatedAt"
+        ]
+      },
+      "TeamRow": {
+        "type": "object",
+        "properties": {
+          "teamLead": {
+            "$ref": "#/components/schemas/PerformancePerson"
+          },
+          "members": {
+            "type": "number"
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "submissionsTarget": {
+            "type": "number"
+          },
+          "joiningsTarget": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "teamLead",
+          "members",
+          "submissions",
+          "joinings",
+          "submissionsTarget",
+          "joiningsTarget"
+        ]
+      },
+      "TeamPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "month"
+        ]
+      },
+      "SetTeamTargetDto": {
+        "type": "object",
+        "properties": {
+          "teamLeadId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The Team Lead."
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "submissionsTarget": {
+            "type": "number",
+            "minimum": 0,
+            "example": 200
+          },
+          "joiningsTarget": {
+            "type": "number",
+            "minimum": 0,
+            "example": 20
+          }
+        },
+        "required": [
+          "teamLeadId",
+          "month",
+          "submissionsTarget",
+          "joiningsTarget"
+        ]
+      },
+      "TeamTargetResponse": {
+        "type": "object",
+        "properties": {
+          "teamLeadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "submissionsTarget": {
+            "type": "number"
+          },
+          "joiningsTarget": {
+            "type": "number"
+          },
+          "setBy": {
+            "$ref": "#/components/schemas/PerformancePerson"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "teamLeadId",
           "month",
           "submissionsTarget",
           "joiningsTarget",

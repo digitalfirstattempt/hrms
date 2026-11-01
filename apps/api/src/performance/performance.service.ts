@@ -9,6 +9,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope } from '../common/data-scope.js';
 import { monthTotals } from '../daily-counts/daily-counts.js';
 import { indiaDay } from '../common/date-only.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -23,6 +24,7 @@ import type {
   MyPerformanceQuery,
 } from './dto/performance.query.js';
 import {
+  dayScores,
   monthDate,
   monthScores,
   rankByScore,
@@ -132,6 +134,11 @@ export class PerformanceService {
         rows.map((r) => r.id),
         month,
       );
+      const todayOf = await todayProgress(
+        db,
+        rows.map((r) => r.id),
+        now,
+      );
       return {
         items: rows.map((r) => ({
           rank: r.rank,
@@ -146,6 +153,7 @@ export class PerformanceService {
           badges: r.badges,
           submissionsTarget: targetOf.get(r.id)?.submissionsTarget ?? 0,
           joiningsTarget: targetOf.get(r.id)?.joiningsTarget ?? 0,
+          ...todayOf(r.id),
           activity: activityOf.get(r.id) ?? {
             calls: 0,
             lineups: 0,
@@ -217,6 +225,7 @@ export class PerformanceService {
         where: { userId_month: { userId: user.id, month: monthDate(month) } },
         select: { submissionsTarget: true, joiningsTarget: true },
       });
+      const today = (await todayProgress(db, [user.id], now))(user.id);
       return {
         month,
         submissions: self?.submissions ?? 0,
@@ -228,6 +237,7 @@ export class PerformanceService {
         points,
         submissionsTarget: target?.submissionsTarget ?? 0,
         joiningsTarget: target?.joiningsTarget ?? 0,
+        ...today,
         rank: self?.rank ?? 1,
         outOf: ranked.length || 1,
       };
@@ -239,7 +249,9 @@ export class PerformanceService {
    * the caller's `peopleScope` (a TL's own reports, a Manager's chain, any for the Owner), else 404.
    * With the `performance.teamLeadTargets` setting on, the Owner and a Manager may set a team lead's
    * too; a TL never sets targets for a team lead or for themselves.
-   * Setting it again replaces both numbers.
+   * Setting it again replaces both monthly numbers. The daily goals (T-817, D-155) apply to every day of
+   * that month; left out of the body they stay as saved (0 on a new row), and a past month is refused,
+   * so a day already gone is never re-judged.
    */
   async setTarget(
     user: Caller,
@@ -275,14 +287,20 @@ export class PerformanceService {
       joiningsTarget: dto.joiningsTarget,
       setById: user.id,
     };
+    const daily = {
+      dailySubmissionsTarget: dto.dailySubmissionsTarget,
+      dailyJoiningsTarget: dto.dailyJoiningsTarget,
+    };
     const row = await this.prisma.performanceTarget.upsert({
       where: { userId_month: { userId: person.id, month } },
-      create: { userId: person.id, month, ...values },
-      update: values,
+      create: { userId: person.id, month, ...values, ...daily },
+      update: { ...values, ...daily },
       select: {
         userId: true,
         submissionsTarget: true,
         joiningsTarget: true,
+        dailySubmissionsTarget: true,
+        dailyJoiningsTarget: true,
         setBy: { select: { id: true, name: true } },
         updatedAt: true,
       },
@@ -293,6 +311,38 @@ export class PerformanceService {
       updatedAt: row.updatedAt.toISOString(),
     };
   }
+}
+
+type Db = Prisma.TransactionClient;
+
+/**
+ * Today's counted progress and daily goals for each person (T-817), India day. The goal is the one saved
+ * on the month row that today falls in, whatever month the page shows. Returns a lookup (zeros for
+ * anyone unknown).
+ */
+async function todayProgress(db: Db, ids: string[], now: Date) {
+  const today = indiaDay(now);
+  const [scores, targets] = await Promise.all([
+    dayScores(db, ids, today),
+    db.performanceTarget.findMany({
+      where: {
+        userId: { in: ids },
+        month: monthDate(today.slice(0, 7)),
+      },
+      select: {
+        userId: true,
+        dailySubmissionsTarget: true,
+        dailyJoiningsTarget: true,
+      },
+    }),
+  ]);
+  const targetOf = new Map(targets.map((t) => [t.userId, t]));
+  return (id: string) => ({
+    todaySubmissions: scores.get(id)?.submissions ?? 0,
+    todayJoinings: scores.get(id)?.joinings ?? 0,
+    dailySubmissionsTarget: targetOf.get(id)?.dailySubmissionsTarget ?? 0,
+    dailyJoiningsTarget: targetOf.get(id)?.dailyJoiningsTarget ?? 0,
+  });
 }
 
 function extrasOf(extras: Map<string, MonthExtras>, id: string): MonthExtras {

@@ -431,7 +431,7 @@ describe('Stage-change requests (e2e)', () => {
       ).toBe(1);
     });
 
-    it('is 409 and moves nothing when the request is out of date (T-816, D-TBD)', async () => {
+    it('is 409 and moves nothing when the request is out of date (T-816, D-154)', async () => {
       const { recruiter, tl, requirement } = await org();
       const id = await submit(recruiter, requirement.id);
       const asked = await ask(recruiter, id, 'SELECTED');
@@ -452,7 +452,7 @@ describe('Stage-change requests (e2e)', () => {
     });
   });
 
-  // T-816 (D-TBD): any stage change closes the pending request whose fromStage the submission has left.
+  // T-816 (D-154): any stage change closes the pending request whose fromStage the submission has left.
   describe('a move while a request is pending', () => {
     const read = async (user: TestUser, id: string) =>
       (

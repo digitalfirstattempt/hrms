@@ -5,6 +5,7 @@ import type { components, operations } from "@/lib/api/schema";
 
 export type LeaderboardRow = components["schemas"]["LeaderboardRow"];
 export type MyPerformance = components["schemas"]["MyPerformanceResponse"];
+export type TeamRow = components["schemas"]["TeamRow"];
 export type Reward = components["schemas"]["RewardResponse"];
 export type Recipient = components["schemas"]["RewardRecipient"];
 export type LeaderboardParams = NonNullable<operations["PerformanceController_leaderboard"]["parameters"]["query"]>;
@@ -40,6 +41,24 @@ export function useSetTarget() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: components["schemas"]["SetTargetDto"]) => unwrap(api.PUT("/performance/targets", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PERFORMANCE] }),
+  });
+}
+
+/** One month's teams of the team leads the caller may see, with progress (`GET /performance/teams`, T-817). */
+export function useTeams(params: { month: string; q?: string; page: number; pageSize: number }) {
+  return useQuery({
+    queryKey: [PERFORMANCE, "teams", params],
+    queryFn: () => unwrap(api.GET("/performance/teams", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Sets a team's targets for a month (`PUT /performance/teams/targets`, T-817). */
+export function useSetTeamTarget() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: components["schemas"]["SetTeamTargetDto"]) => unwrap(api.PUT("/performance/teams/targets", { body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [PERFORMANCE] }),
   });
 }

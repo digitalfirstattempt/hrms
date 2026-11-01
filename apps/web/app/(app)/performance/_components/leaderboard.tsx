@@ -95,6 +95,7 @@ export function Leaderboard({
                 <TableHead className="text-overline uppercase">Score</TableHead>
                 <TableHead className="text-overline uppercase">Submissions</TableHead>
                 <TableHead className="text-overline uppercase">Joinings</TableHead>
+                <TableHead className="text-overline uppercase">Today</TableHead>
                 {DAILY_COUNT_KINDS.map((kind) => (
                   <TableHead key={kind} className="text-right text-overline uppercase">
                     {DAILY_COUNT_LABEL[kind]}
@@ -132,6 +133,12 @@ export function Leaderboard({
                   <TableCell>
                     <TargetMeter label={`${row.name} joinings`} actual={row.joinings} target={row.joiningsTarget} />
                   </TableCell>
+                  <TableCell>
+                    <div className="grid gap-1">
+                      <TargetMeter label={`${row.name} submissions today`} actual={row.todaySubmissions} target={row.dailySubmissionsTarget} />
+                      <TargetMeter label={`${row.name} joinings today`} actual={row.todayJoinings} target={row.dailyJoiningsTarget} />
+                    </div>
+                  </TableCell>
                   {DAILY_COUNT_KINDS.map((kind) => (
                     <TableCell key={kind} className="tabular text-right">
                       {row.activity[kind]}
@@ -158,7 +165,7 @@ export function Leaderboard({
       )}
       <p className="text-xs text-muted-foreground">
         Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. {data && `Score is ${pointsText(data.points)} (the Owner sets the points). `}Ranked by {sort === "score" ? "score, then joinings, then submissions" : "joinings, then submissions"}; a tie shares a rank. Badges: first joining, 5 joinings in the month and top score of
-        the people listed here. Calls, lineups, interviews and selections are what each person typed in for their days of the month. Months are counted in India time.
+        the people listed here. Calls, lineups, interviews and selections are what each person typed in for their days of the month. Today is the India day: submissions put forward and joinings dated today, against the daily goals set with the targets (the first meter is submissions, the second joinings). Months are counted in India time.
       </p>
       <ActivitySheet person={viewing} month={month} canCorrect={isOwner(me.role)} onOpenChange={(open) => !open && setViewing(null)} />
       <TargetSheet row={editing} month={month} onOpenChange={(open) => !open && setEditing(null)} />

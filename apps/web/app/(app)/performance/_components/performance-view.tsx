@@ -16,8 +16,9 @@ import { MonthSwitch } from "@/components/patterns/month-switch";
 import { MyPerformance } from "./my-performance";
 import { RewardSheet } from "./reward-sheet";
 import { RewardsList } from "./rewards-list";
+import { TeamsList } from "./teams-list";
 
-const TABS = ["leaderboard", "rewards"] as const;
+const TABS = ["leaderboard", "teams", "rewards"] as const;
 
 /** URL state: `month` (this month when absent), `tab`, `page`, `q`, `sort`. An empty value removes the key. */
 function useViewParams() {
@@ -110,6 +111,7 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
           <Tabs value={tab} onValueChange={(value) => setParams({ tab: value === "leaderboard" ? null : value, page: null, q: null, sort: null })}>
             <TabsList>
               <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
+              <TabsTrigger value="teams">Teams</TabsTrigger>
               <TabsTrigger value="rewards">Rewards</TabsTrigger>
             </TabsList>
           </Tabs>
@@ -135,6 +137,8 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
             onSearch={(value) => setParams({ q: value || null, page: null })}
             onPage={(value) => setParams({ page: value > 1 ? String(value) : null })}
           />
+        ) : tab === "teams" ? (
+          <TeamsList month={month} page={page} onPage={(value) => setParams({ page: value > 1 ? String(value) : null })} />
         ) : (
           <RewardsList
             month={month}
