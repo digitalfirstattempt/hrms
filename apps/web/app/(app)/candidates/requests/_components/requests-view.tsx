@@ -29,10 +29,12 @@ import { formatDateTime } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { STICKY_ACTION } from "@/lib/sticky-action";
+import { cn } from "@/lib/utils";
 import { ViewSwitch } from "../../_components/view-switch";
 import { DecisionDialog, type Decision } from "./decision-dialog";
 import { STAGE_REQUEST_TONE } from "./format";
-import { useStageRequests } from "./queries";
+import { useStageRequests, type StageRequest } from "./queries";
 
 const ALL = "all";
 
@@ -130,10 +132,10 @@ function RequestsBody() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
-                  <TableHead className="text-overline uppercase">Move and reason</TableHead>
-                  <TableHead className="text-overline uppercase">Asked by</TableHead>
-                  <TableHead className="text-overline uppercase">Status</TableHead>
-                  <TableHead className="text-overline text-right uppercase">
+                  <TableHead className="hidden text-overline uppercase sm:table-cell">Move and reason</TableHead>
+                  <TableHead className="hidden text-overline uppercase sm:table-cell">Asked by</TableHead>
+                  <TableHead className="hidden text-overline uppercase sm:table-cell">Status</TableHead>
+                  <TableHead className={cn("w-0 text-overline text-right uppercase", STICKY_ACTION)}>
                     <span className="sr-only">Actions</span>
                   </TableHead>
                 </TableRow>
@@ -142,44 +144,31 @@ function RequestsBody() {
                 {data.items.map((request) => {
                   const { candidate, requirement } = request.submission;
                   return (
-                    <TableRow key={request.id}>
-                      <TableCell>
+                    <TableRow key={request.id} className="group">
+                      <TableCell className="whitespace-normal sm:whitespace-nowrap">
                         <span className="block font-medium">{candidate.name}</span>
                         <span className="block text-xs text-muted-foreground">
                           <span className="font-mono">{candidateCode(candidate.code)}</span> · {requirement.title} (
                           <span className="font-mono">{requirementCode(requirement.code)}</span>) · {requirement.client.name}
                         </span>
+                        <div className="mt-2 space-y-1 text-xs sm:hidden">
+                          <RequestMove request={request} />
+                          <RequestAsked request={request} />
+                          <RequestStatus request={request} />
+                        </div>
                       </TableCell>
-                      <TableCell>
-                        <span className="block whitespace-nowrap">
-                          {STAGE_LABEL[request.fromStage]} → {STAGE_LABEL[request.toStage]}
-                        </span>
-                        {request.note && (
-                          <span className="block max-w-48 truncate text-xs text-muted-foreground" title={request.note}>
-                            “{request.note}”
-                          </span>
-                        )}
+                      <TableCell className="hidden sm:table-cell">
+                        <RequestMove request={request} />
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <span className="block">{request.requestedBy.name}</span>
-                        <span className="block text-xs text-muted-foreground">{formatDateTime(request.requestedAt)}</span>
+                      <TableCell className="hidden whitespace-nowrap sm:table-cell">
+                        <RequestAsked request={request} />
                       </TableCell>
-                      <TableCell>
-                        <StatusBadge tone={STAGE_REQUEST_TONE[request.status as StageRequestStatus]}>{STAGE_REQUEST_STATUS_LABEL[request.status]}</StatusBadge>
-                        {request.decidedBy && request.decidedAt && (
-                          <span className="mt-1 block text-xs whitespace-nowrap text-muted-foreground">
-                            {request.decidedBy.name} · {formatDateTime(request.decidedAt)}
-                          </span>
-                        )}
-                        {request.decisionNote && (
-                          <span className="block max-w-40 truncate text-xs text-muted-foreground" title={request.decisionNote}>
-                            “{request.decisionNote}”
-                          </span>
-                        )}
+                      <TableCell className="hidden sm:table-cell">
+                        <RequestStatus request={request} />
                       </TableCell>
-                      <TableCell className="text-right whitespace-nowrap">
+                      <TableCell className={cn("text-right whitespace-nowrap", STICKY_ACTION)}>
                         {request.canDecide && (
-                          <span className="inline-flex gap-2">
+                          <span className="inline-flex flex-col gap-2 sm:flex-row">
                             <Button variant="outline" size="sm" onClick={() => setDeciding({ request, action: "reject" })} aria-label={`Reject request for ${candidate.name}`}>
                               Reject
                             </Button>
@@ -206,6 +195,48 @@ function RequestsBody() {
         )}
       </div>
       <DecisionDialog decision={deciding} onOpenChange={(open) => !open && setDeciding(null)} />
+    </>
+  );
+}
+
+function RequestMove({ request }: { request: StageRequest }) {
+  return (
+    <>
+      <span className="block sm:whitespace-nowrap">
+        {STAGE_LABEL[request.fromStage]} → {STAGE_LABEL[request.toStage]}
+      </span>
+      {request.note && (
+        <span className="block max-w-48 truncate text-xs text-muted-foreground" title={request.note}>
+          “{request.note}”
+        </span>
+      )}
+    </>
+  );
+}
+
+function RequestAsked({ request }: { request: StageRequest }) {
+  return (
+    <>
+      <span className="block">{request.requestedBy.name}</span>
+      <span className="block text-xs text-muted-foreground">{formatDateTime(request.requestedAt)}</span>
+    </>
+  );
+}
+
+function RequestStatus({ request }: { request: StageRequest }) {
+  return (
+    <>
+      <StatusBadge tone={STAGE_REQUEST_TONE[request.status as StageRequestStatus]}>{STAGE_REQUEST_STATUS_LABEL[request.status]}</StatusBadge>
+      {request.decidedBy && request.decidedAt && (
+        <span className="mt-1 block text-xs text-muted-foreground sm:whitespace-nowrap">
+          {request.decidedBy.name} · {formatDateTime(request.decidedAt)}
+        </span>
+      )}
+      {request.decisionNote && (
+        <span className="block max-w-40 truncate text-xs text-muted-foreground" title={request.decisionNote}>
+          “{request.decisionNote}”
+        </span>
+      )}
     </>
   );
 }
