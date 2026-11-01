@@ -5,6 +5,9 @@ import type { Response } from 'express';
 import { AssistantController } from './assistant.controller.js';
 import type { AssistantService } from './assistant.service.js';
 import type { JobDescriptionService } from './job-description.service.js';
+import type { SuggestionsService } from './suggestions.service.js';
+import type { TeamReportService } from './team-report.service.js';
+import type { TeamReportDto } from './dto/team-report.dto.js';
 import { TooManyQuestionsException } from './assistant-throttle.js';
 import type { AskAssistantDto } from './dto/ask-assistant.dto.js';
 import type { DraftJobDescriptionDto } from './dto/draft-job-description.dto.js';
@@ -30,6 +33,12 @@ describe('AssistantController', () => {
       status: vi.fn().mockReturnValue({ enabled: false }),
       draft: vi.fn().mockResolvedValue({ description: 'A draft.' }),
     };
+    const suggestions = {
+      get: vi.fn().mockResolvedValue({ day: '2026-11-01', items: ['Do it.'] }),
+    };
+    const teamReports = {
+      write: vi.fn().mockResolvedValue({ report: 'Steady.' }),
+    };
     const closed: (() => void)[] = [];
     const res = {
       writableFinished: false,
@@ -41,11 +50,15 @@ describe('AssistantController', () => {
     return {
       service,
       jobDescriptions,
+      suggestions,
+      teamReports,
       res,
       close: () => closed.forEach((fn) => fn()),
       controller: new AssistantController(
         service as unknown as AssistantService,
         jobDescriptions as unknown as JobDescriptionService,
+        suggestions as unknown as SuggestionsService,
+        teamReports as unknown as TeamReportService,
       ),
       ask: (c: AssistantController) =>
         c.ask(user, body, res as unknown as Response),
@@ -174,6 +187,69 @@ describe('AssistantController', () => {
           AssistantController.prototype.draftJobDescription,
         ),
       ).toEqual([...JOB_DESCRIPTION_ROLES]);
+    });
+  });
+
+  describe('suggestions and team report (T-810)', () => {
+    const period = { period: 'WEEK' } as TeamReportDto;
+
+    it('serves suggestions as the session user with a signal that follows the browser', async () => {
+      const { controller, suggestions, res, close } = build();
+      await expect(
+        controller.todaysSuggestions(user, res as unknown as Response),
+      ).resolves.toEqual({ day: '2026-11-01', items: ['Do it.'] });
+      expect(suggestions.get).toHaveBeenCalledWith(
+        user,
+        expect.any(Date),
+        expect.any(AbortSignal),
+      );
+      const signal = suggestions.get.mock.calls[0]?.[2] as AbortSignal;
+      close();
+      expect(signal.aborted).toBe(true);
+    });
+
+    it('writes the report as the session user, for the window the body names', async () => {
+      const { controller, teamReports, res } = build();
+      await expect(
+        controller.teamReport(user, period, res as unknown as Response),
+      ).resolves.toEqual({ report: 'Steady.' });
+      expect(teamReports.write).toHaveBeenCalledWith(
+        user,
+        period,
+        expect.any(Date),
+        expect.any(AbortSignal),
+      );
+    });
+
+    it('sets Retry-After on both routes for a person over the limit', async () => {
+      const { controller, suggestions, teamReports, res } = build();
+      suggestions.get.mockRejectedValue(
+        new TooManyQuestionsException('Slow down.', 30),
+      );
+      teamReports.write.mockRejectedValue(
+        new TooManyQuestionsException('Slow down.', 45),
+      );
+      await expect(
+        controller.todaysSuggestions(user, res as unknown as Response),
+      ).rejects.toBeInstanceOf(TooManyQuestionsException);
+      expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '30');
+      await expect(
+        controller.teamReport(user, period, res as unknown as Response),
+      ).rejects.toBeInstanceOf(TooManyQuestionsException);
+      expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '45');
+    });
+
+    it('stays on the assistant roles: Owner, Manager and Team Lead', () => {
+      for (const route of ['todaysSuggestions', 'teamReport'] as const) {
+        expect(
+          Reflect.getMetadata(ROLES_KEY, AssistantController.prototype[route]),
+        ).toBeUndefined();
+      }
+      expect(Reflect.getMetadata(ROLES_KEY, AssistantController)).toEqual([
+        'BOSS',
+        'MANAGER',
+        'TL',
+      ]);
     });
   });
 });

@@ -12,13 +12,13 @@ const state = vi.hoisted(() => ({
   statusCalls: 0,
 }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: state.role }) }));
-vi.mock("./queries", () => ({
+vi.mock("@/lib/assistant", () => ({
   useAssistantStatus: () => {
     state.statusCalls += 1;
     return state.status;
   },
-  useAskAssistant: () => state.ask,
 }));
+vi.mock("./queries", () => ({ useAskAssistant: () => state.ask }));
 
 import { ApiError } from "@/lib/api/errors";
 import { AssistantView } from "./assistant-view";

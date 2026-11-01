@@ -61,8 +61,10 @@ vi.mock("react", async (original) => {
   };
 });
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "MANAGER" }) }));
-vi.mock("./queries", () => ({
+vi.mock("@/lib/assistant", () => ({
   useAssistantStatus: () => ({ isPending: false, error: null, data: { enabled: true }, refetch: () => undefined }),
+}));
+vi.mock("./queries", () => ({
   useAskAssistant: () => ({ isPending: world.pending, error: null, mutate: world.mutate, reset: world.reset }),
 }));
 

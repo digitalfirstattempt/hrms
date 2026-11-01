@@ -1,6 +1,7 @@
 import { findNavItem } from "@fa/shared";
 import { PageHeader } from "@/components/patterns/page-header";
 import { moduleMetadata } from "@/components/patterns/module-placeholder";
+import { AiSuggestions } from "./_components/ai-suggestions";
 import { DashboardAlerts } from "./_components/alerts";
 import { ContractsEnding } from "./_components/contracts-ending";
 import { DashboardView } from "./_components/dashboard-view";
@@ -22,6 +23,7 @@ export default function DashboardPage() {
       <QuickActions />
       <DashboardAlerts />
       <ContractsEnding />
+      <AiSuggestions />
       <DashboardView />
       <TargetProgress />
       <TrendChart />

@@ -43,6 +43,7 @@ import { useExportReport, useReport } from "./queries";
 import { RecruiterComparisonTab } from "./recruiter-comparison";
 import { ReportBuilder } from "./report-builder";
 import { SchedulesTab } from "./schedules-tab";
+import { TeamReportButton } from "./team-report-dialog";
 
 const ALL = "all";
 /** The `?report=` value of the Compare tab, which is not a report kind: it puts recruiters side by side (T-772). */
@@ -132,11 +133,14 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
         title={title}
         description={purpose}
         actions={
-          notAReport ? null : (
-            <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.total === 0 || tooMany || exportReport.isPending}>
-              <Download /> {exportReport.isPending ? "Exporting…" : "Export CSV"}
-            </Button>
-          )
+          <>
+            {scheduling ? null : <TeamReportButton />}
+            {notAReport ? null : (
+              <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.total === 0 || tooMany || exportReport.isPending}>
+                <Download /> {exportReport.isPending ? "Exporting…" : "Export CSV"}
+              </Button>
+            )}
+          </>
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">

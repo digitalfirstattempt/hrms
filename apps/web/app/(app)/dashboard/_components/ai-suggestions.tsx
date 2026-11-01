@@ -1,0 +1,71 @@
+"use client";
+
+import { canUseAssistant } from "@fa/shared";
+import { Sparkles } from "lucide-react";
+import { ErrorNote } from "@/components/patterns/error-note";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { formatTime } from "@/lib/datetime";
+import { useCurrentUser } from "@/lib/session";
+import { useAssistantStatus, useSuggestions } from "@/lib/assistant";
+
+/**
+ * "Focus today" (T-810, F-076): up to five short items the AI wrote from the signed-in person's own counts (stale
+ * submissions, interviews today, overdue follow-ups, open jobs with no candidate). The API writes them once a day;
+ * the model sees counts and codes, never a name. Owner, Manager and Team Lead only. Without an AI key it says so and
+ * the rest of the dashboard is untouched; a failure shows here, once, with a retry.
+ */
+export function AiSuggestions() {
+  const me = useCurrentUser();
+  if (!canUseAssistant(me.role)) return null;
+  return <SuggestionsCard />;
+}
+
+function SuggestionsCard() {
+  const status = useAssistantStatus();
+  const enabled = status.data?.enabled === true;
+  const suggestions = useSuggestions(enabled);
+  const { data, error, isFetching } = suggestions;
+
+  return (
+    <section aria-labelledby="ai-suggestions-heading" className="mb-6 rounded-xl border bg-card p-4">
+      <h2 id="ai-suggestions-heading" className="mb-3 flex items-center gap-2 text-base font-semibold">
+        <Sparkles className="size-4 text-primary" aria-hidden />
+        Focus today
+      </h2>
+      {status.error ? (
+        <ErrorNote>{errorMessage(status.error)}</ErrorNote>
+      ) : !status.data ? (
+        <Skeleton className="h-16" />
+      ) : !enabled ? (
+        <p className="text-sm text-muted-foreground">AI suggestions are not set up yet. Ask the Owner to add the AI key. The rest of the dashboard works without it.</p>
+      ) : error ? (
+        <div className="grid gap-2">
+          <ErrorNote>{errorMessage(error)}</ErrorNote>
+          <div>
+            <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void suggestions.refetch()}>
+              {isFetching ? "Trying…" : "Try again"}
+            </Button>
+          </div>
+        </div>
+      ) : !data ? (
+        <Skeleton className="h-16" />
+      ) : data.items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing needs your attention today.</p>
+      ) : (
+        <>
+          <ul className="grid gap-1.5 text-sm">
+            {data.items.map((item) => (
+              <li key={item} className="flex gap-2">
+                <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
+                <span className="min-w-0">{item}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted-foreground">Written by AI from your own counts at {formatTime(data.generatedAt)}. Check before you act.</p>
+        </>
+      )}
+    </section>
+  );
+}

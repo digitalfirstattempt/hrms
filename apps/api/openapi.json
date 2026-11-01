@@ -14506,6 +14506,85 @@
           "Assistant"
         ]
       }
+    },
+    "/assistant/suggestions": {
+      "get": {
+        "operationId": "AssistantController_todaysSuggestions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionsResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many questions, or the last one is still running. `Retry-After` gives the wait in seconds."
+          },
+          "502": {
+            "description": "The AI service did not answer."
+          },
+          "503": {
+            "description": "No ANTHROPIC_API_KEY is set on the server."
+          },
+          "504": {
+            "description": "The suggestions took longer than their deadline."
+          }
+        },
+        "tags": [
+          "Assistant"
+        ]
+      }
+    },
+    "/assistant/team-report": {
+      "post": {
+        "operationId": "AssistantController_teamReport",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The period is not valid."
+          },
+          "429": {
+            "description": "Too many questions, or the last one is still running. `Retry-After` gives the wait in seconds."
+          },
+          "502": {
+            "description": "The AI service did not answer."
+          },
+          "503": {
+            "description": "No ANTHROPIC_API_KEY is set on the server."
+          },
+          "504": {
+            "description": "The report took longer than its deadline."
+          }
+        },
+        "tags": [
+          "Assistant"
+        ]
+      }
     }
   },
   "info": {
@@ -29958,6 +30037,71 @@
         },
         "required": [
           "description"
+        ]
+      },
+      "SuggestionsResponse": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "day",
+          "generatedAt",
+          "items"
+        ]
+      },
+      "TeamReportDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "WEEK",
+              "MONTH"
+            ]
+          }
+        },
+        "required": [
+          "period"
+        ]
+      },
+      "TeamReportResponse": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "WEEK",
+              "MONTH"
+            ]
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "report": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "from",
+          "to",
+          "report"
         ]
       }
     }
