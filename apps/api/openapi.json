@@ -21220,6 +21220,7 @@
             "type": "string",
             "enum": [
               "INVOICES_TO_RAISE",
+              "BILLING_DUE",
               "FEEDBACK_TO_REVIEW",
               "JOININGS_TOMORROW",
               "INTERVIEWS_TO_UPDATE",
