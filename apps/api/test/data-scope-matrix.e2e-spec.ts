@@ -34,6 +34,7 @@ import {
   userEditScope,
   vendorCandidateScope,
   vendorRequirementScope,
+  scheduledReportScope,
   vendorPayoutScope,
   incentiveRuleScope,
   incentiveScope,
@@ -2263,6 +2264,7 @@ describe('Data scope role matrix (e2e)', () => {
         () => leadScope(stranger),
         () => vendorScope(stranger),
         () => vendorPayoutScope(stranger),
+        () => scheduledReportScope(stranger),
         () => attendancePeopleScope(stranger),
       ]) {
         expect(build).toThrow('No data scope for role NOPE.');

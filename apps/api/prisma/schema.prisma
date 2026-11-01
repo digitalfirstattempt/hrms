@@ -247,6 +247,8 @@ model User {
   createdInvoices                       Invoice[]                             @relation("InvoiceCreatedBy")
   invoicesVoided                        InvoiceVoid[]                         @relation("InvoiceVoidedBy")
   invoiceEmailsSent                     InvoiceEmail[]                        @relation("InvoiceEmailSentBy")
+  scheduledReports                      ScheduledReport[]                     @relation("ScheduledReportOwner")
+  scheduledReportRecipients             ScheduledReportRecipient[]
   offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
   appSettingEdits                       AppSetting[]                          @relation("AppSettingUpdatedBy")
@@ -3122,4 +3124,96 @@ model TaxChange {
   @@index([changedById])
   @@index([userId])
   @@map("tax_changes")
+}
+
+/// Matches `REPORT_KINDS` in @fa/shared.
+enum ReportKind {
+  RECRUITER
+  TEAM
+  CLIENT
+  JOB
+  VENDOR
+  CLIENT_BILLING
+  EXPENSES
+}
+
+/// Matches `SCHEDULE_FREQUENCIES` in @fa/shared.
+enum ScheduleFrequency {
+  WEEKLY
+  MONTHLY
+}
+
+/// Matches `SCHEDULE_RUN_STATUSES` in @fa/shared.
+enum ScheduledReportRunStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+/// A saved schedule that emails one standard report as a CSV (T-811, F-075). The report is built with the owner's data scope
+/// when it is due, never a wider one. `weekday` (ISO 1 to 7) is set for WEEKLY and `dayOfMonth` (1 to 28) for MONTHLY, both
+/// with CHECKs in the migration; `sendMinute` is minutes after midnight, India time. `activeFrom` is when the schedule was
+/// saved or last resumed: a due time before it never runs. Deleting archives it (`archivedAt`); its runs stay.
+model ScheduledReport {
+  id           String            @id @default(uuid())
+  ownerId      String
+  kind         ReportKind
+  /// The report's optional status filter (`REPORT_STATUS_FILTER`), null = none.
+  statusFilter String?
+  frequency    ScheduleFrequency
+  weekday      Int?
+  dayOfMonth   Int?
+  sendMinute   Int
+  paused       Boolean           @default(false)
+  activeFrom   DateTime          @default(now())
+  archivedAt   DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  owner      User                       @relation("ScheduledReportOwner", fields: [ownerId], references: [id])
+  recipients ScheduledReportRecipient[]
+  runs       ScheduledReportRun[]
+
+  @@index([ownerId])
+  @@index([archivedAt, paused])
+  @@map("scheduled_reports")
+}
+
+/// A staff member a schedule mails. The address is read from the user when the report is sent.
+model ScheduledReportRecipient {
+  id         String   @id @default(uuid())
+  scheduleId String
+  userId     String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  schedule ScheduledReport @relation(fields: [scheduleId], references: [id])
+  user     User            @relation(fields: [userId], references: [id])
+
+  @@unique([scheduleId, userId])
+  @@index([userId])
+  @@map("scheduled_report_recipients")
+}
+
+/// One due time of one schedule (T-811). The row is inserted PENDING before anything is built or sent; the unique key on
+/// schedule and due time is what stops a second send after a restart or from a second tick. Then it ends SENT (the mail
+/// server accepted it) or FAILED with a short reason. Never deleted.
+model ScheduledReportRun {
+  id             String                   @id @default(uuid())
+  scheduleId     String
+  /// The moment the run was due, to the minute.
+  dueAt          DateTime
+  status         ScheduledReportRunStatus
+  /// Why a FAILED run failed, cut short; never holds a credential.
+  error          String?
+  rowCount       Int?
+  recipientCount Int?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  schedule ScheduledReport @relation(fields: [scheduleId], references: [id])
+
+  @@unique([scheduleId, dueAt])
+  @@index([status, createdAt])
+  @@map("scheduled_report_runs")
 }

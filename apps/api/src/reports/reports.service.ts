@@ -36,7 +36,7 @@ import {
   type Metrics,
 } from './report-metrics.js';
 
-export type ReportExport = { fileName: string; csv: string };
+export type ReportExport = { fileName: string; csv: string; rowCount: number };
 
 /** The four pipeline counts and the success rate over a window, for everything the caller may see. */
 export type PipelineSummary = Metrics & {
@@ -116,6 +116,7 @@ export class ReportsService {
         body.rows.map((row) => row.cells),
         body.totals,
       ),
+      rowCount: body.rows.length,
     };
   }
 

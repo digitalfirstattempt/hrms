@@ -112,6 +112,27 @@ export function clientEscalationScope(
   return { client: escalationClientScope(user) };
 }
 
+/**
+ * Scheduled report emails (T-811): the Owner all; a Manager only their own; everyone else none. A schedule is
+ * built with its owner's data scope when it runs, so a Manager never sees or changes another person's.
+ */
+export function scheduledReportScope(
+  user: Caller,
+): Prisma.ScheduledReportWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return { ownerId: user.id };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** Submissions: Manager via requirement → client; TL and Recruiter by `ownerId`. */
 export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
   switch (user.role) {

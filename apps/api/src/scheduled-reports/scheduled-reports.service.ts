@@ -1,0 +1,294 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { REPORT_STATUS_FILTER, canOpenReport } from '@fa/shared';
+import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { peopleScope, scheduledReportScope } from '../common/data-scope.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { PERSON_SELECT } from '../common/person-summary.response.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateScheduledReportDto } from './dto/create-scheduled-report.dto.js';
+import type {
+  ScheduleRecipientPage,
+  ScheduledReportPage,
+  ScheduledReportResponse,
+} from './dto/scheduled-report.response.js';
+import { followingDue, latestDue } from './schedule-due.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+
+const NOT_FOUND = 'This schedule was not found.';
+
+const SELECT = {
+  id: true,
+  kind: true,
+  statusFilter: true,
+  frequency: true,
+  weekday: true,
+  dayOfMonth: true,
+  sendMinute: true,
+  paused: true,
+  createdAt: true,
+  owner: { select: PERSON_SELECT },
+  recipients: {
+    select: { user: { select: PERSON_SELECT } },
+    orderBy: { user: { name: 'asc' } },
+  },
+  runs: {
+    select: {
+      dueAt: true,
+      status: true,
+      error: true,
+      rowCount: true,
+      recipientCount: true,
+    },
+    orderBy: { dueAt: 'desc' },
+    take: 1,
+  },
+} satisfies Prisma.ScheduledReportSelect;
+
+type Row = Prisma.ScheduledReportGetPayload<{ select: typeof SELECT }>;
+
+function toResponse(row: Row, now: Date): ScheduledReportResponse {
+  const run = row.runs[0];
+  return {
+    id: row.id,
+    owner: row.owner,
+    kind: row.kind,
+    statusFilter: row.statusFilter,
+    frequency: row.frequency,
+    weekday: row.weekday,
+    dayOfMonth: row.dayOfMonth,
+    time: formatShiftTime(row.sendMinute),
+    paused: row.paused,
+    recipients: row.recipients.map((r) => r.user),
+    nextDueAt: row.paused
+      ? null
+      : followingDue(row, latestDue(row, now)).toISOString(),
+    lastRun: run
+      ? {
+          dueAt: run.dueAt.toISOString(),
+          status: run.status,
+          error: run.error,
+          rowCount: run.rowCount,
+          recipientCount: run.recipientCount,
+        }
+      : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/**
+ * Saved report schedules (T-811, F-075). The Owner sees and changes every schedule, a Manager their
+ * own (`scheduledReportScope`); the routes are Owner and Manager only. Sending is the runner's job
+ * (`scheduled-report-runner.ts`), never a request's.
+ */
+@Injectable()
+export class ScheduledReportsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(
+    user: Caller,
+    query: PaginationQuery,
+    now = new Date(),
+  ): Promise<ScheduledReportPage> {
+    const where = { AND: [scheduledReportScope(user), { archivedAt: null }] };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.scheduledReport.findMany({
+        where,
+        select: SELECT,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.scheduledReport.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => toResponse(row, now)),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** The people the caller may pick as recipients, a page by name (`q` matches the name). */
+  async recipientOptions(
+    user: Caller,
+    query: PaginationQuery,
+  ): Promise<ScheduleRecipientPage> {
+    const where: Prisma.UserWhereInput = {
+      AND: [
+        this.reach(user),
+        { archivedAt: null },
+        ...(query.q
+          ? [{ name: { contains: query.q, mode: 'insensitive' as const } }]
+          : []),
+      ],
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        select: PERSON_SELECT,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return { items, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  async create(
+    user: Caller,
+    dto: CreateScheduledReportDto,
+    now = new Date(),
+  ): Promise<ScheduledReportResponse> {
+    if (!canOpenReport(user.role, dto.kind)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    const statusFilter = dto.statusFilter ?? null;
+    if (statusFilter !== null) {
+      const allowed = REPORT_STATUS_FILTER[dto.kind];
+      if (!allowed) {
+        throw new BadRequestException('This report has no status filter.');
+      }
+      if (!allowed.values.includes(statusFilter)) {
+        throw new BadRequestException(`Choose a valid ${allowed.noun}.`);
+      }
+    }
+    await this.assertRecipients(user, dto.recipientIds);
+    const weekly = dto.frequency === 'WEEKLY';
+    const created = await this.prisma.scheduledReport.create({
+      data: {
+        ownerId: user.id,
+        kind: dto.kind,
+        statusFilter,
+        frequency: dto.frequency,
+        weekday: weekly ? (dto.weekday ?? null) : null,
+        dayOfMonth: weekly ? null : (dto.dayOfMonth ?? null),
+        sendMinute: parseShiftTime(dto.time),
+        activeFrom: now,
+        recipients: {
+          create: dto.recipientIds.map((userId) => ({ userId })),
+        },
+      },
+      select: SELECT,
+    });
+    return toResponse(created, now);
+  }
+
+  /** Stops the sending without losing the schedule. 409 when it is already paused. */
+  async pause(
+    user: Caller,
+    id: string,
+    now = new Date(),
+  ): Promise<ScheduledReportResponse> {
+    return this.change(
+      user,
+      id,
+      { paused: false },
+      { paused: true },
+      'This schedule is already paused.',
+      now,
+    );
+  }
+
+  /**
+   * Starts the sending again. Due times that passed while it was paused never send: it waits for
+   * the next one (`activeFrom`). 409 when it is not paused.
+   */
+  async resume(
+    user: Caller,
+    id: string,
+    now = new Date(),
+  ): Promise<ScheduledReportResponse> {
+    return this.change(
+      user,
+      id,
+      { paused: true },
+      { paused: false, activeFrom: now },
+      'This schedule is not paused.',
+      now,
+    );
+  }
+
+  /** Deletes the schedule from the list. The row and its runs stay (archived). */
+  async remove(
+    user: Caller,
+    id: string,
+    now = new Date(),
+  ): Promise<ScheduledReportResponse> {
+    const { count } = await this.prisma.scheduledReport.updateMany({
+      where: {
+        AND: [{ id }, scheduledReportScope(user), { archivedAt: null }],
+      },
+      data: { archivedAt: now },
+    });
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    return this.read(user, id, now);
+  }
+
+  private async change(
+    user: Caller,
+    id: string,
+    from: Prisma.ScheduledReportWhereInput,
+    data: Prisma.ScheduledReportUpdateManyMutationInput,
+    conflict: string,
+    now: Date,
+  ): Promise<ScheduledReportResponse> {
+    const scope = [{ id }, scheduledReportScope(user), { archivedAt: null }];
+    const { count } = await this.prisma.scheduledReport.updateMany({
+      where: { AND: [...scope, from] },
+      data,
+    });
+    if (count === 0) {
+      const exists = await this.prisma.scheduledReport.count({
+        where: { AND: scope },
+      });
+      throw exists === 0
+        ? new NotFoundException(NOT_FOUND)
+        : new ConflictException(conflict);
+    }
+    return this.read(user, id, now);
+  }
+
+  private async read(
+    user: Caller,
+    id: string,
+    now: Date,
+  ): Promise<ScheduledReportResponse> {
+    const row = await this.prisma.scheduledReport.findFirst({
+      where: { AND: [{ id }, scheduledReportScope(user)] },
+      select: SELECT,
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return toResponse(row, now);
+  }
+
+  /**
+   * Who the caller may send a report to: the Owner anyone, a Manager themself and their chain
+   * (`peopleScope`). Always `AND`ed with the archive filter; branching on the role keeps the Owner's
+   * `{}` out of an `OR`.
+   */
+  private reach(user: Caller): Prisma.UserWhereInput {
+    return user.role === 'BOSS' ? {} : peopleScope(user);
+  }
+
+  /** Every recipient is a live person within `reach`. Anyone else is a 400, not a leak of who exists. */
+  private async assertRecipients(user: Caller, ids: string[]): Promise<void> {
+    const found = await this.prisma.user.count({
+      where: {
+        AND: [{ id: { in: ids } }, { archivedAt: null }, this.reach(user)],
+      },
+    });
+    if (found !== ids.length) {
+      throw new BadRequestException(
+        'Choose people you can send reports to. Archived people and people outside your team cannot get them.',
+      );
+    }
+  }
+}

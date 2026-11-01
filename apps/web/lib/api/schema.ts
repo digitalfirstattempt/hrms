@@ -3492,6 +3492,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scheduled-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduledReportsController_list"];
+        put?: never;
+        post: operations["ScheduledReportsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-reports/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ScheduledReportsController_recipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-reports/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ScheduledReportsController_pause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-reports/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ScheduledReportsController_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-reports/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ScheduledReportsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/leaderboard": {
         parameters: {
             query?: never;
@@ -7426,6 +7506,74 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        ScheduledReportRunSummary: {
+            /** Format: date-time */
+            dueAt: string;
+            /** @enum {string} */
+            status: "PENDING" | "SENT" | "FAILED";
+            error: string | null;
+            rowCount: number | null;
+            recipientCount: number | null;
+        };
+        ScheduledReportResponse: {
+            /** Format: uuid */
+            id: string;
+            owner: components["schemas"]["PersonSummary"];
+            /** @enum {string} */
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
+            statusFilter: string | null;
+            /** @enum {string} */
+            frequency: "WEEKLY" | "MONTHLY";
+            /** @description ISO weekday (weekly). */
+            weekday: number | null;
+            /** @description Day of the month (monthly). */
+            dayOfMonth: number | null;
+            /**
+             * @description Time sent, HH:MM India time.
+             * @example 09:00
+             */
+            time: string;
+            paused: boolean;
+            recipients: components["schemas"]["PersonSummary"][];
+            /**
+             * Format: date-time
+             * @description When it is next due; null while paused.
+             */
+            nextDueAt: string | null;
+            lastRun: components["schemas"]["ScheduledReportRunSummary"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ScheduledReportPage: {
+            items: components["schemas"]["ScheduledReportResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ScheduleRecipientPage: {
+            items: components["schemas"]["PersonSummary"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateScheduledReportDto: {
+            /** @enum {string} */
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
+            /** @description The report’s status or category filter. Empty means all. */
+            statusFilter?: string | null;
+            /** @enum {string} */
+            frequency: "WEEKLY" | "MONTHLY";
+            /** @description ISO weekday, 1 Monday to 7 Sunday. Needed when weekly. */
+            weekday?: number;
+            /** @description Day of the month. Needed when monthly. */
+            dayOfMonth?: number;
+            /**
+             * @description Time sent, HH:MM India time.
+             * @example 09:00
+             */
+            time: string;
+            recipientIds: string[];
         };
         PerformancePerson: {
             /** Format: uuid */
@@ -17227,6 +17375,189 @@ export interface operations {
                 content?: never;
             };
             /** @description There is no such dataset. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduledReportsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledReportPage"];
+                };
+            };
+        };
+    };
+    ScheduledReportsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScheduledReportDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledReportResponse"];
+                };
+            };
+            /** @description The report, filter, day, time or people are not valid, or a person cannot get reports from you. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot open this report. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduledReportsController_recipients: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleRecipientPage"];
+                };
+            };
+        };
+    };
+    ScheduledReportsController_pause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledReportResponse"];
+                };
+            };
+            /** @description This schedule was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The schedule is already paused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduledReportsController_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledReportResponse"];
+                };
+            };
+            /** @description This schedule was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The schedule is not paused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ScheduledReportsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledReportResponse"];
+                };
+            };
+            /** @description This schedule was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

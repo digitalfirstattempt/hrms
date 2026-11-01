@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { BUILDER_TAB_LABEL, RECRUITER_COMPARE_LABEL, REPORT_LABEL, ROLE_LABEL, ROLES, canOpenReport, canUseReportBuilder, reportsForRole } from "@fa/shared";
+import { BUILDER_TAB_LABEL, RECRUITER_COMPARE_LABEL, REPORT_LABEL, ROLE_LABEL, ROLES, SCHEDULES_TAB_LABEL, canManageSchedules, canOpenReport, canUseReportBuilder, reportsForRole } from "@fa/shared";
 import { expect, test } from "@playwright/test";
+import { consoleErrors, handled } from "./console";
 import { signInAs } from "./users";
 
 // Each role opens only the reports its role allows, and the Export CSV file starts with the same column
@@ -23,7 +24,7 @@ for (const role of ROLES) {
     } else {
       await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
       const labels = kinds.map((kind) => REPORT_LABEL[kind]);
-      const tabs = [...labels, ...(canOpenReport(role, "RECRUITER") ? [RECRUITER_COMPARE_LABEL] : []), ...(canUseReportBuilder(role) ? [BUILDER_TAB_LABEL] : [])];
+      const tabs = [...labels, ...(canOpenReport(role, "RECRUITER") ? [RECRUITER_COMPARE_LABEL] : []), ...(canUseReportBuilder(role) ? [BUILDER_TAB_LABEL] : []), ...(canManageSchedules(role) ? [SCHEDULES_TAB_LABEL] : [])];
       await expect(page.getByRole("tab")).toHaveText(tabs);
       await expect(page.getByRole("tab", { selected: true })).toHaveText(REPORT_LABEL[kinds[0]]);
 
@@ -76,4 +77,50 @@ test("the Compare tab is not offered to Accounts", async ({ page }) => {
   await signInAs(page, "ACCOUNTS");
   await page.goto("/reports");
   await expect(page.getByRole("tab", { name: RECRUITER_COMPARE_LABEL })).toHaveCount(0);
+});
+
+// The Schedules tab (T-811, F-075): save a schedule, pause and resume it, delete it. Sending is the API's timer and is
+// covered in `apps/api/test/scheduled-reports.e2e-spec.ts` with a fake clock and mail relay; nothing is sent here.
+test("schedules tab: add, pause, resume and delete", async ({ page }) => {
+  const errors = consoleErrors(page);
+  await signInAs(page, "MANAGER");
+  await page.goto("/reports");
+  await page.getByRole("tab", { name: SCHEDULES_TAB_LABEL }).click();
+  await expect(page).toHaveURL(/report=schedules/);
+  await expect(page.getByRole("button", { name: "Export CSV" })).toHaveCount(0);
+
+  // A time of day of its own, so parallel runs never find each other's row.
+  const minute = String(Math.floor(Math.random() * 60)).padStart(2, "0");
+  const when = `Every Monday at 12:${minute}`;
+  await page.getByRole("button", { name: "New schedule" }).click();
+  const sheet = page.getByRole("dialog", { name: "New schedule" });
+  await sheet.getByLabel("At").fill(`12:${minute}`);
+  await sheet.getByRole("button", { name: "Save schedule" }).click();
+  await expect(sheet.getByText("Choose at least one person.")).toBeVisible();
+
+  await sheet.getByRole("checkbox").first().check();
+  await sheet.getByRole("button", { name: "Save schedule" }).click();
+  await expect(sheet).toBeHidden();
+
+  const row = page.getByRole("row").filter({ hasText: when });
+  await expect(row).toBeVisible();
+  await expect(row.getByText("Not sent yet")).toBeVisible();
+
+  await row.getByRole("button", { name: /^Pause/ }).click();
+  await expect(row.getByText("Paused", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: /^Resume/ }).click();
+  await expect(row.getByText("Paused", { exact: true })).toHaveCount(0);
+
+  await row.getByRole("button", { name: /^Delete/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete schedule" }).click();
+  await expect(row).toHaveCount(0);
+  expect(errors.filter(handled(400))).toEqual([]);
+});
+
+test("the Schedules tab is not offered to Team Leads or Accounts", async ({ page }) => {
+  for (const role of ["TL", "ACCOUNTS"] as const) {
+    await signInAs(page, role);
+    await page.goto("/reports");
+    await expect(page.getByRole("tab", { name: SCHEDULES_TAB_LABEL })).toHaveCount(0);
+  }
 });

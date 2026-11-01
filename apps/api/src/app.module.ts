@@ -37,6 +37,7 @@ import { DailyCountsModule } from './daily-counts/daily-counts.module.js';
 import { PerformanceModule } from './performance/performance.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { ScheduledReportsModule } from './scheduled-reports/scheduled-reports.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
 import { StageRequestsModule } from './stage-requests/stage-requests.module.js';
 import { SubmissionsModule } from './submissions/submissions.module.js';
@@ -93,6 +94,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     VendorPayoutsModule,
     IncentivesModule,
     ReportsModule,
+    ScheduledReportsModule,
     PerformanceModule,
     DailyCountsModule,
     AssistantModule,
