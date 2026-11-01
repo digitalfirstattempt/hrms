@@ -374,7 +374,7 @@ export function announcementScope(user: Caller): Prisma.AnnouncementWhereInput {
 }
 
 /**
- * Chat messages (T-812, D-TBD) of one conversation: the company channel (`peerId` null) is read by every role;
+ * Chat messages (T-812, D-149) of one conversation: the company channel (`peerId` null) is read by every role;
  * a direct conversation only by its two people, so the Owner has no extra reach into it. Not a role scope:
  * the caller's own id decides. `ChatService.unread` repeats the rule in SQL (the one query Prisma can't write):
  * change both together.

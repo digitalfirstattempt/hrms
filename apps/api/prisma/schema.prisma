@@ -852,7 +852,7 @@ model Candidate {
   @@map("candidates")
 }
 
-/// A note someone who can see the candidate adds (T-793, F-030, D-127; T-809, D-TBD): who wrote it and when.
+/// A note someone who can see the candidate adds (T-793, F-030, D-127; T-809, D-142): who wrote it and when.
 /// Never edited or deleted; its author can archive it (`archivedAt`, `archivedById`), which hides it.
 /// The free-text `candidates.notes` column stays as the profile's own note; this is the dated log beside it.
 model CandidateNote {
@@ -1273,7 +1273,7 @@ model Announcement {
   @@map("announcements")
 }
 
-/// A chat message (T-812, D-TBD): plain text from `senderId` to the company channel (`recipientId` null) or
+/// A chat message (T-812, D-149): plain text from `senderId` to the company channel (`recipientId` null) or
 /// to one person. Never edited or deleted by its author; the Owner archives a channel message (`archivedAt`,
 /// `archivedById`), and a direct message is never archived (the Owner cannot read it).
 model ChatMessage {
@@ -1298,7 +1298,7 @@ model ChatMessage {
   @@map("chat_messages")
 }
 
-/// When `userId` last opened a conversation (T-812, D-TBD): with `peerId`, the direct messages with that
+/// When `userId` last opened a conversation (T-812, D-149): with `peerId`, the direct messages with that
 /// person; with `peerId` null, the company channel. Messages from others after `lastReadAt` are unread.
 /// One row per conversation: a partial unique index each for the two cases (null is never equal to null).
 model ChatRead {

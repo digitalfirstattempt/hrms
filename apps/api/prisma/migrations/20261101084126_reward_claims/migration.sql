@@ -35,7 +35,7 @@ ALTER TABLE "performance_reward_status_changes" ADD CONSTRAINT "performance_rewa
 -- AddForeignKey
 ALTER TABLE "performance_reward_status_changes" ADD CONSTRAINT "performance_reward_status_changes_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Rules Prisma can't express (T-815, D-TBD): a gift is 1 to 200 characters, and the status, its dates and the gift agree.
+-- Rules Prisma can't express (T-815, D-141): a gift is 1 to 200 characters, and the status, its dates and the gift agree.
 ALTER TABLE "performance_rewards" ADD CONSTRAINT "performance_rewards_gift_length" CHECK ("gift" IS NULL OR (length(btrim("gift")) > 0 AND char_length("gift") <= 200));
 ALTER TABLE "performance_rewards" ADD CONSTRAINT "performance_rewards_status_dates" CHECK (
   ("status" = 'GIVEN' AND "claimedAt" IS NULL AND "handedOverAt" IS NULL)

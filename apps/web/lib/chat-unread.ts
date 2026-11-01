@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 
-/** First segment of every chat query key, so a chat write refreshes the badge (T-812, D-TBD). */
+/** First segment of every chat query key, so a chat write refreshes the badge (T-812, D-150). */
 export const CHAT_KEY = "chat";
 
 /** How often the Chat nav badge re-checks while the tab is visible. The Chat page itself polls faster. */

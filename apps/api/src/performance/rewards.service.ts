@@ -64,7 +64,7 @@ function toResponse(row: RewardRow): RewardResponse {
   };
 }
 
-/** Manual rewards and badges (T-405, D-055) and the claim and hand-over of their gifts (T-815, D-TBD). */
+/** Manual rewards and badges (T-405, D-055) and the claim and hand-over of their gifts (T-815, D-141). */
 @Injectable()
 export class RewardsService {
   constructor(private readonly prisma: PrismaService) {}

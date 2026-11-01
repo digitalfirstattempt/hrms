@@ -32,7 +32,7 @@ import { MarkChatReadDto } from './dto/mark-chat-read.dto.js';
 import { SendChatMessageDto } from './dto/send-chat-message.dto.js';
 
 /**
- * Company chat (T-812, D-TBD). Every signed-in role reads and writes the company channel and its own direct
+ * Company chat (T-812, D-149). Every signed-in role reads and writes the company channel and its own direct
  * conversations (no `@Roles`, like the `chat` NavItem); only the Owner archives, and only channel messages.
  * The three reads are polled by the web app on a timer, so they are passive requests (D-132).
  */

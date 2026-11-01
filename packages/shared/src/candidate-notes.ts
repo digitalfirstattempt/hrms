@@ -1,7 +1,7 @@
 import { RECRUITING_ROLES, type Role } from "./roles.js";
 
 /**
- * Who may add and read candidate notes (T-793, F-030; widened in T-809, D-TBD): everyone who can see a
+ * Who may add and read candidate notes (T-793, F-030; widened in T-809, D-142): everyone who can see a
  * candidate, on candidates in their data scope. Accounts never sees a candidate. The API refuses
  * everyone else; the web hides the controls from them.
  */

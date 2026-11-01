@@ -33,7 +33,7 @@ export const FACT_CODES_MAX = 5;
 
 /**
  * What the model may know about a person's day: counts and codes over their own data scope
- * (T-810, D-TBD). No name, phone, email, note or client is ever in it; a code (`REQ-0003`,
+ * (T-810, D-152). No name, phone, email, note or client is ever in it; a code (`REQ-0003`,
  * `CAND-0042`) says nothing about who the candidate is.
  */
 export type FocusFacts = {

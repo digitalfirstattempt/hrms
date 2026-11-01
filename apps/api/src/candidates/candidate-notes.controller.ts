@@ -28,7 +28,7 @@ import {
 import { CreateCandidateNoteDto } from './dto/create-candidate-note.dto.js';
 
 /**
- * A candidate's notes (T-793, F-030, D-127; T-809, D-TBD). Everyone who can see the candidate may read
+ * A candidate's notes (T-793, F-030, D-127; T-809, D-142). Everyone who can see the candidate may read
  * and add, on candidates in their data scope: out of scope is 404, Accounts is 403. Only a note's
  * author archives it.
  */

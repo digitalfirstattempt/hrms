@@ -33,7 +33,7 @@ function toResponse(row: NoteRow): CandidateNoteResponse {
 }
 
 /**
- * Candidate notes (T-793, F-030, D-127; T-809, D-TBD): a dated log beside the profile. A note
+ * Candidate notes (T-793, F-030, D-127; T-809, D-142): a dated log beside the profile. A note
  * follows its candidate's data scope (`candidateScope`; out of scope is 404), so everyone who sees
  * the candidate sees the notes. Reading works for an archived candidate, adding and archiving a note
  * do not. The author is always the caller. A note is never edited; only its author archives it, and

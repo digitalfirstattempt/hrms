@@ -36,7 +36,7 @@ export const JOB_DESCRIPTION_INPUT_MAX = { title: 160, skills: 500, experience: 
 export const MAX_JOB_DESCRIPTION = 5000;
 
 /**
- * AI daily suggestions and team reports (T-810, D-TBD): for the roles of the assistant (`ASSISTANT_ROLES`).
+ * AI daily suggestions and team reports (T-810, D-152, D-153): for the roles of the assistant (`ASSISTANT_ROLES`).
  * The model gets counts and codes from the caller's own data scope, never a name, phone or email.
  */
 /** Most "focus on today" items one day's suggestions hold. */

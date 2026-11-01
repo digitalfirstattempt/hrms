@@ -47,7 +47,7 @@ export function parseSuggestions(text: string): string[] {
 type Cached = { day: string; response: SuggestionsResponse };
 
 /**
- * The "what to focus on today" card (T-810, D-TBD). The numbers come from `AssistantFacts` as the
+ * The "what to focus on today" card (T-810, D-152). The numbers come from `AssistantFacts` as the
  * signed-in person; the model only words them. Written once per person per India day and kept in
  * memory (one API instance and it resets on a restart, like the throttle, D-020): a repeat
  * request costs nothing and takes no throttle slot. A day with nothing to act on is answered

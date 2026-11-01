@@ -29,7 +29,7 @@ export function teamReportPrompt(role: Caller['role']): string {
 }
 
 /**
- * The team report on Reports (T-810, D-TBD): a short plain-text summary of the caller's scope for
+ * The team report on Reports (T-810, D-153): a short plain-text summary of the caller's scope for
  * this week or this month. The numbers are the ones Reports and the dashboard show
  * (`AssistantFacts`, run as the signed-in person); the model only words them. Nothing is saved.
  */

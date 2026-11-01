@@ -32,7 +32,7 @@ export const MAX_REWARD_NOTE = 500;
 export const MAX_REWARD_GIFT = 200;
 
 /**
- * Where a reward's gift is (T-815, D-TBD): Given, then the recipient marks it Claimed, then the person who gave it marks it
+ * Where a reward's gift is (T-815, D-141): Given, then the recipient marks it Claimed, then the person who gave it marks it
  * Handed over; only in this order. The API's Prisma enum `RewardStatus` uses this list. A reward with no gift stays Given.
  */
 export const REWARD_STATUSES = ["GIVEN", "CLAIMED", "HANDED_OVER"] as const;

@@ -1,7 +1,7 @@
 import type { Role } from "./roles.js";
 
 /**
- * Scheduled email reports (T-811, D-TBD, tracker F-075): a saved schedule emails one standard report (`REPORT_KINDS`)
+ * Scheduled email reports (T-811, D-144, tracker F-075): a saved schedule emails one standard report (`REPORT_KINDS`)
  * as a CSV on a weekday or a day of the month. The API picks the dates, builds the file with the owner's data scope and
  * sends it; the web app only saves the schedule and prints what the API returns.
  */

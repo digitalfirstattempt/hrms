@@ -1,4 +1,4 @@
--- Chat rules the API also enforces (T-812, D-TBD). Prisma cannot express CHECK constraints, so they live in SQL only.
+-- Chat rules the API also enforces (T-812, D-149). Prisma cannot express CHECK constraints, so they live in SQL only.
 -- 2000 is CHAT_MESSAGE_MAX in @fa/shared.
 ALTER TABLE "chat_messages"
   ADD CONSTRAINT "chat_messages_body_check" CHECK (length(btrim("body")) > 0 AND length("body") <= 2000),
