@@ -49,8 +49,8 @@ describe('seesPollResults', () => {
 });
 
 describe('AnnouncementsService rules', () => {
-  const TL = { id: id(2), role: 'TL' as const };
-  const RECRUITER = { id: id(3), role: 'RECRUITER' as const };
+  const TL = { id: id(2), name: 'Deepa', role: 'TL' as const };
+  const RECRUITER = { id: id(3), name: 'Deepa', role: 'RECRUITER' as const };
   const row = {
     id: id(10),
     title: 'Office closed on Friday',
@@ -74,6 +74,8 @@ describe('AnnouncementsService rules', () => {
   let update: ReturnType<typeof vi.fn>;
   let voteCreate: ReturnType<typeof vi.fn>;
   let groupBy: ReturnType<typeof vi.fn>;
+  let userFindMany: ReturnType<typeof vi.fn>;
+  let notificationCreateMany: ReturnType<typeof vi.fn>;
   let service: AnnouncementsService;
 
   beforeEach(() => {
@@ -82,9 +84,16 @@ describe('AnnouncementsService rules', () => {
     update = vi.fn().mockResolvedValue(row);
     voteCreate = vi.fn().mockResolvedValue({ id: id(30) });
     groupBy = vi.fn().mockResolvedValue([]);
+    userFindMany = vi.fn().mockResolvedValue([]);
+    notificationCreateMany = vi.fn().mockResolvedValue({ count: 0 });
     const prisma = {
       announcement: { findFirst, create, update },
       announcementPollVote: { create: voteCreate, groupBy },
+      user: { findMany: userFindMany },
+      notification: { createMany: notificationCreateMany },
+      $transaction: vi.fn((run: (client: unknown) => Promise<unknown>) =>
+        run(prisma),
+      ),
     } as unknown as PrismaService;
     service = new AnnouncementsService(prisma);
   });
@@ -101,6 +110,59 @@ describe('AnnouncementsService rules', () => {
     );
     expect(res.createdAt).toBe('2026-10-09T12:00:00.000Z');
     expect(res.poll).toBeNull();
+  });
+
+  it("tells the author's audience in the same transaction, never the author (T-804)", async () => {
+    userFindMany.mockResolvedValue([{ id: id(3) }]);
+    await service.create(TL, { title: row.title, body: row.body });
+    expect(userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            {
+              OR: [
+                { reportsToId: TL.id },
+                { reportsTo: { reportsToId: TL.id } },
+              ],
+            },
+            { archivedAt: null, id: { not: TL.id } },
+          ],
+        },
+      }),
+    );
+    expect(notificationCreateMany).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: id(3),
+          kind: 'ANNOUNCEMENT_POSTED',
+          message: `Deepa posted an announcement: ${row.title}`,
+        },
+      ],
+      skipDuplicates: undefined,
+    });
+  });
+
+  it('reaches three levels down when the Owner posts', async () => {
+    await service.create(
+      { id: id(1), role: 'BOSS', name: 'Deepa' },
+      { title: row.title, body: row.body },
+    );
+    expect(userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            {
+              OR: [
+                { reportsToId: id(1) },
+                { reportsTo: { reportsToId: id(1) } },
+                { reportsTo: { reportsTo: { reportsToId: id(1) } } },
+              ],
+            },
+            { archivedAt: null, id: { not: id(1) } },
+          ],
+        },
+      }),
+    );
   });
 
   it('posts poll options in the order given, with zero votes for the author', async () => {

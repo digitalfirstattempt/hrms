@@ -6317,7 +6317,12 @@
                 "LEAVE_CANCELLED",
                 "REWARD_GIVEN",
                 "INTERVIEW_REMINDER",
-                "INCENTIVE_APPROVED"
+                "INCENTIVE_APPROVED",
+                "PAYSLIP_READY",
+                "EXPENSE_ASKED",
+                "EXPENSE_DECIDED",
+                "POLICY_PUBLISHED",
+                "ANNOUNCEMENT_POSTED"
               ]
             }
           }
@@ -19561,7 +19566,12 @@
               "LEAVE_CANCELLED",
               "REWARD_GIVEN",
               "INTERVIEW_REMINDER",
-              "INCENTIVE_APPROVED"
+              "INCENTIVE_APPROVED",
+              "PAYSLIP_READY",
+              "EXPENSE_ASKED",
+              "EXPENSE_DECIDED",
+              "POLICY_PUBLISHED",
+              "ANNOUNCEMENT_POSTED"
             ]
           },
           "message": {
@@ -19658,7 +19668,12 @@
                 "LEAVE_CANCELLED",
                 "REWARD_GIVEN",
                 "INTERVIEW_REMINDER",
-                "INCENTIVE_APPROVED"
+                "INCENTIVE_APPROVED",
+                "PAYSLIP_READY",
+                "EXPENSE_ASKED",
+                "EXPENSE_DECIDED",
+                "POLICY_PUBLISHED",
+                "ANNOUNCEMENT_POSTED"
               ]
             }
           }
@@ -19685,7 +19700,12 @@
                 "LEAVE_CANCELLED",
                 "REWARD_GIVEN",
                 "INTERVIEW_REMINDER",
-                "INCENTIVE_APPROVED"
+                "INCENTIVE_APPROVED",
+                "PAYSLIP_READY",
+                "EXPENSE_ASKED",
+                "EXPENSE_DECIDED",
+                "POLICY_PUBLISHED",
+                "ANNOUNCEMENT_POSTED"
               ]
             }
           }

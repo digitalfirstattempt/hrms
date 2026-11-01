@@ -14,6 +14,10 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "INCENTIVE_APPROVED", month: "2026-08" })).toBe("/incentives");
   });
 
+  it("opens a payslip notice on My payslips", () => {
+    expect(notificationHref({ kind: "PAYSLIP_READY", month: "2026-08" })).toBe("/my-payslips");
+  });
+
   it("ignores the month on other kinds", () => {
     expect(notificationHref({ kind: "TASK_ASSIGNED", month: "2026-08" })).toBe("/tasks");
   });
