@@ -32,6 +32,7 @@ export * from "./joinings.js";
 export * from "./reports.js";
 export * from "./assistant.js";
 export * from "./performance.js";
+export * from "./points.js";
 export * from "./month.js";
 export * from "./app-settings.js";
 export * from "./payroll.js";

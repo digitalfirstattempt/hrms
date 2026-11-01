@@ -9,18 +9,21 @@ import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentMonthInIndia } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { ActivityBadges } from "./activity-badges";
 import { ActivitySheet } from "./activity-sheet";
+import { countText, pointsText } from "./format";
 import { useLeaderboard, type LeaderboardRow } from "./queries";
 import { TargetMeter } from "./target-meter";
 import { TargetSheet } from "./target-sheet";
 
 /**
- * One month's leaderboard (T-405, D-055): the recruiters the caller may see, ranked by joinings then submissions, with
- * their targets. The API counts and ranks; this only shows. Targets can be set for this month and later. `role` "TL" is
+ * One month's leaderboard (T-405, D-055): the recruiters the caller may see, ranked by joinings then submissions (or by
+ * the monthly score, T-813, D-141), with their targets, score and badges. The API counts and ranks; this only shows. Targets can be set for this month and later. `role` "TL" is
  * the separate team lead list the Owner's setting turns on (T-431, D-074).
  */
 export function Leaderboard({
@@ -28,18 +31,22 @@ export function Leaderboard({
   month,
   q,
   page,
+  sort,
   onSearch,
+  onSort,
   onPage,
 }: {
   role: "RECRUITER" | "TL";
   month: string;
   q: string;
   page: number;
+  sort: "joinings" | "score";
   onSearch: (q: string) => void;
+  onSort: (sort: "joinings" | "score") => void;
   onPage: (page: number) => void;
 }) {
   const person = role === "TL" ? "team lead" : "recruiter";
-  const { data, isPending, error, isFetching } = useLeaderboard({ role, month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useLeaderboard({ role, month, sort, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, onPage);
   const [editing, setEditing] = useState<LeaderboardRow | null>(null);
   const [viewing, setViewing] = useState<LeaderboardRow | null>(null);
@@ -48,7 +55,20 @@ export function Leaderboard({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <SearchBox value={q} onSearch={onSearch} placeholder={`Search ${person}`} label={`Search ${person}s`} className="w-full" />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <SearchBox value={q} onSearch={onSearch} placeholder={`Search ${person}`} label={`Search ${person}s`} className="w-full" />
+        <div className="flex shrink-0 items-center gap-2">
+          <span id="rank-by" className="text-sm text-muted-foreground">
+            Rank by
+          </span>
+          <Tabs value={sort} onValueChange={(value) => onSort(value === "score" ? "score" : "joinings")}>
+            <TabsList aria-labelledby="rank-by">
+              <TabsTrigger value="joinings">Joinings</TabsTrigger>
+              <TabsTrigger value="score">Score</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+      </div>
 
       {error ? (
         <LoadError error={error} />
@@ -72,6 +92,7 @@ export function Leaderboard({
                 <TableHead className="w-16 text-overline uppercase">Rank</TableHead>
                 <TableHead className="text-overline uppercase">{role === "TL" ? "Team lead" : "Recruiter"}</TableHead>
                 <TableHead className="text-overline uppercase">{role === "TL" ? "Manager" : "Team lead"}</TableHead>
+                <TableHead className="text-overline uppercase">Score</TableHead>
                 <TableHead className="text-overline uppercase">Submissions</TableHead>
                 <TableHead className="text-overline uppercase">Joinings</TableHead>
                 {DAILY_COUNT_KINDS.map((kind) => (
@@ -88,8 +109,23 @@ export function Leaderboard({
               {data.items.map((row) => (
                 <TableRow key={row.userId}>
                   <TableCell className="tabular font-semibold">{row.rank}</TableCell>
-                  <TableCell className="min-w-40 font-medium whitespace-normal">{row.name}</TableCell>
+                  <TableCell className="min-w-40 font-medium whitespace-normal">
+                    <div className="grid gap-1">
+                      {row.name}
+                      <ActivityBadges badges={row.badges} />
+                    </div>
+                  </TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{row.reportsTo?.name ?? "—"}</TableCell>
+                  <TableCell>
+                    <div className="grid gap-0.5">
+                      <span className="tabular text-sm font-semibold" aria-label={`${row.name} score`}>
+                        {row.score}
+                      </span>
+                      <span className="text-xs whitespace-nowrap text-muted-foreground">
+                        {countText(row.interviews, "interview")} · {countText(row.selections, "selection")}
+                      </span>
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <TargetMeter label={`${row.name} submissions`} actual={row.submissions} target={row.submissionsTarget} />
                   </TableCell>
@@ -121,8 +157,8 @@ export function Leaderboard({
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. Ranked by joinings, then submissions;
-        a tie shares a rank. Calls, lineups, interviews and selections are what each person typed in for their days of the month. Months are counted in India time.
+        Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. {data && `Score is ${pointsText(data.points)} (the Owner sets the points). `}Ranked by {sort === "score" ? "score, then joinings, then submissions" : "joinings, then submissions"}; a tie shares a rank. Badges: first joining, 5 joinings in the month and top score of
+        the people listed here. Calls, lineups, interviews and selections are what each person typed in for their days of the month. Months are counted in India time.
       </p>
       <ActivitySheet person={viewing} month={month} canCorrect={isOwner(me.role)} onOpenChange={(open) => !open && setViewing(null)} />
       <TargetSheet row={editing} month={month} onOpenChange={(open) => !open && setEditing(null)} />

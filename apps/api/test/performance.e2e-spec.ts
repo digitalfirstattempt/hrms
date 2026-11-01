@@ -471,11 +471,16 @@ describe('Performance (e2e, T-405)', () => {
       });
       expect(Object.keys(body).sort()).toEqual(
         [
+          'badges',
+          'interviews',
           'joinings',
           'joiningsTarget',
           'month',
           'outOf',
+          'points',
           'rank',
+          'score',
+          'selections',
           'submissions',
           'submissionsTarget',
         ].sort(),

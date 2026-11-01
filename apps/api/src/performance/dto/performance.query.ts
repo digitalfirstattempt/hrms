@@ -16,6 +16,9 @@ export class MyPerformanceQuery {
 /** Who a leaderboard ranks. Team leads need the `performance.teamLeadTargets` setting (T-431, D-074). */
 export const RANKED_ROLES = ['RECRUITER', 'TL'] as const;
 
+/** How a leaderboard is ranked: by joinings (D-055) or by the monthly score (T-813, D-141). */
+export const LEADERBOARD_SORTS = ['joinings', 'score'] as const;
+
 /** `GET /performance/leaderboard`: one month, paged. `q` matches the person's name; ranks stay the whole group's. */
 export class LeaderboardQuery extends PaginationQuery {
   @ApiPropertyOptional({ type: String, example: '2026-10' })
@@ -32,6 +35,16 @@ export class LeaderboardQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(RANKED_ROLES, { message: 'Choose recruiters or team leads.' })
   role?: (typeof RANKED_ROLES)[number];
+
+  @ApiPropertyOptional({
+    enum: LEADERBOARD_SORTS,
+    default: 'joinings',
+    description:
+      'Joinings ranks by joinings then submissions; score ranks by the monthly score, then joinings, then submissions.',
+  })
+  @IsOptional()
+  @IsIn(LEADERBOARD_SORTS, { message: 'Sort by joinings or score.' })
+  sort?: (typeof LEADERBOARD_SORTS)[number];
 }
 
 /** `GET /performance/rewards`: `q` matches the title or the recipient's name. */

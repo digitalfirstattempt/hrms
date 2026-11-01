@@ -90,27 +90,49 @@ export async function monthScores(
 }
 
 /**
+ * Ranks people by `keys` (each highest first), then name. People with equal keys share a rank and the
+ * next rank skips (1, 2, 2, 4).
+ */
+function rankWith<T extends { id: string; name: string }>(
+  people: readonly T[],
+  keys: (person: T) => number[],
+): (T & { rank: number })[] {
+  const sorted = [...people].sort((a, b) => {
+    const ka = keys(a);
+    const kb = keys(b);
+    for (const [i, value] of ka.entries()) {
+      const diff = (kb[i] ?? 0) - value;
+      if (diff !== 0) return diff;
+    }
+    return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+  });
+  const ranked: (T & { rank: number })[] = [];
+  for (const [index, person] of sorted.entries()) {
+    const before = ranked[index - 1];
+    const tied =
+      before !== undefined &&
+      keys(before).every((value, i) => value === keys(person)[i]);
+    ranked.push({ ...person, rank: tied ? before.rank : index + 1 });
+  }
+  return ranked;
+}
+
+/**
  * Ranks people by joinings, then submissions (both highest first), then name. People with the same
  * joinings and submissions share a rank and the next rank skips (1, 2, 2, 4).
  */
 export function rankPeople<T extends MonthScore & { id: string; name: string }>(
   people: readonly T[],
 ): (T & { rank: number })[] {
-  const sorted = [...people].sort(
-    (a, b) =>
-      b.joinings - a.joinings ||
-      b.submissions - a.submissions ||
-      a.name.localeCompare(b.name) ||
-      a.id.localeCompare(b.id),
-  );
-  const ranked: (T & { rank: number })[] = [];
-  for (const [index, person] of sorted.entries()) {
-    const before = ranked[index - 1];
-    const tied =
-      before !== undefined &&
-      before.joinings === person.joinings &&
-      before.submissions === person.submissions;
-    ranked.push({ ...person, rank: tied ? before.rank : index + 1 });
-  }
-  return ranked;
+  return rankWith(people, (p) => [p.joinings, p.submissions]);
+}
+
+/**
+ * Ranks people by score (T-813, D-141), then joinings, then submissions, then name. People with the
+ * same score, joinings and submissions share a rank.
+ */
+export function rankByScore<
+  T extends MonthScore & { id: string; name: string; score: number },
+>(people: readonly T[]): (T & { rank: number })[] {
+  return rankWith(people, (p) => [p.score, p.joinings, p.submissions]);
 }

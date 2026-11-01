@@ -132,6 +132,42 @@ export const APP_SETTINGS = {
     label: "Staff can open their own payslips",
     description: "When off, only the Owner and Accounts see payslips.",
   },
+  "performance.pointsPerInterview": {
+    type: "integer",
+    default: 2,
+    min: 0,
+    max: 1000,
+    label: "Points per interview",
+    description:
+      "Points one interview scheduled in the month adds to a person's monthly score on the leaderboard and My performance (cancelled rounds do not count). 0 means interviews earn nothing. A change applies to the next score shown, for any month.",
+  },
+  "performance.pointsPerJoining": {
+    type: "integer",
+    default: 10,
+    min: 0,
+    max: 1000,
+    label: "Points per joining",
+    description:
+      "Points one joining dated in the month adds to a person's monthly score. 0 means joinings earn nothing. A change applies to the next score shown, for any month.",
+  },
+  "performance.pointsPerSelection": {
+    type: "integer",
+    default: 5,
+    min: 0,
+    max: 1000,
+    label: "Points per selection",
+    description:
+      "Points one submission moved to Selected in the month adds to a person's monthly score. 0 means selections earn nothing. A change applies to the next score shown, for any month.",
+  },
+  "performance.pointsPerSubmission": {
+    type: "integer",
+    default: 1,
+    min: 0,
+    max: 1000,
+    label: "Points per submission",
+    description:
+      "Points one submission put forward in the month adds to a person's monthly score. 0 means submissions earn nothing. A change applies to the next score shown, for any month.",
+  },
   "performance.teamLeadTargets": {
     type: "boolean",
     default: false,
