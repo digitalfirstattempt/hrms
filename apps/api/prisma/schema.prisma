@@ -277,6 +277,7 @@ model User {
   performanceTargetsSet                 PerformanceTarget[]                   @relation("PerformanceTargetSetBy")
   rewardsReceived                       PerformanceReward[]                   @relation("PerformanceRewardRecipient")
   rewardsGranted                        PerformanceReward[]                   @relation("PerformanceRewardGrantedBy")
+  rewardStatusChanges                   PerformanceRewardStatusChange[]       @relation("PerformanceRewardStatusChangeBy")
   assetsCreated                         Asset[]                               @relation("AssetCreatedBy")
   assetsArchived                        Asset[]                               @relation("AssetArchivedBy")
   assetAssignments                      AssetAssignment[]                     @relation("AssetAssignmentHolder")
@@ -1416,6 +1417,7 @@ enum NotificationKind {
   ANNOUNCEMENT_POSTED
   STAGE_CHANGE_ASKED
   STAGE_CHANGE_DECIDED
+  REWARD_CLAIMED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -2635,24 +2637,57 @@ model PerformanceTarget {
 /// Manager inside their scope; read by the recipient and by the people who may see them. Withdrawn by
 /// archiving, never deleted.
 model PerformanceReward {
-  id          String    @id @default(uuid())
-  recipientId String
+  id           String       @id @default(uuid())
+  recipientId  String
   /// First day of the month (India) the reward is for.
-  month       DateTime  @db.Date
-  title       String
-  note        String?
-  grantedById String
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  month        DateTime     @db.Date
+  title        String
+  note         String?
+  /// An optional gift to hand over, at most `MAX_REWARD_GIFT` characters (T-815).
+  gift         String?
+  /// Where the gift is. Every change writes a `performance_reward_status_changes` row in the same transaction (T-815).
+  status       RewardStatus @default(GIVEN)
+  claimedAt    DateTime?
+  handedOverAt DateTime?
+  grantedById  String
+  archivedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 
-  recipient User @relation("PerformanceRewardRecipient", fields: [recipientId], references: [id])
-  grantedBy User @relation("PerformanceRewardGrantedBy", fields: [grantedById], references: [id])
+  recipient     User                            @relation("PerformanceRewardRecipient", fields: [recipientId], references: [id])
+  grantedBy     User                            @relation("PerformanceRewardGrantedBy", fields: [grantedById], references: [id])
+  statusChanges PerformanceRewardStatusChange[]
 
   @@index([recipientId, month])
   @@index([month])
   @@index([grantedById])
   @@map("performance_rewards")
+}
+
+/// Where a reward's gift is (T-815). The Prisma twin of `REWARD_STATUSES` in `@fa/shared`.
+enum RewardStatus {
+  GIVEN
+  CLAIMED
+  HANDED_OVER
+}
+
+/// Audit log: one row per reward status change (given, claimed, handed over): who, when, from, to (T-815).
+model PerformanceRewardStatusChange {
+  id          String        @id @default(uuid())
+  rewardId    String
+  /// Null for the first row, when the reward is given.
+  fromStatus  RewardStatus?
+  toStatus    RewardStatus
+  changedById String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  reward    PerformanceReward @relation(fields: [rewardId], references: [id])
+  changedBy User              @relation("PerformanceRewardStatusChangeBy", fields: [changedById], references: [id])
+
+  @@index([rewardId])
+  @@index([changedById])
+  @@map("performance_reward_status_changes")
 }
 
 /// A requirement shared with a vendor (T-705, D-051): the vendor portal lists and downloads the job

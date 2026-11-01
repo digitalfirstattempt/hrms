@@ -6587,7 +6587,8 @@
                 "POLICY_PUBLISHED",
                 "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
-                "STAGE_CHANGE_DECIDED"
+                "STAGE_CHANGE_DECIDED",
+                "REWARD_CLAIMED"
               ]
             }
           }
@@ -13509,6 +13510,84 @@
         ]
       }
     },
+    "/performance/rewards/{id}/claim": {
+      "post": {
+        "operationId": "PerformanceController_claim",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RewardResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the person it was given to."
+          },
+          "404": {
+            "description": "Not found or withdrawn."
+          },
+          "409": {
+            "description": "No gift, or it was already claimed."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
+    "/performance/rewards/{id}/hand-over": {
+      "post": {
+        "operationId": "PerformanceController_handOver",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RewardResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the person who gave it."
+          },
+          "404": {
+            "description": "Not found or withdrawn."
+          },
+          "409": {
+            "description": "Not claimed yet, or already handed over."
+          }
+        },
+        "tags": [
+          "Performance"
+        ]
+      }
+    },
     "/daily-counts/me": {
       "get": {
         "operationId": "DailyCountsController_mine",
@@ -20278,7 +20357,8 @@
               "POLICY_PUBLISHED",
               "ANNOUNCEMENT_POSTED",
               "STAGE_CHANGE_ASKED",
-              "STAGE_CHANGE_DECIDED"
+              "STAGE_CHANGE_DECIDED",
+              "REWARD_CLAIMED"
             ]
           },
           "message": {
@@ -20382,7 +20462,8 @@
                 "POLICY_PUBLISHED",
                 "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
-                "STAGE_CHANGE_DECIDED"
+                "STAGE_CHANGE_DECIDED",
+                "REWARD_CLAIMED"
               ]
             }
           }
@@ -20416,7 +20497,8 @@
                 "POLICY_PUBLISHED",
                 "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
-                "STAGE_CHANGE_DECIDED"
+                "STAGE_CHANGE_DECIDED",
+                "REWARD_CLAIMED"
               ]
             }
           }
@@ -28012,6 +28094,28 @@
             "type": "string",
             "nullable": true
           },
+          "gift": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "GIVEN",
+              "CLAIMED",
+              "HANDED_OVER"
+            ]
+          },
+          "claimedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "handedOverAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "recipient": {
             "$ref": "#/components/schemas/RewardRecipient"
           },
@@ -28028,6 +28132,10 @@
           "month",
           "title",
           "note",
+          "gift",
+          "status",
+          "claimedAt",
+          "handedOverAt",
           "recipient",
           "grantedBy",
           "createdAt"
@@ -28107,6 +28215,12 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "gift": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "A gift to hand over. The recipient claims it, then you hand it over."
           }
         },
         "required": [

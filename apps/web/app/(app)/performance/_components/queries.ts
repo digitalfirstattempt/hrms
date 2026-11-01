@@ -79,3 +79,21 @@ export function useWithdrawReward() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [PERFORMANCE, "rewards"] }),
   });
 }
+
+/** The recipient claims the gift of a reward (`POST /performance/rewards/:id/claim`). */
+export function useClaimReward() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/performance/rewards/{id}/claim", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PERFORMANCE, "rewards"] }),
+  });
+}
+
+/** The giver marks the gift handed over (`POST /performance/rewards/:id/hand-over`). */
+export function useHandOverReward() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/performance/rewards/{id}/hand-over", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PERFORMANCE, "rewards"] }),
+  });
+}

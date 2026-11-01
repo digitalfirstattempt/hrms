@@ -1,4 +1,10 @@
-import { ROLES, type Page, type Role } from '@fa/shared';
+import {
+  REWARD_STATUSES,
+  ROLES,
+  type Page,
+  type RewardStatus,
+  type Role,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { DailyCountValues } from '../../daily-counts/dto/daily-counts.response.js';
 
@@ -134,6 +140,20 @@ export class RewardResponse {
 
   @ApiProperty({ type: String, nullable: true })
   note: string | null;
+
+  /** The gift to hand over, if the giver named one (T-815). */
+  @ApiProperty({ type: String, nullable: true })
+  gift: string | null;
+
+  /** Given, then Claimed by the recipient, then Handed over by the giver. A reward with no gift stays Given. */
+  @ApiProperty({ enum: REWARD_STATUSES })
+  status: RewardStatus;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  claimedAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  handedOverAt: string | null;
 
   @ApiProperty({ type: RewardRecipient })
   recipient: RewardRecipient;

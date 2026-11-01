@@ -160,4 +160,35 @@ export class PerformanceController {
   ): Promise<RewardResponse> {
     return this.rewards.withdraw(user, id);
   }
+
+  @Post('rewards/:id/claim')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RewardResponse })
+  @ApiNotFoundResponse({ description: 'Not found or withdrawn.' })
+  @ApiForbiddenResponse({ description: 'Not the person it was given to.' })
+  @ApiConflictResponse({
+    description: 'No gift, or it was already claimed.',
+  })
+  claim(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RewardResponse> {
+    return this.rewards.claim(user, id);
+  }
+
+  @Post('rewards/:id/hand-over')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RewardResponse })
+  @ApiNotFoundResponse({ description: 'Not found or withdrawn.' })
+  @ApiForbiddenResponse({ description: 'Not the person who gave it.' })
+  @ApiConflictResponse({
+    description: 'Not claimed yet, or already handed over.',
+  })
+  handOver(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RewardResponse> {
+    return this.rewards.handOver(user, id);
+  }
 }

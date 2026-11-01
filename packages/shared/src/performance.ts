@@ -28,6 +28,21 @@ export const MAX_MONTHLY_TARGET = 10_000;
 
 export const MAX_REWARD_TITLE = 80;
 export const MAX_REWARD_NOTE = 500;
+/** The most characters an optional gift text may have (T-815). */
+export const MAX_REWARD_GIFT = 200;
+
+/**
+ * Where a reward's gift is (T-815, D-TBD): Given, then the recipient marks it Claimed, then the person who gave it marks it
+ * Handed over; only in this order. The API's Prisma enum `RewardStatus` uses this list. A reward with no gift stays Given.
+ */
+export const REWARD_STATUSES = ["GIVEN", "CLAIMED", "HANDED_OVER"] as const;
+export type RewardStatus = (typeof REWARD_STATUSES)[number];
+
+export const REWARD_STATUS_LABEL: Record<RewardStatus, string> = {
+  GIVEN: "Given",
+  CLAIMED: "Claimed",
+  HANDED_OVER: "Handed over",
+};
 
 /** Who opens "My performance" (T-782, F-068): the people who work the pipeline themselves, each on their own numbers. */
 export const MY_PERFORMANCE_ROLES = ["MANAGER", "TL", "RECRUITER"] as const satisfies readonly Role[];
