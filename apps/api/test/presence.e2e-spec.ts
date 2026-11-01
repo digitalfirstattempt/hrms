@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { ROLES } from '@fa/shared';
+import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
 import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -25,14 +26,22 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
       .set('X-Requested-With', 'fetch')
       .send({});
 
+  /**
+   * A person with a name no other file's people share, so the board can be filtered to them: the
+   * Owner's board lists every person in the database, sorted by name (all "Deepa"), so one read
+   * of `pageSize=100` can miss a person once many files have people in the database (T-799).
+   */
+  const deepa = (role: Role, reportsToId?: string) =>
+    createDeepa(role, reportsToId, { name: `Deepa ${randomUUID()}` });
+
   /** Owner → Manager → TL → Recruiter, plus a second TL and recruiter under the same Manager. */
   async function org() {
-    const boss = await createDeepa('BOSS');
-    const manager = await createDeepa('MANAGER', boss.id);
-    const tl = await createDeepa('TL', manager.id);
-    const recruiter = await createDeepa('RECRUITER', tl.id);
-    const otherTl = await createDeepa('TL', manager.id);
-    const otherRecruiter = await createDeepa('RECRUITER', otherTl.id);
+    const boss = await deepa('BOSS');
+    const manager = await deepa('MANAGER', boss.id);
+    const tl = await deepa('TL', manager.id);
+    const recruiter = await deepa('RECRUITER', tl.id);
+    const otherTl = await deepa('TL', manager.id);
+    const otherRecruiter = await deepa('RECRUITER', otherTl.id);
     return { boss, manager, tl, recruiter, otherTl, otherRecruiter };
   }
 
@@ -46,11 +55,11 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
     return res.body.items[0].presence as string | null;
   }
 
-  /** The board row of `person` as `caller` reads it. */
+  /** The board row of `person` as `caller` reads it, found by the person's unique name. */
   async function boardRow(caller: TestUser, person: TestUser) {
     const res = await get(
       await sessionFor(caller),
-      '/attendance/presence?pageSize=100',
+      `/attendance/presence?q=${encodeURIComponent(person.name)}&pageSize=100`,
     ).expect(200);
     return (
       res.body.items as { person: { id: string }; status: string }[]

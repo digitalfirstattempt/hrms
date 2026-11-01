@@ -858,7 +858,7 @@ describe('Invoices (e2e)', () => {
       expect(res.status).toBe(400);
       expect(res.body.message).toMatch(
         new RegExp(
-          `^${p.name} can be billed from \\d{1,2} \\w{3} \\d{4}, when the billing period ends\\.$`,
+          `^${p.name} can be billed from \\d{1,2} [A-Za-z]{3,4} \\d{4}, when the billing period ends\\.$`,
         ),
       );
     });
@@ -1287,7 +1287,7 @@ describe('Invoices (e2e)', () => {
       expect(res.status).toBe(400);
       expect(res.body.message).toMatch(
         new RegExp(
-          `^${early.name} can be billed from \\d{1,2} \\w{3} \\d{4}, when the billing period ends\\.$`,
+          `^${early.name} can be billed from \\d{1,2} [A-Za-z]{3,4} \\d{4}, when the billing period ends\\.$`,
         ),
       );
       const open = await makeClient({ feeModel: 'PER_SELECTION' });

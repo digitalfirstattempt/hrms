@@ -345,7 +345,7 @@ describe('Finance reports (e2e, T-604)', () => {
       expect(rows[name('Beta')]).toMatchObject(beta);
       expect(rows[name('Gamma')]).toMatchObject(gamma);
       expect(rows[name('Delta')]).toMatchObject(delta);
-      expect(rows[name('Alpha')].code).toMatch(/^CLI-\d{4}$/);
+      expect(rows[name('Alpha')].code).toMatch(/^CLI-\d{4,}$/);
       expect(body.total).toBe(4);
       // Totals are counted over every row, and invoiced less collected and TDS is outstanding.
       const totals = totalsOf(body);

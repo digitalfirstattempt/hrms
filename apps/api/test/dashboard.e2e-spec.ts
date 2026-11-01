@@ -82,6 +82,7 @@ describe('Dashboard (e2e, T-601)', () => {
       prisma.invoice,
       prisma.requirement,
       prisma.attendanceDay,
+      prisma.policy,
       prisma.user,
     ];
     const rows = await Promise.all(
@@ -977,16 +978,26 @@ describe('Dashboard (e2e, T-601)', () => {
       .expect(201);
     const { id, version } = policy.body as { id: string; version: number };
     try {
-      const before = alertOf(await dashboard(fx.recruiter), 'POLICIES_TO_READ');
+      // Policies are agency-wide and the policies spec writes them too, so each count is compared with
+      // a direct count of the live policies while none changes (T-799). The recruiter is new, so
+      // before ticking they have every live policy to read.
+      const toRead = (offset: number) =>
+        settled(async () => {
+          const live = await prisma.policy.count({
+            where: { archivedAt: null },
+          });
+          expect(
+            alertOf(await dashboard(fx.recruiter), 'POLICIES_TO_READ')?.count,
+          ).toBe(live + offset);
+        });
+      await toRead(0);
       await request(app.getHttpServer())
         .post(`/api/v1/policies/${id}/acknowledge`)
         .set('Cookie', await sessionFor(fx.recruiter))
         .set('X-Requested-With', 'e2e')
         .send({ version })
         .expect(200);
-      const after = alertOf(await dashboard(fx.recruiter), 'POLICIES_TO_READ');
-      expect(before?.count).toBeGreaterThanOrEqual(1);
-      expect(after?.count).toBe((before?.count ?? 0) - 1);
+      await toRead(-1);
       // The Accounts person has not ticked it.
       expect(
         alertOf(await dashboard(fx.accounts), 'POLICIES_TO_READ')?.count,
