@@ -152,6 +152,8 @@ model User {
   designation            String?
   employeeType           EmployeeType       @default(FULL_TIME)
   paymentFrequency       PaymentFrequency   @default(MONTHLY)
+  /// How this person's salary is taxed (T-751, D-TBD). The Owner changes it; new is the default.
+  taxRegime              TaxRegime          @default(NEW)
   /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
   /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
   salaryPaise            Int?
@@ -283,6 +285,8 @@ model User {
   dailyCounts                           DailyCount[]                          @relation("DailyCountUser")
   dailyCountsEntered                    DailyCount[]                          @relation("DailyCountEnteredBy")
   dailyCountChanges                     DailyCountChange[]                    @relation("DailyCountChangeBy")
+  taxChangesMade                        TaxChange[]                           @relation("TaxChangeBy")
+  taxChangesAbout                       TaxChange[]                           @relation("TaxChangeAbout")
 
   @@index([reportsToId])
   @@index([role])
@@ -819,8 +823,8 @@ model Candidate {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  owner       User         @relation("CandidateOwner", fields: [ownerId], references: [id])
-  vendor      Vendor?      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  owner       User            @relation("CandidateOwner", fields: [ownerId], references: [id])
+  vendor      Vendor?         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   submissions Submission[]
   /// Follow-ups about this candidate (T-410).
   tasks       Task[]
@@ -1453,6 +1457,8 @@ model Payslip {
   employerContributionsPaise Int       @default(0)
   /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise - unpaidLeavePaise` (CHECK).
   deductionsPaise            Int       @default(0)
+  /// The TDS part of `deductionsPaise` (T-751, D-TBD), integer paise, 0 when none. Counted in the person's year-to-date tax.
+  tdsPaise                   Int       @default(0)
   /// Who ran the payroll that wrote it (Owner or Accounts).
   generatedById              String
   /// Set when the payslip is voided (T-507). Voided payslips are hidden and free the month for a re-issue.
@@ -1605,7 +1611,8 @@ model DeductionOverrideChange {
 model PayslipDeduction {
   id          String        @id @default(uuid())
   payslipId   String
-  componentId String
+  /// Null on the one TDS line (T-751, D-TBD): it comes from the tax slabs, not from a component.
+  componentId String?
   name        String
   kind        DeductionKind
   /// Basis points for PERCENT_OF_GROSS, paise for FLAT_PAISE, as of the payslip.
@@ -1616,8 +1623,8 @@ model PayslipDeduction {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  payslip   Payslip            @relation(fields: [payslipId], references: [id])
-  component DeductionComponent @relation(fields: [componentId], references: [id])
+  payslip   Payslip             @relation(fields: [payslipId], references: [id])
+  component DeductionComponent? @relation(fields: [componentId], references: [id], onDelete: Restrict)
 
   @@index([payslipId])
   @@index([componentId])
@@ -2950,4 +2957,76 @@ model DailyCountChange {
   @@index([dailyCountId, createdAt])
   @@index([changedById])
   @@map("daily_count_changes")
+}
+
+/// How a person's salary is taxed (T-751, D-TBD). Matches `TAX_REGIMES` in @fa/shared.
+enum TaxRegime {
+  NEW
+  OLD
+}
+
+/// What a `tax_changes` row is about. Matches `TAX_CHANGE_KINDS` in @fa/shared.
+enum TaxChangeKind {
+  CONFIG
+  PERSON_REGIME
+}
+
+/// The Owner's tax rules for one regime (T-751, D-TBD): standard deduction, the 87A rebate and the cess. At most one
+/// row per regime and none ships, so with no row nobody on that regime has TDS. The slabs hang off it.
+model TaxRegimeConfig {
+  id                     String    @id @default(uuid())
+  regime                 TaxRegime @unique
+  /// Taken off the projected yearly income before the slabs, integer paise.
+  standardDeductionPaise Int
+  /// Rebate (section 87A) applies when the taxable income is at most this, integer paise; 0 with `rebateMaxPaise` 0 = none.
+  rebateLimitPaise       Int
+  /// Most the rebate takes off the slab tax, integer paise.
+  rebateMaxPaise         Int
+  /// Cess on the tax after the rebate, basis points (1% = 100).
+  cessBasisPoints        Int
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  slabs TaxSlab[]
+
+  @@map("tax_regime_configs")
+}
+
+/// One slab of a regime (T-751, D-TBD): income above `fromPaise` (and up to the next slab's) is taxed at `rateBasisPoints`.
+/// The first slab starts at 0; the last has no upper limit. Replaced as a whole with its config; the audit row keeps the old set.
+model TaxSlab {
+  id              String   @id @default(uuid())
+  configId        String
+  fromPaise       Int
+  rateBasisPoints Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  config TaxRegimeConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+
+  @@unique([configId, fromPaise])
+  @@map("tax_slabs")
+}
+
+/// Audit of the tax rules and each person's regime (T-751, D-TBD): one row per edit that changed something, written in the
+/// same transaction. CONFIG rows carry `regime` and the whole config as JSON; PERSON_REGIME rows carry `userId` and { regime }.
+/// `fromValue` is null for a regime's first config. Never updated or deleted.
+model TaxChange {
+  id          String        @id @default(uuid())
+  kind        TaxChangeKind
+  regime      TaxRegime?
+  userId      String?
+  fromValue   Json?
+  toValue     Json
+  changedById String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  changedBy User  @relation("TaxChangeBy", fields: [changedById], references: [id])
+  user      User? @relation("TaxChangeAbout", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([changedById])
+  @@index([userId])
+  @@map("tax_changes")
 }

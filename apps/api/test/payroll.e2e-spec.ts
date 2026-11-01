@@ -647,6 +647,7 @@ describe('Payroll (e2e)', () => {
           value: 1200,
           capPaise: 180_000,
           amountPaise: 180_000,
+          tds: false,
         },
         {
           name: 'Professional tax',
@@ -654,6 +655,7 @@ describe('Payroll (e2e)', () => {
           value: 20_000,
           capPaise: null,
           amountPaise: 20_000,
+          tds: false,
         },
       ]);
       expect(slip.netPaise).toBe(

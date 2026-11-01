@@ -56,6 +56,7 @@ export interface ComputedDeduction<C> {
 export interface DeductionResult<C> {
   /** The components that come to more than nothing, in the order given. */
   lines: ComputedDeduction<C>[];
+  /** The lines plus the TDS. */
   totalPaise: number;
   /** True when the deductions are more than gross plus earnings: no payslip may be written (net would be negative, D-083). */
   exceedsPay: boolean;
@@ -66,6 +67,8 @@ export interface DeductionResult<C> {
  * took from this person in the financial year, for the yearly ceiling; none given means nothing yet.
  * `earningsPaise` (D-083) is added to the payslip's gross only for the negative-net test; every percentage stays of gross.
  * A component that comes to 0 writes no line.
+ * `tdsPaise` (T-751, D-TBD) is the person's TDS: it comes from the tax slabs, not a component, so it has no line here, but it
+ * is part of `totalPaise` and of the negative-net test.
  * A weekly payslip (D-101) passes the monthly-equivalent gross (weekly salary x the Mondays of the month) and
  * its `share`: each month's amount is split across the weeks before the yearly ceiling, and the payslip's
  * own gross is that gross's share (the weekly salary).
@@ -76,6 +79,7 @@ export function computeDeductions<C extends DeductionRule & { id: string }>(
   paidThisYear: ReadonlyMap<string, number> = new Map(),
   earningsPaise = 0,
   share: MonthShare = WHOLE_MONTH,
+  tdsPaise = 0,
 ): DeductionResult<C> {
   const lines = components
     .map((component) => ({
@@ -87,7 +91,8 @@ export function computeDeductions<C extends DeductionRule & { id: string }>(
       ),
     }))
     .filter((line) => line.amountPaise > 0);
-  const totalPaise = lines.reduce((sum, line) => sum + line.amountPaise, 0);
+  const totalPaise =
+    lines.reduce((sum, line) => sum + line.amountPaise, 0) + tdsPaise;
   return {
     lines,
     totalPaise,
