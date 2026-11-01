@@ -30,6 +30,32 @@ export function monthInstants(month: string): { gte: Date; lt: Date } {
   };
 }
 
+/** Live submissions created in `month` (India time): the Submissions count of a month's score. */
+export function submittedInMonth(month: string): Prisma.SubmissionWhereInput {
+  return { AND: [LIVE_SUBMISSION, { createdAt: monthInstants(month) }] };
+}
+
+/**
+ * Live submissions at Joined now whose joining date is in `month` (T-432, D-095: `JOINED_SUBMISSION`,
+ * never the stage log): the Joinings count of a month's score.
+ */
+export function joinedInMonth(month: string): Prisma.SubmissionWhereInput {
+  const first = monthFirstDay(month);
+  return {
+    AND: [
+      JOINED_SUBMISSION,
+      {
+        joining: {
+          joiningDate: {
+            gte: toDbDate(first),
+            lt: toDbDate(nextMonthStartOf(first)),
+          },
+        },
+      },
+    ],
+  };
+}
+
 /**
  * Each person's month, counted from the pipeline and nothing else (T-405, D-055):
  *
@@ -48,30 +74,16 @@ export async function monthScores(
   userIds: string[],
   month: string,
 ): Promise<Map<string, MonthScore>> {
-  const at = monthInstants(month);
-  const first = monthFirstDay(month);
-  const joiningDate = {
-    gte: toDbDate(first),
-    lt: toDbDate(nextMonthStartOf(first)),
-  };
-  const owned: Prisma.SubmissionWhereInput = {
-    AND: [LIVE_SUBMISSION, { ownerId: { in: userIds } }],
-  };
+  const owned: Prisma.SubmissionWhereInput = { ownerId: { in: userIds } };
   const [created, joined] = await Promise.all([
     db.submission.groupBy({
       by: ['ownerId'],
-      where: { AND: [owned, { createdAt: at }] },
+      where: { AND: [owned, submittedInMonth(month)] },
       _count: { _all: true },
     }),
     db.submission.groupBy({
       by: ['ownerId'],
-      where: {
-        AND: [
-          JOINED_SUBMISSION,
-          { ownerId: { in: userIds } },
-          { joining: { joiningDate } },
-        ],
-      },
+      where: { AND: [owned, joinedInMonth(month)] },
       _count: { _all: true },
     }),
   ]);
@@ -115,6 +127,27 @@ function rankWith<T extends { id: string; name: string }>(
     ranked.push({ ...person, rank: tied ? before.rank : index + 1 });
   }
   return ranked;
+}
+
+/**
+ * The month's score summed over every person `owners` matches (T-808): the same two definitions as
+ * `monthScores`, counted in one query each without listing the people, so a large team never hits
+ * a people cap.
+ */
+export async function teamMonthScore(
+  db: Db,
+  owners: Prisma.UserWhereInput,
+  month: string,
+): Promise<MonthScore> {
+  const [submissions, joinings] = await Promise.all([
+    db.submission.count({
+      where: { AND: [{ owner: owners }, submittedInMonth(month)] },
+    }),
+    db.submission.count({
+      where: { AND: [{ owner: owners }, joinedInMonth(month)] },
+    }),
+  ]);
+  return { submissions, joinings };
 }
 
 /**

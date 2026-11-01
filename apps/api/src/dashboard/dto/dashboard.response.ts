@@ -9,6 +9,9 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ContractsEnding } from '../../clients/dto/contracts-ending.response.js';
 
+export const TARGET_SCOPES = ['OWN', 'CHAIN'] as const;
+export type TargetScope = (typeof TARGET_SCOPES)[number];
+
 export const TILE_UNITS = ['COUNT', 'PAISE'] as const;
 export type TileUnit = (typeof TILE_UNITS)[number];
 
@@ -108,6 +111,33 @@ export class DashboardAlert {
   items?: DashboardAlertItem[];
 }
 
+/**
+ * This month's targets against what was achieved (T-808, F-007): the Performance page's numbers for the
+ * caller's own month, or summed over the people they set targets for. A target of 0 means none is set.
+ */
+export class DashboardTargets {
+  /** `YYYY-MM`, this India month. */
+  @ApiProperty({ type: String })
+  month: string;
+
+  /** `OWN` is the caller's own numbers (Recruiter, Team Lead); `CHAIN` is the sum over their recruiters (Owner, Manager). */
+  @ApiProperty({ enum: TARGET_SCOPES })
+  scope: TargetScope;
+
+  @ApiProperty()
+  submissions: number;
+
+  @ApiProperty()
+  submissionsTarget: number;
+
+  /** Joinings by the one definition (live, at Joined, joining date in the month). */
+  @ApiProperty()
+  joinings: number;
+
+  @ApiProperty()
+  joiningsTarget: number;
+}
+
 /** `GET /dashboard`: the KPIs for the signed-in role. */
 export class DashboardResponse {
   @ApiProperty({ type: String, format: 'date-time' })
@@ -140,4 +170,8 @@ export class DashboardResponse {
   /** Client contracts ending within a week (T-773). Only for the Owner and Managers; the widget hides when `total` is 0. */
   @ApiPropertyOptional({ type: ContractsEnding })
   contractsEnding?: ContractsEnding;
+
+  /** Target against achievement for the month (T-808). Absent for Accounts and for a Team Lead while team leads have no targets. */
+  @ApiPropertyOptional({ type: DashboardTargets })
+  targets?: DashboardTargets;
 }

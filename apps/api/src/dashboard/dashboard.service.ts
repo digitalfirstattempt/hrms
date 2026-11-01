@@ -4,6 +4,7 @@ import {
   canManage,
   canSchedule,
   canSeeInvoiceTiles,
+  canSeeRevenueTiles,
   canSeeSalary,
   isAccounts,
   isOwner,
@@ -21,6 +22,7 @@ import {
   invoiceScope,
   joiningScope,
   leaveScope,
+  paymentScope,
   payslipScope,
   requirementScope,
   submissionScope,
@@ -29,6 +31,7 @@ import {
 import {
   indiaDayRange,
   indiaDayStart,
+  monthEndOf,
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
@@ -37,7 +40,11 @@ import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { invoiceTotals, standingWhere } from '../invoices/invoice-totals.js';
+import {
+  invoiceTotals,
+  issuedBetween,
+  standingWhere,
+} from '../invoices/invoice-totals.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { dashboardAlerts } from './alerts.js';
 import {
@@ -48,6 +55,7 @@ import {
   type TileUnit,
 } from './dto/dashboard.response.js';
 import { periodsAt, type DashboardPeriods } from './periods.js';
+import { dashboardTargets } from './targets.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 type Body = Pick<
@@ -79,10 +87,20 @@ export class DashboardService {
 
   async get(user: Caller, now = new Date()): Promise<DashboardResponse> {
     const periods = periodsAt(now);
+    const teamLeadTargets = await this.settings.get(
+      'performance.teamLeadTargets',
+    );
     const body = await this.prisma.$transaction(
       async (db) => ({
         ...(await this.forRole(db, user, periods)),
         alerts: await dashboardAlerts(db, user, { now, today: periods.today }),
+        // Target against achievement (T-808): the recruiting roles; Accounts has none.
+        targets: await dashboardTargets(
+          db,
+          user,
+          periods.monthStart,
+          teamLeadTargets,
+        ),
       }),
       READ_TRANSACTION,
     );
@@ -162,6 +180,9 @@ export class DashboardService {
     }
     if (canSeeInvoiceTiles(user.role)) {
       tiles.push(...(await this.invoiceTiles(db, user, periods)));
+    }
+    if (canSeeRevenueTiles(user.role)) {
+      tiles.push(...(await this.revenueTiles(db, user, periods)));
     }
     return {
       tiles,
@@ -292,6 +313,9 @@ export class DashboardService {
         ...(canSeeInvoiceTiles(user.role)
           ? await this.invoiceTiles(db, user, periods)
           : []),
+        ...(canSeeRevenueTiles(user.role)
+          ? await this.revenueTiles(db, user, periods)
+          : []),
       ],
     };
   }
@@ -328,6 +352,53 @@ export class DashboardService {
         unit: 'PAISE',
         href: '/invoices?standing=OVERDUE',
       }),
+    ];
+  }
+
+  /**
+   * Money raised and money in this India month (T-808, F-006). Raised is Client billing's Invoiced
+   * (`issuedBetween` + `invoiceTotals`, the helpers behind the invoice list's Invoiced total and the
+   * revenue chart, D-116) and Collected is the live cash payments received in the month (the Payments
+   * list's total for the same dates; TDS withheld is not cash). Both run under the caller's invoice
+   * scope, so a Manager's are their own clients' only; each links to the list for the month.
+   */
+  private async revenueTiles(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<DashboardTile[]> {
+    const month = periods.monthStart.slice(0, 7);
+    const from = periods.monthStart;
+    const to = monthEndOf(periods.monthStart);
+    const raised = await invoiceTotals(db, {
+      AND: [invoiceScope(user), issuedBetween(from, to)],
+    });
+    const collected = await db.payment.aggregate({
+      where: {
+        AND: [
+          paymentScope(user),
+          { archivedAt: null },
+          { receivedOn: { gte: toDbDate(from), lte: toDbDate(to) } },
+        ],
+      },
+      _sum: { amountPaise: true },
+    });
+    return [
+      tile(
+        'revenueRaisedThisMonth',
+        'Invoiced this month',
+        raised.invoicedPaise,
+        {
+          unit: 'PAISE',
+          href: `/invoices?month=${month}`,
+        },
+      ),
+      tile(
+        'revenueCollectedThisMonth',
+        'Collected this month',
+        collected._sum.amountPaise ?? 0,
+        { unit: 'PAISE', href: `/payments?month=${month}` },
+      ),
     ];
   }
 

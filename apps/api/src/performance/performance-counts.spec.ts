@@ -7,6 +7,7 @@ import {
   monthScores,
   rankByScore,
   rankPeople,
+  teamMonthScore,
 } from './performance-counts.js';
 
 const person = (
@@ -125,14 +126,19 @@ describe('monthScores', () => {
     );
     expect(scores.get(ANN)).toEqual({ submissions: 5, joinings: 2 });
     expect(scores.get('bob')).toEqual({ submissions: 0, joinings: 0 });
-    expect(groupBy.mock.calls[0]?.[0].where.AND).toContainEqual({
-      createdAt: {
-        gte: new Date('2026-09-30T18:30:00.000Z'),
-        lt: new Date('2026-10-31T18:30:00.000Z'),
-      },
-    });
     expect(groupBy.mock.calls[0]?.[0].where.AND[0]).toEqual({
-      AND: [LIVE_SUBMISSION, { ownerId: { in: [ANN, 'bob'] } }],
+      ownerId: { in: [ANN, 'bob'] },
+    });
+    expect(groupBy.mock.calls[0]?.[0].where.AND[1]).toEqual({
+      AND: [
+        LIVE_SUBMISSION,
+        {
+          createdAt: {
+            gte: new Date('2026-09-30T18:30:00.000Z'),
+            lt: new Date('2026-10-31T18:30:00.000Z'),
+          },
+        },
+      ],
     });
   });
 
@@ -141,18 +147,41 @@ describe('monthScores', () => {
     const where = groupBy.mock.calls[1]?.[0].where;
     expect(where).toEqual({
       AND: [
-        JOINED_SUBMISSION,
         { ownerId: { in: [ANN, 'bob'] } },
         {
-          joining: {
-            joiningDate: {
-              gte: new Date('2026-10-01T00:00:00.000Z'),
-              lt: new Date('2026-11-01T00:00:00.000Z'),
+          AND: [
+            JOINED_SUBMISSION,
+            {
+              joining: {
+                joiningDate: {
+                  gte: new Date('2026-10-01T00:00:00.000Z'),
+                  lt: new Date('2026-11-01T00:00:00.000Z'),
+                },
+              },
             },
-          },
+          ],
         },
       ],
     });
     expect(JSON.stringify(where)).not.toContain('stageChanges');
+  });
+});
+
+describe('teamMonthScore', () => {
+  it('counts the month with the same two definitions as monthScores over the owners it is given', async () => {
+    const count = vi.fn().mockResolvedValueOnce(7).mockResolvedValueOnce(3);
+    const db = { submission: { count } } as unknown as Prisma.TransactionClient;
+    const owners = { id: { in: ['ann'] } };
+    expect(await teamMonthScore(db, owners, '2026-10')).toEqual({
+      submissions: 7,
+      joinings: 3,
+    });
+    const submitted = count.mock.calls[0]?.[0].where.AND;
+    const joined = count.mock.calls[1]?.[0].where.AND;
+    expect(submitted[0]).toEqual({ owner: owners });
+    expect(submitted[1].AND).toContainEqual(LIVE_SUBMISSION);
+    expect(joined[0]).toEqual({ owner: owners });
+    expect(joined[1].AND[0]).toBe(JOINED_SUBMISSION);
+    expect(JSON.stringify(joined)).not.toContain('stageChanges');
   });
 });

@@ -7613,6 +7613,27 @@
         ]
       }
     },
+    "/dashboard/trends": {
+      "get": {
+        "operationId": "TrendsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardTrendsResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Trends"
+        ]
+      }
+    },
     "/interviews": {
       "get": {
         "operationId": "InterviewsController_list",
@@ -21967,6 +21988,41 @@
           "items"
         ]
       },
+      "DashboardTargets": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "OWN",
+              "CHAIN"
+            ]
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "submissionsTarget": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "joiningsTarget": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "scope",
+          "submissions",
+          "submissionsTarget",
+          "joinings",
+          "joiningsTarget"
+        ]
+      },
       "DashboardResponse": {
         "type": "object",
         "properties": {
@@ -22003,6 +22059,9 @@
           },
           "contractsEnding": {
             "$ref": "#/components/schemas/ContractsEnding"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/DashboardTargets"
           }
         },
         "required": [
@@ -22208,6 +22267,40 @@
           "teamSize",
           "top",
           "lowest"
+        ]
+      },
+      "TrendMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          },
+          "revenuePaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month"
+        ]
+      },
+      "DashboardTrendsResponse": {
+        "type": "object",
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendMonth"
+            }
+          }
+        },
+        "required": [
+          "months"
         ]
       },
       "InterviewSubmissionSummary": {

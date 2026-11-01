@@ -38,6 +38,8 @@ function setup() {
     dailyFeedback: model(),
     vendorPayout: model(),
     clientEscalation: model(),
+    payment: model(),
+    performanceTarget: model(),
     client: { ...model(), findMany: vi.fn().mockResolvedValue([]) },
     // The invoice sums answer 0 too; `fields` holds the column references the overdue filter compares.
     invoice: {
@@ -131,6 +133,8 @@ describe('DashboardService', () => {
       'payslipsGrossThisMonth',
       'invoicesOutstanding',
       'invoicesOverdue',
+      'revenueRaisedThisMonth',
+      'revenueCollectedThisMonth',
     ]);
     expect(body.pipeline).toHaveLength(8);
   });
@@ -179,6 +183,8 @@ describe('DashboardService', () => {
       'PAISE',
       'PAISE',
       'PAISE',
+      'PAISE',
+      'PAISE',
     ]);
     expect(db.submission.groupBy).not.toHaveBeenCalled();
   });
@@ -212,8 +218,13 @@ describe('DashboardService', () => {
     }
     for (const role of ['MANAGER', 'TL', 'RECRUITER'] as const) {
       const { service, db } = setup();
-      await service.get({ id: ME, reportsToId: null, role }, NOW);
-      expect(db.invoice.aggregate).not.toHaveBeenCalled();
+      const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
+      expect(body.tiles.map((t) => t.key)).not.toContain('invoicesOutstanding');
+      expect(body.tiles.map((t) => t.key)).not.toContain('invoicesOverdue');
+      // A Manager's one invoice sum is the revenue tile (T-808); the other two read none.
+      expect(db.invoice.aggregate).toHaveBeenCalledTimes(
+        role === 'MANAGER' ? 1 : 0,
+      );
     }
   });
 
@@ -298,6 +309,116 @@ describe('DashboardService', () => {
         expect(body.contractsEnding).toBeUndefined();
         expect(db.client.findMany).not.toHaveBeenCalled();
       }
+    }
+  });
+
+  it('adds the revenue tiles for the Owner, a Manager and Accounts only, from this India month', async () => {
+    for (const role of [
+      'BOSS',
+      'MANAGER',
+      'TL',
+      'RECRUITER',
+      'ACCOUNTS',
+    ] as const) {
+      const { service, db } = setup();
+      db.invoice.aggregate.mockResolvedValue({
+        _sum: { totalPaise: 1_770_000, settledPaise: 0 },
+      });
+      db.payment.aggregate.mockResolvedValue({
+        _sum: { amountPaise: 1_100_000 },
+      });
+      const { tiles } = await service.get(
+        { id: ME, reportsToId: null, role },
+        NOW,
+      );
+      const raised = tiles.find((t) => t.key === 'revenueRaisedThisMonth');
+      const collected = tiles.find(
+        (t) => t.key === 'revenueCollectedThisMonth',
+      );
+      if (role === 'BOSS' || role === 'MANAGER' || role === 'ACCOUNTS') {
+        expect(raised).toMatchObject({
+          value: 1_770_000,
+          unit: 'PAISE',
+          href: '/invoices?month=2026-10',
+        });
+        expect(collected).toMatchObject({
+          value: 1_100_000,
+          unit: 'PAISE',
+          href: '/payments?month=2026-10',
+        });
+        const where = db.payment.aggregate.mock.calls[0][0].where.AND;
+        expect(where).toContainEqual({ archivedAt: null });
+        expect(where).toContainEqual({
+          receivedOn: {
+            gte: new Date('2026-10-01T00:00:00.000Z'),
+            lte: new Date('2026-10-31T00:00:00.000Z'),
+          },
+        });
+      } else {
+        expect(raised).toBeUndefined();
+        expect(collected).toBeUndefined();
+      }
+    }
+  });
+
+  it('sends targets to the recruiting roles and none to Accounts or a Team Lead without team targets', async () => {
+    for (const role of ['BOSS', 'MANAGER', 'RECRUITER'] as const) {
+      const { service, db } = setup();
+      // Only the target card counts submissions by owner; Joined tells its joinings from its submissions.
+      db.submission.count.mockImplementation(
+        ({ where }: { where: { AND: { owner?: unknown }[] } }) =>
+          Promise.resolve(
+            where.AND?.[0]?.owner
+              ? JSON.stringify(where).includes('"stage":"JOINED"')
+                ? 2
+                : 8
+              : 0,
+          ),
+      );
+      db.performanceTarget.aggregate.mockResolvedValue({
+        _sum: { submissionsTarget: 20, joiningsTarget: 3 },
+      });
+      const { targets } = await service.get(
+        { id: ME, reportsToId: null, role },
+        NOW,
+      );
+      expect(targets).toEqual({
+        month: '2026-10',
+        scope: role === 'RECRUITER' ? 'OWN' : 'CHAIN',
+        submissions: 8,
+        submissionsTarget: 20,
+        joinings: 2,
+        joiningsTarget: 3,
+      });
+    }
+    for (const role of ['TL', 'ACCOUNTS'] as const) {
+      const { service } = setup();
+      const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
+      expect(body.targets).toBeUndefined();
+    }
+  });
+
+  it('gives a Team Lead their own targets while the setting is on', async () => {
+    const { service, db } = setup();
+    vi.mocked(settings.get).mockImplementation((key: AppSettingKey) =>
+      Promise.resolve(
+        key === 'performance.teamLeadTargets'
+          ? true
+          : APP_SETTINGS[key].default,
+      ),
+    );
+    try {
+      const body = await service.get(
+        { id: ME, reportsToId: null, role: 'TL' },
+        NOW,
+      );
+      expect(body.targets).toMatchObject({ scope: 'OWN', month: '2026-10' });
+      const where = db.performanceTarget.aggregate.mock.calls[0][0].where.AND;
+      expect(where).toContainEqual({ user: { id: ME } });
+    } finally {
+      vi.mocked(settings.get).mockImplementation((key: AppSettingKey) =>
+        Promise.resolve(APP_SETTINGS[key].default),
+      );
     }
   });
 });

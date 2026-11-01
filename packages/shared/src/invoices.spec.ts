@@ -3,6 +3,7 @@ import {
   canEditCompanySettings,
   canReadCompanySettings,
   canSeeInvoiceTiles,
+  canSeeRevenueTiles,
   canWriteInvoices,
   COMPANY_SETTINGS_READ_ROLES,
   COMPANY_SETTINGS_WRITE_ROLES,
@@ -14,6 +15,7 @@ import {
   INVOICE_STATUS_LABEL,
   INVOICE_STATUSES,
   INVOICE_TILE_ROLES,
+  REVENUE_TILE_ROLES,
   INVOICE_WRITE_ROLES,
   MAX_INVOICE_LINES,
   MAX_INVOICE_PAISE,
@@ -52,6 +54,24 @@ describe("canSeeInvoiceTiles (D-053)", () => {
   it("agrees with INVOICE_TILE_ROLES for every role", () => {
     for (const role of ROLES) {
       expect(canSeeInvoiceTiles(role)).toBe((INVOICE_TILE_ROLES as readonly string[]).includes(role));
+    }
+  });
+});
+
+describe("canSeeRevenueTiles (T-808)", () => {
+  it.each<[Role, boolean]>([
+    ["BOSS", true],
+    ["MANAGER", true],
+    ["ACCOUNTS", true],
+    ["TL", false],
+    ["RECRUITER", false],
+  ])("%s -> %s", (role, allowed) => {
+    expect(canSeeRevenueTiles(role)).toBe(allowed);
+  });
+
+  it("agrees with REVENUE_TILE_ROLES for every role", () => {
+    for (const role of ROLES) {
+      expect(canSeeRevenueTiles(role)).toBe((REVENUE_TILE_ROLES as readonly string[]).includes(role));
     }
   });
 });
