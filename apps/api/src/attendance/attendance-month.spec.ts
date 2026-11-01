@@ -260,7 +260,7 @@ describe('foldMonth', () => {
   });
 });
 
-describe('foldMonth: breaks (T-818, D-TBD)', () => {
+describe('foldMonth: breaks (T-818, D-156)', () => {
   it('takes break minutes out of a day and of the month total', () => {
     const { days, summary } = foldMonth(
       monthRange('2026-10'),

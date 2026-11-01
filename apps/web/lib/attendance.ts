@@ -27,7 +27,7 @@ export function useTodayAttendance() {
 }
 
 /**
- * Automatic attendance while the app is open (T-818, D-TBD). Signing in already checked the person in; this
+ * Automatic attendance while the app is open (T-818, D-156). Signing in already checked the person in; this
  * covers a session that outlives the day (check in once when today has no row) and idle time: after
  * `idleMinutes` with no keyboard, mouse or touch input it reports the idle start, and the next input ends that
  * automatic break. A break the person started with the button is never ended by input. Errors are ignored: the

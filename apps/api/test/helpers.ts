@@ -124,7 +124,7 @@ export async function sessionFor(user: { id: string; email: string }) {
 }
 
 /**
- * Signing in writes the day's check-in (T-818, D-TBD), so `sessionFor` leaves a row behind. A test
+ * Signing in writes the day's check-in (T-818, D-156), so `sessionFor` leaves a row behind. A test
  * that wants people who have not checked in (or a day it sets up itself) clears it after signing in.
  */
 export async function forgetCheckIns(

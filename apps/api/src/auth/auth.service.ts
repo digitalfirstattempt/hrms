@@ -65,7 +65,7 @@ export class AuthService {
    * A locked email or IP gets a 429 before the password is checked, even a correct one (T-108).
    * The right password outside the user's shift gets a 403 `OUTSIDE_SHIFT` with the shift times
    * (T-106, D-028). It is checked after the password, so the shift never shows for a wrong one.
-   * A successful sign-in writes the day's check-in once (T-818, D-TBD).
+   * A successful sign-in writes the day's check-in once (T-818, D-156).
    */
   async login(
     email: string,
@@ -106,7 +106,7 @@ export class AuthService {
         { role: user.role, shiftStartMinute, shiftEndMinute },
         now,
       );
-      // Signing in marks the person present for their business day (T-818, D-TBD).
+      // Signing in marks the person present for their business day (T-818, D-156).
       await this.attendance.autoCheckIn(user, now);
       const payload = claimsFor(user.id, passwordChangedAt);
       return { user, token: await this.jwt.signAsync(payload) };

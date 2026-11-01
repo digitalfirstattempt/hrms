@@ -19,7 +19,7 @@ const TABS = ["mine", "team", "live", "leave"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
- * Attendance (T-402, D-033, T-818, D-TBD): signing in checks the person in (the button is the fallback) and check-out is a button, the day's late
+ * Attendance (T-402, D-033, T-818, D-156): signing in checks the person in (the button is the fallback) and check-out is a button, the day's late
  * mark from the shift (D-028), the team board and live presence (T-798) for leads, and leave with approval one level up. Every role opens it;
  * the role checks here only pick the tabs, the API decides who sees and does what.
  */

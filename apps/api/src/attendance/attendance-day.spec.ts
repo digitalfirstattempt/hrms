@@ -176,7 +176,7 @@ describe('half-day leave (T-760, D-078)', () => {
   });
 });
 
-describe('breaks in the hours (T-818, D-TBD)', () => {
+describe('breaks in the hours (T-818, D-156)', () => {
   const at = (hhmm: string) => new Date(`2026-10-13T${hhmm}:00Z`);
 
   it('counts closed breaks, and an open one up to the given moment', () => {

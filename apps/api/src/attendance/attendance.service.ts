@@ -146,7 +146,7 @@ const LEAVE_COVER_SELECT = {
 } satisfies Prisma.LeaveRequestSelect;
 
 /**
- * Attendance (T-402, D-033, amended by D-TBD). The first sign-in of a business day writes the
+ * Attendance (T-402, D-033, amended by D-156). The first sign-in of a business day writes the
  * check-in (`autoCheckIn`); `POST /attendance/check-in` is the fallback. One row per person per
  * business day. Idle time becomes an automatic break (`startIdleBreak`).
  */
@@ -236,7 +236,7 @@ export class AttendanceService {
   }
 
   /**
-   * Signing in marks the person present (T-818, D-TBD): writes today's check-in unless the day
+   * Signing in marks the person present (T-818, D-156): writes today's check-in unless the day
    * already has a row (open or closed, so a check-out is never undone) or approved leave takes the
    * whole day (they use the button if they do come in). Never throws: a failure is logged and the
    * sign-in goes on, the button stays.
@@ -362,7 +362,7 @@ export class AttendanceService {
   }
 
   /**
-   * Starts an automatic break after the browser saw no input since `idleSince` (T-818, D-TBD).
+   * Starts an automatic break after the browser saw no input since `idleSince` (T-818, D-156).
    * The break starts at that time, held by `idleBreakStart`. Same 409s as `startBreak`; the web
    * ends it with `endBreak` at the next input.
    */

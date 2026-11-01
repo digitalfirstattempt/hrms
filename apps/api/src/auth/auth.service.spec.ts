@@ -63,7 +63,7 @@ describe('AuthService', () => {
   });
 
   describe('login', () => {
-    it("writes the day's check-in after a good sign-in, and not after a wrong password (D-TBD)", async () => {
+    it("writes the day's check-in after a good sign-in, and not after a wrong password (D-156)", async () => {
       findFirst.mockResolvedValue({
         ...deepaRow,
         passwordHash: await hashPassword('s3cret-pass'),

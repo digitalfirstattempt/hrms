@@ -30,7 +30,7 @@ export class AttendanceRecord {
   @ApiProperty({ type: Number })
   breakMinutes: number;
 
-  /** Whole minutes from check-in to check-out, breaks taken out (D-TBD). Null until they check out. */
+  /** Whole minutes from check-in to check-out, breaks taken out (D-156). Null until they check out. */
   @ApiProperty({ type: Number, nullable: true })
   workedMinutes: number | null;
 }

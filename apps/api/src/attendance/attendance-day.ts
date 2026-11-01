@@ -67,7 +67,7 @@ export function breakMinutes(breaks: DayBreak[], until: Date): number {
 }
 
 /**
- * Whole minutes from check-in to check-out without the breaks (T-818, D-TBD); null while still
+ * Whole minutes from check-in to check-out without the breaks (T-818, D-156); null while still
  * checked in. Check-out closes an open break, so a checked-out day has none open.
  */
 export function workedMinutes(
@@ -83,7 +83,7 @@ export function workedMinutes(
 }
 
 /**
- * When an idle break that the browser says began at `idleSince` really starts (T-818, D-TBD): the
+ * When an idle break that the browser says began at `idleSince` really starts (T-818, D-156): the
  * client's time, held between the latest of the check-in, the end of the last break and 12 hours
  * ago, and `now`. A person can only shorten their own hours by lying, and never overlap a break.
  */

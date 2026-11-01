@@ -776,7 +776,7 @@ describe('AttendanceService.month: scope wiring', () => {
   });
 });
 
-describe('AttendanceService.autoCheckIn (T-818, D-TBD)', () => {
+describe('AttendanceService.autoCheckIn (T-818, D-156)', () => {
   const leaveOn = (startHalf: boolean) => ({
     startDate: new Date('2026-10-13T00:00:00.000Z'),
     endDate: new Date('2026-10-13T00:00:00.000Z'),
@@ -831,7 +831,7 @@ describe('AttendanceService.autoCheckIn (T-818, D-TBD)', () => {
   });
 });
 
-describe('AttendanceService.startIdleBreak (T-818, D-TBD)', () => {
+describe('AttendanceService.startIdleBreak (T-818, D-156)', () => {
   const open = {
     id: 'a1',
     checkOutAt: null,
@@ -883,7 +883,7 @@ describe('AttendanceService.startIdleBreak (T-818, D-TBD)', () => {
   });
 });
 
-describe('AttendanceService.today: breaks in the hours (T-818, D-TBD)', () => {
+describe('AttendanceService.today: breaks in the hours (T-818, D-156)', () => {
   it('takes break minutes out of the worked minutes after check-out', async () => {
     const checkInAt = new Date('2026-10-13T04:00:00Z');
     const checkOutAt = new Date('2026-10-13T12:00:00Z');

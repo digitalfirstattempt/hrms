@@ -2076,7 +2076,7 @@ enum LeaveStatus {
   CANCELLED
 }
 
-/// One person's attendance on one business day (T-402, D-033, amended by D-TBD): the first sign-in of the
+/// One person's attendance on one business day (T-402, D-033, amended by D-156): the first sign-in of the
 /// day writes the check-in (a button is the fallback), then a check-out. One row per person per day. Deleted
 /// with the person (people are archived, never deleted; every sign-in writes a row, so test cleanup needs it).
 model AttendanceDay {
@@ -2102,9 +2102,9 @@ model AttendanceDay {
 }
 
 /// A break inside a checked-in day: the person's own (T-798, F-054, D-132) or an automatic one the browser
-/// reports after idle time (`auto`, T-818, D-TBD). At most one open (`endedAt` null) per day, a partial unique
+/// reports after idle time (`auto`, T-818, D-156). At most one open (`endedAt` null) per day, a partial unique
 /// index. CHECK: `endedAt` not before `startedAt`. Closed with the day at check-out. Worked minutes exclude
-/// breaks (D-TBD). Deleted with their day.
+/// breaks (D-156). Deleted with their day.
 model AttendanceBreak {
   id              String    @id @default(uuid())
   attendanceDayId String

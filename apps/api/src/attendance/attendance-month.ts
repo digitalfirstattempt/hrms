@@ -75,7 +75,7 @@ export interface MonthSummary {
  *   half-day leave (T-760, D-078) is never ON_LEAVE (the person is expected the other half): it marks
  *   `leaveHalf` and counts 0.5 in `daysOnLeave`, check-in or not;
  * - late = present with `isLate`; open = checked in, no check-out yet;
- * - hours = sum of `workedMinutes` over days with a check-out (breaks taken out, D-TBD).
+ * - hours = sum of `workedMinutes` over days with a check-out (breaks taken out, D-156).
  * A day with nothing is NOT_CHECKED_IN, never counted as absent. Holidays and weekly offs (T-419,
  * D-078) only mark the day (`holiday`, `weeklyOff`); they change no status and no total.
  * `today` is the India business day: later days are `future`.

@@ -83,7 +83,7 @@ export class AttendanceController {
   }
 
   /**
-   * An automatic break after idle time (T-818, D-TBD). Passive: the browser sends it while the
+   * An automatic break after idle time (T-818, D-156). Passive: the browser sends it while the
    * person is away, so it must not count as activity.
    */
   @Post('idle')

@@ -223,7 +223,7 @@ describe('Attendance and leave (e2e, T-402)', () => {
     });
   });
 
-  describe('idle breaks and hours (T-818, D-TBD)', () => {
+  describe('idle breaks and hours (T-818, D-156)', () => {
     const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 
     it('starts an automatic break at the idle time, ends with the next input, and the hours drop it', async () => {
