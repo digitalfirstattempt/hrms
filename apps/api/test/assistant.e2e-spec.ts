@@ -452,7 +452,7 @@ describe('AI assistant (e2e, T-603)', () => {
       ]);
       expect(first?.system).toContain(`Today is ${today}`);
       expect(first?.system).toContain(`Deepa ${run} manager`);
-      expect(first?.tools.map((t) => t.name)).toEqual([
+      expect(first?.tools?.map((t) => t.name)).toEqual([
         'pipeline_summary',
         'run_report',
         'find_requirements',

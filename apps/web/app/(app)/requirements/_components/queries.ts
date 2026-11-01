@@ -12,6 +12,7 @@ export type RequirementListParams = NonNullable<operations["RequirementsControll
 export type PipelineCandidate = components["schemas"]["PipelineCandidate"];
 export type Employee = components["schemas"]["EmployeeResponse"];
 export type AssignmentChange = components["schemas"]["AssignmentChangeResponse"];
+export type JobDescriptionBody = components["schemas"]["DraftJobDescriptionDto"];
 export type RequirementChange = components["schemas"]["RequirementChangeResponse"];
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open requirement. */
@@ -181,5 +182,21 @@ export function useUnassign(requirementId: string) {
     mutationFn: (userId: string) =>
       unwrap(api.DELETE("/requirements/{id}/assignments/{userId}", { params: { path: { id: requirementId, userId } } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+/** Whether the server has an AI key (`GET /assistant/job-description/status`, T-801). Off for roles that may not ask for a draft. */
+export function useJobDescriptionStatus(enabled: boolean) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "job-description-status"],
+    queryFn: () => unwrap(api.GET("/assistant/job-description/status")),
+    enabled,
+  });
+}
+
+/** Asks for a job description draft (`POST /assistant/job-description`, T-801). Nothing is saved: the text only fills the form field. */
+export function useDraftJobDescription() {
+  return useMutation({
+    mutationFn: (body: JobDescriptionBody) => unwrap(api.POST("/assistant/job-description", { body })),
   });
 }

@@ -1,11 +1,13 @@
 import { ROLES_KEY } from '../auth/roles.decorator.js';
-import { ASSISTANT_ROLES } from '@fa/shared';
+import { ASSISTANT_ROLES, JOB_DESCRIPTION_ROLES } from '@fa/shared';
 import { BadGatewayException } from '@nestjs/common';
 import type { Response } from 'express';
 import { AssistantController } from './assistant.controller.js';
 import type { AssistantService } from './assistant.service.js';
+import type { JobDescriptionService } from './job-description.service.js';
 import { TooManyQuestionsException } from './assistant-throttle.js';
 import type { AskAssistantDto } from './dto/ask-assistant.dto.js';
+import type { DraftJobDescriptionDto } from './dto/draft-job-description.dto.js';
 
 const user = {
   id: 'u1',
@@ -24,6 +26,10 @@ describe('AssistantController', () => {
       status: vi.fn().mockReturnValue({ enabled: true }),
       ask,
     };
+    const jobDescriptions = {
+      status: vi.fn().mockReturnValue({ enabled: false }),
+      draft: vi.fn().mockResolvedValue({ description: 'A draft.' }),
+    };
     const closed: (() => void)[] = [];
     const res = {
       writableFinished: false,
@@ -34,10 +40,12 @@ describe('AssistantController', () => {
     };
     return {
       service,
+      jobDescriptions,
       res,
       close: () => closed.forEach((fn) => fn()),
       controller: new AssistantController(
         service as unknown as AssistantService,
+        jobDescriptions as unknown as JobDescriptionService,
       ),
       ask: (c: AssistantController) =>
         c.ask(user, body, res as unknown as Response),
@@ -107,5 +115,65 @@ describe('AssistantController', () => {
     expect(Reflect.getMetadata(ROLES_KEY, AssistantController)).toEqual([
       ...ASSISTANT_ROLES,
     ]);
+  });
+
+  describe('job description draft (T-801)', () => {
+    const details = { title: 'Support executive' } as DraftJobDescriptionDto;
+
+    it('answers its own status from the writer, open to the roles that may draft', () => {
+      const { controller, jobDescriptions } = build();
+      expect(controller.jobDescriptionStatus()).toEqual({ enabled: false });
+      expect(jobDescriptions.status).toHaveBeenCalledTimes(1);
+      expect(
+        Reflect.getMetadata(
+          ROLES_KEY,
+          AssistantController.prototype.jobDescriptionStatus,
+        ),
+      ).toEqual([...JOB_DESCRIPTION_ROLES]);
+    });
+
+    it('drafts as the session user with a signal that follows the browser', async () => {
+      const { controller, jobDescriptions, res, close } = build();
+      await expect(
+        controller.draftJobDescription(
+          user,
+          details,
+          res as unknown as Response,
+        ),
+      ).resolves.toEqual({ description: 'A draft.' });
+      expect(jobDescriptions.draft).toHaveBeenCalledWith(
+        user,
+        details,
+        expect.any(AbortSignal),
+      );
+      const signal = jobDescriptions.draft.mock.calls[0]?.[2] as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      close();
+      expect(signal.aborted).toBe(true);
+    });
+
+    it('sets Retry-After for a person over the limit', async () => {
+      const { controller, jobDescriptions, res } = build();
+      jobDescriptions.draft.mockRejectedValue(
+        new TooManyQuestionsException('Slow down.', 60),
+      );
+      await expect(
+        controller.draftJobDescription(
+          user,
+          details,
+          res as unknown as Response,
+        ),
+      ).rejects.toBeInstanceOf(TooManyQuestionsException);
+      expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '60');
+    });
+
+    it('is limited to the roles that may draft, not the assistant roles', () => {
+      expect(
+        Reflect.getMetadata(
+          ROLES_KEY,
+          AssistantController.prototype.draftJobDescription,
+        ),
+      ).toEqual([...JOB_DESCRIPTION_ROLES]);
+    });
   });
 });

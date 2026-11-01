@@ -1,0 +1,232 @@
+import Anthropic from '@anthropic-ai/sdk';
+import {
+  BadGatewayException,
+  GatewayTimeoutException,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { MAX_JOB_DESCRIPTION } from '@fa/shared';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import type { AssistantModel } from './assistant-model.js';
+import { AssistantThrottle } from './assistant-throttle.js';
+import { NOT_SET_UP } from './assistant.service.js';
+import type { DraftJobDescriptionDto } from './dto/draft-job-description.dto.js';
+import {
+  DRAFT_DEADLINE_MS,
+  JOB_DESCRIPTION_PROMPT,
+  JobDescriptionService,
+  jobDescriptionRequest,
+} from './job-description.service.js';
+
+const user = { id: 'u1' };
+const details = (extra: Partial<DraftJobDescriptionDto> = {}) =>
+  ({ title: 'Support executive', ...extra }) as DraftJobDescriptionDto;
+
+const message = (
+  content: unknown[],
+  stop_reason: Anthropic.StopReason = 'end_turn',
+) => ({ content, stop_reason }) as Anthropic.Message;
+const text = (t: string) => message([{ type: 'text', text: t }]);
+
+function build(
+  create = vi.fn().mockResolvedValue(text('About the role:\n- Answer calls.')),
+  enabled = true,
+) {
+  const model = { enabled, create } as unknown as AssistantModel;
+  const reserve = vi.fn(() => vi.fn());
+  const throttle = { reserve } as unknown as AssistantThrottle;
+  const settings = {
+    get: vi.fn().mockResolvedValue(20),
+  } as unknown as AppSettingsService;
+  return {
+    create,
+    reserve,
+    service: new JobDescriptionService(model, throttle, settings),
+  };
+}
+
+describe('jobDescriptionRequest', () => {
+  it('sends the title alone when nothing else was typed', () => {
+    expect(jobDescriptionRequest(details())).toBe(
+      'Job title: Support executive',
+    );
+  });
+
+  it('labels each detail the person typed and leaves out the empty ones', () => {
+    expect(
+      jobDescriptionRequest(
+        details({
+          skills: 'Hindi, Excel',
+          experience: '2 to 4 years',
+          notes: null,
+        }),
+      ),
+    ).toBe(
+      'Job title: Support executive\nSkills: Hindi, Excel\nExperience: 2 to 4 years',
+    );
+    expect(jobDescriptionRequest(details({ notes: 'Night shift' }))).toContain(
+      'Notes from the client: Night shift',
+    );
+  });
+});
+
+describe('JobDescriptionService', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reports whether a key is set', () => {
+    expect(build().service.status()).toEqual({ enabled: true });
+    expect(build(undefined, false).service.status()).toEqual({
+      enabled: false,
+    });
+  });
+
+  it('is off without a key: one sentence, no provider call, no throttle slot', async () => {
+    const { service, create, reserve } = build(undefined, false);
+    await expect(service.draft(user, details())).rejects.toThrow(
+      new ServiceUnavailableException(NOT_SET_UP),
+    );
+    expect(create).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
+  });
+
+  it('sends the model the standing prompt and only the typed details, with no tools', async () => {
+    const { service, create } = build();
+    await expect(
+      service.draft(user, details({ skills: 'Excel' })),
+    ).resolves.toEqual({ description: 'About the role:\n- Answer calls.' });
+    expect(create).toHaveBeenCalledTimes(1);
+    const request = create.mock.calls[0]?.[0] as Parameters<
+      AssistantModel['create']
+    >[0];
+    expect(request.system).toBe(JOB_DESCRIPTION_PROMPT);
+    expect(request.messages).toEqual([
+      { role: 'user', content: 'Job title: Support executive\nSkills: Excel' },
+    ]);
+    expect(request.tools).toBeUndefined();
+    expect(request.toolChoice).toBeUndefined();
+    expect(JSON.stringify(request)).not.toContain('u1');
+  });
+
+  it('takes a slot of the assistant limit with the Owner setting, and gives it back', async () => {
+    const free = vi.fn();
+    const { service, reserve } = build();
+    reserve.mockReturnValue(free);
+    await service.draft(user, details());
+    expect(reserve).toHaveBeenCalledWith('u1', 20);
+    expect(free).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the slot back when the draft fails', async () => {
+    const free = vi.fn();
+    const { service, reserve } = build(
+      vi.fn().mockRejectedValue(new Error('x')),
+    );
+    reserve.mockReturnValue(free);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    await expect(service.draft(user, details())).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
+    expect(free).toHaveBeenCalledTimes(1);
+  });
+
+  it('joins the text blocks, trims, and skips thinking blocks', async () => {
+    const { service } = build(
+      vi.fn().mockResolvedValue(
+        message([
+          { type: 'thinking', thinking: 'hmm', signature: 's' },
+          { type: 'text', text: '  Part one.' },
+          { type: 'text', text: 'Part two.  ' },
+        ]),
+      ),
+    );
+    await expect(service.draft(user, details())).resolves.toEqual({
+      description: 'Part one.\nPart two.',
+    });
+  });
+
+  it('cuts a draft that passes the longest job description', async () => {
+    const { service } = build(
+      vi.fn().mockResolvedValue(text('x'.repeat(MAX_JOB_DESCRIPTION + 500))),
+    );
+    const { description } = await service.draft(user, details());
+    expect(description).toHaveLength(MAX_JOB_DESCRIPTION);
+  });
+
+  it('answers 502 with a sentence for a refusal and for an empty reply', async () => {
+    const refused = build(
+      vi.fn().mockResolvedValue(message([], 'refusal')),
+    ).service;
+    await expect(refused.draft(user, details())).rejects.toThrow(
+      /declined to write this/,
+    );
+    const empty = build(vi.fn().mockResolvedValue(text('   '))).service;
+    await expect(empty.draft(user, details())).rejects.toThrow(/wrote nothing/);
+  });
+
+  it('answers 502, logs only the status, and never repeats the provider text', async () => {
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const error = Anthropic.APIError.generate(
+      529,
+      { error: { message: 'secret echo of the request' } },
+      'secret echo of the request',
+      new Headers(),
+    );
+    const { service } = build(vi.fn().mockRejectedValue(error));
+    const failure = await service
+      .draft(user, details())
+      .catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(BadGatewayException);
+    expect((failure as Error).message).toBe(
+      'The AI service did not answer. Try again in a moment.',
+    );
+    expect(log).toHaveBeenCalledWith(
+      'The job description request failed (529).',
+    );
+  });
+
+  it('answers 504 when the browser goes away, and does not call the provider if already gone', async () => {
+    const gone = new AbortController();
+    const create = vi.fn(
+      (r: Parameters<AssistantModel['create']>[0]) =>
+        new Promise<Anthropic.Message>((_, reject) =>
+          r.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          ),
+        ),
+    );
+    const { service } = build(create);
+    const pending = service.draft(user, details(), gone.signal);
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+    gone.abort();
+    await expect(pending).rejects.toBeInstanceOf(GatewayTimeoutException);
+
+    const early = new AbortController();
+    early.abort();
+    const second = build();
+    await expect(
+      second.service.draft(user, details(), early.signal),
+    ).rejects.toBeInstanceOf(GatewayTimeoutException);
+    expect(second.create).not.toHaveBeenCalled();
+  });
+
+  it('answers 504 when the draft passes its own deadline', async () => {
+    const deadline = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(deadline.signal);
+    const create = vi.fn(
+      (r: Parameters<AssistantModel['create']>[0]) =>
+        new Promise<Anthropic.Message>((_, reject) =>
+          r.signal?.addEventListener('abort', () => reject(new Error('t'))),
+        ),
+    );
+    const { service } = build(create);
+    const pending = service.draft(user, details());
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+    deadline.abort();
+    await expect(pending).rejects.toBeInstanceOf(GatewayTimeoutException);
+    expect(timeout).toHaveBeenCalledWith(DRAFT_DEADLINE_MS);
+  });
+});

@@ -8,23 +8,29 @@ import {
   ApiOkResponse,
   ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
-import { ASSISTANT_ROLES } from '@fa/shared';
+import { ASSISTANT_ROLES, JOB_DESCRIPTION_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { AssistantService } from './assistant.service.js';
+import { JobDescriptionService } from './job-description.service.js';
 import { TooManyQuestionsException } from './assistant-throttle.js';
 import { AskAssistantDto } from './dto/ask-assistant.dto.js';
+import { DraftJobDescriptionDto } from './dto/draft-job-description.dto.js';
 import {
   AssistantReplyResponse,
   AssistantStatusResponse,
+  JobDescriptionDraftResponse,
 } from './dto/assistant.response.js';
 
 /** The AI assistant (T-603, D-094). Roles are the `ai` NavItem's; what it can read is the caller's data scope. */
 @Controller('assistant')
 @Roles(...ASSISTANT_ROLES)
 export class AssistantController {
-  constructor(private readonly assistant: AssistantService) {}
+  constructor(
+    private readonly assistant: AssistantService,
+    private readonly jobDescriptions: JobDescriptionService,
+  ) {}
 
   @Get('status')
   @ApiOkResponse({ type: AssistantStatusResponse })
@@ -51,18 +57,65 @@ export class AssistantController {
     @Body() body: AskAssistantDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AssistantReplyResponse> {
-    // A browser that goes away before the answer was sent stops the question and its spending.
-    const gone = new AbortController();
-    res.on('close', () => {
-      if (!res.writableFinished) gone.abort();
-    });
+    const gone = goneSignal(res);
     try {
-      return await this.assistant.ask(user, body, new Date(), gone.signal);
+      return await this.assistant.ask(user, body, new Date(), gone);
     } catch (err) {
-      if (err instanceof TooManyQuestionsException) {
-        res.setHeader('Retry-After', String(err.retryAfterSeconds));
-      }
+      setRetryAfter(err, res);
       throw err;
     }
+  }
+
+  /** Whether "Write with AI" is available (a key is set). Open to every role that may ask for a draft. */
+  @Get('job-description/status')
+  @Roles(...JOB_DESCRIPTION_ROLES)
+  @ApiOkResponse({ type: AssistantStatusResponse })
+  jobDescriptionStatus(): AssistantStatusResponse {
+    return this.jobDescriptions.status();
+  }
+
+  /** A draft for the requirement form (T-801). Nothing is saved: the person edits the text and saves the requirement. */
+  @Post('job-description')
+  @Roles(...JOB_DESCRIPTION_ROLES)
+  @ApiOkResponse({ type: JobDescriptionDraftResponse })
+  @ApiBadRequestResponse({ description: 'The details are not valid.' })
+  @ApiServiceUnavailableResponse({
+    description: 'No ANTHROPIC_API_KEY is set on the server.',
+  })
+  @ApiBadGatewayResponse({ description: 'The AI service did not answer.' })
+  @ApiGatewayTimeoutResponse({
+    description: 'The draft took longer than its deadline.',
+  })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Too many questions and drafts, or the last one is still running. `Retry-After` gives the wait in seconds.',
+  })
+  async draftJobDescription(
+    @CurrentUser() user: SessionUser,
+    @Body() body: DraftJobDescriptionDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<JobDescriptionDraftResponse> {
+    try {
+      return await this.jobDescriptions.draft(user, body, goneSignal(res));
+    } catch (err) {
+      setRetryAfter(err, res);
+      throw err;
+    }
+  }
+}
+
+/** A browser that goes away before the answer was sent stops the request and its spending. */
+function goneSignal(res: Response): AbortSignal {
+  const gone = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) gone.abort();
+  });
+  return gone.signal;
+}
+
+/** Sets `Retry-After` when the error is a 429 from the throttle. */
+function setRetryAfter(err: unknown, res: Response): void {
+  if (err instanceof TooManyQuestionsException) {
+    res.setHeader('Retry-After', String(err.retryAfterSeconds));
   }
 }
