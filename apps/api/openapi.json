@@ -5571,6 +5571,242 @@
         ]
       }
     },
+    "/chat/conversations": {
+      "get": {
+        "operationId": "ChatController_conversations",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatConversationPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/chat/messages": {
+      "get": {
+        "operationId": "ChatController_messages",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "peerId",
+            "required": false,
+            "in": "query",
+            "description": "The other person of a direct conversation. Left out: the company channel.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessagePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person was not found."
+          }
+        },
+        "tags": [
+          "Chat"
+        ]
+      },
+      "post": {
+        "operationId": "ChatController_send",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendChatMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty or too long text, or a message to yourself."
+          },
+          "404": {
+            "description": "The person was not found or is archived."
+          }
+        },
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/chat/unread": {
+      "get": {
+        "operationId": "ChatController_unread",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatUnread"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/chat/read": {
+      "post": {
+        "operationId": "ChatController_read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkChatReadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatUnread"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The message is not in a conversation the caller may read."
+          }
+        },
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/chat/messages/{id}/archive": {
+      "post": {
+        "operationId": "ChatController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives a message."
+          },
+          "404": {
+            "description": "Not found, already archived, or a direct message."
+          }
+        },
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
     "/policies": {
       "get": {
         "operationId": "PoliciesController_list",
@@ -19493,6 +19729,256 @@
         },
         "required": [
           "optionId"
+        ]
+      },
+      "ChatPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "ChatLastMessage": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "senderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "senderName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "body",
+          "senderId",
+          "senderName",
+          "createdAt"
+        ]
+      },
+      "ChatConversation": {
+        "type": "object",
+        "properties": {
+          "peer": {
+            "$ref": "#/components/schemas/ChatPerson"
+          },
+          "peerArchived": {
+            "type": "boolean",
+            "description": "True once the person is archived: the conversation stays readable but takes no new message."
+          },
+          "lastMessage": {
+            "$ref": "#/components/schemas/ChatLastMessage"
+          },
+          "unread": {
+            "type": "number",
+            "description": "Messages from the person since the caller last read the conversation."
+          }
+        },
+        "required": [
+          "peer",
+          "peerArchived",
+          "lastMessage",
+          "unread"
+        ]
+      },
+      "ChatChannelSummary": {
+        "type": "object",
+        "properties": {
+          "lastMessage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChatLastMessage"
+              }
+            ]
+          },
+          "unread": {
+            "type": "number",
+            "description": "Messages from others since the caller last read the channel."
+          }
+        },
+        "required": [
+          "lastMessage",
+          "unread"
+        ]
+      },
+      "ChatConversationPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatConversation"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "company": {
+            "$ref": "#/components/schemas/ChatChannelSummary"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "company"
+        ]
+      },
+      "ChatMessageResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/ChatPerson"
+          },
+          "recipientId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Who a direct message is for; `null` for the company channel."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "sender",
+          "recipientId",
+          "createdAt",
+          "archivedAt"
+        ]
+      },
+      "ChatMessagePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessageResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ChatUnread": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "company": {
+            "type": "number",
+            "description": "Unread in the company channel."
+          },
+          "direct": {
+            "type": "number",
+            "description": "Unread in all direct conversations together."
+          }
+        },
+        "required": [
+          "total",
+          "company",
+          "direct"
+        ]
+      },
+      "SendChatMessageDto": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "example": "Is the Deepa Textiles JD final?"
+          },
+          "peerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The person a direct message is for. Left out: the company channel."
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "MarkChatReadDto": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The newest message the caller has seen in the conversation."
+          },
+          "peerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The other person of a direct conversation. Left out: the company channel."
+          }
+        },
+        "required": [
+          "messageId"
         ]
       },
       "PolicyResponse": {

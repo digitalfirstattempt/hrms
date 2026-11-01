@@ -13,6 +13,7 @@ import { AppSettingsModule } from './app-settings/app-settings.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CandidatesModule } from './candidates/candidates.module.js';
+import { ChatModule } from './chat/chat.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { RequestedWithMiddleware } from './common/requested-with.middleware.js';
 import { CompanySettingsModule } from './company-settings/company-settings.module.js';
@@ -67,6 +68,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     ExpensesModule,
     PayrollModule,
     AnnouncementsModule,
+    ChatModule,
     PoliciesModule,
     FeedbackModule,
     TasksModule,

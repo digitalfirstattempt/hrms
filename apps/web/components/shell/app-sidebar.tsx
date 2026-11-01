@@ -6,6 +6,7 @@ import { ROLE_LABEL, type NavItem, type NavSection } from "@fa/shared";
 import { ChevronsUpDown, LogOut, UserRound } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Logo } from "@/components/shell/logo";
+import { useChatUnread } from "@/lib/chat-unread";
 import { useCurrentUser, useLogout } from "@/lib/session";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -13,8 +14,19 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
+  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
+
+/** The unread count beside the Chat item (T-812); nothing while there is none. */
+function ChatBadge() {
+  const unread = useChatUnread().data?.total ?? 0;
+  if (unread === 0) return null;
+  return (
+    <SidebarMenuBadge aria-label={`${unread} unread chat messages`} className="rounded-full bg-primary text-primary-foreground ring-2 ring-sidebar">
+      {unread > 99 ? "99+" : unread}
+    </SidebarMenuBadge>
+  );
+}
 
 function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   const Icon = NAV_ICONS[item.icon];
@@ -32,6 +44,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
           <span>{item.title}</span>
         </Link>
       </SidebarMenuButton>
+      {item.slug === "chat" && <ChatBadge />}
     </SidebarMenuItem>
   );
 }
