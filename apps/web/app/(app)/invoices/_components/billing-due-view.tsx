@@ -38,7 +38,7 @@ function maturityNote(days: number): string {
  * Billing due (T-802, D-137): the placements still to bill, each with the day it matures (joining
  * date + the client's billing days at the time it was scheduled). Same roles and scope as Invoices
  * (the API enforces them). Search, status and page live in the URL. The Owner and Accounts can edit
- * one placement's billing days (T-806, D-TBD).
+ * one placement's billing days (T-806, D-140).
  */
 export function BillingDueView() {
   const me = useCurrentUser();
