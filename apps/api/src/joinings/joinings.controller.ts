@@ -15,18 +15,24 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { JOINING_READ_ROLES, JOINING_WRITE_ROLES } from '@fa/shared';
+import {
+  INVOICE_WRITE_ROLES,
+  JOINING_READ_ROLES,
+  JOINING_WRITE_ROLES,
+} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateJoiningDto } from './dto/create-joining.dto.js';
 import {
+  JoiningBillingDaysResponse,
   JoiningChangePage,
   JoiningPage,
   JoiningResponse,
 } from './dto/joining.response.js';
 import { ListJoiningsQuery } from './dto/list-joinings.query.js';
+import { SetBillingDaysDto } from './dto/set-billing-days.dto.js';
 import { UpdateJoiningDto } from './dto/update-joining.dto.js';
 import { JoiningsService } from './joinings.service.js';
 
@@ -101,5 +107,25 @@ export class JoiningsController {
     @Body() body: UpdateJoiningDto,
   ): Promise<JoiningResponse> {
     return this.joinings.update(user, id, body);
+  }
+
+  /** Finance sets the days of one placement (T-806): the Owner and Accounts, through the invoice scope. */
+  @Patch(':id/billing-days')
+  @Roles(...INVOICE_WRITE_ROLES)
+  @ApiOkResponse({ type: JoiningBillingDaysResponse })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid input, the same days, or a client billed per selection.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({
+    description: 'Already on an invoice, or someone changed it meanwhile.',
+  })
+  setBillingDays(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetBillingDaysDto,
+  ): Promise<JoiningBillingDaysResponse> {
+    return this.joinings.setBillingDays(user, id, body);
   }
 }

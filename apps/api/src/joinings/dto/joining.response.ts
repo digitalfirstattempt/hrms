@@ -56,6 +56,19 @@ export class JoiningResponse {
   createdAt: string;
 }
 
+/** A placement's billing days after an override (T-806): all finance needs back, no candidate data. */
+export class JoiningBillingDaysResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ type: 'integer', minimum: 0, maximum: 3650 })
+  billingDays: number;
+
+  /** `joiningDate` + `billingDays`, `YYYY-MM-DD`. */
+  @ApiProperty({ example: '2026-12-03' })
+  maturesOn: string;
+}
+
 export class JoiningPage implements Page<JoiningResponse> {
   @ApiProperty({ type: [JoiningResponse] })
   items: JoiningResponse[];

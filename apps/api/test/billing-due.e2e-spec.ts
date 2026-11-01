@@ -174,6 +174,9 @@ describe('Billing due (e2e)', () => {
     await prisma.joiningChange.deleteMany({
       where: { joining: { submission: submissions } },
     });
+    await prisma.joiningBillingChange.deleteMany({
+      where: { joining: { submission: submissions } },
+    });
     await prisma.joining.deleteMany({ where: { submission: submissions } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: submissions },
@@ -359,6 +362,219 @@ describe('Billing due (e2e)', () => {
       });
       expect(res.status).toBe(400);
       expect(res.body.message).toContain('can be billed from');
+    });
+  });
+
+  // T-806 (D-TBD): the Owner and Accounts override the days of one placement.
+  describe('PATCH /joinings/:id/billing-days', () => {
+    const setDays = (
+      cookie: string,
+      id: string,
+      billingDays: unknown,
+      extra = {},
+    ) =>
+      send('patch', cookie, `/joinings/${id}/billing-days`, {
+        billingDays,
+        ...extra,
+      });
+
+    it('Accounts sets the days: maturity, due list and billable list follow, and the change is logged', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, -10));
+      expect((await dueOf(client.id)).items[0]).toMatchObject({
+        status: 'UPCOMING',
+        billingDays: 30,
+      });
+      const res = await setDays(cookies.accounts, p.joining.id, 10, {
+        note: 'Agreed with the client',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toEqual({
+        id: p.joining.id,
+        billingDays: 10,
+        maturesOn: TODAY,
+      });
+      const due = await dueOf(client.id);
+      expect(due.items[0]).toMatchObject({
+        billingDays: 10,
+        maturesOn: TODAY,
+        status: 'DUE',
+        daysToMaturity: 0,
+      });
+      const billable = await get(
+        cookies.accounts,
+        `/invoices/billable-joinings?clientId=${client.id}`,
+      ).expect(200);
+      expect(
+        (billable.body.items as { joiningId: string }[]).map(
+          (i) => i.joiningId,
+        ),
+      ).toEqual([p.joining.id]);
+      const joining = await get(
+        cookies.manager,
+        `/joinings/${p.joining.id}`,
+      ).expect(200);
+      expect(joining.body).toMatchObject({ billingDays: 10, maturesOn: TODAY });
+      const log = await prisma.joiningBillingChange.findMany({
+        where: { joiningId: p.joining.id },
+      });
+      expect(log).toHaveLength(1);
+      expect(log[0]).toMatchObject({
+        fromDays: 30,
+        toDays: 10,
+        changedById: accounts.id,
+        note: 'Agreed with the client',
+      });
+    });
+
+    it('the Owner can set it too, and a later raise honours the new days', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, -40));
+      await setDays(cookies.boss, p.joining.id, 60).expect(200);
+      const refused = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [p.joining.id],
+      });
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toContain('can be billed from');
+      await setDays(cookies.boss, p.joining.id, 0).expect(200);
+      const raised = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [p.joining.id],
+      });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+    });
+
+    it('a client edit and a moved joining date leave the override alone', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, 2));
+      await setDays(cookies.accounts, p.joining.id, 5).expect(200);
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { billingDays: 90 },
+      });
+      const moved = await send(
+        'patch',
+        cookies.manager,
+        `/joinings/${p.joining.id}`,
+        {
+          joiningDate: addDays(TODAY, 9),
+        },
+      );
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      expect(moved.body).toMatchObject({
+        billingDays: 5,
+        maturesOn: addDays(TODAY, 14),
+      });
+    });
+
+    it('logs every change in order, from the days it held', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, 2));
+      await setDays(cookies.accounts, p.joining.id, 15).expect(200);
+      await setDays(cookies.boss, p.joining.id, 0).expect(200);
+      const log = await prisma.joiningBillingChange.findMany({
+        where: { joiningId: p.joining.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(log.map((l) => [l.fromDays, l.toDays, l.changedById])).toEqual([
+        [30, 15, accounts.id],
+        [15, 0, boss.id],
+      ]);
+    });
+
+    it('refuses the same days, one out of range or not whole, and a body with no days (400), logging nothing', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, 2));
+      for (const bad of [30, -1, 3651, 1.5, '12', null]) {
+        await setDays(cookies.accounts, p.joining.id, bad).expect(400);
+      }
+      await send(
+        'patch',
+        cookies.accounts,
+        `/joinings/${p.joining.id}/billing-days`,
+        {},
+      ).expect(400);
+      await setDays(cookies.accounts, p.joining.id, 3650).expect(200);
+      expect(
+        await prisma.joiningBillingChange.count({
+          where: { joiningId: p.joining.id },
+        }),
+      ).toBe(1);
+    });
+
+    it('is 409 once the placement is on a live invoice, and editable again after a void', async () => {
+      const client = await makeClient({ billingDays: 0 });
+      const p = await joined(client, addDays(TODAY, -5));
+      const raised = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [p.joining.id],
+      });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+      const refused = await setDays(cookies.accounts, p.joining.id, 20);
+      expect(refused.status).toBe(409);
+      expect(refused.body.message).toContain('already on an invoice');
+      const voided = await send(
+        'post',
+        cookies.accounts,
+        `/invoices/${raised.body.id}/void`,
+        {
+          reason: 'Raised on the wrong placement',
+        },
+      );
+      expect(voided.status, JSON.stringify(voided.body)).toBe(200);
+      await setDays(cookies.accounts, p.joining.id, 20).expect(200);
+    });
+
+    it('is 400 for a client billed per selection: its days are the clients', async () => {
+      const client = await makeClient({ feeModel: 'PER_SELECTION' });
+      const p = await joined(client, addDays(TODAY, 2));
+      const res = await setDays(cookies.accounts, p.joining.id, 5);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('billed per selection');
+    });
+
+    it('is 403 for a Manager (even of the client), a Team Lead and a Recruiter, and changes nothing', async () => {
+      const client = await makeClient({
+        billingDays: 30,
+        managerId: manager.id,
+      });
+      const p = await joined(client, addDays(TODAY, 2));
+      for (const cookie of [
+        cookies.manager,
+        cookies.otherManager,
+        cookies.tl,
+        cookies.recruiter,
+      ]) {
+        await setDays(cookie, p.joining.id, 5).expect(403);
+      }
+      const joining = await get(
+        cookies.boss,
+        `/joinings/${p.joining.id}`,
+      ).expect(200);
+      expect(joining.body.billingDays).toBe(30);
+      expect(
+        await prisma.joiningBillingChange.count({
+          where: { joiningId: p.joining.id },
+        }),
+      ).toBe(0);
+    });
+
+    it('is 404 for an unknown joining and one of an archived candidate, 400 for a bad id, 401 without a session', async () => {
+      await setDays(cookies.accounts, randomUUID(), 5).expect(404);
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, 2));
+      await prisma.submission.update({
+        where: { id: p.submissionId },
+        data: { archivedAt: new Date() },
+      });
+      await setDays(cookies.accounts, p.joining.id, 5).expect(404);
+      await setDays(cookies.accounts, 'nope', 5).expect(400);
+      await http()
+        .patch(`/api/v1/joinings/${p.joining.id}/billing-days`)
+        .set('X-Requested-With', 'fetch')
+        .send({ billingDays: 5 })
+        .expect(401);
     });
   });
 

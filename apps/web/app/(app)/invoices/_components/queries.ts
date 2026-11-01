@@ -106,6 +106,16 @@ export function useVoidInvoice() {
   });
 }
 
+/** Sets the billing days of one placement (`PATCH /joinings/:id/billing-days`, T-806); the due and billable lists follow it. */
+export function useSetBillingDays() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ joiningId, billingDays, note }: { joiningId: string; billingDays: number; note?: string }) =>
+      unwrap(api.PATCH("/joinings/{id}/billing-days", { params: { path: { id: joiningId } }, body: { billingDays, note } })),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [INVOICES] }), queryClient.invalidateQueries({ queryKey: ["joinings"] })]),
+  });
+}
+
 /** First Attempt's own GSTIN, state and invoice details (`GET /company-settings`); only the Owner and Accounts may read it. */
 export function useCompanySettings(enabled: boolean) {
   return useQuery({

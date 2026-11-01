@@ -2164,6 +2164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/joinings/{id}/billing-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["JoiningsController_setBillingDays"];
+        trace?: never;
+    };
     "/joinings/{id}/documents": {
         parameters: {
             query?: never;
@@ -5977,6 +5993,18 @@ export interface components {
             /** @example 60000000 */
             annualCtcPaise?: number | null;
             note?: string | null;
+        };
+        SetBillingDaysDto: {
+            /** @example 45 */
+            billingDays: number;
+            note?: string | null;
+        };
+        JoiningBillingDaysResponse: {
+            /** Format: uuid */
+            id: string;
+            billingDays: number;
+            /** @example 2026-12-03 */
+            maturesOn: string;
         };
         JoiningDocumentResponse: {
             /** @enum {string} */
@@ -13464,6 +13492,52 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JoiningsController_setBillingDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetBillingDaysDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningBillingDaysResponse"];
+                };
+            };
+            /** @description Invalid input, the same days, or a client billed per selection. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already on an invoice, or someone changed it meanwhile. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
