@@ -5,6 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { offerLetterScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -53,7 +54,8 @@ function toResponse({ offerLetter, ...row }: Row): OfferLetterEmailResponse {
  * Mailing an offer letter version to its candidate (T-790, D-123): the letter's PDF goes to the
  * candidate's email through `MailService`, and every attempt, sent or failed, is a row in
  * `offer_letter_emails` (who, when, to which address, which version, the result). That row is the audit
- * entry. A person sends it by hand; nothing is sent automatically, and sending a version again is
+ * entry. The subject and note are the Owner's settings `offerLetters.emailSubject` and `offerLetters.emailText` (T-803),
+ * read on each send. A person sends it by hand; nothing is sent automatically, and sending a version again is
  * allowed. Reading and sending follow the letter's scope (`offerLetterScope`, out of scope 404); the
  * controller limits both to `OFFER_LETTER_ROLES`. A mail failure never changes the letter.
  */
@@ -65,6 +67,7 @@ export class OfferLetterEmailsService {
     private readonly prisma: PrismaService,
     private readonly letters: OfferLettersService,
     private readonly mail: MailService,
+    private readonly settings: AppSettingsService,
   ) {}
 
   /** The version's mail attempts, latest first. 404 when the letter is out of the caller's scope. */
@@ -112,7 +115,10 @@ export class OfferLetterEmailsService {
     const to = submission.candidate.email?.trim() ?? '';
     if (!isEmail(to)) throw new BadRequestException(NO_CANDIDATE_EMAIL);
 
-    const message = offerLetterMail(letter, to);
+    const message = offerLetterMail(letter, to, {
+      subject: await this.settings.get('offerLetters.emailSubject'),
+      body: await this.settings.get('offerLetters.emailText'),
+    });
     const base = {
       offerLetterId,
       toEmail: message.to,

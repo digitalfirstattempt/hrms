@@ -12,8 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { formatDateTimeWithYear } from "@/lib/datetime";
-import { displayValue, draftOf, valueOfDraft } from "./format";
+import { displayValue, draftOf, missingValueMessage, valueOfDraft } from "./format";
 import { useAppSettings, useSetAppSetting, type AppSetting } from "./queries";
 
 /** The registry by string key: the API may know a key this build does not, and the row is then left out. */
@@ -64,6 +65,7 @@ function SettingRow({ setting, def }: { setting: AppSetting; def: SettingDefinit
   const id = `setting-${setting.key}`;
   const next = valueOfDraft(def, draft);
   const dirty = next !== setting.value;
+  const isText = def.type === "text";
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -71,25 +73,63 @@ function SettingRow({ setting, def }: { setting: AppSetting; def: SettingDefinit
     save.mutate({ key: setting.key, value: next }, { onSuccess: () => toast.success(`${def.label} saved.`) });
   };
 
+  const reset = () => {
+    setDraft(draftOf(def, def.default));
+    save.mutate({ key: setting.key, value: def.default }, { onSuccess: () => toast.success(`${def.label} reset to the shipped wording.`) });
+  };
+
+  const submit = (
+    <Button type="submit" disabled={!dirty || next === null || save.isPending}>
+      {save.isPending ? "Saving…" : "Save"}
+    </Button>
+  );
+
   return (
     <Form error={save.error} onSubmit={onSubmit} className="rounded-xl border bg-card p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div className={isText ? "grid gap-3" : "flex flex-col gap-3 sm:flex-row sm:items-end"}>
         <div className="min-w-0 flex-1">
-          <Field id={id} name="value" label={def.label} hint={def.description} error={next === null ? "Enter a whole number." : null}>
+          <Field id={id} name="value" label={def.label} hint={def.description} error={next === null ? missingValueMessage(def) : null}>
             <SettingControl id={id} def={def} draft={draft} onChange={setDraft} invalid={next === null} />
           </Field>
+          {def.type === "text" && def.placeholders && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Placeholders, filled in when the email is sent:{" "}
+              {def.placeholders.map((p, i) => (
+                <span key={p.key}>
+                  {i > 0 && ", "}
+                  <code className="font-mono">{`{{${p.key}}}`}</code> ({p.label})
+                </span>
+              ))}
+              .
+            </p>
+          )}
         </div>
-        <Button type="submit" disabled={!dirty || next === null || save.isPending} className="sm:mb-0">
-          {save.isPending ? "Saving…" : "Save"}
-        </Button>
+        {isText ? (
+          <div className="flex flex-wrap gap-2">
+            {submit}
+            <Button type="button" variant="outline" onClick={reset} disabled={setting.value === def.default || save.isPending}>
+              Reset to shipped wording
+            </Button>
+          </div>
+        ) : (
+          submit
+        )}
       </div>
       <FormErrorNote />
-      <p className="mt-3 text-xs text-muted-foreground">
-        {setting.updatedAt && setting.updatedBy
-          ? `Set by ${setting.updatedBy.name} on ${formatDateTimeWithYear(setting.updatedAt)}. `
-          : "Never changed. "}
-        Default: {displayValue(def, def.default)}.
-      </p>
+      <div className="mt-3 text-xs text-muted-foreground">
+        <p>
+          {setting.updatedAt && setting.updatedBy
+            ? `Set by ${setting.updatedBy.name} on ${formatDateTimeWithYear(setting.updatedAt)}. `
+            : "Never changed. "}
+          {isText ? (setting.value === def.default ? "Using the shipped wording." : "Using your wording.") : `Default: ${displayValue(def, def.default)}.`}
+        </p>
+        {isText && (
+          <details className="mt-1">
+            <summary className="cursor-pointer">Shipped wording</summary>
+            <p className="mt-1 whitespace-pre-wrap">{def.default}</p>
+          </details>
+        )}
+      </div>
     </Form>
   );
 }
@@ -109,6 +149,10 @@ function SettingControl({ id, def, draft, onChange, invalid }: { id: string; def
         {...invalidProps(id, invalid ? "invalid" : null)}
       />
     );
+  }
+  if (def.type === "text") {
+    const props = { id, value: draft, onChange: (event: { target: { value: string } }) => onChange(event.target.value), maxLength: def.maxLength, ...invalidProps(id, invalid ? "invalid" : null) };
+    return def.multiline ? <Textarea rows={8} {...props} /> : <Input {...props} />;
   }
   const options = def.type === "boolean" ? [{ value: "on", label: "On" }, { value: "off", label: "Off" }] : def.options;
   return (

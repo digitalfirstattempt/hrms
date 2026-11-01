@@ -47,12 +47,26 @@ export function offerLetterFileName(letter: { candidateName: string; version: nu
   return `offer-letter-${slug || "candidate"}-v${letter.version}.pdf`;
 }
 
-/** The subject of the mail that carries a letter (T-790, D-123). Fixed for now; an editable wording is a later task. */
+/**
+ * The values the offer-letter mail's subject and note may name, as `{{key}}` (T-803): a subset of
+ * `OFFER_LETTER_PLACEHOLDERS`. Pay and joining date stay in the attached PDF, never in the mail text (D-123).
+ */
+export const OFFER_LETTER_EMAIL_PLACEHOLDERS = [
+  OFFER_LETTER_PLACEHOLDERS[0],
+  OFFER_LETTER_PLACEHOLDERS[1],
+  OFFER_LETTER_PLACEHOLDERS[2],
+] as const;
+
+export const OFFER_LETTER_EMAIL_SUBJECT_MAX = 150;
+export const OFFER_LETTER_EMAIL_BODY_MAX = 2000;
+
+/** The shipped subject of the mail that carries a letter (T-790, D-123). The Owner's `offerLetters.emailSubject` setting (T-803) replaces it. */
 export const OFFER_LETTER_EMAIL_SUBJECT = "Your offer letter from First Attempt";
 
 /**
- * The note that goes with the letter's PDF (T-790, D-123), with the same `{{placeholders}}` as the letter. It names
- * the position and the client the letter names, and nothing else (no CTC, no joining date: those are in the PDF).
+ * The shipped note that goes with the letter's PDF (T-790, D-123), with `{{placeholders}}` from
+ * `OFFER_LETTER_EMAIL_PLACEHOLDERS`. It names the position and the client the letter names, and nothing else
+ * (no CTC, no joining date: those are in the PDF). The Owner's `offerLetters.emailText` setting (T-803) replaces it.
  */
 export const OFFER_LETTER_EMAIL_BODY = [
   "Hello {{candidateName}},",
@@ -60,6 +74,15 @@ export const OFFER_LETTER_EMAIL_BODY = [
   "If you have a question about it, reply to this email.",
   "Thank you,\nFirst Attempt",
 ].join("\n\n");
+
+/** The names `text` uses as `{{name}}` that are not in `allowed`, once each, in order. The one scanner for letter and mail text. */
+export function unknownPlaceholders(text: string, allowed: readonly string[]): string[] {
+  const unknown: string[] = [];
+  for (const [, name] of text.matchAll(/\{\{\s*(\w+)\s*\}\}/g)) {
+    if (name && !allowed.includes(name) && !unknown.includes(name)) unknown.push(name);
+  }
+  return unknown;
+}
 
 /** `SENT` means the mail relay accepted the message, not that the candidate received it (D-099). The Prisma enum `OfferLetterEmailStatus` uses this list. */
 export const OFFER_LETTER_EMAIL_STATUSES = ["SENT", "FAILED"] as const;

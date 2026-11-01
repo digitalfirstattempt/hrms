@@ -131,6 +131,17 @@ describe('Offer letter emails (e2e)', () => {
     return { name, letterId: letter.body.id as string };
   }
 
+  const put = (cookie: string, path: string, body: object) =>
+    http()
+      .put(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+
+  const SUBJECT = 'offerLetters.emailSubject';
+  const BODY = 'offerLetters.emailText';
+  const wordingKeys = { in: [SUBJECT, BODY] };
+
   const history = (cookie: string, id: string) =>
     get(cookie, `/offer-letters/${id}/emails`);
 
@@ -179,12 +190,21 @@ describe('Offer letter emails (e2e)', () => {
     requirementId = requirement.id;
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // The wording settings are shared by every test here: each starts at the shipped text.
+    await prisma.appSettingChange.deleteMany({
+      where: { settingKey: wordingKeys },
+    });
+    await prisma.appSetting.deleteMany({ where: { key: wordingKeys } });
     relayRefuses = false;
     Object.assign(process.env, MAIL_ENV);
   });
 
   afterAll(async () => {
+    await prisma.appSettingChange.deleteMany({
+      where: { settingKey: wordingKeys },
+    });
+    await prisma.appSetting.deleteMany({ where: { key: wordingKeys } });
     const mine = { candidate: { ownerId: { in: userIds } } };
     await prisma.offerLetterEmail.deleteMany({
       where: { offerLetter: { submission: mine } },
@@ -271,6 +291,117 @@ describe('Offer letter emails (e2e)', () => {
     });
     expect(stored.providerMessageId).toEqual(expect.any(String));
   });
+
+  it("sends the Owner's saved subject and note with the letter's values filled in", async () => {
+    const subject = await put(cookies.boss, `/settings/app/${SUBJECT}`, {
+      value: 'Offer for {{designation}} at {{clientName}}',
+    });
+    expect(subject.status, JSON.stringify(subject.body)).toBe(200);
+    const note = await put(cookies.boss, `/settings/app/${BODY}`, {
+      value:
+        'Hi {{ candidateName }},\n\nYour offer as {{designation}} is attached.',
+    });
+    expect(note.status, JSON.stringify(note.body)).toBe(200);
+
+    const { letterId, name } = await makeLetter(
+      `deepa.${randomUUID().slice(0, 8)}@example.test`,
+    );
+    const before = transports.length;
+    const res = await post(cookies.rec, `/offer-letters/${letterId}/email`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const message = transports.at(-1)!.sent[0]!;
+    expect(transports).toHaveLength(before + 1);
+    expect(res.body.subject).toBe(message.subject);
+    expect(String(message.subject)).toMatch(
+      /^Offer for Senior telecaller at Deepa Textiles /,
+    );
+    expect(message.text).toBe(
+      `Hi ${name},\n\nYour offer as Senior telecaller is attached.`,
+    );
+    // The earlier mail's log row keeps its own subject when the wording changes again.
+    await put(cookies.boss, `/settings/app/${SUBJECT}`, {
+      value: 'Changed',
+    }).expect(200);
+    const list = await history(cookies.rec, letterId).expect(200);
+    expect((list.body.items as OfferEmail[])[0]!.subject).toMatch(
+      /^Offer for /,
+    );
+  });
+
+  it('writes one audit row per change and reset returns to the shipped wording', async () => {
+    await put(cookies.boss, `/settings/app/${SUBJECT}`, {
+      value: 'Your offer',
+    }).expect(200);
+    await put(cookies.boss, `/settings/app/${SUBJECT}`, {
+      value: 'Your offer',
+    }).expect(200);
+    const reset = await put(cookies.boss, `/settings/app/${SUBJECT}`, {
+      value: 'Your offer letter from First Attempt',
+    });
+    expect(reset.status).toBe(200);
+    const changes = await prisma.appSettingChange.findMany({
+      where: { settingKey: SUBJECT },
+      orderBy: { createdAt: 'asc' },
+      select: { fromValue: true, toValue: true, changedById: true },
+    });
+    expect(changes).toEqual([
+      {
+        fromValue: 'Your offer letter from First Attempt',
+        toValue: 'Your offer',
+        changedById: boss.id,
+      },
+      {
+        fromValue: 'Your offer',
+        toValue: 'Your offer letter from First Attempt',
+        changedById: boss.id,
+      },
+    ]);
+    const { letterId } = await makeLetter(
+      `deepa.${randomUUID().slice(0, 8)}@example.test`,
+    );
+    const res = await post(
+      cookies.manager,
+      `/offer-letters/${letterId}/email`,
+    ).expect(200);
+    expect(res.body.subject).toBe('Your offer letter from First Attempt');
+  });
+
+  it.each([
+    ['manager', 'manager'],
+    ['accounts', 'accounts'],
+    ['recruiter', 'rec'],
+  ] as const)(
+    'is 403 for a %s changing the wording, and nothing changes',
+    async (_name, who) => {
+      const res = await put(cookies[who], `/settings/app/${BODY}`, {
+        value: 'Hello',
+      });
+      expect(res.status).toBe(403);
+      expect(await prisma.appSetting.count({ where: { key: BODY } })).toBe(0);
+    },
+  );
+
+  it.each([
+    [SUBJECT, '', 'Enter some text.'],
+    [SUBJECT, '   ', 'Enter some text.'],
+    [SUBJECT, 'Line one\nLine two', 'Use one line.'],
+    [SUBJECT, 'x'.repeat(151), 'Use at most 150 characters.'],
+    [SUBJECT, 'Offer for {{boss}}', 'Unknown placeholder {{boss}}'],
+    [BODY, 'Your CTC is {{ctc}}', 'Unknown placeholder {{ctc}}'],
+    [BODY, 'x'.repeat(2001), 'Use at most 2000 characters.'],
+    [BODY, 42, 'Enter some text.'],
+  ])(
+    'refuses %s = %j with 400 and stores nothing',
+    async (key, value, sentence) => {
+      const res = await put(cookies.boss, `/settings/app/${key}`, { value });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body.message)).toContain(sentence);
+      expect(await prisma.appSetting.count({ where: { key } })).toBe(0);
+      expect(
+        await prisma.appSettingChange.count({ where: { settingKey: key } }),
+      ).toBe(0);
+    },
+  );
 
   it('allows sending again: each send is its own row, newest first, in pages', async () => {
     const { letterId } = await makeLetter(

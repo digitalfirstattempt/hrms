@@ -1,6 +1,7 @@
 import {
   OFFER_LETTER_PLACEHOLDERS,
   type OfferLetterPlaceholder,
+  unknownPlaceholders as unknownIn,
 } from '@fa/shared';
 import { sentenceDay } from '../common/date-only.js';
 import { formatInr } from '../common/pdf.js';
@@ -20,13 +21,7 @@ export type OfferLetterValues = {
 
 /** Names used as `{{name}}` in `text` that are not one of `OFFER_LETTER_PLACEHOLDERS`, once each, in order. */
 export function unknownPlaceholders(text: string): string[] {
-  const unknown: string[] = [];
-  for (const [, name] of text.matchAll(PLACEHOLDER)) {
-    if (name && !KNOWN.includes(name) && !unknown.includes(name)) {
-      unknown.push(name);
-    }
-  }
-  return unknown;
+  return unknownIn(text, KNOWN);
 }
 
 /**

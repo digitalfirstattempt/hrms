@@ -1,3 +1,11 @@
+import {
+  OFFER_LETTER_EMAIL_BODY,
+  OFFER_LETTER_EMAIL_BODY_MAX,
+  OFFER_LETTER_EMAIL_PLACEHOLDERS,
+  OFFER_LETTER_EMAIL_SUBJECT,
+  OFFER_LETTER_EMAIL_SUBJECT_MAX,
+  unknownPlaceholders,
+} from "./offer-letters.js";
 import type { Role } from "./roles.js";
 
 /** Who reads and changes the admin-configurable settings (T-740, D-072): the Owner only. */
@@ -14,6 +22,14 @@ export type SettingDefinition = {
 } & (
   | { type: "boolean"; default: boolean }
   | { type: "integer"; default: number; min: number; max: number }
+  | {
+      /** Text with a length cap. `placeholders` lists the `{{keys}}` it may name; any other is refused (T-803). */
+      type: "text";
+      default: string;
+      maxLength: number;
+      multiline: boolean;
+      placeholders?: readonly { key: string; label: string }[];
+    }
   | {
       type: "choice";
       default: string;
@@ -91,6 +107,25 @@ export const APP_SETTINGS = {
     description:
       "A reminder for an overdue invoice is refused until this many days have passed since the last one was sent (India calendar days). A failed attempt does not count.",
   },
+  "offerLetters.emailSubject": {
+    type: "text",
+    default: OFFER_LETTER_EMAIL_SUBJECT,
+    maxLength: OFFER_LETTER_EMAIL_SUBJECT_MAX,
+    multiline: false,
+    placeholders: OFFER_LETTER_EMAIL_PLACEHOLDERS,
+    label: "Offer letter email: subject",
+    description: "The subject line of the email that carries an offer letter to the candidate.",
+  },
+  "offerLetters.emailText": {
+    type: "text",
+    default: OFFER_LETTER_EMAIL_BODY,
+    maxLength: OFFER_LETTER_EMAIL_BODY_MAX,
+    multiline: true,
+    placeholders: OFFER_LETTER_EMAIL_PLACEHOLDERS,
+    label: "Offer letter email: message",
+    description:
+      "The note in the email that carries an offer letter's PDF to the candidate. Applies to the next email sent; mails already sent keep their wording.",
+  },
   "payslip.selfService": {
     type: "boolean",
     default: false,
@@ -145,11 +180,13 @@ type ValueOf<D extends SettingDefinition> = D extends { type: "boolean" }
   ? boolean
   : D extends { type: "integer" }
     ? number
-    : D extends { type: "choice"; options: readonly { value: infer V }[] }
-      ? V
-      : never;
+    : D extends { type: "text" }
+      ? string
+      : D extends { type: "choice"; options: readonly { value: infer V }[] }
+        ? V
+        : never;
 
-/** The value type of one key: `boolean`, `number`, or the union of a choice's option values. */
+/** The value type of one key: `boolean`, `number`, `string` for text, or the union of a choice's option values. */
 export type AppSettingValue<K extends AppSettingKey = AppSettingKey> = ValueOf<
   (typeof APP_SETTINGS)[K]
 >;
@@ -167,9 +204,26 @@ export function settingValueError(def: SettingDefinition, value: unknown): strin
       return typeof value === "number" && Number.isInteger(value) && value >= def.min && value <= def.max
         ? null
         : `Enter a whole number from ${def.min} to ${def.max}.`;
+    case "text":
+      return textError(def, value);
     case "choice":
       return typeof value === "string" && def.options.some((o) => o.value === value)
         ? null
         : `Choose one of: ${def.options.map((o) => o.label).join(", ")}.`;
   }
+}
+
+function textError(def: Extract<SettingDefinition, { type: "text" }>, value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") return "Enter some text.";
+  if (value.length > def.maxLength) return `Use at most ${def.maxLength} characters.`;
+  if (!def.multiline && /[\r\n]/.test(value)) return "Use one line.";
+  if (def.placeholders) {
+    const allowed = def.placeholders.map((p) => p.key);
+    const unknown = unknownPlaceholders(value, allowed);
+    if (unknown.length > 0) {
+      const names = (keys: readonly string[]) => keys.map((k) => `{{${k}}}`).join(", ");
+      return `Unknown placeholder ${names(unknown)}. Use only ${names(allowed)}.`;
+    }
+  }
+  return null;
 }
