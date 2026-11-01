@@ -1,10 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { STAGE_LABEL } from '@fa/shared';
+import {
+  needsApprovalMessage,
+  needsStageApproval,
+  STAGE_LABEL,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   candidateScope,
@@ -20,10 +25,9 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { lapseIncentives } from '../incentives/incentive-sync.js';
-import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
-import { MOVED_MEANWHILE, moveStage } from './stage-move.js';
-import { NO_SUBMISSION } from './submission-messages.js';
+import { assertJoiningSet, changeStage } from './change-stage.js';
+import { MOVED_MEANWHILE } from './stage-move.js';
+import { NO_JOINING_DATE, NO_SUBMISSION } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
@@ -37,12 +41,11 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 export const NO_CANDIDATE = 'Choose one of your candidates.';
 export const NO_REQUIREMENT = 'Choose a requirement you work on.';
-export const NO_JOINING_DATE = 'Set the joining date first.';
 export const NOT_OPEN = 'This requirement is not open.';
 export const CLIENT_ARCHIVED = 'This job’s client is archived.';
 export const ALREADY_SUBMITTED =
   'This candidate is already in the pipeline for this requirement.';
-export { MOVED_MEANWHILE };
+export { MOVED_MEANWHILE, NO_JOINING_DATE };
 
 const PERSON = { select: { id: true, name: true } } as const;
 
@@ -56,6 +59,17 @@ const SUBMISSION_SELECT = {
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
+  // At most one request is PENDING per submission (partial unique index, T-800, D-133).
+  stageRequests: {
+    where: { status: 'PENDING' },
+    select: {
+      id: true,
+      toStage: true,
+      createdAt: true,
+      requestedBy: PERSON,
+    },
+    take: 1,
+  },
 } satisfies Prisma.SubmissionSelect;
 
 type SubmissionRow = Prisma.SubmissionGetPayload<{
@@ -63,13 +77,17 @@ type SubmissionRow = Prisma.SubmissionGetPayload<{
 }>;
 
 function toResponse(row: SubmissionRow): SubmissionResponse {
-  const { stageChanges, createdAt, ...fields } = row;
+  const { stageChanges, stageRequests, createdAt, ...fields } = row;
+  const pending = stageRequests[0];
   // Every submission gets a log row when it is created, so the fallback is only for old rows.
   const since = stageChanges[0]?.createdAt ?? createdAt;
   return {
     ...fields,
     stageSince: since.toISOString(),
     createdAt: createdAt.toISOString(),
+    pendingRequest: pending
+      ? { ...pending, createdAt: pending.createdAt.toISOString() }
+      : null,
   };
 }
 
@@ -200,7 +218,8 @@ export class SubmissionsService {
    * Any stage may follow any other (corrections included); the same stage is a 400, and so is a
    * move to Joined before the submission has a joining row (T-432, D-095: a joining counts on its
    * date, so Joined needs one). 404 outside the caller's scope. A move racing another one gets
-   * 409: the update only applies while the stage is still the one this request read.
+   * 409: the update only applies while the stage is still the one this request read. A Recruiter's
+   * move to Selected, Joined or Dropped is 403: it goes through a stage-change request (T-800, D-133).
    */
   async move(
     caller: Caller,
@@ -213,36 +232,19 @@ export class SubmissionsService {
         `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
       );
     }
-    if (dto.stage === 'JOINED') {
-      const joining = await this.prisma.joining.findUnique({
-        where: { submissionId: id },
-        select: { id: true },
-      });
-      if (!joining) throw new BadRequestException(NO_JOINING_DATE);
+    if (needsStageApproval(caller.role, dto.stage)) {
+      throw new ForbiddenException(needsApprovalMessage(dto.stage));
     }
-    await this.prisma.$transaction(async (tx) => {
-      await moveStage(tx, {
+    await assertJoiningSet(this.prisma, id, dto.stage);
+    await this.prisma.$transaction((tx) =>
+      changeStage(tx, {
         submissionId: id,
         from: current.stage,
         to: dto.stage,
         changedById: caller.id,
         note: dto.note,
-      });
-      // A vendor's candidate reaching Joined raises its payout; leaving Joined cancels it (T-702, D-100).
-      await syncVendorPayout(tx, {
-        submissionId: id,
-        from: current.stage,
-        to: dto.stage,
-        userId: caller.id,
-      });
-      // Leaving Joined lapses the incentives of that joining still waiting to be paid (T-783, D-119).
-      await lapseIncentives(tx, {
-        submissionId: id,
-        from: current.stage,
-        to: dto.stage,
-        userId: caller.id,
-      });
-    });
+      }),
+    );
     return this.findOne(caller, id);
   }
 

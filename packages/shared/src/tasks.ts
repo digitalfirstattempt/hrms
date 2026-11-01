@@ -19,6 +19,43 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 
 /** One bell kind: the label Settings shows, the page it opens and, for a kind nobody may turn off, why. */
 type NotificationKindDef = { label: string; href: string; required?: string };
+|||||||
+/** Why someone got an in-app notification (T-403, D-019). The API's Prisma enum `NotificationKind` uses this list. */
+export const NOTIFICATION_KINDS = ["TASK_ASSIGNED", "FOLLOW_UP_ASSIGNED", "MEETING_INVITED", "MEETING_RESCHEDULED", "MEETING_CANCELLED", "LEAVE_ASKED", "LEAVE_DECIDED", "LEAVE_CANCELLED", "REWARD_GIVEN", "INTERVIEW_REMINDER", "INCENTIVE_APPROVED"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
+  TASK_ASSIGNED: "Task assigned",
+  FOLLOW_UP_ASSIGNED: "Follow-up assigned",
+  MEETING_INVITED: "Meeting invite",
+  MEETING_RESCHEDULED: "Meeting moved",
+  MEETING_CANCELLED: "Meeting cancelled",
+  LEAVE_ASKED: "Leave asked",
+  LEAVE_DECIDED: "Leave decided",
+  LEAVE_CANCELLED: "Leave cancelled",
+  REWARD_GIVEN: "Reward",
+  INTERVIEW_REMINDER: "Interview reminder",
+  INCENTIVE_APPROVED: "Incentive approved",
+};
+/** Why someone got an in-app notification (T-403, D-019). The API's Prisma enum `NotificationKind` uses this list. */
+export const NOTIFICATION_KINDS = ["TASK_ASSIGNED", "FOLLOW_UP_ASSIGNED", "MEETING_INVITED", "MEETING_RESCHEDULED", "MEETING_CANCELLED", "LEAVE_ASKED", "LEAVE_DECIDED", "LEAVE_CANCELLED", "REWARD_GIVEN", "INTERVIEW_REMINDER", "INCENTIVE_APPROVED", "STAGE_CHANGE_ASKED", "STAGE_CHANGE_DECIDED"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
+  TASK_ASSIGNED: "Task assigned",
+  FOLLOW_UP_ASSIGNED: "Follow-up assigned",
+  MEETING_INVITED: "Meeting invite",
+  MEETING_RESCHEDULED: "Meeting moved",
+  MEETING_CANCELLED: "Meeting cancelled",
+  LEAVE_ASKED: "Leave asked",
+  LEAVE_DECIDED: "Leave decided",
+  LEAVE_CANCELLED: "Leave cancelled",
+  REWARD_GIVEN: "Reward",
+  INTERVIEW_REMINDER: "Interview reminder",
+  INCENTIVE_APPROVED: "Incentive approved",
+  STAGE_CHANGE_ASKED: "Stage change asked",
+  STAGE_CHANGE_DECIDED: "Stage change decided",
+};
 
 /**
  * Why someone got an in-app notification (T-403, D-019), the only place a kind is defined (T-804). A new kind is one
@@ -45,6 +82,21 @@ const NOTIFICATION_KIND_DEFS = {
   POLICY_PUBLISHED: { label: "Policy to read", href: "/policies", required: "It asks you to read and confirm a policy." },
   ANNOUNCEMENT_POSTED: { label: "Announcement", href: "/announcements" },
 } as const satisfies Record<string, NotificationKindDef>;
+|||||||
+const REQUIRED_NOTIFICATION_REASON: Partial<Record<NotificationKind, string>> = {
+  LEAVE_ASKED: "Someone is waiting for your approval.",
+  LEAVE_DECIDED: "It tells you the decision on your leave.",
+  INCENTIVE_APPROVED: "It tells you a decision about your pay.",
+  REWARD_GIVEN: "It tells you a reward was given to you.",
+};
+const REQUIRED_NOTIFICATION_REASON: Partial<Record<NotificationKind, string>> = {
+  LEAVE_ASKED: "Someone is waiting for your approval.",
+  LEAVE_DECIDED: "It tells you the decision on your leave.",
+  INCENTIVE_APPROVED: "It tells you a decision about your pay.",
+  REWARD_GIVEN: "It tells you a reward was given to you.",
+  STAGE_CHANGE_ASKED: "A Recruiter is waiting for your approval of a stage change.",
+  STAGE_CHANGE_DECIDED: "It tells you the decision on your request.",
+};
 
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

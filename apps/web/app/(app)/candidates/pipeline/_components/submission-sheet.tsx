@@ -3,8 +3,9 @@
 import { canPrepareOfferLetter, STAGE_LABEL } from "@fa/shared";
 import { MoveRight } from "lucide-react";
 import { useState } from "react";
+import Link from "next/link";
 import { Pager } from "@/components/patterns/pager";
-import { StageBadge } from "@/components/patterns/status-badge";
+import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -100,6 +101,18 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         </div>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+        {sub.pendingRequest && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-warning-soft px-3 py-2 text-sm">
+            <StatusBadge tone="warning">Pending approval</StatusBadge>
+            <span>
+              {sub.pendingRequest.requestedBy.name} asked on {formatDateTime(sub.pendingRequest.createdAt)} to move this candidate to{" "}
+              {STAGE_LABEL[sub.pendingRequest.toStage]}.
+            </span>
+            <Link href="/candidates/requests" className="font-medium underline underline-offset-2">
+              Open requests
+            </Link>
+          </div>
+        )}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
           {fields.map(([label, value]) => (
             <div key={label} className="contents">

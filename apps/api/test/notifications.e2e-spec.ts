@@ -323,6 +323,8 @@ describe('Notifications (e2e)', () => {
         'LEAVE_DECIDED',
         'REWARD_GIVEN',
         'INCENTIVE_APPROVED',
+        'STAGE_CHANGE_ASKED',
+        'STAGE_CHANGE_DECIDED',
       ]) {
         const res = await put(recCookie, '/notifications/preferences', {
           muted: ['TASK_ASSIGNED', kind],

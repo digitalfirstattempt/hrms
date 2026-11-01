@@ -2,6 +2,7 @@
 
 import { STAGE_LABEL, STAGES, type Stage } from "@fa/shared";
 import { MoveRight } from "lucide-react";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -55,6 +56,9 @@ export function SubmissionCard({
           <span className="font-mono">{requirementCode(requirement.code)}</span> · {requirement.client.name}
         </span>
       </button>
+      {submission.pendingRequest && (
+        <StatusBadge tone="warning">Pending approval · {STAGE_LABEL[submission.pendingRequest.toStage]}</StatusBadge>
+      )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">
           {submission.owner.name} · <span className="tabular">{formatAge(ageInDays(submission.stageSince))}</span>

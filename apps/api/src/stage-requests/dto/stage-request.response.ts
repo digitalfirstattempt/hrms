@@ -1,0 +1,91 @@
+import {
+  STAGE_REQUEST_STATUSES,
+  STAGES,
+  type Page,
+  type Stage,
+  type StageRequestStatus,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { PersonSummary } from '../../common/person-summary.response.js';
+import {
+  SubmissionCandidateSummary,
+  SubmissionRequirementSummary,
+} from '../../submissions/dto/submission.response.js';
+
+/** The submission a request is about. */
+export class StageRequestSubmission {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** The stage the candidate is at now (it may have moved since the request was made). */
+  @ApiProperty({ enum: STAGES })
+  stage: Stage;
+
+  @ApiProperty({ type: SubmissionCandidateSummary })
+  candidate: SubmissionCandidateSummary;
+
+  @ApiProperty({ type: SubmissionRequirementSummary })
+  requirement: SubmissionRequirementSummary;
+}
+
+/** A stage-change request in the list, and the body of every request route. */
+export class StageRequestResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ type: StageRequestSubmission })
+  submission: StageRequestSubmission;
+
+  /** The stage the candidate was at when the Recruiter asked. */
+  @ApiProperty({ enum: STAGES })
+  fromStage: Stage;
+
+  @ApiProperty({ enum: STAGES })
+  toStage: Stage;
+
+  @ApiProperty({ enum: STAGE_REQUEST_STATUSES })
+  status: StageRequestStatus;
+
+  @ApiProperty({ type: PersonSummary })
+  requestedBy: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  requestedAt: string;
+
+  /** The Recruiter's reason, when given. */
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  /** Who approved, rejected or cancelled it; null while pending. */
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  decidedBy: PersonSummary | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  decidedAt: string | null;
+
+  /** The reason given for rejecting, or the note on an approval or cancel. */
+  @ApiProperty({ type: String, nullable: true })
+  decisionNote: string | null;
+
+  /** The caller may approve or reject it now. */
+  @ApiProperty()
+  canDecide: boolean;
+
+  /** The caller may cancel it now: their own, while pending. */
+  @ApiProperty()
+  canCancel: boolean;
+}
+
+export class StageRequestPage implements Page<StageRequestResponse> {
+  @ApiProperty({ type: [StageRequestResponse] })
+  items: StageRequestResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

@@ -215,8 +215,8 @@ describe('Interviews (e2e)', () => {
     });
 
     it('never moves a stage backward when a later round is scheduled', async () => {
-      const { recCookie, submissionId } = await submitted();
-      await post(recCookie, `/submissions/${submissionId}/move`, {
+      const { recCookie, tlCookie, submissionId } = await submitted();
+      await post(tlCookie, `/submissions/${submissionId}/move`, {
         stage: 'SELECTED',
       }).expect(200);
       await post(recCookie, '/interviews', {
@@ -230,7 +230,7 @@ describe('Interviews (e2e)', () => {
     });
 
     it('rejects a bad body (400) and a dropped candidate (400)', async () => {
-      const { recCookie, submissionId } = await submitted();
+      const { recCookie, tlCookie, submissionId } = await submitted();
       const res = await post(recCookie, '/interviews', {
         submissionId: 'nope',
         scheduledAt: '2026-10-12',
@@ -246,7 +246,7 @@ describe('Interviews (e2e)', () => {
         scheduledAt: iso(DAY_MS),
         createdById: randomUUID(),
       }).expect(400);
-      await post(recCookie, `/submissions/${submissionId}/move`, {
+      await post(tlCookie, `/submissions/${submissionId}/move`, {
         stage: 'DROPPED',
       }).expect(200);
       await post(recCookie, '/interviews', {
@@ -392,8 +392,9 @@ describe('Interviews (e2e)', () => {
     });
 
     it('a dropped candidate’s interview cannot be rescheduled or set scheduled or completed (400), but can be cancelled or marked no show', async () => {
-      const { recCookie, submissionId, interview } = await scheduled();
-      await post(recCookie, `/submissions/${submissionId}/move`, {
+      const { recCookie, tlCookie, submissionId, interview } =
+        await scheduled();
+      await post(tlCookie, `/submissions/${submissionId}/move`, {
         stage: 'DROPPED',
       }).expect(200);
       const path = `/interviews/${interview.id}`;

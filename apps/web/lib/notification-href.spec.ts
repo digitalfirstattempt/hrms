@@ -18,6 +18,11 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "PAYSLIP_READY", month: "2026-08" })).toBe("/my-payslips");
   });
 
+  it("opens a stage-change notice on the requests list", () => {
+    expect(notificationHref({ kind: "STAGE_CHANGE_ASKED", month: null })).toBe("/candidates/requests");
+    expect(notificationHref({ kind: "STAGE_CHANGE_DECIDED", month: null })).toBe("/candidates/requests");
+  });
+
   it("ignores the month on other kinds", () => {
     expect(notificationHref({ kind: "TASK_ASSIGNED", month: "2026-08" })).toBe("/tasks");
   });

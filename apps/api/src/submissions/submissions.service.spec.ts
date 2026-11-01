@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import type { Role, Stage } from '@fa/shared';
@@ -52,6 +53,7 @@ describe('SubmissionsService', () => {
     },
     owner: { id: ME, name: 'Deepa' },
     stageChanges: moved.map((createdAt) => ({ createdAt })),
+    stageRequests: [] as unknown[],
   });
 
   let prisma: {
@@ -158,6 +160,7 @@ describe('SubmissionsService', () => {
               client: { id: OTHER, name: 'Deepa Textiles' },
             },
             owner: { id: ME, name: 'Deepa' },
+            pendingRequest: null,
           },
         ],
         total: 1,
@@ -302,6 +305,27 @@ describe('SubmissionsService', () => {
     });
   });
 
+  describe('pending request (T-800)', () => {
+    it('shows the request waiting for approval on the submission, or null', async () => {
+      const waiting = {
+        id: OTHER,
+        toStage: 'SELECTED',
+        createdAt: MOVED,
+        requestedBy: { id: ME, name: 'Deepa' },
+      };
+      prisma.submission.findFirst
+        .mockResolvedValueOnce({ ...row(), stageRequests: [waiting] })
+        .mockResolvedValueOnce(row());
+      const asked = await service.findOne(as('RECRUITER'), SUBMISSION);
+      expect(asked.pendingRequest).toEqual({
+        ...waiting,
+        createdAt: MOVED.toISOString(),
+      });
+      const none = await service.findOne(as('RECRUITER'), SUBMISSION);
+      expect(none.pendingRequest).toBeNull();
+    });
+  });
+
   describe('move', () => {
     it('changes the stage and logs who, from, to and the note in one transaction', async () => {
       prisma.submission.findFirst
@@ -383,6 +407,22 @@ describe('SubmissionsService', () => {
     it('does not look for a joining row on any other stage', async () => {
       await service.move(as('BOSS'), SUBMISSION, { stage: 'SCREENING' });
       expect(prisma.joining.findUnique).not.toHaveBeenCalled();
+    });
+
+    it.each<Stage>(['SELECTED', 'JOINED', 'DROPPED'])(
+      'sends a Recruiter’s move to %s to a request (403) and writes nothing (T-800)',
+      async (stage) => {
+        await expect(
+          service.move(as('RECRUITER'), SUBMISSION, { stage }),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('lets a Recruiter move to any other stage, and a Team Lead to every stage', async () => {
+      await service.move(as('RECRUITER'), SUBMISSION, { stage: 'SCREENING' });
+      await service.move(as('TL'), SUBMISSION, { stage: 'SELECTED' });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
     });
 
     it('refuses the stage it is already at (400) and writes nothing', async () => {

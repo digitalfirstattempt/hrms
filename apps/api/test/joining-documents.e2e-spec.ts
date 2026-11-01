@@ -85,7 +85,7 @@ describe('Joining documents (e2e)', () => {
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const submissionId = res.body.id as string;
-    await post(b.recCookie, `/submissions/${submissionId}/move`, {
+    await post(b.tlCookie, `/submissions/${submissionId}/move`, {
       stage,
     }).expect(200);
     return { ...b, submissionId };

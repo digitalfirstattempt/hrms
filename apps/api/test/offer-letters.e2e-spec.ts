@@ -109,7 +109,7 @@ describe('Offer letters (e2e)', () => {
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const submissionId = res.body.id as string;
-    await post(s.cookies.rec, `/submissions/${submissionId}/move`, {
+    await post(s.cookies.tl, `/submissions/${submissionId}/move`, {
       stage,
     }).expect(200);
     return {

@@ -118,7 +118,7 @@ describe('Offer letter emails (e2e)', () => {
       requirementId,
     });
     expect(submission.status, JSON.stringify(submission.body)).toBe(201);
-    await post(cookies.rec, `/submissions/${submission.body.id}/move`, {
+    await post(cookies.tl, `/submissions/${submission.body.id}/move`, {
       stage: 'SELECTED',
     }).expect(200);
     const letter = await post(cookies.rec, '/offer-letters', {
