@@ -15,7 +15,8 @@ const MAX_RETRIES = 1;
 export type AssistantRequest = {
   system: string;
   messages: Anthropic.MessageParam[];
-  tools: Anthropic.Tool[];
+  /** Left out for a plain completion with no lookups (the job description writer, T-801). */
+  tools?: Anthropic.Tool[];
   /** `none` still names the tools (the history holds tool calls) but forbids another call: the last round. */
   toolChoice?: 'none';
   /** Ends the request when the question's deadline passes or the browser has gone. */

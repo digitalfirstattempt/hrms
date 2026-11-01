@@ -14,3 +14,9 @@ export class AssistantReplyResponse {
   @ApiProperty({ type: [String] })
   lookups: string[];
 }
+
+export class JobDescriptionDraftResponse {
+  /** Plain text for the description field. Not saved: the person edits it and saves the requirement. */
+  @ApiProperty()
+  description: string;
+}

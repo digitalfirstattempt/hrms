@@ -55,3 +55,38 @@ test("the AI assistant is in the sidebar for the roles that can open it and not 
   await page.goto("/dashboard");
   await expect(page.getByRole("link", { name: "AI assistant" })).toHaveCount(0);
 });
+
+// "Write with AI" on the requirement form (T-801): the action follows the server's key, and the form
+// works either way. The spec never asks for a draft, because that would call the real provider; the
+// draft, the limits and the roles are checked in `apps/api/test/assistant-job-description.e2e-spec.ts`.
+test("the requirement form offers Write with AI, and says so when the server has no key", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await signInAs(page, "MANAGER");
+  const status = await page.request.get(`${API_URL}/assistant/job-description/status`);
+  expect(status.ok()).toBe(true);
+  const { enabled } = (await status.json()) as { enabled: boolean };
+
+  await page.goto("/requirements");
+  await page.getByRole("button", { name: "Add requirement" }).first().click();
+  const sheet = page.getByRole("dialog");
+  const writeWithAi = sheet.getByRole("button", { name: "Write with AI" });
+  await expect(writeWithAi).toBeVisible();
+  if (enabled) {
+    await expect(writeWithAi).toBeEnabled();
+    await writeWithAi.click();
+    await expect(sheet.getByLabel("Skills")).toBeVisible();
+    await expect(sheet.getByLabel("Experience")).toBeVisible();
+    await expect(sheet.getByLabel("Client notes")).toBeVisible();
+  } else {
+    await expect(writeWithAi).toBeDisabled();
+    await expect(sheet.getByText(/AI is not set up yet/)).toBeVisible();
+  }
+  // The description is still a plain field the person can write in.
+  const description = sheet.getByLabel("Job description");
+  await description.fill("Telecaller for the Pune office.");
+  await expect(description).toHaveValue("Telecaller for the Pune office.");
+  expect(errors).toEqual([]);
+});

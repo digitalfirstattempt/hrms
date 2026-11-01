@@ -13086,6 +13086,73 @@
           "Assistant"
         ]
       }
+    },
+    "/assistant/job-description/status": {
+      "get": {
+        "operationId": "AssistantController_jobDescriptionStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Assistant"
+        ]
+      }
+    },
+    "/assistant/job-description": {
+      "post": {
+        "operationId": "AssistantController_draftJobDescription",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftJobDescriptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDescriptionDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The details are not valid."
+          },
+          "429": {
+            "description": "Too many questions and drafts, or the last one is still running. `Retry-After` gives the wait in seconds."
+          },
+          "502": {
+            "description": "The AI service did not answer."
+          },
+          "503": {
+            "description": "No ANTHROPIC_API_KEY is set on the server."
+          },
+          "504": {
+            "description": "The draft took longer than its deadline."
+          }
+        },
+        "tags": [
+          "Assistant"
+        ]
+      }
     }
   },
   "info": {
@@ -26851,6 +26918,45 @@
         "required": [
           "answer",
           "lookups"
+        ]
+      },
+      "DraftJobDescriptionDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Customer support executive",
+            "maxLength": 160
+          },
+          "skills": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "experience": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "JobDescriptionDraftResponse": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "description"
         ]
       }
     }

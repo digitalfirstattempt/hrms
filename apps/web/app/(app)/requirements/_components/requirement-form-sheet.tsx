@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  MAX_JOB_DESCRIPTION,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_PRIORITY_LABEL,
   REQUIREMENT_STATUS_LABEL,
@@ -8,7 +9,7 @@ import {
   type RequirementPriority,
   type RequirementStatus,
 } from "@fa/shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -20,6 +21,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { ClientPicker } from "./client-picker";
+import { JobDescriptionWriter } from "./job-description-writer";
 import { useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
 
 /** Largest openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
@@ -72,6 +74,10 @@ function RequirementForm({
   const [priority, setPriority] = useState<RequirementPriority>(requirement?.priority ?? "MEDIUM");
   const [clientError, setClientError] = useState<string | null>(null);
   const [feeError, setFeeError] = useState<string | null>(null);
+  // The description is controlled so "Write with AI" can fill it; `before` is what it held, for Undo.
+  const [description, setDescription] = useState(requirement?.description ?? "");
+  const [before, setBefore] = useState<string | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -89,7 +95,7 @@ function RequirementForm({
       status,
       priority,
       location: text("location") || null,
-      description: text("description") || null,
+      description: description.trim() || null,
       feePaise,
     };
     const onSuccess = (saved: Requirement) => {
@@ -118,7 +124,7 @@ function RequirementForm({
           />
         )}
         <Field id="title" label="Job title" required>
-          <Input id="title" name="title" required maxLength={160} defaultValue={requirement?.title} placeholder="Customer support executive" autoComplete="off" />
+          <Input ref={titleRef} id="title" name="title" required maxLength={160} defaultValue={requirement?.title} placeholder="Customer support executive" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="openings" label="Openings" required>
@@ -184,12 +190,43 @@ function RequirementForm({
           <Textarea
             id="description"
             name="description"
-            maxLength={5000}
+            maxLength={MAX_JOB_DESCRIPTION}
             rows={6}
-            defaultValue={requirement?.description ?? ""}
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              setBefore(null);
+            }}
             placeholder="Skills, experience, shift, salary range"
           />
         </Field>
+        <div className="grid min-w-0 gap-2">
+          <JobDescriptionWriter
+            getTitle={() => titleRef.current?.value.trim() ?? ""}
+            onDraft={(text) => {
+              setBefore(description);
+              setDescription(text);
+              toast.success("Draft added. Check it and edit it before you save.");
+            }}
+          />
+          {before !== null && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span>The AI draft replaced {before.trim() === "" ? "an empty description" : "your text"}.</span>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="h-auto p-0 text-xs"
+                onClick={() => {
+                  setDescription(before);
+                  setBefore(null);
+                }}
+              >
+                Undo
+              </Button>
+            </div>
+          )}
+        </div>
         <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
