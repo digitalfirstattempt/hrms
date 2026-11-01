@@ -88,7 +88,7 @@ function optionalChoice<T extends string>(
   return found;
 }
 
-const padded = (prefix: string, code: number) =>
+export const padded = (prefix: string, code: number) =>
   `${prefix}-${String(code).padStart(4, '0')}`;
 
 const WINDOW = {

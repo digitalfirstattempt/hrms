@@ -9,6 +9,7 @@ import { MAX_JOB_DESCRIPTION } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { AssistantModel } from './assistant-model.js';
 import { AssistantThrottle } from './assistant-throttle.js';
+import { PlainWriter } from './plain-writer.js';
 import { NOT_SET_UP } from './assistant.service.js';
 import type { DraftJobDescriptionDto } from './dto/draft-job-description.dto.js';
 import {
@@ -41,7 +42,9 @@ function build(
   return {
     create,
     reserve,
-    service: new JobDescriptionService(model, throttle, settings),
+    service: new JobDescriptionService(
+      new PlainWriter(model, throttle, settings),
+    ),
   };
 }
 
@@ -181,9 +184,7 @@ describe('JobDescriptionService', () => {
     expect((failure as Error).message).toBe(
       'The AI service did not answer. Try again in a moment.',
     );
-    expect(log).toHaveBeenCalledWith(
-      'The job description request failed (529).',
-    );
+    expect(log).toHaveBeenCalledWith('The model request failed (529).');
   });
 
   it('answers 504 when the browser goes away, and does not call the provider if already gone', async () => {

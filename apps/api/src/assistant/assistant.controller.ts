@@ -14,13 +14,18 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { AssistantService } from './assistant.service.js';
 import { JobDescriptionService } from './job-description.service.js';
+import { SuggestionsService } from './suggestions.service.js';
+import { TeamReportService } from './team-report.service.js';
 import { TooManyQuestionsException } from './assistant-throttle.js';
 import { AskAssistantDto } from './dto/ask-assistant.dto.js';
 import { DraftJobDescriptionDto } from './dto/draft-job-description.dto.js';
+import { TeamReportDto } from './dto/team-report.dto.js';
 import {
   AssistantReplyResponse,
   AssistantStatusResponse,
   JobDescriptionDraftResponse,
+  SuggestionsResponse,
+  TeamReportResponse,
 } from './dto/assistant.response.js';
 
 /** The AI assistant (T-603, D-094). Roles are the `ai` NavItem's; what it can read is the caller's data scope. */
@@ -30,6 +35,8 @@ export class AssistantController {
   constructor(
     private readonly assistant: AssistantService,
     private readonly jobDescriptions: JobDescriptionService,
+    private readonly suggestions: SuggestionsService,
+    private readonly teamReports: TeamReportService,
   ) {}
 
   @Get('status')
@@ -97,6 +104,65 @@ export class AssistantController {
   ): Promise<JobDescriptionDraftResponse> {
     try {
       return await this.jobDescriptions.draft(user, body, goneSignal(res));
+    } catch (err) {
+      setRetryAfter(err, res);
+      throw err;
+    }
+  }
+
+  /** Today's "what to focus on" items (T-810). Written once per person per day, then kept: a repeat is free. */
+  @Get('suggestions')
+  @ApiOkResponse({ type: SuggestionsResponse })
+  @ApiServiceUnavailableResponse({
+    description: 'No ANTHROPIC_API_KEY is set on the server.',
+  })
+  @ApiBadGatewayResponse({ description: 'The AI service did not answer.' })
+  @ApiGatewayTimeoutResponse({
+    description: 'The suggestions took longer than their deadline.',
+  })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Too many questions, or the last one is still running. `Retry-After` gives the wait in seconds.',
+  })
+  async todaysSuggestions(
+    @CurrentUser() user: SessionUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SuggestionsResponse> {
+    try {
+      return await this.suggestions.get(user, new Date(), goneSignal(res));
+    } catch (err) {
+      setRetryAfter(err, res);
+      throw err;
+    }
+  }
+
+  /** A short summary of the caller's scope for this week or month (T-810). Nothing is saved. */
+  @Post('team-report')
+  @ApiOkResponse({ type: TeamReportResponse })
+  @ApiBadRequestResponse({ description: 'The period is not valid.' })
+  @ApiServiceUnavailableResponse({
+    description: 'No ANTHROPIC_API_KEY is set on the server.',
+  })
+  @ApiBadGatewayResponse({ description: 'The AI service did not answer.' })
+  @ApiGatewayTimeoutResponse({
+    description: 'The report took longer than its deadline.',
+  })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Too many questions, or the last one is still running. `Retry-After` gives the wait in seconds.',
+  })
+  async teamReport(
+    @CurrentUser() user: SessionUser,
+    @Body() body: TeamReportDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<TeamReportResponse> {
+    try {
+      return await this.teamReports.write(
+        user,
+        body,
+        new Date(),
+        goneSignal(res),
+      );
     } catch (err) {
       setRetryAfter(err, res);
       throw err;

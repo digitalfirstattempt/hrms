@@ -11,7 +11,7 @@ const client = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: client }));
 
 import { ApiError } from "@/lib/api/errors";
-import { useAskAssistant, useAssistantStatus } from "./queries";
+import { useAskAssistant } from "./queries";
 
 type Options = { queryKey?: unknown[]; queryFn?: () => Promise<unknown>; mutationFn?: (m: unknown) => Promise<unknown> };
 
@@ -21,25 +21,6 @@ const failed = (status: number, body: unknown) => Promise.resolve({ error: body,
 beforeEach(() => {
   client.GET.mockReset();
   client.POST.mockReset();
-});
-
-describe("useAssistantStatus", () => {
-  it("reads GET /assistant/status under the ai key and returns the data", async () => {
-    client.GET.mockReturnValue(ok({ enabled: false }));
-    const options = useAssistantStatus() as unknown as Options;
-    expect(options.queryKey).toEqual(["ai", "status"]);
-    await expect(options.queryFn?.()).resolves.toEqual({ enabled: false });
-    expect(client.GET).toHaveBeenCalledWith("/assistant/status");
-  });
-
-  it("throws the API's sentence when the call fails", async () => {
-    client.GET.mockReturnValue(failed(403, { message: "You do not have permission to do this." }));
-    const options = useAssistantStatus() as unknown as Options;
-    await expect(options.queryFn?.()).rejects.toMatchObject({
-      status: 403,
-      message: "You do not have permission to do this.",
-    });
-  });
 });
 
 describe("useAskAssistant", () => {

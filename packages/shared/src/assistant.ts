@@ -34,3 +34,19 @@ export const JOB_DESCRIPTION_INPUT_MAX = { title: 160, skills: 500, experience: 
 
 /** Longest job description a requirement holds (`description` on the requirement DTOs). A draft never goes past it. */
 export const MAX_JOB_DESCRIPTION = 5000;
+
+/**
+ * AI daily suggestions and team reports (T-810, D-TBD): for the roles of the assistant (`ASSISTANT_ROLES`).
+ * The model gets counts and codes from the caller's own data scope, never a name, phone or email.
+ */
+/** Most "focus on today" items one day's suggestions hold. */
+export const MAX_SUGGESTIONS = 5;
+
+/** The windows a team report covers, both ending today (India time): this week from Monday, this month from the 1st. */
+export const TEAM_REPORT_PERIODS = ["WEEK", "MONTH"] as const;
+export type TeamReportPeriod = (typeof TEAM_REPORT_PERIODS)[number];
+
+export const TEAM_REPORT_PERIOD_LABEL: Record<TeamReportPeriod, string> = {
+  WEEK: "This week",
+  MONTH: "This month",
+};

@@ -14,7 +14,8 @@ import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { SUGGESTIONS, lookupSummary } from "./format";
-import { useAskAssistant, useAssistantStatus, type AssistantMessage } from "./queries";
+import { useAssistantStatus } from "@/lib/assistant";
+import { useAskAssistant, type AssistantMessage } from "./queries";
 
 type Turn = AssistantMessage & { lookups?: string[] };
 
