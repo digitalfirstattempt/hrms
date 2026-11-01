@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { configureApp, trustProxyHops } from './app.setup.js';
+import { ScheduledReportRunner } from './scheduled-reports/scheduled-report-runner.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -16,5 +17,7 @@ async function bootstrap() {
   });
   app.enableShutdownHooks();
   await app.listen(config.getOrThrow<string>('API_PORT'));
+  // The one in-process minute tick for scheduled report emails (T-811); tests never start it.
+  app.get(ScheduledReportRunner).start();
 }
 await bootstrap();

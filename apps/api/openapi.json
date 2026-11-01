@@ -13241,6 +13241,252 @@
         ]
       }
     },
+    "/scheduled-reports": {
+      "get": {
+        "operationId": "ScheduledReportsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ScheduledReports"
+        ]
+      },
+      "post": {
+        "operationId": "ScheduledReportsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateScheduledReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The report, filter, day, time or people are not valid, or a person cannot get reports from you."
+          },
+          "403": {
+            "description": "Your role cannot open this report."
+          }
+        },
+        "tags": [
+          "ScheduledReports"
+        ]
+      }
+    },
+    "/scheduled-reports/recipients": {
+      "get": {
+        "operationId": "ScheduledReportsController_recipients",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleRecipientPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ScheduledReports"
+        ]
+      }
+    },
+    "/scheduled-reports/{id}/pause": {
+      "post": {
+        "operationId": "ScheduledReportsController_pause",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This schedule was not found."
+          },
+          "409": {
+            "description": "The schedule is already paused."
+          }
+        },
+        "tags": [
+          "ScheduledReports"
+        ]
+      }
+    },
+    "/scheduled-reports/{id}/resume": {
+      "post": {
+        "operationId": "ScheduledReportsController_resume",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This schedule was not found."
+          },
+          "409": {
+            "description": "The schedule is not paused."
+          }
+        },
+        "tags": [
+          "ScheduledReports"
+        ]
+      }
+    },
+    "/scheduled-reports/{id}/archive": {
+      "post": {
+        "operationId": "ScheduledReportsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledReportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This schedule was not found."
+          }
+        },
+        "tags": [
+          "ScheduledReports"
+        ]
+      }
+    },
     "/performance/leaderboard": {
       "get": {
         "operationId": "PerformanceController_leaderboard",
@@ -27931,6 +28177,248 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "ScheduledReportRunSummary": {
+        "type": "object",
+        "properties": {
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SENT",
+              "FAILED"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "recipientCount": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "dueAt",
+          "status",
+          "error",
+          "rowCount",
+          "recipientCount"
+        ]
+      },
+      "ScheduledReportResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RECRUITER",
+              "TEAM",
+              "CLIENT",
+              "JOB",
+              "VENDOR",
+              "CLIENT_BILLING",
+              "EXPENSES"
+            ]
+          },
+          "statusFilter": {
+            "type": "string",
+            "nullable": true
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "WEEKLY",
+              "MONTHLY"
+            ]
+          },
+          "weekday": {
+            "type": "number",
+            "nullable": true,
+            "description": "ISO weekday (weekly)."
+          },
+          "dayOfMonth": {
+            "type": "number",
+            "nullable": true,
+            "description": "Day of the month (monthly)."
+          },
+          "time": {
+            "type": "string",
+            "example": "09:00",
+            "description": "Time sent, HH:MM India time."
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            }
+          },
+          "nextDueAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When it is next due; null while paused."
+          },
+          "lastRun": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScheduledReportRunSummary"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "kind",
+          "statusFilter",
+          "frequency",
+          "weekday",
+          "dayOfMonth",
+          "time",
+          "paused",
+          "recipients",
+          "nextDueAt",
+          "lastRun",
+          "createdAt"
+        ]
+      },
+      "ScheduledReportPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledReportResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ScheduleRecipientPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateScheduledReportDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RECRUITER",
+              "TEAM",
+              "CLIENT",
+              "JOB",
+              "VENDOR",
+              "CLIENT_BILLING",
+              "EXPENSES"
+            ]
+          },
+          "statusFilter": {
+            "type": "string",
+            "nullable": true,
+            "description": "The report’s status or category filter. Empty means all."
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "WEEKLY",
+              "MONTHLY"
+            ]
+          },
+          "weekday": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 7,
+            "description": "ISO weekday, 1 Monday to 7 Sunday. Needed when weekly."
+          },
+          "dayOfMonth": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 28,
+            "description": "Day of the month. Needed when monthly."
+          },
+          "time": {
+            "type": "string",
+            "example": "09:00",
+            "description": "Time sent, HH:MM India time."
+          },
+          "recipientIds": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "frequency",
+          "time",
+          "recipientIds"
         ]
       },
       "PerformancePerson": {

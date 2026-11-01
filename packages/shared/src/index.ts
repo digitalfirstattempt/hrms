@@ -30,6 +30,7 @@ export * from "./daily-counts.js";
 export * from "./vendors.js";
 export * from "./joinings.js";
 export * from "./reports.js";
+export * from "./scheduled-reports.js";
 export * from "./assistant.js";
 export * from "./performance.js";
 export * from "./month.js";
