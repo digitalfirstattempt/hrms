@@ -660,6 +660,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/{candidateId}/notes/{noteId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidateNotesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/{candidateId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidateHistoryController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leads": {
         parameters: {
             query?: never;
@@ -4388,12 +4420,51 @@ export interface components {
             /** @example Called, will confirm the notice period by Friday. */
             body: string;
         };
+        HistoryClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        HistoryRequirement: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+            client: components["schemas"]["HistoryClient"];
+        };
         PersonSummary: {
             /** Format: uuid */
             id: string;
             name: string;
             /** @enum {string} */
             role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        HistoryApprovedRequest: {
+            requestedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            requestedAt: string;
+        };
+        CandidateHistoryResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            submissionId: string;
+            requirement: components["schemas"]["HistoryRequirement"];
+            /** @enum {string|null} */
+            fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            /** @enum {string} */
+            toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            note: string | null;
+            changedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            approvedRequest: components["schemas"]["HistoryApprovedRequest"] | null;
+        };
+        CandidateHistoryPage: {
+            items: components["schemas"]["CandidateHistoryResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         LeadCandidateSummary: {
             /** Format: uuid */
@@ -9571,6 +9642,75 @@ export interface operations {
             };
         };
     };
+    CandidateNotesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+                noteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateNoteResponse"];
+                };
+            };
+            /** @description The note is someone else’s. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Candidate or note not found, outside your scope, archived, or the candidate is archived. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateHistoryController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateHistoryPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     LeadsController_list: {
         parameters: {
             query?: {
@@ -13150,6 +13290,7 @@ export interface operations {
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 submissionId?: string;
+                candidateId?: string;
                 from?: string;
                 to?: string;
             };

@@ -1,0 +1,75 @@
+"use client";
+
+import { ArrowRight, CircleCheck } from "lucide-react";
+import { useState } from "react";
+import { ErrorNote } from "@/components/patterns/error-note";
+import { Pager } from "@/components/patterns/pager";
+import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { requirementCode } from "@/lib/codes";
+import { formatDateTimeWithYear } from "@/lib/datetime";
+import { useCurrentUser } from "@/lib/session";
+import { useCandidateHistory, type CandidateHistoryItem } from "./queries";
+
+/** The candidate's stage moves across every submission, newest first; a move an approved request made is marked (T-809, F-028). */
+export function CandidateHistory({ candidateId }: { candidateId: string }) {
+  const [page, setPage] = useState(1);
+  const { data, isPending, error } = useCandidateHistory(candidateId, page);
+  if (error) {
+    return (
+      <ErrorNote variant="plain" size="xs">
+        {errorMessage(error)}
+      </ErrorNote>
+    );
+  }
+  if (isPending) return <Skeleton className="h-24" />;
+  if (data.items.length === 0) return <p className="text-muted-foreground">No stage moves yet.</p>;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <ol className="grid gap-2">
+        {data.items.map((item) => (
+          <HistoryRow key={item.id} item={item} />
+        ))}
+      </ol>
+      {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+    </div>
+  );
+}
+
+function HistoryRow({ item }: { item: CandidateHistoryItem }) {
+  const me = useCurrentUser();
+  const { requirement, approvedRequest, changedBy } = item;
+  return (
+    <li className="grid gap-1 rounded-md border px-3 py-2">
+      <p className="min-w-0 text-xs text-muted-foreground">
+        <span className="font-mono">{requirementCode(requirement.code)}</span> · {requirement.title} · {requirement.client.name}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {item.fromStage ? (
+          <>
+            <StageBadge stage={item.fromStage} />
+            <ArrowRight className="size-3.5 text-muted-foreground" aria-label="to" />
+          </>
+        ) : (
+          <span className="text-xs text-muted-foreground">Put forward at</span>
+        )}
+        <StageBadge stage={item.toStage} />
+        {approvedRequest && (
+          <StatusBadge tone="success">
+            <CircleCheck className="mr-1 size-3" aria-hidden /> Approved request
+          </StatusBadge>
+        )}
+      </div>
+      {approvedRequest && (
+        <p className="text-xs text-muted-foreground">
+          Asked by {approvedRequest.requestedBy.id === me.id ? "you" : approvedRequest.requestedBy.name}, {formatDateTimeWithYear(approvedRequest.requestedAt)}
+        </p>
+      )}
+      {item.note && <p className="break-words whitespace-pre-line">{item.note}</p>}
+      <p className="text-xs text-muted-foreground">
+        {changedBy.id === me.id ? "You" : changedBy.name} · {formatDateTimeWithYear(item.createdAt)}
+      </p>
+    </li>
+  );
+}

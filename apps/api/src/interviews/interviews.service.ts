@@ -159,6 +159,9 @@ export class InterviewsService {
     if (query.status) filters.push({ status: query.status });
     if (query.outcome) filters.push(interviewOutcomeWhere(query.outcome));
     if (query.submissionId) filters.push({ submissionId: query.submissionId });
+    if (query.candidateId) {
+      filters.push({ submission: { candidateId: query.candidateId } });
+    }
     if (query.q) {
       filters.push({ submission: submissionSearch(query.q) });
     }

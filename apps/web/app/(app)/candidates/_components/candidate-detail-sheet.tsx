@@ -1,6 +1,6 @@
 "use client";
 
-import { canNoteCandidate } from "@fa/shared";
+import { canNoteCandidate, canWhatsAppCandidate } from "@fa/shared";
 import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, vendorCode } from "@/lib/codes";
 import { saveBlob } from "@/lib/save-blob";
@@ -22,10 +23,20 @@ import { formatFileSize } from "@/lib/file-size";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
+import { CandidateHistory } from "./candidate-history";
+import { CandidateInterviews } from "./candidate-interviews";
 import { CandidateNotes } from "./candidate-notes";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
 
-/** One candidate in a right-hand sheet: every field, the resume, edit and archive. */
+/** The profile's tabs (T-809, F-028): the fields and resume, the stage history, the interviews and the note log. */
+const TABS = [
+  { value: "details", label: "Details" },
+  { value: "history", label: "History" },
+  { value: "interviews", label: "Interviews" },
+  { value: "notes", label: "Notes" },
+] as const;
+
+/** One candidate in a right-hand sheet, in tabs: every field and the resume, the history, the interviews and the notes; edit and archive in the header. */
 export function CandidateDetailSheet({
   candidateId,
   onOpenChange,
@@ -121,6 +132,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
   const archive = useArchiveCandidate();
   const download = useDownloadResume();
   const [confirming, setConfirming] = useState(false);
+  const [tab, setTab] = useState<string>(TABS[0].value);
 
   if (error) {
     return (
@@ -154,6 +166,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
 
   const archived = candidate.archivedAt !== null;
   const canNote = canNoteCandidate(me.role);
+  const canWhatsApp = canWhatsAppCandidate(me.role);
 
   const onArchive = () => {
     archive.mutate(candidate.id, {
@@ -190,7 +203,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ["Owner", candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name],
     ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],
     ["Remark for the vendor", candidate.vendor && candidate.vendorRemark],
-    ["Notes", candidate.notes],
+    ["Profile note", candidate.notes],
     ["Added", formatDateTime(candidate.createdAt)],
   ];
 
@@ -211,43 +224,64 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           </div>
         )}
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6">
         {candidate.archivedAt && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             Archived on {formatDateTime(candidate.archivedAt)}. They are hidden from the list and can no longer be edited.
           </p>
         )}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          {fields.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words whitespace-pre-line">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-            </div>
-          ))}
-        </dl>
-        {canNote && !archived && <WhatsAppAction phone={candidate.phone} />}
-        <PipelineSection candidateId={candidate.id} />
-        {canNote && <CandidateNotes candidateId={candidate.id} canAdd={!archived} />}
-        <section aria-labelledby="resume-heading" className="grid gap-2">
-          <h3 id="resume-heading" className="text-sm font-medium">
-            Resume
-          </h3>
-          {candidate.resume ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
-              <div className="min-w-0">
-                <p className="truncate font-medium">{candidate.resume.fileName}</p>
-                <p className="text-xs text-muted-foreground">
-                  {formatFileSize(candidate.resume.sizeBytes)} · uploaded {formatDateTime(candidate.resume.uploadedAt)}
-                </p>
-              </div>
-              <Button type="button" variant="outline" size="sm" disabled={download.isPending} onClick={() => onDownload(candidate.resume?.fileName ?? "resume")}>
-                <Download /> Download
-              </Button>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">No resume yet. Use Edit to add one.</p>
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="w-full">
+            {TABS.filter((t) => t.value !== "notes" || canNote).map((t) => (
+              <TabsTrigger key={t.value} value={t.value}>
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="details" className="grid grid-cols-[minmax(0,1fr)] gap-6 pt-2">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+              {fields.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="break-words whitespace-pre-line">{value ?? <span className="text-muted-foreground">—</span>}</dd>
+                </div>
+              ))}
+            </dl>
+            {canWhatsApp && !archived && <WhatsAppAction phone={candidate.phone} />}
+            <PipelineSection candidateId={candidate.id} />
+            <section aria-labelledby="resume-heading" className="grid gap-2">
+              <h3 id="resume-heading" className="text-sm font-medium">
+                Resume
+              </h3>
+              {candidate.resume ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{candidate.resume.fileName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatFileSize(candidate.resume.sizeBytes)} · uploaded {formatDateTime(candidate.resume.uploadedAt)}
+                    </p>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" disabled={download.isPending} onClick={() => onDownload(candidate.resume?.fileName ?? "resume")}>
+                    <Download /> Download
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No resume yet. Use Edit to add one.</p>
+              )}
+            </section>
+          </TabsContent>
+          <TabsContent value="history" className="pt-2">
+            <CandidateHistory candidateId={candidate.id} />
+          </TabsContent>
+          <TabsContent value="interviews" className="pt-2">
+            <CandidateInterviews candidateId={candidate.id} />
+          </TabsContent>
+          {canNote && (
+            <TabsContent value="notes" className="pt-2">
+              <CandidateNotes candidateId={candidate.id} canAdd={!archived} />
+            </TabsContent>
           )}
-        </section>
+        </Tabs>
       </div>
       <ArchiveDialog
         open={confirming}
