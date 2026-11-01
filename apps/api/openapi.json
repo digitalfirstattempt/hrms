@@ -3499,7 +3499,8 @@
                 "PENDING",
                 "APPROVED",
                 "REJECTED",
-                "CANCELLED"
+                "CANCELLED",
+                "OUT_OF_DATE"
               ]
             }
           },
@@ -18359,7 +18360,8 @@
               "PENDING",
               "APPROVED",
               "REJECTED",
-              "CANCELLED"
+              "CANCELLED",
+              "OUT_OF_DATE"
             ]
           },
           "requestedBy": {
@@ -29664,12 +29666,14 @@
           "dailySubmissionsTarget": {
             "type": "number",
             "minimum": 0,
+            "maximum": 500,
             "example": 3,
             "description": "Submissions wanted each day of the month (T-817); 0 = none. Left out, the saved value stays."
           },
           "dailyJoiningsTarget": {
             "type": "number",
             "minimum": 0,
+            "maximum": 500,
             "example": 1,
             "description": "Joinings wanted each day of the month (T-817); 0 = none. Left out, the saved value stays."
           }
@@ -29800,11 +29804,13 @@
           "submissionsTarget": {
             "type": "number",
             "minimum": 0,
+            "maximum": 100000,
             "example": 200
           },
           "joiningsTarget": {
             "type": "number",
             "minimum": 0,
+            "maximum": 100000,
             "example": 20
           }
         },
