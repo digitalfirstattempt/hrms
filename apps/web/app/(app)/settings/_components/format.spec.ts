@@ -1,10 +1,11 @@
 import type { SettingDefinition } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { displayValue, draftOf, valueOfDraft } from "./format";
+import { displayValue, draftOf, missingValueMessage, valueOfDraft } from "./format";
 
 const base = { label: "L", description: "D" };
 const BOOL: SettingDefinition = { ...base, type: "boolean", default: false };
 const INT: SettingDefinition = { ...base, type: "integer", default: 5, min: 1, max: 10 };
+const TEXT: SettingDefinition = { ...base, type: "text", default: "Hello {{candidateName}}", maxLength: 50, multiline: true };
 const CHOICE: SettingDefinition = {
   ...base,
   type: "choice",
@@ -21,6 +22,12 @@ describe("draftOf and valueOfDraft", () => {
     expect(valueOfDraft(BOOL, draftOf(BOOL, false))).toBe(false);
     expect(valueOfDraft(INT, draftOf(INT, 7))).toBe(7);
     expect(valueOfDraft(CHOICE, draftOf(CHOICE, "team"))).toBe("team");
+    expect(valueOfDraft(TEXT, draftOf(TEXT, "Hi\n\nthere "))).toBe("Hi\n\nthere ");
+  });
+
+  it("has no value for blank text, and sends other text as typed", () => {
+    for (const text of ["", "  ", "\n \t"]) expect(valueOfDraft(TEXT, text), text).toBeNull();
+    expect(valueOfDraft(TEXT, " {{unknown}} ")).toBe(" {{unknown}} ");
   });
 
   it("has no value for a number that is empty, fractional or not a number", () => {
@@ -41,6 +48,12 @@ describe("displayValue", () => {
     expect(displayValue(BOOL, false)).toBe("Off");
     expect(displayValue(INT, 7)).toBe("7");
     expect(displayValue(CHOICE, "team")).toBe("Whole team");
+    expect(displayValue(TEXT, "Hi")).toBe("Hi");
+  });
+
+  it("names what is missing for a number and for text", () => {
+    expect(missingValueMessage(INT)).toBe("Enter a whole number.");
+    expect(missingValueMessage(TEXT)).toBe("Enter some text.");
   });
 
   it("falls back to the raw value for an option the registry no longer has", () => {

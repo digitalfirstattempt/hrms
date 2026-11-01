@@ -47,6 +47,51 @@ describe("settingValueError", () => {
   });
 });
 
+const TEXT: SettingDefinition = {
+  type: "text",
+  default: "Hello {{name}}",
+  maxLength: 40,
+  multiline: false,
+  placeholders: [{ key: "name", label: "Name" }],
+  label: "Greeting",
+  description: "A greeting.",
+};
+
+describe("settingValueError (text)", () => {
+  it("accepts text with a known placeholder, spaces inside the braces included", () => {
+    expect(settingValueError(TEXT, "Hi {{name}}")).toBeNull();
+    expect(settingValueError(TEXT, "Hi {{ name }}")).toBeNull();
+    expect(settingValueError(TEXT, "No placeholder")).toBeNull();
+  });
+
+  it("refuses a non-string and blank text", () => {
+    for (const bad of [1, null, undefined, true, "", "   "]) {
+      expect(settingValueError(TEXT, bad)).toBe("Enter some text.");
+    }
+  });
+
+  it("refuses text over the cap, the cap itself being fine", () => {
+    expect(settingValueError(TEXT, "x".repeat(40))).toBeNull();
+    expect(settingValueError(TEXT, "x".repeat(41))).toBe("Use at most 40 characters.");
+  });
+
+  it("refuses a line break unless the text is multiline", () => {
+    expect(settingValueError(TEXT, "a\nb")).toBe("Use one line.");
+    expect(settingValueError({ ...TEXT, multiline: true } as SettingDefinition, "a\nb")).toBeNull();
+  });
+
+  it("names every unknown placeholder once and the ones allowed", () => {
+    expect(settingValueError(TEXT, "{{boss}} {{boss}} {{name}} {{ctc}}")).toBe(
+      "Unknown placeholder {{boss}}, {{ctc}}. Use only {{name}}.",
+    );
+  });
+
+  it("allows any braces when the definition lists no placeholders", () => {
+    const { placeholders: _unused, ...plain } = TEXT as Extract<SettingDefinition, { type: "text" }>;
+    expect(settingValueError(plain, "{{anything}}")).toBeNull();
+  });
+});
+
 describe("APP_SETTINGS", () => {
   it("has well-formed keys whose defaults pass their own definition", () => {
     for (const [key, def] of Object.entries<SettingDefinition>(APP_SETTINGS)) {

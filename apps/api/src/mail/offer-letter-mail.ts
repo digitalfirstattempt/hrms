@@ -1,26 +1,29 @@
-import {
-  OFFER_LETTER_EMAIL_BODY,
-  OFFER_LETTER_EMAIL_SUBJECT,
-  offerLetterFileName,
-} from '@fa/shared';
+import { offerLetterFileName } from '@fa/shared';
 import type { OfferLetterResponse } from '../offer-letters/dto/offer-letter.response.js';
 import { offerLetterPdf } from '../offer-letters/offer-letter-pdf.js';
 import { renderOfferBody } from '../offer-letters/offer-letter-text.js';
 import type { MailMessage } from './mail.service.js';
 
+/** The Owner's wording of the mail (T-803): the `offerLetters.emailSubject` and `offerLetters.emailText` settings. */
+export type OfferLetterWording = { subject: string; body: string };
+
 /**
- * The fixed mail that carries an offer letter to its candidate (T-790, D-123): the wording from
- * `@fa/shared` and the letter's PDF. It goes to the candidate's own address, so it names the position
- * and the client the letter names and nothing more.
+ * The mail that carries an offer letter to its candidate (T-790, D-123): the Owner's wording with the
+ * letter's `{{placeholders}}` filled, and the letter's PDF. It goes to the candidate's own address, so
+ * the wording may name only the position, the client and the candidate (`OFFER_LETTER_EMAIL_PLACEHOLDERS`).
+ * The subject is one line whatever the filled values hold.
  */
 export function offerLetterMail(
   letter: OfferLetterResponse,
   to: string,
+  wording: OfferLetterWording,
 ): MailMessage {
   return {
     to,
-    subject: OFFER_LETTER_EMAIL_SUBJECT,
-    text: renderOfferBody(OFFER_LETTER_EMAIL_BODY, letter),
+    subject: renderOfferBody(wording.subject, letter)
+      .replace(/\s+/g, ' ')
+      .trim(),
+    text: renderOfferBody(wording.body, letter),
     attachments: [
       {
         filename: offerLetterFileName(letter),

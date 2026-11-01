@@ -5,9 +5,13 @@ import {
   OFFER_LETTER_BODY_MAX,
   OFFER_LETTER_DEFAULT_BODY,
   OFFER_LETTER_EMAIL_BODY,
+  OFFER_LETTER_EMAIL_BODY_MAX,
+  OFFER_LETTER_EMAIL_PLACEHOLDERS,
+  OFFER_LETTER_EMAIL_SUBJECT_MAX,
   OFFER_LETTER_EMAIL_SUBJECT,
   OFFER_LETTER_PLACEHOLDERS,
   OFFER_LETTER_ROLES,
+  unknownPlaceholders,
 } from "./offer-letters.js";
 import { ROLES } from "./roles.js";
 
@@ -36,5 +40,22 @@ describe("offer letters", () => {
     const used = [...OFFER_LETTER_EMAIL_BODY.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1] as string);
     expect(used).toEqual(["candidateName", "designation", "clientName"]);
     for (const key of used) expect(known).toContain(key);
+  });
+
+  it("limits the mail text to the candidate, the position and the client, within its caps", () => {
+    expect(OFFER_LETTER_EMAIL_PLACEHOLDERS.map((p) => p.key)).toEqual(["candidateName", "designation", "clientName"]);
+    expect(OFFER_LETTER_EMAIL_SUBJECT.length).toBeLessThanOrEqual(OFFER_LETTER_EMAIL_SUBJECT_MAX);
+    expect(OFFER_LETTER_EMAIL_BODY.length).toBeLessThanOrEqual(OFFER_LETTER_EMAIL_BODY_MAX);
+  });
+});
+
+describe("unknownPlaceholders", () => {
+  it("lists each name that is not allowed once, in order", () => {
+    expect(unknownPlaceholders("{{a}} {{ b }} {{c}} {{b}} {{a}}", ["a"])).toEqual(["b", "c"]);
+  });
+
+  it("is empty when every name is allowed or there is none", () => {
+    expect(unknownPlaceholders("{{a}} text", ["a"])).toEqual([]);
+    expect(unknownPlaceholders("plain", [])).toEqual([]);
   });
 });
