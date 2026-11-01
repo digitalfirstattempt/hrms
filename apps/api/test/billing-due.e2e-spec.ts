@@ -1,0 +1,394 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { ROLES } from '@fa/shared';
+import request from 'supertest';
+import { addDays, indiaDay } from './../src/common/date-only.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import { ensureCompanySettings } from './company-settings-fixture.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
+
+type Due = {
+  joiningId: string;
+  joiningDate: string;
+  billingDays: number;
+  maturesOn: string;
+  status: 'DUE' | 'UPCOMING';
+  daysToMaturity: number;
+  candidate: { name: string };
+  feePaise: number | null;
+};
+
+function randomPhone(): string {
+  return `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+}
+
+// T-802 (F-020, D-TBD): billing days snapshotted on the joining, maturity date, the due list.
+describe('Billing due (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const clientIds: string[] = [];
+  const TODAY = indiaDay(new Date());
+
+  let boss: TestUser;
+  let manager: TestUser;
+  let otherManager: TestUser;
+  let accounts: TestUser;
+  let tl: TestUser;
+  let recruiter: TestUser;
+  let cookies: Record<
+    'boss' | 'manager' | 'otherManager' | 'accounts' | 'tl' | 'recruiter',
+    string
+  >;
+
+  const http = () => request(app.getHttpServer());
+  const get = (cookie: string, path: string) =>
+    http().get(`/api/v1${path}`).set('Cookie', cookie);
+  const send = (
+    method: 'post' | 'patch',
+    cookie: string,
+    path: string,
+    body: object = {},
+  ) =>
+    http()
+      [method](`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+
+  async function makeClient(
+    options: {
+      billingDays?: number | null;
+      feeModel?: 'PER_JOINING' | 'PER_SELECTION';
+      managerId?: string;
+    } = {},
+  ) {
+    const client = await prisma.client.create({
+      data: {
+        name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+        gstin: '27BBBBB1111B1Z5',
+        address: '7 Sample Lane, Pune, Maharashtra 411002',
+        feePaise: 3_600_000,
+        billingDays:
+          options.billingDays === undefined ? 30 : options.billingDays,
+        feeModel: options.feeModel ?? 'PER_JOINING',
+        managerId: options.managerId ?? manager.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    clientIds.push(client.id);
+    return client;
+  }
+
+  /** A candidate placed with `client` at SELECTED, ready for `POST /joinings`. */
+  async function selected(client: { id: string }) {
+    const name = `Deepa ${randomUUID().slice(0, 8)}`;
+    const candidate = await prisma.candidate.create({
+      data: { name, phone: randomPhone(), ownerId: recruiter.id },
+      select: { id: true },
+    });
+    const requirement = await prisma.requirement.create({
+      data: {
+        clientId: client.id,
+        title: `Telecaller ${randomUUID().slice(0, 8)}`,
+        createdById: manager.id,
+      },
+      select: { id: true },
+    });
+    const submission = await prisma.submission.create({
+      data: {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+        ownerId: recruiter.id,
+        stage: 'SELECTED',
+      },
+      select: { id: true },
+    });
+    return { name, submissionId: submission.id };
+  }
+
+  /** Schedules the joining through the API and moves the candidate to Joined, as the pipeline does. */
+  async function joined(client: { id: string }, joiningDate: string) {
+    const s = await selected(client);
+    const res = await send('post', cookies.manager, '/joinings', {
+      submissionId: s.submissionId,
+      joiningDate,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    await prisma.submission.update({
+      where: { id: s.submissionId },
+      data: { stage: 'JOINED' },
+    });
+    return { ...s, joining: res.body as { id: string } };
+  }
+
+  async function dueOf(
+    clientId: string,
+    query = '',
+    cookie = cookies.accounts,
+  ) {
+    const res = await get(
+      cookie,
+      `/invoices/billing-due?clientId=${clientId}${query}`,
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as {
+      items: Due[];
+      total: number;
+      dueCount: number;
+      upcomingCount: number;
+    };
+  }
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+    await ensureCompanySettings(prisma);
+    boss = await createDeepa('BOSS');
+    manager = await createDeepa('MANAGER', boss.id);
+    otherManager = await createDeepa('MANAGER', boss.id);
+    accounts = await createDeepa('ACCOUNTS', manager.id);
+    tl = await createDeepa('TL', manager.id);
+    recruiter = await createDeepa('RECRUITER', tl.id);
+    cookies = {
+      boss: await sessionFor(boss),
+      manager: await sessionFor(manager),
+      otherManager: await sessionFor(otherManager),
+      accounts: await sessionFor(accounts),
+      tl: await sessionFor(tl),
+      recruiter: await sessionFor(recruiter),
+    };
+  });
+
+  afterAll(async () => {
+    const mine = { clientId: { in: clientIds } };
+    await prisma.invoiceVoid.deleteMany({ where: { invoice: mine } });
+    await prisma.invoiceLine.deleteMany({ where: { invoice: mine } });
+    await prisma.invoice.deleteMany({ where: mine });
+    const submissions = { requirement: { clientId: { in: clientIds } } };
+    await prisma.joiningChange.deleteMany({
+      where: { joining: { submission: submissions } },
+    });
+    await prisma.joining.deleteMany({ where: { submission: submissions } });
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: submissions },
+    });
+    await prisma.submission.deleteMany({ where: submissions });
+    await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
+    await prisma.requirement.deleteMany({
+      where: { clientId: { in: clientIds } },
+    });
+    await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  describe('a joining shows its billing days and maturity date', () => {
+    it("copies the client's days when scheduled and answers joining date + days (201)", async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, 2));
+      const res = await get(
+        cookies.manager,
+        `/joinings/${p.joining.id}`,
+      ).expect(200);
+      expect(res.body).toMatchObject({
+        billingDays: 30,
+        maturesOn: addDays(TODAY, 32),
+      });
+    });
+
+    it('a client with no billing days gives a joining that matures on its joining date', async () => {
+      const client = await makeClient({ billingDays: null });
+      const p = await joined(client, addDays(TODAY, 2));
+      expect(p.joining).toMatchObject({
+        billingDays: 0,
+        maturesOn: addDays(TODAY, 2),
+      });
+    });
+
+    it('keeps the days after the client changes them', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, 2));
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { billingDays: 90 },
+      });
+      const res = await get(
+        cookies.manager,
+        `/joinings/${p.joining.id}`,
+      ).expect(200);
+      expect(res.body).toMatchObject({
+        billingDays: 30,
+        maturesOn: addDays(TODAY, 32),
+      });
+      const due = await dueOf(client.id);
+      expect(due.items[0]).toMatchObject({ billingDays: 30 });
+    });
+
+    it('a moved joining date moves the maturity date, in the joining and on the due list', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, 2));
+      const moved = await send(
+        'patch',
+        cookies.manager,
+        `/joinings/${p.joining.id}`,
+        { joiningDate: addDays(TODAY, 9), note: 'Notice period' },
+      );
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      expect(moved.body).toMatchObject({
+        billingDays: 30,
+        maturesOn: addDays(TODAY, 39),
+      });
+      const due = await dueOf(client.id);
+      expect(due.items).toHaveLength(1);
+      expect(due.items[0]).toMatchObject({
+        joiningDate: addDays(TODAY, 9),
+        maturesOn: addDays(TODAY, 39),
+      });
+    });
+  });
+
+  describe('GET /invoices/billing-due', () => {
+    it('lists upcoming and due placements soonest first, with days left and the fee', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const upcoming = await joined(client, addDays(TODAY, -10));
+      const today = await joined(client, addDays(TODAY, -30));
+      const past = await joined(client, addDays(TODAY, -45));
+      const res = await dueOf(client.id);
+      expect(res.total).toBe(3);
+      expect(res.dueCount).toBe(2);
+      expect(res.upcomingCount).toBe(1);
+      expect(res.items.map((i) => [i.candidate.name, i.status])).toEqual([
+        [past.name, 'DUE'],
+        [today.name, 'DUE'],
+        [upcoming.name, 'UPCOMING'],
+      ]);
+      expect(res.items.map((i) => i.daysToMaturity)).toEqual([-15, 0, 20]);
+      expect(res.items[0]).toMatchObject({
+        billingDays: 30,
+        maturesOn: addDays(TODAY, -15),
+        feePaise: 3_600_000,
+      });
+    });
+
+    it('filters by status and keeps both counts', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      await joined(client, addDays(TODAY, -10));
+      await joined(client, addDays(TODAY, -40));
+      const due = await dueOf(client.id, '&status=DUE');
+      expect(due).toMatchObject({ total: 1, dueCount: 1, upcomingCount: 1 });
+      expect(due.items.map((i) => i.status)).toEqual(['DUE']);
+      const upcoming = await dueOf(client.id, '&status=UPCOMING');
+      expect(upcoming).toMatchObject({
+        total: 1,
+        dueCount: 1,
+        upcomingCount: 1,
+      });
+      expect(upcoming.items.map((i) => i.status)).toEqual(['UPCOMING']);
+    });
+
+    it('pages on the server', async () => {
+      const client = await makeClient({ billingDays: 0 });
+      for (let i = 0; i < 3; i += 1) await joined(client, addDays(TODAY, -i));
+      const page = await dueOf(client.id, '&pageSize=2&page=2');
+      expect(page).toMatchObject({ total: 3, page: 2, pageSize: 2 });
+      expect(page.items).toHaveLength(1);
+    });
+
+    it('searches the candidate and leaves a placement out once it is on a live invoice', async () => {
+      const client = await makeClient({ billingDays: 0 });
+      const a = await joined(client, addDays(TODAY, -5));
+      const b = await joined(client, addDays(TODAY, -4));
+      const found = await dueOf(client.id, `&q=${encodeURIComponent(a.name)}`);
+      expect(found.items.map((i) => i.candidate.name)).toEqual([a.name]);
+      const raised = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [a.joining.id],
+      });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+      const after = await dueOf(client.id);
+      expect(after.items.map((i) => i.candidate.name)).toEqual([b.name]);
+    });
+
+    it('its due rows are the per-joining rows of the billable list', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      await joined(client, addDays(TODAY, -3));
+      await joined(client, addDays(TODAY, -20));
+      await joined(client, addDays(TODAY, -15));
+      const due = await dueOf(client.id, '&status=DUE');
+      const billable = await get(
+        cookies.accounts,
+        `/invoices/billable-joinings?clientId=${client.id}`,
+      ).expect(200);
+      expect(due.items.map((i) => i.joiningId)).toEqual(
+        (billable.body.items as { joiningId: string }[]).map(
+          (i) => i.joiningId,
+        ),
+      );
+    });
+
+    it('leaves out a client billed per selection and a candidate who is not at Joined', async () => {
+      const perSelection = await makeClient({ feeModel: 'PER_SELECTION' });
+      await joined(perSelection, addDays(TODAY, -40));
+      expect((await dueOf(perSelection.id)).total).toBe(0);
+      const client = await makeClient();
+      const p = await joined(client, addDays(TODAY, -40));
+      await prisma.submission.update({
+        where: { id: p.submissionId },
+        data: { stage: 'DROPPED' },
+      });
+      expect((await dueOf(client.id)).total).toBe(0);
+    });
+
+    it('refuses to raise a joining before its maturity date and says from when', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await joined(client, addDays(TODAY, -10));
+      const res = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [p.joining.id],
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('can be billed from');
+    });
+  });
+
+  describe('who sees the due list', () => {
+    it('Owner and Accounts see every client, a Manager only their own clients, other roles are 403', async () => {
+      const client = await makeClient({ managerId: manager.id });
+      const p = await joined(client, addDays(TODAY, -40));
+      for (const cookie of [cookies.boss, cookies.accounts, cookies.manager]) {
+        const res = await dueOf(client.id, '', cookie);
+        expect(res.items.map((i) => i.joiningId)).toEqual([p.joining.id]);
+      }
+      expect((await dueOf(client.id, '', cookies.otherManager)).total).toBe(0);
+      for (const cookie of [cookies.tl, cookies.recruiter]) {
+        await get(cookie, `/invoices/billing-due?clientId=${client.id}`).expect(
+          403,
+        );
+      }
+    });
+
+    it('rejects an unknown status and a bad client id (400)', async () => {
+      await get(cookies.accounts, '/invoices/billing-due?status=LATE').expect(
+        400,
+      );
+      await get(cookies.accounts, '/invoices/billing-due?clientId=nope').expect(
+        400,
+      );
+    });
+
+    it('needs a session (401)', async () => {
+      await http().get('/api/v1/invoices/billing-due').expect(401);
+    });
+  });
+});

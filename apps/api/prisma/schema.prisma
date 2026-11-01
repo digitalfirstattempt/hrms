@@ -1024,6 +1024,10 @@ model Joining {
   /// The offered annual CTC in integer paise (T-702, D-100); null until known. A vendor paid a
   /// percent of CTC needs it before the candidate can reach Joined. CHECK > 0 in the migration.
   annualCtcPaise Int?
+  /// The client's billing days when the joining was scheduled (T-802, D-TBD): a later edit of the
+  /// client never moves a placement already made. Maturity date = joiningDate + billingDays, derived
+  /// on every read, so a moved joining date moves it. CHECK >= 0 in the migration.
+  billingDays    Int      @default(0)
   createdById    String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

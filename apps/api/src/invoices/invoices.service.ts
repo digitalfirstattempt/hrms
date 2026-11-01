@@ -30,6 +30,10 @@ import type {
   BillableJoiningPage,
   BillableJoiningResponse,
 } from './dto/billable-joining.response.js';
+import type {
+  BillingDuePage,
+  BillingDueResponse,
+} from './dto/billing-due.response.js';
 import type { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import type {
   InvoicePage,
@@ -37,9 +41,12 @@ import type {
   InvoiceSummary,
 } from './dto/invoice.response.js';
 import type { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
+import type { ListBillingDueQuery } from './dto/list-billing-due.query.js';
 import type { ListInvoicesQuery } from './dto/list-invoices.query.js';
 import { financialYearOf, invoiceNumber } from './invoice-number.js';
 import { type BillableRef, billablePage } from './billable-page.js';
+import { billingDuePage } from './billing-due-page.js';
+import { daysToMaturity, maturesOn, maturityStatus } from './maturity.js';
 import {
   owingWhere,
   standingWhere,
@@ -227,6 +234,7 @@ const JOINING_SELECT = {
   id: true,
   submissionId: true,
   joiningDate: true,
+  billingDays: true,
   submission: {
     select: {
       stage: true,
@@ -293,12 +301,9 @@ export function selectionBillableFrom(
   return addDays(selected, row.requirement.client.billingDays ?? 0);
 }
 
-/** The day a joining becomes billable: the joining date plus the client's billing days (none = 0). */
+/** The day a joining becomes billable: its maturity day, the joining date plus the joining's billing days (T-802). */
 export function billableFrom(row: JoiningRow): string {
-  return addDays(
-    fromDbDate(row.joiningDate) as string,
-    row.submission.requirement.client.billingDays ?? 0,
-  );
+  return maturesOn(row.joiningDate, row.billingDays);
 }
 
 /** Why a candidate cannot be invoiced for lack of a fee or the client's GSTIN, or null. */
@@ -340,6 +345,21 @@ function toBillable(row: JoiningRow): BillableJoiningResponse {
     joiningDate: fromDbDate(row.joiningDate),
     selectedOn: null,
     billableFrom: billableFrom(row),
+    ...billableCommon(candidate, requirement),
+  };
+}
+
+function toBillingDue(row: JoiningRow, today: string): BillingDueResponse {
+  const { candidate, requirement } = row.submission;
+  const matures = maturesOn(row.joiningDate, row.billingDays);
+  return {
+    joiningId: row.id,
+    submissionId: row.submissionId,
+    joiningDate: fromDbDate(row.joiningDate) as string,
+    billingDays: row.billingDays,
+    maturesOn: matures,
+    status: maturityStatus(matures, today),
+    daysToMaturity: daysToMaturity(matures, today),
     ...billableCommon(candidate, requirement),
   };
 }
@@ -534,6 +554,50 @@ export class InvoicesService {
       page: query.page,
       pageSize: query.pageSize,
       defaultDueDays: await this.settings.get('invoices.defaultDueDays'),
+    };
+  }
+
+  /**
+   * Placements still to bill, with when each matures (T-802, D-TBD): joined candidates of clients
+   * billed per joining on no live invoice, soonest maturity first. `DUE` ones are the billable
+   * list's per-joining rows. `billingDuePage` finds the page in SQL under `invoiceClientSql`, the
+   * rows are read with Prisma under `billableJoiningScope`, in one repeatable-read snapshot.
+   */
+  async billingDue(
+    caller: Caller,
+    query: ListBillingDueQuery,
+    now: Date = new Date(),
+  ): Promise<BillingDuePage> {
+    const today = indiaDay(now);
+    const { skip, take } = pageArgs(query);
+    const found = await this.prisma.$transaction(async (tx) => {
+      const { ids, total, counts } = await billingDuePage(tx, caller, {
+        clientId: query.clientId,
+        q: query.q,
+        status: query.status,
+        skip,
+        take,
+        today,
+      });
+      const rows = ids.length
+        ? await tx.joining.findMany({
+            where: { AND: [{ id: { in: ids } }, billableJoiningScope(caller)] },
+            select: JOINING_SELECT,
+          })
+        : [];
+      return { ids, rows, total, counts };
+    }, READ_TRANSACTION);
+    const byId = new Map(found.rows.map((row) => [row.id, row]));
+    return {
+      items: found.ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [toBillingDue(row, today)] : [];
+      }),
+      total: found.total,
+      page: query.page,
+      pageSize: query.pageSize,
+      dueCount: found.counts.DUE,
+      upcomingCount: found.counts.UPCOMING,
     };
   }
 

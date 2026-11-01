@@ -24,6 +24,19 @@ export const INVOICE_STANDING_LABEL: Record<InvoiceStanding, string> = {
   VOID: "Void",
 };
 
+/**
+ * Where a placement stands on the billing due list (T-802, D-TBD): `UPCOMING` until its maturity date
+ * (joining date + billing days), `DUE` from that day while it is on no live invoice. Worked out by the
+ * API, not stored.
+ */
+export const MATURITY_STATUSES = ["DUE", "UPCOMING"] as const;
+export type MaturityStatus = (typeof MATURITY_STATUSES)[number];
+
+export const MATURITY_STATUS_LABEL: Record<MaturityStatus, string> = {
+  DUE: "Due",
+  UPCOMING: "Upcoming",
+};
+
 /** GST charged on every invoice, in percent. Half is CGST and half SGST within a state; all of it is IGST between states. */
 export const GST_RATE_PERCENT = 18;
 

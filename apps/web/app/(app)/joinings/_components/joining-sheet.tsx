@@ -95,7 +95,12 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
             />
           </Field>
         )}
-        <Field id="joiningDate" label="Joining date" required>
+        <Field
+          id="joiningDate"
+          label="Joining date"
+          required
+          hint={joining ? `Billing matures on ${formatBusinessDate(joining.maturesOn)} (${joining.billingDays} billing days). A new joining date moves it.` : undefined}
+        >
           <Input id="joiningDate" name="joiningDate" type="date" required defaultValue={joining?.joiningDate ?? todayInIndia()} />
         </Field>
         <Field

@@ -22,21 +22,12 @@ export function containsPattern(q: string): string {
 }
 
 /**
- * Every billable item (D-038, D-052) as one SQL union, so a page can be ordered by date across
- * both fee models (T-519, D-070): Prisma cannot order joinings and submissions together, nor a
- * submission by its latest move to Selected in the stage log. Each item's day is the joining date
- * or the India day of that latest move; oldest first, then by id, so pages never overlap or skip.
- *
- * - Per joining: stage Joined, not archived, client billed per joining, joining date plus billing
- *   days not after today, and neither the joining nor its submission on a live invoice line.
- * - Per selection: stage Selected or Joined, not archived, client billed per selection, a move to
- *   Selected in the log whose latest India day plus billing days is not after today, and neither
- *   the submission nor its joining on a live invoice line.
- *
- * The client scope is `invoiceClientSql`, the SQL twin of `invoiceClientScope`.
+ * The client and search filters of the billable list and the billing due list (T-802), over the
+ * aliases `c` (client), `r` (requirement) and `ca` (candidate) that both queries use.
  */
-function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
-  const scope = invoiceClientSql(caller);
+export function billableFilter(
+  query: Pick<BillablePageQuery, 'clientId' | 'q'>,
+): Prisma.Sql {
   const filters: Prisma.Sql[] = [];
   if (query.clientId) filters.push(Prisma.sql`AND c."id" = ${query.clientId}`);
   if (query.q) {
@@ -45,7 +36,26 @@ function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
       Prisma.sql`AND (ca."name" ILIKE ${like} OR r."title" ILIKE ${like} OR c."name" ILIKE ${like})`,
     );
   }
-  const filter = filters.length ? Prisma.join(filters, ' ') : Prisma.empty;
+  return filters.length ? Prisma.join(filters, ' ') : Prisma.empty;
+}
+
+/**
+ * Every billable item (D-038, D-052) as one SQL union, so a page can be ordered by date across
+ * both fee models (T-519, D-070): Prisma cannot order joinings and submissions together, nor a
+ * submission by its latest move to Selected in the stage log. Each item's day is the joining date
+ * or the India day of that latest move; oldest first, then by id, so pages never overlap or skip.
+ *
+ * - Per joining: stage Joined, not archived, client billed per joining, joining date plus the
+ *   joining's billing days (the client's when it was scheduled, T-802) not after today, and neither the joining nor its submission on a live invoice line.
+ * - Per selection: stage Selected or Joined, not archived, client billed per selection, a move to
+ *   Selected in the log whose latest India day plus billing days is not after today, and neither
+ *   the submission nor its joining on a live invoice line.
+ *
+ * The client scope is `invoiceClientSql`, the SQL twin of `invoiceClientScope`.
+ */
+function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
+  const scope = invoiceClientSql(caller);
+  const filter = billableFilter(query);
   const today = Prisma.sql`${query.today}::date`;
   return Prisma.sql`
     SELECT 'JOINING' AS "kind", j."id", j."joiningDate" AS "day"
@@ -57,7 +67,7 @@ function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
     WHERE ${scope}
       AND s."stage" = 'JOINED' AND s."archivedAt" IS NULL
       AND c."feeModel" = 'PER_JOINING'
-      AND j."joiningDate" + COALESCE(c."billingDays", 0) <= ${today}
+      AND j."joiningDate" + j."billingDays" <= ${today}
       AND NOT EXISTS (
         SELECT 1 FROM "invoice_lines" l
         WHERE l."archivedAt" IS NULL

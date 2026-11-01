@@ -88,10 +88,15 @@ const joiningRow = (
   id: JOINING,
   joiningDate,
   annualCtcPaise,
+  billingDays: 30,
   submission: { id: SUBMISSION },
   createdBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-20T05:00:00.000Z'),
   _count: { documents: 2 },
+});
+
+const CLIENT_DAYS = (billingDays: number | null) => ({
+  client: { billingDays },
 });
 
 const prismaError = (code: string) =>
@@ -106,6 +111,7 @@ function mock(
       id: string;
       stage: string;
       joining: { id: string } | null;
+      requirement: { client: { billingDays: number | null } };
     } | null;
     current?: ReturnType<typeof joiningRow> | null;
     create?: ReturnType<typeof vi.fn>;
@@ -136,13 +142,16 @@ function mock(
   };
   const prisma = {
     submission: {
-      findFirst: vi
-        .fn()
-        .mockResolvedValue(
-          over.submission === undefined
-            ? { id: SUBMISSION, stage: 'SELECTED', joining: null }
-            : over.submission,
-        ),
+      findFirst: vi.fn().mockResolvedValue(
+        over.submission === undefined
+          ? {
+              id: SUBMISSION,
+              stage: 'SELECTED',
+              joining: null,
+              requirement: CLIENT_DAYS(30),
+            }
+          : over.submission,
+      ),
       update: vi.fn(),
       updateMany: vi.fn(),
     },
@@ -211,7 +220,12 @@ describe('JoiningsService.create', () => {
     'refuses a candidate at %s: only Selected gets a joining date',
     async (stage) => {
       const { prisma } = mock({
-        submission: { id: SUBMISSION, stage, joining: null },
+        submission: {
+          id: SUBMISSION,
+          stage,
+          joining: null,
+          requirement: CLIENT_DAYS(30),
+        },
       });
       await expect(
         service(prisma).create(caller(), createDto()),
@@ -222,7 +236,12 @@ describe('JoiningsService.create', () => {
 
   it('is 409 when the candidate already has a joining date, and writes nothing', async () => {
     const { prisma } = mock({
-      submission: { id: SUBMISSION, stage: 'SELECTED', joining: { id: 'j' } },
+      submission: {
+        id: SUBMISSION,
+        stage: 'SELECTED',
+        joining: { id: 'j' },
+        requirement: CLIENT_DAYS(30),
+      },
     });
     await expect(service(prisma).create(caller(), createDto())).rejects.toThrow(
       new ConflictException(ALREADY_SCHEDULED),
@@ -239,6 +258,7 @@ describe('JoiningsService.create', () => {
     expect(prisma.joining.create.mock.calls[0]?.[0].data).toEqual({
       submissionId: SUBMISSION,
       joiningDate: D0,
+      billingDays: 30,
       createdById: ME,
       changes: {
         create: {
@@ -249,6 +269,21 @@ describe('JoiningsService.create', () => {
         },
       },
     });
+  });
+
+  it("snapshots the client's billing days on the joining, none = 0 (T-802)", async () => {
+    const none = mock({
+      submission: {
+        id: SUBMISSION,
+        stage: 'SELECTED',
+        joining: null,
+        requirement: CLIENT_DAYS(null),
+      },
+    });
+    await service(none.prisma).create(caller(), createDto());
+    expect(none.prisma.joining.create.mock.calls[0]?.[0].data.billingDays).toBe(
+      0,
+    );
   });
 
   it('takes the creator from the session, never from the body', async () => {
@@ -487,6 +522,8 @@ describe('JoiningsService.list: scope wiring', () => {
     expect(page.items[0]).toMatchObject({
       id: JOINING,
       joiningDate: '2026-11-02',
+      billingDays: 30,
+      maturesOn: '2026-12-02',
       createdAt: '2026-10-20T05:00:00.000Z',
     });
   });
