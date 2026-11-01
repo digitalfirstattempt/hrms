@@ -308,6 +308,1138 @@
         ]
       }
     },
+    "/attendance/today": {
+      "get": {
+        "operationId": "AttendanceController_today",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayAttendanceResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/check-in": {
+      "post": {
+        "operationId": "AttendanceController_checkIn",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayAttendanceResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already checked in today."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/check-out": {
+      "post": {
+        "operationId": "AttendanceController_checkOut",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayAttendanceResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not checked in, or already out."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/break/start": {
+      "post": {
+        "operationId": "AttendanceController_startBreak",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayAttendanceResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not checked in, or already on a break."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/idle": {
+      "post": {
+        "operationId": "AttendanceController_idle",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdleBreakDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayAttendanceResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not checked in, or already on a break."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/break/end": {
+      "post": {
+        "operationId": "AttendanceController_endBreak",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayAttendanceResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not on a break."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance": {
+      "get": {
+        "operationId": "AttendanceController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendancePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/month": {
+      "get": {
+        "operationId": "AttendanceController_month",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceMonthResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person is outside your scope."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/presence": {
+      "get": {
+        "operationId": "AttendanceController_presenceBoard",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresencePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only leads see presence."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/team": {
+      "get": {
+        "operationId": "AttendanceController_team",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAttendancePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only leads see a team board."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/leaves": {
+      "get": {
+        "operationId": "LeavesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "toDecide",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeavePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Leaves"
+        ]
+      },
+      "post": {
+        "operationId": "LeavesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeaveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid dates or reason."
+          },
+          "409": {
+            "description": "Overlaps leave already asked for."
+          }
+        },
+        "tags": [
+          "Leaves"
+        ]
+      }
+    },
+    "/leaves/balances": {
+      "get": {
+        "operationId": "LeavesController_balances",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalancePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Leaves"
+        ]
+      }
+    },
+    "/leaves/{id}/approve": {
+      "post": {
+        "operationId": "LeavesController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You may not decide this leave."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "No longer pending."
+          }
+        },
+        "tags": [
+          "Leaves"
+        ]
+      }
+    },
+    "/leaves/{id}/reject": {
+      "post": {
+        "operationId": "LeavesController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectLeaveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing."
+          },
+          "403": {
+            "description": "You may not decide this leave."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "No longer pending."
+          }
+        },
+        "tags": [
+          "Leaves"
+        ]
+      }
+    },
+    "/leaves/{id}/cancel": {
+      "post": {
+        "operationId": "LeavesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your leave."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already decided, cancelled or started."
+          }
+        },
+        "tags": [
+          "Leaves"
+        ]
+      }
+    },
+    "/leave-policy/types": {
+      "get": {
+        "operationId": "LeavePolicyController_listTypes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveTypePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      },
+      "post": {
+        "operationId": "LeavePolicyController_createType",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeaveTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveTypeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or allowance."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "409": {
+            "description": "The name is taken."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/types/{id}": {
+      "patch": {
+        "operationId": "LeavePolicyController_updateType",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLeaveTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveTypeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or allowance."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "404": {
+            "description": "No such leave type."
+          },
+          "409": {
+            "description": "The name is taken."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/changes": {
+      "get": {
+        "operationId": "LeavePolicyController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LEAVE_TYPE",
+                "HOLIDAY",
+                "WEEKLY_OFF"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeavePolicyChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/holidays": {
+      "get": {
+        "operationId": "LeavePolicyController_listHolidays",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 2000,
+              "maximum": 2100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolidayPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      },
+      "post": {
+        "operationId": "LeavePolicyController_createHoliday",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHolidayDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolidayResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date or name."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "409": {
+            "description": "The date is already a holiday."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/holidays/{id}": {
+      "delete": {
+        "operationId": "LeavePolicyController_deleteHoliday",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "404": {
+            "description": "No such holiday."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
+    "/leave-policy/weekly-offs": {
+      "get": {
+        "operationId": "LeavePolicyController_weeklyOffs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      },
+      "put": {
+        "operationId": "LeavePolicyController_setWeeklyOffs",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWeeklyOffsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid days."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "LeavePolicy"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -5095,421 +6227,6 @@
         ]
       }
     },
-    "/leave-policy/types": {
-      "get": {
-        "operationId": "LeavePolicyController_listTypes",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "active",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveTypePage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      },
-      "post": {
-        "operationId": "LeavePolicyController_createType",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateLeaveTypeDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveTypeResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid name or allowance."
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          },
-          "409": {
-            "description": "The name is taken."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/types/{id}": {
-      "patch": {
-        "operationId": "LeavePolicyController_updateType",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateLeaveTypeDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveTypeResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid name or allowance."
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          },
-          "404": {
-            "description": "No such leave type."
-          },
-          "409": {
-            "description": "The name is taken."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/changes": {
-      "get": {
-        "operationId": "LeavePolicyController_changes",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "subject",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "LEAVE_TYPE",
-                "HOLIDAY",
-                "WEEKLY_OFF"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeavePolicyChangePage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/holidays": {
-      "get": {
-        "operationId": "LeavePolicyController_listHolidays",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "year",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 2000,
-              "maximum": 2100,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HolidayPage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      },
-      "post": {
-        "operationId": "LeavePolicyController_createHoliday",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateHolidayDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HolidayResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid date or name."
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          },
-          "409": {
-            "description": "The date is already a holiday."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/holidays/{id}": {
-      "delete": {
-        "operationId": "LeavePolicyController_deleteHoliday",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          },
-          "404": {
-            "description": "No such holiday."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
-    "/leave-policy/weekly-offs": {
-      "get": {
-        "operationId": "LeavePolicyController_weeklyOffs",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WeeklyOffsResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      },
-      "put": {
-        "operationId": "LeavePolicyController_setWeeklyOffs",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetWeeklyOffsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WeeklyOffsResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid days."
-          },
-          "403": {
-            "description": "Only the Owner manages the leave policy."
-          }
-        },
-        "tags": [
-          "LeavePolicy"
-        ]
-      }
-    },
     "/announcements": {
       "get": {
         "operationId": "AnnouncementsController_list",
@@ -7080,689 +7797,6 @@
         },
         "tags": [
           "Notifications"
-        ]
-      }
-    },
-    "/attendance/today": {
-      "get": {
-        "operationId": "AttendanceController_today",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TodayAttendanceResponse"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/attendance/check-in": {
-      "post": {
-        "operationId": "AttendanceController_checkIn",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TodayAttendanceResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Already checked in today."
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/attendance/check-out": {
-      "post": {
-        "operationId": "AttendanceController_checkOut",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TodayAttendanceResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Not checked in, or already out."
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/attendance/break/start": {
-      "post": {
-        "operationId": "AttendanceController_startBreak",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TodayAttendanceResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Not checked in, or already on a break."
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/attendance/break/end": {
-      "post": {
-        "operationId": "AttendanceController_endBreak",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TodayAttendanceResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Not on a break."
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/attendance": {
-      "get": {
-        "operationId": "AttendanceController_list",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "userId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "name": "from",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "date",
-              "type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "date",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttendancePage"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/attendance/month": {
-      "get": {
-        "operationId": "AttendanceController_month",
-        "parameters": [
-          {
-            "name": "month",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "example": "2026-10",
-              "type": "string"
-            }
-          },
-          {
-            "name": "userId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttendanceMonthResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The person is outside your scope."
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/attendance/presence": {
-      "get": {
-        "operationId": "AttendanceController_presenceBoard",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PresencePage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only leads see presence."
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/attendance/team": {
-      "get": {
-        "operationId": "AttendanceController_team",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "date",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "date",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamAttendancePage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only leads see a team board."
-          }
-        },
-        "tags": [
-          "Attendance"
-        ]
-      }
-    },
-    "/leaves": {
-      "get": {
-        "operationId": "LeavesController_list",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "PENDING",
-                "APPROVED",
-                "REJECTED",
-                "CANCELLED"
-              ]
-            }
-          },
-          {
-            "name": "userId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "name": "toDecide",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeavePage"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Leaves"
-        ]
-      },
-      "post": {
-        "operationId": "LeavesController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateLeaveDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid dates or reason."
-          },
-          "409": {
-            "description": "Overlaps leave already asked for."
-          }
-        },
-        "tags": [
-          "Leaves"
-        ]
-      }
-    },
-    "/leaves/balances": {
-      "get": {
-        "operationId": "LeavesController_balances",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveBalancePage"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Leaves"
-        ]
-      }
-    },
-    "/leaves/{id}/approve": {
-      "post": {
-        "operationId": "LeavesController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LeaveNoteDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "You may not decide this leave."
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          },
-          "409": {
-            "description": "No longer pending."
-          }
-        },
-        "tags": [
-          "Leaves"
-        ]
-      }
-    },
-    "/leaves/{id}/reject": {
-      "post": {
-        "operationId": "LeavesController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RejectLeaveDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The reason is missing."
-          },
-          "403": {
-            "description": "You may not decide this leave."
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          },
-          "409": {
-            "description": "No longer pending."
-          }
-        },
-        "tags": [
-          "Leaves"
-        ]
-      }
-    },
-    "/leaves/{id}/cancel": {
-      "post": {
-        "operationId": "LeavesController_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LeaveNoteDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LeaveResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not your leave."
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          },
-          "409": {
-            "description": "Already decided, cancelled or started."
-          }
-        },
-        "tags": [
-          "Leaves"
         ]
       }
     },
@@ -14881,6 +14915,1124 @@
           "value"
         ]
       },
+      "AttendanceRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "checkInAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkOutAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lateMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "breakMinutes": {
+            "type": "number"
+          },
+          "workedMinutes": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "checkInAt",
+          "checkOutAt",
+          "lateMinutes",
+          "breakMinutes",
+          "workedMinutes"
+        ]
+      },
+      "TodayAttendanceResponse": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "shiftStart": {
+            "type": "string",
+            "nullable": true,
+            "example": "09:30"
+          },
+          "shiftEnd": {
+            "type": "string",
+            "nullable": true,
+            "example": "18:30"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CHECKED_IN",
+              "CHECKED_IN",
+              "CHECKED_OUT",
+              "ON_LEAVE"
+            ]
+          },
+          "leaveHalf": {
+            "type": "boolean"
+          },
+          "record": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceRecord"
+              }
+            ]
+          },
+          "breakStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "breakAuto": {
+            "type": "boolean"
+          },
+          "idleMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "shiftStart",
+          "shiftEnd",
+          "status",
+          "leaveHalf",
+          "record",
+          "breakStartedAt",
+          "breakAuto",
+          "idleMinutes"
+        ]
+      },
+      "IdleBreakDto": {
+        "type": "object",
+        "properties": {
+          "idleSince": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "idleSince"
+        ]
+      },
+      "PersonSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "AttendanceResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "checkInAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkOutAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lateMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "breakMinutes": {
+            "type": "number"
+          },
+          "workedMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "checkInAt",
+          "checkOutAt",
+          "lateMinutes",
+          "breakMinutes",
+          "workedMinutes",
+          "person"
+        ]
+      },
+      "AttendancePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "AttendanceMonthDay": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CHECKED_IN",
+              "CHECKED_IN",
+              "CHECKED_OUT",
+              "ON_LEAVE"
+            ]
+          },
+          "future": {
+            "type": "boolean"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "lateMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "checkInAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "checkOutAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "workedMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "onLeave": {
+            "type": "boolean"
+          },
+          "leaveHalf": {
+            "type": "boolean"
+          },
+          "holiday": {
+            "type": "string",
+            "nullable": true
+          },
+          "weeklyOff": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "future",
+          "late",
+          "lateMinutes",
+          "checkInAt",
+          "checkOutAt",
+          "workedMinutes",
+          "onLeave",
+          "leaveHalf",
+          "holiday",
+          "weeklyOff"
+        ]
+      },
+      "AttendanceMonthSummary": {
+        "type": "object",
+        "properties": {
+          "daysPresent": {
+            "type": "number"
+          },
+          "daysLate": {
+            "type": "number"
+          },
+          "daysOnLeave": {
+            "type": "number",
+            "example": 1.5
+          },
+          "openDays": {
+            "type": "number"
+          },
+          "workedMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "daysPresent",
+          "daysLate",
+          "daysOnLeave",
+          "openDays",
+          "workedMinutes"
+        ]
+      },
+      "AttendanceMonthResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceMonthDay"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AttendanceMonthSummary"
+          }
+        },
+        "required": [
+          "month",
+          "person",
+          "days",
+          "summary"
+        ]
+      },
+      "PresenceResponse": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ONLINE",
+              "IDLE",
+              "ON_BREAK",
+              "OFFLINE"
+            ]
+          },
+          "lastActiveAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "breakStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "person",
+          "status",
+          "lastActiveAt",
+          "breakStartedAt"
+        ]
+      },
+      "PresencePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresenceResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "idleMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "idleMinutes"
+        ]
+      },
+      "TeamAttendanceRow": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "shiftStart": {
+            "type": "string",
+            "nullable": true
+          },
+          "shiftEnd": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CHECKED_IN",
+              "CHECKED_IN",
+              "CHECKED_OUT",
+              "ON_LEAVE"
+            ]
+          },
+          "leaveHalf": {
+            "type": "boolean"
+          },
+          "record": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceRecord"
+              }
+            ]
+          }
+        },
+        "required": [
+          "person",
+          "shiftStart",
+          "shiftEnd",
+          "status",
+          "leaveHalf",
+          "record"
+        ]
+      },
+      "TeamAttendancePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamAttendanceRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "LeaveTypeSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "paid"
+        ]
+      },
+      "LeaveStatusChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ]
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "changedBy",
+          "note",
+          "createdAt"
+        ]
+      },
+      "LeaveResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "leaveType": {
+            "$ref": "#/components/schemas/LeaveTypeSummary"
+          },
+          "days": {
+            "type": "number",
+            "example": 1.5
+          },
+          "startHalf": {
+            "type": "boolean"
+          },
+          "endHalf": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaveStatusChangeResponse"
+            }
+          },
+          "canDecide": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "person",
+          "startDate",
+          "endDate",
+          "leaveType",
+          "days",
+          "startHalf",
+          "endHalf",
+          "reason",
+          "status",
+          "createdAt",
+          "history",
+          "canDecide",
+          "canCancel"
+        ]
+      },
+      "LeavePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaveResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "LeaveBalanceResponse": {
+        "type": "object",
+        "properties": {
+          "leaveType": {
+            "$ref": "#/components/schemas/LeaveTypeSummary"
+          },
+          "year": {
+            "type": "number"
+          },
+          "allowanceDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "carriedDays": {
+            "type": "number",
+            "example": 2
+          },
+          "usedDays": {
+            "type": "number",
+            "example": 2.5
+          },
+          "remainingDays": {
+            "type": "number",
+            "nullable": true,
+            "example": 7.5
+          }
+        },
+        "required": [
+          "leaveType",
+          "year",
+          "allowanceDays",
+          "carriedDays",
+          "usedDays",
+          "remainingDays"
+        ]
+      },
+      "LeaveBalancePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaveBalanceResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateLeaveDto": {
+        "type": "object",
+        "properties": {
+          "leaveTypeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A leave type in use (`GET /leaves/balances`)."
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-20"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-21"
+          },
+          "startHalf": {
+            "type": "boolean",
+            "description": "The first day is only a half day. A single half day sets this one."
+          },
+          "endHalf": {
+            "type": "boolean",
+            "description": "The last day is only a half day. Only for leave of two or more days: 400 on a single day (use `startHalf`)."
+          },
+          "reason": {
+            "type": "string",
+            "example": "Family function in Jaipur"
+          }
+        },
+        "required": [
+          "leaveTypeId",
+          "startDate",
+          "endDate",
+          "reason"
+        ]
+      },
+      "LeaveNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "RejectLeaveDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "example": "Two people on the team are already off that week."
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "LeaveTypeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "yearlyAllowanceDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "carryForwardDays": {
+            "type": "number"
+          },
+          "prorateFirstYear": {
+            "type": "boolean"
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "paid",
+          "yearlyAllowanceDays",
+          "carryForwardDays",
+          "prorateFirstYear",
+          "appliesToEmployeeTypes",
+          "active"
+        ]
+      },
+      "LeaveTypePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaveTypeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateLeaveTypeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Casual leave"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "yearlyAllowanceDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 366,
+            "description": "Days per India calendar year; empty for no cap."
+          },
+          "carryForwardDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 366,
+            "description": "Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087)."
+          },
+          "prorateFirstYear": {
+            "type": "boolean",
+            "description": "A person who joined this year gets the allowance by the months left. Needs an allowance."
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "description": "Only these employee types may ask for it. Empty for every type.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "paid"
+        ]
+      },
+      "UpdateLeaveTypeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "yearlyAllowanceDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 366
+          },
+          "carryForwardDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 366,
+            "description": "Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087)."
+          },
+          "prorateFirstYear": {
+            "type": "boolean",
+            "description": "A person who joined this year gets the allowance by the months left. Needs an allowance."
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "description": "Only these employee types may ask for it. Empty for every type.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Off keeps old requests and hides it from new ones."
+          }
+        }
+      },
+      "LeavePolicyChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject": {
+            "type": "string",
+            "enum": [
+              "LEAVE_TYPE",
+              "HOLIDAY",
+              "WEEKLY_OFF"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "UPDATED",
+              "DELETED"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "action",
+          "label",
+          "details",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "LeavePolicyChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeavePolicyChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "HolidayResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "name"
+        ]
+      },
+      "HolidayPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HolidayResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateHolidayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-20"
+          },
+          "name": {
+            "type": "string",
+            "example": "Diwali"
+          }
+        },
+        "required": [
+          "date",
+          "name"
+        ]
+      },
+      "WeeklyOffsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "updatedAt",
+          "updatedBy"
+        ]
+      },
+      "SetWeeklyOffsDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "example": [
+              0
+            ],
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 6,
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "properties": {
@@ -17195,33 +18347,6 @@
           "code",
           "title",
           "client"
-        ]
-      },
-      "PersonSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "BOSS",
-              "MANAGER",
-              "TL",
-              "RECRUITER",
-              "ACCOUNTS"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "role"
         ]
       },
       "HistoryApprovedRequest": {
@@ -20006,356 +21131,6 @@
           "enabled"
         ]
       },
-      "LeaveTypeResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "paid": {
-            "type": "boolean"
-          },
-          "yearlyAllowanceDays": {
-            "type": "number",
-            "nullable": true
-          },
-          "carryForwardDays": {
-            "type": "number"
-          },
-          "prorateFirstYear": {
-            "type": "boolean"
-          },
-          "appliesToEmployeeTypes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "FULL_TIME",
-                "INTERN"
-              ]
-            }
-          },
-          "active": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "paid",
-          "yearlyAllowanceDays",
-          "carryForwardDays",
-          "prorateFirstYear",
-          "appliesToEmployeeTypes",
-          "active"
-        ]
-      },
-      "LeaveTypePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeaveTypeResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "CreateLeaveTypeDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Casual leave"
-          },
-          "paid": {
-            "type": "boolean"
-          },
-          "yearlyAllowanceDays": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 366,
-            "description": "Days per India calendar year; empty for no cap."
-          },
-          "carryForwardDays": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 366,
-            "description": "Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087)."
-          },
-          "prorateFirstYear": {
-            "type": "boolean",
-            "description": "A person who joined this year gets the allowance by the months left. Needs an allowance."
-          },
-          "appliesToEmployeeTypes": {
-            "type": "array",
-            "description": "Only these employee types may ask for it. Empty for every type.",
-            "items": {
-              "type": "string",
-              "enum": [
-                "FULL_TIME",
-                "INTERN"
-              ]
-            }
-          }
-        },
-        "required": [
-          "name",
-          "paid"
-        ]
-      },
-      "UpdateLeaveTypeDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "paid": {
-            "type": "boolean"
-          },
-          "yearlyAllowanceDays": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 366
-          },
-          "carryForwardDays": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 366,
-            "description": "Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087)."
-          },
-          "prorateFirstYear": {
-            "type": "boolean",
-            "description": "A person who joined this year gets the allowance by the months left. Needs an allowance."
-          },
-          "appliesToEmployeeTypes": {
-            "type": "array",
-            "description": "Only these employee types may ask for it. Empty for every type.",
-            "items": {
-              "type": "string",
-              "enum": [
-                "FULL_TIME",
-                "INTERN"
-              ]
-            }
-          },
-          "active": {
-            "type": "boolean",
-            "description": "Off keeps old requests and hides it from new ones."
-          }
-        }
-      },
-      "LeavePolicyChangeResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "subject": {
-            "type": "string",
-            "enum": [
-              "LEAVE_TYPE",
-              "HOLIDAY",
-              "WEEKLY_OFF"
-            ]
-          },
-          "action": {
-            "type": "string",
-            "enum": [
-              "CREATED",
-              "UPDATED",
-              "DELETED"
-            ]
-          },
-          "label": {
-            "type": "string"
-          },
-          "details": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "changedBy": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "subject",
-          "action",
-          "label",
-          "details",
-          "changedBy",
-          "createdAt"
-        ]
-      },
-      "LeavePolicyChangePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeavePolicyChangeResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "HolidayResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "date": {
-            "type": "string",
-            "format": "date"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "date",
-          "name"
-        ]
-      },
-      "HolidayPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HolidayResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "CreateHolidayDto": {
-        "type": "object",
-        "properties": {
-          "date": {
-            "type": "string",
-            "format": "date",
-            "example": "2026-10-20"
-          },
-          "name": {
-            "type": "string",
-            "example": "Diwali"
-          }
-        },
-        "required": [
-          "date",
-          "name"
-        ]
-      },
-      "WeeklyOffsResponse": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "updatedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PersonSummary"
-              }
-            ]
-          }
-        },
-        "required": [
-          "days",
-          "updatedAt",
-          "updatedBy"
-        ]
-      },
-      "SetWeeklyOffsDto": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "example": [
-              0
-            ],
-            "type": "array",
-            "items": {
-              "type": "number",
-              "maximum": 6,
-              "minimum": 0
-            }
-          }
-        },
-        "required": [
-          "days"
-        ]
-      },
       "AnnouncementAuthor": {
         "type": "object",
         "properties": {
@@ -21728,719 +22503,6 @@
         },
         "required": [
           "muted"
-        ]
-      },
-      "AttendanceRecord": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "day": {
-            "type": "string",
-            "format": "date"
-          },
-          "checkInAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "checkOutAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "lateMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "workedMinutes": {
-            "type": "number",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "day",
-          "checkInAt",
-          "checkOutAt",
-          "lateMinutes",
-          "workedMinutes"
-        ]
-      },
-      "TodayAttendanceResponse": {
-        "type": "object",
-        "properties": {
-          "day": {
-            "type": "string",
-            "format": "date"
-          },
-          "shiftStart": {
-            "type": "string",
-            "nullable": true,
-            "example": "09:30"
-          },
-          "shiftEnd": {
-            "type": "string",
-            "nullable": true,
-            "example": "18:30"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "NOT_CHECKED_IN",
-              "CHECKED_IN",
-              "CHECKED_OUT",
-              "ON_LEAVE"
-            ]
-          },
-          "leaveHalf": {
-            "type": "boolean"
-          },
-          "record": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AttendanceRecord"
-              }
-            ]
-          },
-          "breakStartedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          }
-        },
-        "required": [
-          "day",
-          "shiftStart",
-          "shiftEnd",
-          "status",
-          "leaveHalf",
-          "record",
-          "breakStartedAt"
-        ]
-      },
-      "AttendanceResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "day": {
-            "type": "string",
-            "format": "date"
-          },
-          "checkInAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "checkOutAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "lateMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "workedMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "person": {
-            "$ref": "#/components/schemas/PersonSummary"
-          }
-        },
-        "required": [
-          "id",
-          "day",
-          "checkInAt",
-          "checkOutAt",
-          "lateMinutes",
-          "workedMinutes",
-          "person"
-        ]
-      },
-      "AttendancePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttendanceResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "AttendanceMonthDay": {
-        "type": "object",
-        "properties": {
-          "day": {
-            "type": "string",
-            "format": "date"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "NOT_CHECKED_IN",
-              "CHECKED_IN",
-              "CHECKED_OUT",
-              "ON_LEAVE"
-            ]
-          },
-          "future": {
-            "type": "boolean"
-          },
-          "late": {
-            "type": "boolean"
-          },
-          "lateMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "checkInAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "checkOutAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "workedMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "onLeave": {
-            "type": "boolean"
-          },
-          "leaveHalf": {
-            "type": "boolean"
-          },
-          "holiday": {
-            "type": "string",
-            "nullable": true
-          },
-          "weeklyOff": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "day",
-          "status",
-          "future",
-          "late",
-          "lateMinutes",
-          "checkInAt",
-          "checkOutAt",
-          "workedMinutes",
-          "onLeave",
-          "leaveHalf",
-          "holiday",
-          "weeklyOff"
-        ]
-      },
-      "AttendanceMonthSummary": {
-        "type": "object",
-        "properties": {
-          "daysPresent": {
-            "type": "number"
-          },
-          "daysLate": {
-            "type": "number"
-          },
-          "daysOnLeave": {
-            "type": "number",
-            "example": 1.5
-          },
-          "openDays": {
-            "type": "number"
-          },
-          "workedMinutes": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "daysPresent",
-          "daysLate",
-          "daysOnLeave",
-          "openDays",
-          "workedMinutes"
-        ]
-      },
-      "AttendanceMonthResponse": {
-        "type": "object",
-        "properties": {
-          "month": {
-            "type": "string",
-            "example": "2026-10"
-          },
-          "person": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "days": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttendanceMonthDay"
-            }
-          },
-          "summary": {
-            "$ref": "#/components/schemas/AttendanceMonthSummary"
-          }
-        },
-        "required": [
-          "month",
-          "person",
-          "days",
-          "summary"
-        ]
-      },
-      "PresenceResponse": {
-        "type": "object",
-        "properties": {
-          "person": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "ONLINE",
-              "IDLE",
-              "ON_BREAK",
-              "OFFLINE"
-            ]
-          },
-          "lastActiveAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "breakStartedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          }
-        },
-        "required": [
-          "person",
-          "status",
-          "lastActiveAt",
-          "breakStartedAt"
-        ]
-      },
-      "PresencePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PresenceResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          },
-          "idleMinutes": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize",
-          "idleMinutes"
-        ]
-      },
-      "TeamAttendanceRow": {
-        "type": "object",
-        "properties": {
-          "person": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "shiftStart": {
-            "type": "string",
-            "nullable": true
-          },
-          "shiftEnd": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "NOT_CHECKED_IN",
-              "CHECKED_IN",
-              "CHECKED_OUT",
-              "ON_LEAVE"
-            ]
-          },
-          "leaveHalf": {
-            "type": "boolean"
-          },
-          "record": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AttendanceRecord"
-              }
-            ]
-          }
-        },
-        "required": [
-          "person",
-          "shiftStart",
-          "shiftEnd",
-          "status",
-          "leaveHalf",
-          "record"
-        ]
-      },
-      "TeamAttendancePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TeamAttendanceRow"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "LeaveTypeSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "paid": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "paid"
-        ]
-      },
-      "LeaveStatusChangeResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "fromStatus": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "APPROVED",
-              "REJECTED",
-              "CANCELLED"
-            ],
-            "nullable": true
-          },
-          "toStatus": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "APPROVED",
-              "REJECTED",
-              "CANCELLED"
-            ]
-          },
-          "changedBy": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "fromStatus",
-          "toStatus",
-          "changedBy",
-          "note",
-          "createdAt"
-        ]
-      },
-      "LeaveResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "person": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "startDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "endDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "leaveType": {
-            "$ref": "#/components/schemas/LeaveTypeSummary"
-          },
-          "days": {
-            "type": "number",
-            "example": 1.5
-          },
-          "startHalf": {
-            "type": "boolean"
-          },
-          "endHalf": {
-            "type": "boolean"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "APPROVED",
-              "REJECTED",
-              "CANCELLED"
-            ]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "history": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeaveStatusChangeResponse"
-            }
-          },
-          "canDecide": {
-            "type": "boolean"
-          },
-          "canCancel": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "person",
-          "startDate",
-          "endDate",
-          "leaveType",
-          "days",
-          "startHalf",
-          "endHalf",
-          "reason",
-          "status",
-          "createdAt",
-          "history",
-          "canDecide",
-          "canCancel"
-        ]
-      },
-      "LeavePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeaveResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "LeaveBalanceResponse": {
-        "type": "object",
-        "properties": {
-          "leaveType": {
-            "$ref": "#/components/schemas/LeaveTypeSummary"
-          },
-          "year": {
-            "type": "number"
-          },
-          "allowanceDays": {
-            "type": "number",
-            "nullable": true
-          },
-          "carriedDays": {
-            "type": "number",
-            "example": 2
-          },
-          "usedDays": {
-            "type": "number",
-            "example": 2.5
-          },
-          "remainingDays": {
-            "type": "number",
-            "nullable": true,
-            "example": 7.5
-          }
-        },
-        "required": [
-          "leaveType",
-          "year",
-          "allowanceDays",
-          "carriedDays",
-          "usedDays",
-          "remainingDays"
-        ]
-      },
-      "LeaveBalancePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LeaveBalanceResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "CreateLeaveDto": {
-        "type": "object",
-        "properties": {
-          "leaveTypeId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "A leave type in use (`GET /leaves/balances`)."
-          },
-          "startDate": {
-            "type": "string",
-            "format": "date",
-            "example": "2026-10-20"
-          },
-          "endDate": {
-            "type": "string",
-            "format": "date",
-            "example": "2026-10-21"
-          },
-          "startHalf": {
-            "type": "boolean",
-            "description": "The first day is only a half day. A single half day sets this one."
-          },
-          "endHalf": {
-            "type": "boolean",
-            "description": "The last day is only a half day. Only for leave of two or more days: 400 on a single day (use `startHalf`)."
-          },
-          "reason": {
-            "type": "string",
-            "example": "Family function in Jaipur"
-          }
-        },
-        "required": [
-          "leaveTypeId",
-          "startDate",
-          "endDate",
-          "reason"
-        ]
-      },
-      "LeaveNoteDto": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": "string",
-            "nullable": true
-          }
-        }
-      },
-      "RejectLeaveDto": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": "string",
-            "example": "Two people on the team are already off that week."
-          }
-        },
-        "required": [
-          "note"
         ]
       },
       "DashboardPeriods": {

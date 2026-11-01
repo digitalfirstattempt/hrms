@@ -8,6 +8,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  forgetCheckIns,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -93,6 +94,8 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
   it('shows online, idle after the threshold, on break, then offline after check-out (acceptance)', async () => {
     const { tl, recruiter } = await org();
     const mine = await sessionFor(recruiter);
+    // Signing in checked them in (T-818); clear it to see the person before the day starts.
+    await forgetCheckIns(prisma, recruiter);
     expect((await boardRow(tl, recruiter))?.status).toBe('OFFLINE');
 
     await post(mine, '/attendance/check-in').expect(200);
@@ -123,7 +126,6 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
   it('check-out ends a break that is still open', async () => {
     const { recruiter } = await org();
     const mine = await sessionFor(recruiter);
-    await post(mine, '/attendance/check-in').expect(200);
     await post(mine, '/attendance/break/start').expect(200);
     await post(mine, '/attendance/check-out').expect(200);
     const rows = await prisma.attendanceBreak.findMany({
@@ -138,6 +140,7 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
     it('are 409 before a check-in, twice in a row, and when none is open', async () => {
       const { recruiter } = await org();
       const mine = await sessionFor(recruiter);
+      await forgetCheckIns(prisma, recruiter);
       expect(
         (await post(mine, '/attendance/break/start').expect(409)).body.message,
       ).toBe('Check in before you start a break.');
@@ -170,11 +173,9 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
     it('a TL sees only their team, a Manager their chain, the Owner everyone (acceptance)', async () => {
       const { boss, manager, tl, recruiter, otherTl, otherRecruiter } =
         await org();
-      for (const person of [recruiter, otherRecruiter]) {
-        await post(await sessionFor(person), '/attendance/check-in').expect(
-          200,
-        );
-      }
+      // Signing in checks them in (T-818).
+      for (const person of [recruiter, otherRecruiter])
+        await sessionFor(person);
       expect(await boardRow(tl, recruiter)).toBeDefined();
       expect(await boardRow(tl, otherRecruiter)).toBeUndefined();
       expect(await boardRow(otherTl, otherRecruiter)).toBeDefined();
@@ -191,9 +192,8 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
 
     it('the directory shows presence to leads for their scope and null elsewhere', async () => {
       const { manager, tl, recruiter, otherRecruiter } = await org();
-      await post(await sessionFor(recruiter), '/attendance/check-in').expect(
-        200,
-      );
+      // Signing in checked them in; a request makes them active (sign-in alone is not, D-132).
+      await get(await sessionFor(recruiter), '/attendance/today').expect(200);
       expect(await directoryPresence(tl, recruiter)).toBe('ONLINE');
       expect(await directoryPresence(manager, recruiter)).toBe('ONLINE');
       // Outside the TL's team, and a recruiter asking about a colleague or themselves.

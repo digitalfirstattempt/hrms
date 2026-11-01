@@ -3,7 +3,7 @@ import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
 
-export type TodayAttendance = components["schemas"]["TodayAttendanceResponse"];
+export { useTodayAttendance, type TodayAttendance } from "@/lib/attendance";
 export type AttendanceDay = components["schemas"]["AttendanceResponse"];
 export type PresenceRow = components["schemas"]["PresenceResponse"];
 export type TeamAttendanceRow = components["schemas"]["TeamAttendanceRow"];
@@ -20,14 +20,6 @@ export type LeaveListParams = NonNullable<operations["LeavesController_list"]["p
 
 /** Every key of this module starts with the slug, so one invalidation refreshes check-ins, the board and leave. */
 const ATTENDANCE = "attendance";
-
-/** The caller's day (`GET /attendance/today`): shift, status and today's check-in. */
-export function useTodayAttendance() {
-  return useQuery({
-    queryKey: [ATTENDANCE, "today"],
-    queryFn: () => unwrap(api.GET("/attendance/today")),
-  });
-}
 
 /** Check in or out. Both answer the new `today`. */
 export function useCheck() {

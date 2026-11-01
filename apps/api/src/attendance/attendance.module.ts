@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
 import { LeavePolicyModule } from '../leave-policy/leave-policy.module.js';
 import { AttendanceController } from './attendance.controller.js';
@@ -8,8 +9,9 @@ import { LeavesService } from './leaves.service.js';
 
 /** Attendance and leave (T-402, D-033): both live under the `attendance` NavItem. */
 @Module({
-  imports: [LeavePolicyModule, PresenceModule],
+  imports: [AppSettingsModule, LeavePolicyModule, PresenceModule],
   controllers: [AttendanceController, LeavesController],
   providers: [AttendanceService, LeavesService],
+  exports: [AttendanceService],
 })
 export class AttendanceModule {}

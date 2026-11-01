@@ -26,7 +26,11 @@ export class AttendanceRecord {
   @ApiProperty({ type: Number, nullable: true })
   lateMinutes: number | null;
 
-  /** Whole minutes from check-in to check-out. Null until they check out. */
+  /** Whole minutes on breaks so far (an open one counts to now, or to check-out). */
+  @ApiProperty({ type: Number })
+  breakMinutes: number;
+
+  /** Whole minutes from check-in to check-out, breaks taken out (D-TBD). Null until they check out. */
   @ApiProperty({ type: Number, nullable: true })
   workedMinutes: number | null;
 }
@@ -77,6 +81,14 @@ export class TodayAttendanceResponse {
   /** When the open break started (T-798). Null unless the caller is on a break in this day. */
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   breakStartedAt: string | null;
+
+  /** The open break was started by the web app after idle time (T-818), not by the button. */
+  @ApiProperty()
+  breakAuto: boolean;
+
+  /** Minutes with no input before the web app starts an automatic break (`presence.idleMinutes`). */
+  @ApiProperty({ type: Number })
+  idleMinutes: number;
 }
 
 /** One person on the team board for a day (`GET /attendance/team`). */

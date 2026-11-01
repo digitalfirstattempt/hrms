@@ -2,7 +2,12 @@ import type { AttendanceStatus } from '@fa/shared';
 import { addDays, fromDbDate, monthEndOf } from '../common/date-only.js';
 import type { DayRules } from '../leave-policy/working-days.js';
 import { weekdayOf } from '../leave-policy/working-days.js';
-import { attendanceStatus, isLate, workedMinutes } from './attendance-day.js';
+import {
+  attendanceStatus,
+  isLate,
+  workedMinutes,
+  type DayBreak,
+} from './attendance-day.js';
 
 /** One calendar month: first and last day and every day between, `YYYY-MM-DD`. */
 export interface MonthRange {
@@ -25,6 +30,7 @@ export interface MonthRecord {
   checkInAt: Date;
   checkOutAt: Date | null;
   lateMinutes: number | null;
+  breaks?: DayBreak[];
 }
 
 export interface MonthLeave {
@@ -69,7 +75,7 @@ export interface MonthSummary {
  *   half-day leave (T-760, D-078) is never ON_LEAVE (the person is expected the other half): it marks
  *   `leaveHalf` and counts 0.5 in `daysOnLeave`, check-in or not;
  * - late = present with `isLate`; open = checked in, no check-out yet;
- * - hours = sum of `workedMinutes` over days with a check-out (no break deduction).
+ * - hours = sum of `workedMinutes` over days with a check-out (breaks taken out, D-TBD).
  * A day with nothing is NOT_CHECKED_IN, never counted as absent. Holidays and weekly offs (T-419,
  * D-078) only mark the day (`holiday`, `weeklyOff`); they change no status and no total.
  * `today` is the India business day: later days are `future`.
@@ -105,7 +111,7 @@ export function foldMonth(
       checkInAt: record?.checkInAt.toISOString() ?? null,
       checkOutAt: record?.checkOutAt?.toISOString() ?? null,
       workedMinutes: record
-        ? workedMinutes(record.checkInAt, record.checkOutAt)
+        ? workedMinutes(record.checkInAt, record.checkOutAt, record.breaks)
         : null,
       onLeave,
       leaveHalf,

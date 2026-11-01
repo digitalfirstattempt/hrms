@@ -123,6 +123,19 @@ export async function sessionFor(user: { id: string; email: string }) {
   return cookie;
 }
 
+/**
+ * Signing in writes the day's check-in (T-818, D-TBD), so `sessionFor` leaves a row behind. A test
+ * that wants people who have not checked in (or a day it sets up itself) clears it after signing in.
+ */
+export async function forgetCheckIns(
+  db: PrismaService,
+  ...users: { id: string }[]
+) {
+  await db.attendanceDay.deleteMany({
+    where: { userId: { in: users.map((u) => u.id) } },
+  });
+}
+
 /** Tables whose rows `changeBehindLock` can lock: a closed list, so the identifier is never input. */
 const LOCKABLE_TABLES = {
   clients: Prisma.raw('"clients"'),

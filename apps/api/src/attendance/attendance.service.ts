@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -23,12 +24,15 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   attendanceDay,
   attendanceStatus,
+  breakMinutes,
   canCheckInNow,
+  idleBreakStart,
   isHalfOn,
   lateMinutes,
   onFullLeave,
   workedMinutes,
 } from './attendance-day.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { foldMonth, monthRange } from './attendance-month.js';
 import type {
@@ -57,6 +61,10 @@ const RECORD_SELECT = {
   checkInAt: true,
   checkOutAt: true,
   lateMinutes: true,
+  breaks: {
+    select: { startedAt: true, endedAt: true },
+    orderBy: { startedAt: 'asc' },
+  },
 } satisfies Prisma.AttendanceDaySelect;
 
 type RecordRow = Prisma.AttendanceDayGetPayload<{
@@ -92,14 +100,15 @@ function rowWhere(
   };
 }
 
-function toRecord(row: RecordRow): AttendanceRecord {
+function toRecord(row: RecordRow, now: Date): AttendanceRecord {
   return {
     id: row.id,
     day: row.day.toISOString().slice(0, 10),
     checkInAt: row.checkInAt.toISOString(),
     checkOutAt: row.checkOutAt?.toISOString() ?? null,
     lateMinutes: row.lateMinutes,
-    workedMinutes: workedMinutes(row.checkInAt, row.checkOutAt),
+    workedMinutes: workedMinutes(row.checkInAt, row.checkOutAt, row.breaks),
+    breakMinutes: breakMinutes(row.breaks, row.checkOutAt ?? now),
   };
 }
 
@@ -137,14 +146,18 @@ const LEAVE_COVER_SELECT = {
 } satisfies Prisma.LeaveRequestSelect;
 
 /**
- * Attendance (T-402, D-033). A check-in is an explicit action (`POST /attendance/check-in`);
- * signing in never writes one. One row per person per business day.
+ * Attendance (T-402, D-033, amended by D-TBD). The first sign-in of a business day writes the
+ * check-in (`autoCheckIn`); `POST /attendance/check-in` is the fallback. One row per person per
+ * business day. Idle time becomes an automatic break (`startIdleBreak`).
  */
 @Injectable()
 export class AttendanceService {
+  private readonly logger = new Logger(AttendanceService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly policy: LeavePolicyService,
+    private readonly settings: AppSettingsService,
   ) {}
 
   /**
@@ -171,6 +184,7 @@ export class AttendanceService {
       shift,
       record ? fromDbDate(record.day) : day,
       record,
+      now,
     );
   }
 
@@ -180,6 +194,7 @@ export class AttendanceService {
     shift: Shift,
     day: string,
     record: RecordRow | null,
+    now: Date,
   ): Promise<TodayAttendanceResponse> {
     const leave = await this.prisma.leaveRequest.findFirst({
       where: { AND: [{ userId: caller.id }, approvedLeaveOn(toDbDate(day))] },
@@ -190,7 +205,7 @@ export class AttendanceService {
       record && !record.checkOutAt
         ? await this.prisma.attendanceBreak.findFirst({
             where: { attendanceDayId: record.id, endedAt: null },
-            select: { startedAt: true },
+            select: { startedAt: true, auto: true },
           })
         : null;
     return {
@@ -198,26 +213,63 @@ export class AttendanceService {
       ...shiftTimes(shift),
       status: attendanceStatus(record, onFullLeave(leave, date)),
       leaveHalf: leave !== null && isHalfOn(leave, date),
-      record: record ? toRecord(record) : null,
+      record: record ? toRecord(record, now) : null,
       breakStartedAt: onBreak?.startedAt.toISOString() ?? null,
+      breakAuto: onBreak?.auto ?? false,
+      idleMinutes: await this.settings.get('presence.idleMinutes'),
     };
   }
 
   /**
-   * Checks the caller in for today. 409 when they already did (a racing second click hits the
-   * unique (user, day) index and gets the same sentence). The late mark comes from their shift.
+   * Checks the caller in for today: the fallback button. 409 when they already did (a racing
+   * second click hits the unique (user, day) index and gets the same sentence).
    */
   async checkIn(
     caller: Caller,
     now = new Date(),
   ): Promise<TodayAttendanceResponse> {
     const shift = await this.shiftOf(caller);
+    if (!(await this.writeCheckIn(caller, shift, now))) {
+      throw new ConflictException(ALREADY_IN);
+    }
+    return this.today(caller, now);
+  }
+
+  /**
+   * Signing in marks the person present (T-818, D-TBD): writes today's check-in unless the day
+   * already has a row (open or closed, so a check-out is never undone) or approved leave takes the
+   * whole day (they use the button if they do come in). Never throws: a failure is logged and the
+   * sign-in goes on, the button stays.
+   */
+  async autoCheckIn(caller: Caller, now = new Date()): Promise<void> {
+    try {
+      const shift = await this.shiftOf(caller);
+      const day = toDbDate(attendanceDay(shift, now));
+      const leave = await this.prisma.leaveRequest.findFirst({
+        where: { AND: [{ userId: caller.id }, approvedLeaveOn(day)] },
+        select: LEAVE_COVER_SELECT,
+      });
+      if (onFullLeave(leave, day)) return;
+      await this.writeCheckIn(caller, shift, now);
+    } catch (error) {
+      this.logger.error(
+        `Automatic check-in failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
+  }
+
+  /** Writes the check-in for the business day of `now`; false when the day already has a row. */
+  private async writeCheckIn(
+    caller: Caller,
+    shift: Shift,
+    now: Date,
+  ): Promise<boolean> {
     const date = toDbDate(attendanceDay(shift, now));
     const existing = await this.prisma.attendanceDay.findFirst({
       where: { userId: caller.id, day: date },
       select: { id: true },
     });
-    if (existing) throw new ConflictException(ALREADY_IN);
+    if (existing) return false;
     try {
       await this.prisma.attendanceDay.create({
         data: {
@@ -228,10 +280,10 @@ export class AttendanceService {
         },
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(ALREADY_IN);
+      if (isUniqueViolation(error)) return false;
       throw error;
     }
-    return this.today(caller, now);
+    return true;
   }
 
   /**
@@ -280,6 +332,7 @@ export class AttendanceService {
       shift,
       closed ? fromDbDate(closed.day) : day,
       closed,
+      now,
     );
   }
 
@@ -298,6 +351,46 @@ export class AttendanceService {
     try {
       await this.prisma.attendanceBreak.create({
         data: { attendanceDayId: open.id, startedAt: now },
+        select: { id: true },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error))
+        throw new ConflictException(ALREADY_ON_BREAK);
+      throw error;
+    }
+    return this.today(caller, now);
+  }
+
+  /**
+   * Starts an automatic break after the browser saw no input since `idleSince` (T-818, D-TBD).
+   * The break starts at that time, held by `idleBreakStart`. Same 409s as `startBreak`; the web
+   * ends it with `endBreak` at the next input.
+   */
+  async startIdleBreak(
+    caller: Caller,
+    idleSince: Date,
+    now = new Date(),
+  ): Promise<TodayAttendanceResponse> {
+    const open = await this.openDayOf(caller, now);
+    if (!open) {
+      throw new ConflictException('Check in before you start a break.');
+    }
+    const lastBreak = await this.prisma.attendanceBreak.findFirst({
+      where: { attendanceDayId: open.id, endedAt: { not: null } },
+      orderBy: { endedAt: 'desc' },
+      select: { endedAt: true },
+    });
+    const floors = [
+      open.checkInAt,
+      ...(lastBreak?.endedAt ? [lastBreak.endedAt] : []),
+    ];
+    try {
+      await this.prisma.attendanceBreak.create({
+        data: {
+          attendanceDayId: open.id,
+          startedAt: idleBreakStart(idleSince, floors, now),
+          auto: true,
+        },
         select: { id: true },
       });
     } catch (error) {
@@ -335,7 +428,7 @@ export class AttendanceService {
         ...rowWhere(caller.id, attendanceDay(shift, now), false),
         checkOutAt: null,
       },
-      select: { id: true },
+      select: { id: true, checkInAt: true },
     });
   }
 
@@ -343,6 +436,7 @@ export class AttendanceService {
   async list(
     caller: Caller,
     query: ListAttendanceQuery,
+    now = new Date(),
   ): Promise<AttendancePage> {
     const filters: Prisma.AttendanceDayWhereInput[] = [attendanceScope(caller)];
     if (query.userId) filters.push({ userId: query.userId });
@@ -365,7 +459,7 @@ export class AttendanceService {
     ]);
     return {
       items: rows.map(({ user, ...row }): AttendanceResponse => ({
-        ...toRecord(row),
+        ...toRecord(row, now),
         person: user,
       })),
       total,
@@ -420,7 +514,7 @@ export class AttendanceService {
           ...shiftTimes(person),
           status: attendanceStatus(record, onFullLeave(leave, date)),
           leaveHalf: leave !== null && isHalfOn(leave, date),
-          record: record ? toRecord(record) : null,
+          record: record ? toRecord(record, now) : null,
         };
       }),
       total,
@@ -461,6 +555,7 @@ export class AttendanceService {
           checkInAt: true,
           checkOutAt: true,
           lateMinutes: true,
+          breaks: { select: { startedAt: true, endedAt: true } },
         },
         orderBy: { day: 'asc' },
       }),

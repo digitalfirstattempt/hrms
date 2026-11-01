@@ -161,7 +161,7 @@ describe('Named shifts and bulk allocation (e2e, T-422)', () => {
       expect(hhmm(row.shiftEndMinute!)).toBe(covering.shiftEnd);
     }
 
-    // Their check-ins follow the shift: inside it they check in, and sign in at all.
+    // Their check-ins follow the shift: inside it they sign in, and signing in checks them in.
     for (const person of [a, b, c]) {
       const login = await http()
         .post('/api/v1/auth/login')
@@ -171,11 +171,13 @@ describe('Named shifts and bulk allocation (e2e, T-422)', () => {
       const session = (login.headers['set-cookie'] as unknown as string[])
         .find((x) => x.startsWith('fa_session='))!
         .split(';')[0];
-      await http()
-        .post('/api/v1/attendance/check-in')
+      // Signing in checked them in (T-818), with the late mark from the shift just assigned.
+      const today = await http()
+        .get('/api/v1/attendance/today')
         .set('Cookie', session)
-        .set('X-Requested-With', 'fetch')
         .expect(200);
+      expect(today.body.status).toBe('CHECKED_IN');
+      expect(today.body.shiftStart).toBe(covering.shiftStart);
     }
 
     // One ASSIGNED row per person, with who gave it and their shift before and after.

@@ -1265,7 +1265,8 @@ describe('Employees (e2e)', () => {
     it('shows Checked in for someone who checked in today, then Checked out (acceptance)', async () => {
       const { manager, tlA, recA } = await branch();
       expect(await statusSeenBy(tlA, recA)).toBe('NOT_CHECKED_IN');
-      await post(await sessionFor(recA), '/attendance/check-in').expect(200);
+      // Signing in checks them in (T-818).
+      await sessionFor(recA);
       expect(await statusSeenBy(tlA, recA)).toBe('CHECKED_IN');
       expect(await statusSeenBy(manager, recA)).toBe('CHECKED_IN');
       expect(await statusSeenBy(recA, recA)).toBe('CHECKED_IN');
@@ -1327,13 +1328,16 @@ describe('Employees (e2e)', () => {
           status: 'APPROVED',
         },
       });
-      await post(await sessionFor(recA), '/attendance/check-in').expect(200);
+      // Signing in on a whole day of leave does not check in (T-818); the button does.
+      const cookie = await sessionFor(recA);
+      expect(await statusSeenBy(tlA, recA)).toBe('ON_LEAVE');
+      await post(cookie, '/attendance/check-in').expect(200);
       expect(await statusSeenBy(tlA, recA)).toBe('CHECKED_IN');
     });
 
     it("is null for people outside the caller's attendance scope", async () => {
       const { manager, tlA, tlB, recA, recB } = await branch();
-      await post(await sessionFor(recB), '/attendance/check-in').expect(200);
+      await sessionFor(recB); // signing in checks them in (T-818)
       // A recruiter reads only their own; a TL not the other team's; a Manager their whole chain.
       expect(await statusSeenBy(recA, recB)).toBeNull();
       expect(await statusSeenBy(tlA, recB)).toBeNull();

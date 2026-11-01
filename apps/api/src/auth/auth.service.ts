@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { AttendanceService } from '../attendance/attendance.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
@@ -56,6 +57,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly throttle: LoginThrottle,
+    private readonly attendance: AttendanceService,
   ) {}
 
   /**
@@ -63,6 +65,7 @@ export class AuthService {
    * A locked email or IP gets a 429 before the password is checked, even a correct one (T-108).
    * The right password outside the user's shift gets a 403 `OUTSIDE_SHIFT` with the shift times
    * (T-106, D-028). It is checked after the password, so the shift never shows for a wrong one.
+   * A successful sign-in writes the day's check-in once (T-818, D-TBD).
    */
   async login(
     email: string,
@@ -98,10 +101,13 @@ export class AuthService {
         throw new UnauthorizedException(BAD_LOGIN);
       }
       attempt.succeed();
+      const now = new Date();
       assertWithinShift(
         { role: user.role, shiftStartMinute, shiftEndMinute },
-        new Date(),
+        now,
       );
+      // Signing in marks the person present for their business day (T-818, D-TBD).
+      await this.attendance.autoCheckIn(user, now);
       const payload = claimsFor(user.id, passwordChangedAt);
       return { user, token: await this.jwt.signAsync(payload) };
     } finally {
