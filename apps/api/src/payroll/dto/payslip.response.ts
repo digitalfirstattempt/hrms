@@ -102,7 +102,7 @@ export class PayslipDeductionResponse {
   @ApiProperty()
   amountPaise: number;
 
-  /** True for the one line that is the person's TDS (T-751, D-TBD): it has no rate, `value` is its amount. */
+  /** True for the one line that is the person's TDS (T-751, D-134): it has no rate, `value` is its amount. */
   @ApiProperty()
   tds: boolean;
 }
@@ -204,7 +204,7 @@ export class PayslipResponse {
   @ApiProperty()
   deductionsPaise: number;
 
-  /** The TDS part of `deductionsPaise` (T-751, D-TBD), integer paise; 0 when none. */
+  /** The TDS part of `deductionsPaise` (T-751, D-134), integer paise; 0 when none. */
   @ApiProperty()
   tdsPaise: number;
 

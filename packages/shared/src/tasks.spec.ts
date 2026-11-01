@@ -3,10 +3,7 @@ import { MUTABLE_NOTIFICATION_KINDS, NOTIFICATION_KINDS, NOTIFICATION_KIND_LABEL
 
 describe("notification kinds a person may mute (D-124)", () => {
   it("keeps approvals and decisions on", () => {
-    expect(NOTIFICATION_KINDS.filter(isRequiredNotificationKind)).toEqual(["LEAVE_ASKED", "LEAVE_DECIDED", "REWARD_GIVEN", "INCENTIVE_APPROVED", "EXPENSE_ASKED", "EXPENSE_DECIDED", "POLICY_PUBLISHED"]);
-|||||||
-    expect(NOTIFICATION_KINDS.filter(isRequiredNotificationKind)).toEqual(["LEAVE_ASKED", "LEAVE_DECIDED", "REWARD_GIVEN", "INCENTIVE_APPROVED"]);
-    expect(NOTIFICATION_KINDS.filter(isRequiredNotificationKind)).toEqual(["LEAVE_ASKED", "LEAVE_DECIDED", "REWARD_GIVEN", "INCENTIVE_APPROVED", "STAGE_CHANGE_ASKED", "STAGE_CHANGE_DECIDED"]);
+    expect(NOTIFICATION_KINDS.filter(isRequiredNotificationKind)).toEqual(["LEAVE_ASKED", "LEAVE_DECIDED", "REWARD_GIVEN", "INCENTIVE_APPROVED", "EXPENSE_ASKED", "EXPENSE_DECIDED", "POLICY_PUBLISHED", "STAGE_CHANGE_ASKED", "STAGE_CHANGE_DECIDED"]);
   });
 
   it("splits every kind into required or mutable, never both", () => {

@@ -32,7 +32,7 @@ export class TaxSlabDto {
 }
 
 /**
- * `PUT /tax/config/:regime` (T-751, D-TBD): the whole rule set of one regime, replacing what is there. Rules across
+ * `PUT /tax/config/:regime` (T-751, D-134): the whole rule set of one regime, replacing what is there. Rules across
  * fields (first slab at 0, ascending, the rebate's two amounts together) are checked by `taxRulesError`.
  */
 export class UpdateTaxRegimeDto {

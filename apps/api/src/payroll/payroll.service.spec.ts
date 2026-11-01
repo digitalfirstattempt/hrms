@@ -1398,7 +1398,7 @@ describe('PayrollService', () => {
     });
   });
 
-  describe('TDS on salary (T-751, D-TBD)', () => {
+  describe('TDS on salary (T-751, D-134)', () => {
     /** Made-up rules for the tests: nothing here is a real rate (the same as `tds.spec.ts`). */
     const RULES = {
       regime: 'NEW',

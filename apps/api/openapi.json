@@ -6585,10 +6585,7 @@
                 "EXPENSE_ASKED",
                 "EXPENSE_DECIDED",
                 "POLICY_PUBLISHED",
-                "ANNOUNCEMENT_POSTED"
-|||||||
-                "INCENTIVE_APPROVED"
-                "INCENTIVE_APPROVED",
+                "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED"
               ]
@@ -20230,10 +20227,7 @@
               "EXPENSE_ASKED",
               "EXPENSE_DECIDED",
               "POLICY_PUBLISHED",
-              "ANNOUNCEMENT_POSTED"
-|||||||
-              "INCENTIVE_APPROVED"
-              "INCENTIVE_APPROVED",
+              "ANNOUNCEMENT_POSTED",
               "STAGE_CHANGE_ASKED",
               "STAGE_CHANGE_DECIDED"
             ]
@@ -20337,10 +20331,7 @@
                 "EXPENSE_ASKED",
                 "EXPENSE_DECIDED",
                 "POLICY_PUBLISHED",
-                "ANNOUNCEMENT_POSTED"
-|||||||
-                "INCENTIVE_APPROVED"
-                "INCENTIVE_APPROVED",
+                "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED"
               ]
@@ -20374,10 +20365,7 @@
                 "EXPENSE_ASKED",
                 "EXPENSE_DECIDED",
                 "POLICY_PUBLISHED",
-                "ANNOUNCEMENT_POSTED"
-|||||||
-                "INCENTIVE_APPROVED"
-                "INCENTIVE_APPROVED",
+                "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED"
               ]

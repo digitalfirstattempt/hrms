@@ -32,7 +32,7 @@ function maturityNote(days: number): string {
 }
 
 /**
- * Billing due (T-802, D-TBD): the placements still to bill, each with the day it matures (joining
+ * Billing due (T-802, D-137): the placements still to bill, each with the day it matures (joining
  * date + the client's billing days at the time it was scheduled). Same roles and scope as Invoices
  * (the API enforces them). Search, status and page live in the URL.
  */

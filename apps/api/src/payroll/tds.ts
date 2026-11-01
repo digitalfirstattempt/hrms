@@ -11,7 +11,7 @@ export interface TaxSlabRule {
   rateBasisPoints: number;
 }
 
-/** The Owner's tax rules for one regime (T-751, D-TBD). Nothing is built in. */
+/** The Owner's tax rules for one regime (T-751, D-134). Nothing is built in. */
 export interface TaxRule {
   standardDeductionPaise: number;
   /** The rebate applies while the taxable income is at most this; 0 means no rebate. */
@@ -84,7 +84,7 @@ export interface TdsResult {
 }
 
 /**
- * The month's TDS (T-751, D-TBD): the tax on the year's projected income, less the TDS already taken this year, spread
+ * The month's TDS (T-751, D-134): the tax on the year's projected income, less the TDS already taken this year, spread
  * evenly over the months left including this one. Projected income = pay so far + this month's pay + the other months
  * left at the regular pay. A person who joined mid-year has nothing before their first payslip, so the projection
  * starts at their joining month by itself. Each month starts again from what was actually paid, so a raise, an

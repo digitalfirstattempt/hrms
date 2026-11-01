@@ -558,7 +558,7 @@ export class InvoicesService {
   }
 
   /**
-   * Placements still to bill, with when each matures (T-802, D-TBD): joined candidates of clients
+   * Placements still to bill, with when each matures (T-802, D-137): joined candidates of clients
    * billed per joining on no live invoice, soonest maturity first. `DUE` ones are the billable
    * list's per-joining rows. `billingDuePage` finds the page in SQL under `invoiceClientSql`, the
    * rows are read with Prisma under `billableJoiningScope`, in one repeatable-read snapshot.

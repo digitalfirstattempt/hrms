@@ -28,7 +28,7 @@ function randomPhone(): string {
   return `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
 
-// T-802 (F-020, D-TBD): billing days snapshotted on the joining, maturity date, the due list.
+// T-802 (F-020, D-137): billing days snapshotted on the joining, maturity date, the due list.
 describe('Billing due (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

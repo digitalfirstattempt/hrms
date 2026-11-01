@@ -17,7 +17,7 @@ export type BillingDuePageQuery = Pick<
 export type BillingDueCounts = Record<MaturityStatus, number>;
 
 /**
- * Every placement still to bill (T-802, D-TBD): a joining of a live-stage Joined candidate whose
+ * Every placement still to bill (T-802, D-137): a joining of a live-stage Joined candidate whose
  * client is billed per joining and which is on no live invoice line, with its maturity day (joining
  * date + the joining's `billingDays`) and its status against today. The DUE rows are exactly the
  * per-joining rows of the billable list (`billableItems`): change the two together. The client scope

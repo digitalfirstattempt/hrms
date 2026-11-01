@@ -79,7 +79,7 @@ function toRegimeResponse(row: ConfigRow): TaxRegimeResponse {
 }
 
 /**
- * The Owner's tax rules and each person's regime (T-751, D-TBD). Owner only (the controller's roles). Every edit that
+ * The Owner's tax rules and each person's regime (T-751, D-134). Owner only (the controller's roles). Every edit that
  * changes something writes a `tax_changes` row in the same transaction. The payroll run reads the rules; a payslip copies
  * its TDS amount, so none of this touches an issued payslip.
  */

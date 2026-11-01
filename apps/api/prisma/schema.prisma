@@ -152,7 +152,7 @@ model User {
   designation            String?
   employeeType           EmployeeType       @default(FULL_TIME)
   paymentFrequency       PaymentFrequency   @default(MONTHLY)
-  /// How this person's salary is taxed (T-751, D-TBD). The Owner changes it; new is the default.
+  /// How this person's salary is taxed (T-751, D-134). The Owner changes it; new is the default.
   taxRegime              TaxRegime          @default(NEW)
   /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
   /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
@@ -1024,7 +1024,7 @@ model Joining {
   /// The offered annual CTC in integer paise (T-702, D-100); null until known. A vendor paid a
   /// percent of CTC needs it before the candidate can reach Joined. CHECK > 0 in the migration.
   annualCtcPaise Int?
-  /// The client's billing days when the joining was scheduled (T-802, D-TBD): a later edit of the
+  /// The client's billing days when the joining was scheduled (T-802, D-137): a later edit of the
   /// client never moves a placement already made. Maturity date = joiningDate + billingDays, derived
   /// on every read, so a moved joining date moves it. CHECK >= 0 in the migration.
   billingDays    Int      @default(0)
@@ -1526,7 +1526,7 @@ model Payslip {
   employerContributionsPaise Int       @default(0)
   /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise - unpaidLeavePaise` (CHECK).
   deductionsPaise            Int       @default(0)
-  /// The TDS part of `deductionsPaise` (T-751, D-TBD), integer paise, 0 when none. Counted in the person's year-to-date tax.
+  /// The TDS part of `deductionsPaise` (T-751, D-134), integer paise, 0 when none. Counted in the person's year-to-date tax.
   tdsPaise                   Int       @default(0)
   /// Who ran the payroll that wrote it (Owner or Accounts).
   generatedById              String
@@ -1680,7 +1680,7 @@ model DeductionOverrideChange {
 model PayslipDeduction {
   id          String        @id @default(uuid())
   payslipId   String
-  /// Null on the one TDS line (T-751, D-TBD): it comes from the tax slabs, not from a component.
+  /// Null on the one TDS line (T-751, D-134): it comes from the tax slabs, not from a component.
   componentId String?
   name        String
   kind        DeductionKind
@@ -3028,7 +3028,7 @@ model DailyCountChange {
   @@map("daily_count_changes")
 }
 
-/// How a person's salary is taxed (T-751, D-TBD). Matches `TAX_REGIMES` in @fa/shared.
+/// How a person's salary is taxed (T-751, D-134). Matches `TAX_REGIMES` in @fa/shared.
 enum TaxRegime {
   NEW
   OLD
@@ -3040,7 +3040,7 @@ enum TaxChangeKind {
   PERSON_REGIME
 }
 
-/// The Owner's tax rules for one regime (T-751, D-TBD): standard deduction, the 87A rebate and the cess. At most one
+/// The Owner's tax rules for one regime (T-751, D-134): standard deduction, the 87A rebate and the cess. At most one
 /// row per regime and none ships, so with no row nobody on that regime has TDS. The slabs hang off it.
 model TaxRegimeConfig {
   id                     String    @id @default(uuid())
@@ -3061,7 +3061,7 @@ model TaxRegimeConfig {
   @@map("tax_regime_configs")
 }
 
-/// One slab of a regime (T-751, D-TBD): income above `fromPaise` (and up to the next slab's) is taxed at `rateBasisPoints`.
+/// One slab of a regime (T-751, D-134): income above `fromPaise` (and up to the next slab's) is taxed at `rateBasisPoints`.
 /// The first slab starts at 0; the last has no upper limit. Replaced as a whole with its config; the audit row keeps the old set.
 model TaxSlab {
   id              String   @id @default(uuid())
@@ -3077,7 +3077,7 @@ model TaxSlab {
   @@map("tax_slabs")
 }
 
-/// Audit of the tax rules and each person's regime (T-751, D-TBD): one row per edit that changed something, written in the
+/// Audit of the tax rules and each person's regime (T-751, D-134): one row per edit that changed something, written in the
 /// same transaction. CONFIG rows carry `regime` and the whole config as JSON; PERSON_REGIME rows carry `userId` and { regime }.
 /// `fromValue` is null for a regime's first config. Never updated or deleted.
 model TaxChange {

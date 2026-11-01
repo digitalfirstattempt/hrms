@@ -18,7 +18,7 @@ type Props = { open: boolean; regime: TaxRegime; rules: TaxRegimeRules | null; o
 
 type SlabText = { from: string; rate: string };
 
-/** Enter or change one regime's slabs, standard deduction, rebate and cess (T-751, D-TBD). */
+/** Enter or change one regime's slabs, standard deduction, rebate and cess (T-751, D-134). */
 export function TaxRulesDialog({ open, regime, rules, onOpenChange }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

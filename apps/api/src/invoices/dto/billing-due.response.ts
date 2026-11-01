@@ -7,7 +7,7 @@ import {
 } from './billable-joining.response.js';
 
 /**
- * A joined candidate still to be billed (T-802, D-TBD): when the placement matures (joining date +
+ * A joined candidate still to be billed (T-802, D-137): when the placement matures (joining date +
  * the billing days it was scheduled under) and whether that day has come. Per-joining clients only;
  * a per-selection client is billed from the selection day and appears on the billable list.
  */

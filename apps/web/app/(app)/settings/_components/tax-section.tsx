@@ -22,7 +22,7 @@ import { TaxRulesDialog } from "./tax-rules-dialog";
 import { useSetPersonRegime, useTaxChanges, useTaxConfig, useTaxPeople, type TaxChange, type TaxRegimeRules } from "./tax-queries";
 
 /**
- * Owner-only "TDS on salary" (T-751, D-TBD): the slabs, standard deduction, rebate and cess of each regime, and the regime
+ * Owner-only "TDS on salary" (T-751, D-134): the slabs, standard deduction, rebate and cess of each regime, and the regime
  * each person's salary is taxed under. The next payroll run reads them; issued payslips keep their TDS. The web never works
  * tax out: the payslip shows the API's TDS line.
  */

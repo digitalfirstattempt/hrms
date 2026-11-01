@@ -67,7 +67,7 @@ export interface DeductionResult<C> {
  * took from this person in the financial year, for the yearly ceiling; none given means nothing yet.
  * `earningsPaise` (D-083) is added to the payslip's gross only for the negative-net test; every percentage stays of gross.
  * A component that comes to 0 writes no line.
- * `tdsPaise` (T-751, D-TBD) is the person's TDS: it comes from the tax slabs, not a component, so it has no line here, but it
+ * `tdsPaise` (T-751, D-134) is the person's TDS: it comes from the tax slabs, not a component, so it has no line here, but it
  * is part of `totalPaise` and of the negative-net test.
  * A weekly payslip (D-101) passes the monthly-equivalent gross (weekly salary x the Mondays of the month) and
  * its `share`: each month's amount is split across the weeks before the yearly ceiling, and the payslip's

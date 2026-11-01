@@ -81,7 +81,7 @@ export const EMPLOYER_CONTRIBUTION_COMPONENTS_MAX = 12;
 
 export const EMPLOYER_CONTRIBUTION_NAME_MAX = PAY_COMPONENT_NAME_MAX;
 
-/** Who reads and changes the tax slabs and each person's regime (T-751, D-TBD): the Owner only. */
+/** Who reads and changes the tax slabs and each person's regime (T-751, D-134): the Owner only. */
 export const TAX_ROLES = ["BOSS"] as const satisfies readonly Role[];
 
 /** The two ways a person's salary is taxed. Mirrors the Prisma enum; new is the default. */

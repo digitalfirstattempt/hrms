@@ -35,7 +35,7 @@ import { TaxService } from './tax.service.js';
 
 /**
  * TDS on salary: the Owner's slabs, standard deduction, rebate and cess per regime, and each person's regime
- * (T-751, D-TBD). Owner only, read and write. The next payroll run reads them; issued payslips keep their TDS.
+ * (T-751, D-134). Owner only, read and write. The next payroll run reads them; issued payslips keep their TDS.
  */
 @Controller('tax')
 @Roles(...TAX_ROLES)

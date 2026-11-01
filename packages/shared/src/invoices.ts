@@ -25,7 +25,7 @@ export const INVOICE_STANDING_LABEL: Record<InvoiceStanding, string> = {
 };
 
 /**
- * Where a placement stands on the billing due list (T-802, D-TBD): `UPCOMING` until its maturity date
+ * Where a placement stands on the billing due list (T-802, D-137): `UPCOMING` until its maturity date
  * (joining date + billing days), `DUE` from that day while it is on no live invoice. Worked out by the
  * API, not stored.
  */

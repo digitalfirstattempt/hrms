@@ -10,7 +10,7 @@ export type TaxRules = {
 };
 
 /**
- * The sentence for rules that can't work, or null (T-751, D-TBD): the first slab starts at 0, slabs rise one by
+ * The sentence for rules that can't work, or null (T-751, D-134): the first slab starts at 0, slabs rise one by
  * one with no repeated start, and the rebate has both its income limit and its largest amount, or neither.
  */
 export function taxRulesError(rules: TaxRules): string | null {

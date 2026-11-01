@@ -95,7 +95,7 @@ interface RunPeriod {
  */
 export const PAYROLL_RUN_MAX = 2000;
 
-/** A payslip's TDS line prints after every component line and the incentives line (T-751, D-TBD). */
+/** A payslip's TDS line prints after every component line and the incentives line (T-751, D-134). */
 export const TDS_LINE_SORT_ORDER = 200_000;
 
 /** How many names a run's answer lists for people whose deductions pass their pay; the count is always whole. */
@@ -221,7 +221,7 @@ function toResponse(
       ...line,
       incentive: componentId === null,
     })),
-    // The one deduction line with no component is the person's TDS (T-751, D-TBD).
+    // The one deduction line with no component is the person's TDS (T-751, D-134).
     deductions: fields.deductions.map(({ componentId, ...line }) => ({
       ...line,
       tds: componentId === null,
@@ -693,7 +693,7 @@ export class PayrollService {
       list.push(override);
       overridesByPerson.set(override.userId, list);
     }
-    // TDS on salary (T-751, D-TBD): monthly payslips only, for people whose regime has rules entered.
+    // TDS on salary (T-751, D-134): monthly payslips only, for people whose regime has rules entered.
     const taxRules = weekStart
       ? new Map<TaxRegime, TaxRule>()
       : await this.taxRules();
@@ -1008,7 +1008,7 @@ export class PayrollService {
     };
   }
 
-  /** The Owner's tax rules by regime; a regime with none entered is absent, so its people have no TDS (T-751, D-TBD). */
+  /** The Owner's tax rules by regime; a regime with none entered is absent, so its people have no TDS (T-751, D-134). */
   private async taxRules(): Promise<Map<TaxRegime, TaxRule>> {
     const rows = await this.prisma.taxRegimeConfig.findMany({
       select: {
@@ -1030,7 +1030,7 @@ export class PayrollService {
 
   /**
    * Per person, what they were paid (gross + earnings - unpaid leave) and what TDS was taken in the financial year's
-   * months before `month`, from payslips in force, weekly ones too (T-751, D-TBD). Later months are left out: this
+   * months before `month`, from payslips in force, weekly ones too (T-751, D-134). Later months are left out: this
    * month's projection already covers them. One grouped query, only when some regime has rules.
    */
   private async taxToDate(
@@ -1073,7 +1073,7 @@ export class PayrollService {
   /**
    * TDS is worked out from the person's earlier payslips before the write, so a run for an earlier month landing in
    * between would leave it stale. Under an advisory lock the write reads them again and refuses with 409 when they
-   * moved; running again is safe (T-751, D-TBD, as the yearly ceilings of D-079).
+   * moved; running again is safe (T-751, D-134, as the yearly ceilings of D-079).
    */
   private async assertTaxToDateUnchanged(
     tx: Prisma.TransactionClient,
