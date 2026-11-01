@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { RECRUITER_COMPARE_LABEL, REPORT_LABEL, ROLE_LABEL, ROLES, canOpenReport, reportsForRole } from "@fa/shared";
+import { BUILDER_TAB_LABEL, RECRUITER_COMPARE_LABEL, REPORT_LABEL, ROLE_LABEL, ROLES, canOpenReport, canUseReportBuilder, reportsForRole } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { signInAs } from "./users";
 
@@ -23,12 +23,20 @@ for (const role of ROLES) {
     } else {
       await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
       const labels = kinds.map((kind) => REPORT_LABEL[kind]);
-      await expect(page.getByRole("tab")).toHaveText(canOpenReport(role, "RECRUITER") ? [...labels, RECRUITER_COMPARE_LABEL] : labels);
+      const tabs = [...labels, ...(canOpenReport(role, "RECRUITER") ? [RECRUITER_COMPARE_LABEL] : []), ...(canUseReportBuilder(role) ? [BUILDER_TAB_LABEL] : [])];
+      await expect(page.getByRole("tab")).toHaveText(tabs);
       await expect(page.getByRole("tab", { selected: true })).toHaveText(REPORT_LABEL[kinds[0]]);
 
-      // The table (or its empty state) has loaded before the export is asked for.
+      // The table (or its empty state) has loaded before the export is asked for. The range is this month, so on the
+      // first days of a month, or in a fresh database, a report can be empty: then there is nothing to export.
       const total = page.getByRole("row").filter({ hasText: /^Total/ });
-      await expect(total).toBeVisible();
+      const empty = page.getByRole("heading", { name: "Nothing to report yet" });
+      await expect(total.or(empty)).toBeVisible();
+      if (await empty.isVisible()) {
+        await expect(page.getByRole("button", { name: "Export CSV" })).toBeDisabled();
+        expect(errors).toEqual([]);
+        return;
+      }
       const columns = (await page.getByRole("columnheader").allTextContents()).map((label) => label.trim().toLowerCase());
 
       const download = page.waitForEvent("download");

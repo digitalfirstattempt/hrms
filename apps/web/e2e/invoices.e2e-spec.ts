@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { GST_RATE_PERCENT, INVOICE_STANDING_LABEL, PAYMENT_METHOD_LABEL } from "@fa/shared";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { signInAs } from "./users";
 
@@ -10,11 +10,36 @@ const COMPANY_STATE = "Maharashtra";
 /** The client's GSTIN: state code 27 like ours, so the tax splits into CGST + SGST. */
 const CLIENT_GSTIN = "27BBBBB1111B1Z5";
 
+/**
+ * The statutory values an invoice prints and a raise needs (T-518, D-098), fake and the same every run like the GSTIN, so specs
+ * running in parallel never fight over the one company row. The Owner writes them through the API; the GSTIN and state are set
+ * in the browser by the first test.
+ */
+const COMPANY_STATUTORY = {
+  legalName: "Deepa Staffing Private Limited",
+  address: "12 Test Road, Pune, Maharashtra 411001",
+  bankHolder: "Deepa Staffing Private Limited",
+  bankName: "Test Bank",
+  bankBranch: "Pune Main",
+  bankAccountNumber: "000123456789",
+  bankIfsc: "TEST0000001",
+  sacCode: "998512",
+};
+
 /** Phone in its stored form, random so runs never collide on the unique phone. */
 const randomPhone = () => `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}`;
 
 /** Paise as the screen shows them (Indian grouping, no decimals for whole rupees): 4248000 -> "₹42,480". */
 const rupees = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", trailingZeroDisplay: "stripIfInteger" }).format(paise / 100);
+
+/** Signed in as the Owner, gives the company row its GSTIN, state and statutory values, so a raise is not refused for a missing one. */
+async function setCompanyDetails(page: Page) {
+  const response = await page.request.put(`${API_URL}/company-settings`, {
+    data: { gstin: COMPANY_GSTIN, state: COMPANY_STATE, ...COMPANY_STATUTORY },
+    headers: WRITE_HEADERS,
+  });
+  expect(response.ok(), `company settings: ${await response.text()}`).toBe(true);
+}
 
 /** The agreed fee, the 18% GST on it (CGST = SGST) and the total, all in integer paise. */
 const FEE = 3_600_000;
@@ -40,7 +65,7 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
     return (await response.json()) as { id: string };
   };
   const me = await send("get", "/auth/me");
-  const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, feePaise: FEE, billingDays: 0, feeModel: "PER_JOINING" });
+  const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, address: "7 Client Lane, Pune, Maharashtra 411002", feePaise: FEE, billingDays: 0, feeModel: "PER_JOINING" });
   const requirement = await send("post", "/requirements", { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await send("post", "/candidates", { name: candidateName, phone: randomPhone() });
   const submission = await send("post", "/submissions", { candidateId: candidate.id, requirementId: requirement.id });
@@ -51,6 +76,7 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
 
   // The Owner sets First Attempt's GSTIN and state.
   await signInAs(page, "BOSS");
+  await setCompanyDetails(page);
   await page.goto("/invoices");
   await page.getByRole("button", { name: "Company GST" }).click();
   const settings = page.getByRole("dialog", { name: "Company GST details" });
@@ -177,13 +203,14 @@ test("a selected candidate of a client billed per selection is invoiced once, be
     return (await response.json()) as { id: string };
   };
   const me = await send("get", "/auth/me");
-  const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, feePaise: FEE, billingDays: 0, feeModel: "PER_SELECTION" });
+  const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, address: "7 Client Lane, Pune, Maharashtra 411002", feePaise: FEE, billingDays: 0, feeModel: "PER_SELECTION" });
   const requirement = await send("post", "/requirements", { clientId: client.id, title: `Store manager ${run}`, openings: 1 });
   const candidate = await send("post", "/candidates", { name: candidateName, phone: randomPhone() });
   const submission = await send("post", "/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await send("post", `/submissions/${submission.id}/move`, { stage: "SELECTED" });
 
   await signInAs(page, "BOSS");
+  await setCompanyDetails(page);
   await page.goto("/invoices");
   await page.getByRole("button", { name: "Raise invoice" }).click();
   const raise = page.getByRole("dialog", { name: "Raise invoice" });
