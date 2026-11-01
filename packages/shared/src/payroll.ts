@@ -80,3 +80,29 @@ export const EMPLOYER_CONTRIBUTION_COMPONENT_ACTION_LABEL = PAY_COMPONENT_ACTION
 export const EMPLOYER_CONTRIBUTION_COMPONENTS_MAX = 12;
 
 export const EMPLOYER_CONTRIBUTION_NAME_MAX = PAY_COMPONENT_NAME_MAX;
+
+/** Who reads and changes the tax slabs and each person's regime (T-751, D-TBD): the Owner only. */
+export const TAX_ROLES = ["BOSS"] as const satisfies readonly Role[];
+
+/** The two ways a person's salary is taxed. Mirrors the Prisma enum; new is the default. */
+export const TAX_REGIMES = ["NEW", "OLD"] as const;
+export type TaxRegime = (typeof TAX_REGIMES)[number];
+export const DEFAULT_TAX_REGIME: TaxRegime = "NEW";
+
+export const TAX_REGIME_LABEL: Record<TaxRegime, string> = {
+  NEW: "New regime",
+  OLD: "Old regime",
+};
+
+/** What a tax change-log row records. Mirrors the Prisma enum. */
+export const TAX_CHANGE_KINDS = ["CONFIG", "PERSON_REGIME"] as const;
+export type TaxChangeKind = (typeof TAX_CHANGE_KINDS)[number];
+
+/** Most slabs one regime may hold: they fit one settings card. */
+export const TAX_SLABS_MAX = 10;
+
+/** Largest slab limit, deduction or rebate in paise: the `Int` column (about 2.1 crore rupees). */
+export const TAX_AMOUNT_MAX_PAISE = 2_000_000_000;
+
+/** The financial year runs April to March; a payslip's TDS is spread over the months left in it. */
+export const FINANCIAL_YEAR_MONTHS = 12;

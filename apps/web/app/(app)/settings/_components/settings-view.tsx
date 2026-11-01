@@ -16,6 +16,7 @@ import { NotificationPreferencesSection } from "./notification-preferences-secti
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
 import { ShiftsSection } from "./shifts-section";
+import { TaxSection } from "./tax-section";
 
 type Section = { id: string; label: string; node: ReactNode };
 
@@ -34,6 +35,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "earnings", label: "Payroll earnings", node: <EarningsSection /> },
   { id: "deductions", label: "Payroll deductions", node: <DeductionsSection /> },
   { id: "exceptions", label: "Deduction exceptions", node: <DeductionOverridesSection /> },
+  { id: "tax", label: "TDS on salary", node: <TaxSection /> },
   { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
   { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },

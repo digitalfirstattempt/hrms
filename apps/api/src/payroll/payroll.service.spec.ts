@@ -14,6 +14,7 @@ import {
   monthBounds,
   PAYROLL_RUN_MAX,
   PayrollService,
+  TDS_LINE_SORT_ORDER,
 } from './payroll.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -49,6 +50,7 @@ describe('PayrollService', () => {
     unpaidLeaveHalfDays: 0,
     unpaidLeavePaise: 0,
     deductionsPaise: 0,
+    tdsPaise: 0,
     deductions: [],
     employerContributionsPaise: 0,
     employerContributions: [],
@@ -78,6 +80,7 @@ describe('PayrollService', () => {
     unpaidLeaveDays: 0,
     unpaidLeavePaise: 0,
     deductionsPaise: 0,
+    tdsPaise: 0,
     netPaise: 3_500_000,
     deductions: [],
     employerContributionsPaise: 0,
@@ -114,6 +117,7 @@ describe('PayrollService', () => {
       | 'count'
       | 'aggregate'
       | 'findFirst'
+      | 'groupBy'
       | 'createManyAndReturn'
       | 'updateMany',
       ReturnType<typeof vi.fn>
@@ -124,6 +128,7 @@ describe('PayrollService', () => {
     >;
     user: { findMany: ReturnType<typeof vi.fn> };
     deductionComponent: { findMany: ReturnType<typeof vi.fn> };
+    taxRegimeConfig: { findMany: ReturnType<typeof vi.fn> };
     deductionOverride: { findMany: ReturnType<typeof vi.fn> };
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
     leaveRequest: { findMany: ReturnType<typeof vi.fn> };
@@ -153,6 +158,7 @@ describe('PayrollService', () => {
           .fn()
           .mockResolvedValue({ _sum: { grossPaise: 3_500_000 } }),
         findFirst: vi.fn().mockResolvedValue(row),
+        groupBy: vi.fn().mockResolvedValue([]),
         createManyAndReturn: vi.fn().mockResolvedValue([]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
@@ -164,6 +170,7 @@ describe('PayrollService', () => {
       },
       user: { findMany: vi.fn().mockResolvedValue([]) },
       deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
+      taxRegimeConfig: { findMany: vi.fn().mockResolvedValue([]) },
       deductionOverride: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
       incentive: {
@@ -1348,6 +1355,259 @@ describe('PayrollService', () => {
       );
       warn.mockRestore();
       expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('TDS on salary (T-751, D-TBD)', () => {
+    /** Made-up rules for the tests: nothing here is a real rate (the same as `tds.spec.ts`). */
+    const RULES = {
+      regime: 'NEW',
+      standardDeductionPaise: 5_000_000,
+      rebateLimitPaise: 50_000_000,
+      rebateMaxPaise: 1_250_000,
+      cessBasisPoints: 400,
+      slabs: [
+        { fromPaise: 0, rateBasisPoints: 0 },
+        { fromPaise: 30_000_000, rateBasisPoints: 500 },
+        { fromPaise: 60_000_000, rateBasisPoints: 1000 },
+        { fromPaise: 90_000_000, rateBasisPoints: 2000 },
+      ],
+    };
+    const SALARY = 10_000_000;
+    const person = (id: string, taxRegime = 'NEW', salaryPaise = SALARY) => ({
+      id,
+      name: `Deepa ${id}`,
+      role: 'RECRUITER',
+      employeeType: 'FULL_TIME',
+      taxRegime,
+      salaryPaise,
+      payslips: [],
+    });
+    const written = (...userIds: string[]) =>
+      userIds.map((userId) => ({ id: `slip-${userId}`, userId }));
+
+    beforeEach(() => {
+      prisma.taxRegimeConfig.findMany.mockResolvedValue([RULES]);
+    });
+
+    it('takes no TDS, reads no year and takes no lock while the Owner has entered no rules', async () => {
+      prisma.taxRegimeConfig.findMany.mockResolvedValue([]);
+      prisma.user.findMany.mockResolvedValue([person('a')]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      await service.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.payslip.groupBy).not.toHaveBeenCalled();
+      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      expect(prisma.payslipDeduction.createMany).not.toHaveBeenCalled();
+    });
+
+    it('projects a person with no payslips yet from this month, and writes the TDS as a component-less line', async () => {
+      prisma.user.findMany.mockResolvedValue([person('a')]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      await service.run(as('BOSS'), '2026-10', NOW);
+      // October: 6 months left x 100,000 = 600,000: taxable 550,000 -> 12,500 + cess 500 = 13,000 over 6 months
+      const tds = Math.round(1_300_000 / 6);
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              deductionsPaise: tds,
+              tdsPaise: tds,
+            }),
+          ],
+        }),
+      );
+      expect(prisma.payslipDeduction.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            payslipId: 'slip-a',
+            componentId: null,
+            name: 'TDS (new regime)',
+            kind: 'FLAT_PAISE',
+            value: tds,
+            capPaise: null,
+            amountPaise: tds,
+            sortOrder: TDS_LINE_SORT_ORDER,
+          },
+        ],
+      });
+    });
+
+    it('follows the pay and tax so far this year', async () => {
+      prisma.user.findMany.mockResolvedValue([person('a')]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      // April to September at 100,000, each taking 8,233.33
+      prisma.payslip.groupBy.mockResolvedValue([
+        {
+          userId: 'a',
+          _sum: {
+            grossPaise: 6 * SALARY,
+            earningsPaise: 0,
+            unpaidLeavePaise: 0,
+            tdsPaise: 6 * 823_333,
+          },
+        },
+      ]);
+      await service.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.payslip.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            archivedAt: null,
+            userId: { in: ['a'] },
+            month: {
+              gte: new Date('2026-04-01T00:00:00.000Z'),
+              lt: new Date('2026-10-01T00:00:00.000Z'),
+            },
+          },
+        }),
+      );
+      // 12 x 100,000 -> tax 98,800; (9,880,000 - 4,939,998) / 6
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [expect.objectContaining({ tdsPaise: 823_334 })],
+        }),
+      );
+    });
+
+    it('takes whatever tax is left in the last month of the year', async () => {
+      prisma.user.findMany.mockResolvedValue([person('a')]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      // April to February at 100,000 with no TDS taken yet
+      prisma.payslip.groupBy.mockResolvedValue([
+        {
+          userId: 'a',
+          _sum: {
+            grossPaise: 11 * SALARY,
+            earningsPaise: 0,
+            unpaidLeavePaise: 0,
+            tdsPaise: 0,
+          },
+        },
+      ]);
+      await service.run(
+        as('BOSS'),
+        '2027-03',
+        new Date('2027-03-10T06:30:00Z'),
+      );
+      // 12 x 100,000 -> tax 98,800, all of it in March
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [expect.objectContaining({ tdsPaise: 9_880_000 })],
+        }),
+      );
+    });
+
+    it('works the tax out on pay after unpaid leave, and adds the month’s earnings to the projection', async () => {
+      prisma.earningComponent.findMany.mockResolvedValue([
+        {
+          id: 'e1',
+          name: 'Allowance',
+          kind: 'FLAT_PAISE',
+          value: 2_000_000,
+          capPaise: null,
+          sortOrder: 0,
+        },
+      ]);
+      prisma.user.findMany.mockResolvedValue([person('a')]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      await service.run(as('BOSS'), '2026-10', NOW);
+      // October, 6 months left at 120,000 (salary and allowance) = 720,000: taxable 670,000
+      // -> 15,000 + 7,000 = 22,000 + cess 880 = 22,880 over 6 months
+      const tds = Math.round(2_288_000 / 6);
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [expect.objectContaining({ tdsPaise: tds })],
+        }),
+      );
+    });
+
+    it('gives a person on a regime with no rules entered no TDS', async () => {
+      prisma.user.findMany.mockResolvedValue([person('a', 'OLD')]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      await service.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.payslipDeduction.createMany).not.toHaveBeenCalled();
+    });
+
+    it('counts the TDS in the negative-net test: no payslip when it passes the pay', async () => {
+      prisma.taxRegimeConfig.findMany.mockResolvedValue([
+        {
+          ...RULES,
+          standardDeductionPaise: 0,
+          rebateLimitPaise: 0,
+          rebateMaxPaise: 0,
+          slabs: [{ fromPaise: 0, rateBasisPoints: 10_000 }],
+        },
+      ]);
+      prisma.user.findMany.mockResolvedValue([person('a')]);
+      const result = await service.run(as('BOSS'), '2026-10', NOW);
+      expect(result).toMatchObject({
+        created: 0,
+        negativeNet: 1,
+        negativeNetPeople: ['Deepa a'],
+      });
+      expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('refuses with 409 and writes nothing when another run changed the person’s year meanwhile', async () => {
+      prisma.user.findMany.mockResolvedValue([person('a')]);
+      prisma.payslip.groupBy
+        .mockResolvedValueOnce([])
+        // Under the lock, an earlier month's payslip is in.
+        .mockResolvedValueOnce([
+          {
+            userId: 'a',
+            _sum: {
+              grossPaise: SALARY,
+              earningsPaise: 0,
+              unpaidLeavePaise: 0,
+              tdsPaise: 800_000,
+            },
+          },
+        ]);
+      await expect(
+        service.run(as('BOSS'), '2026-10', NOW),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('takes no TDS on a weekly payslip and does not read the rules', async () => {
+      prisma.user.findMany.mockResolvedValue([person('a', 'NEW', 900_000)]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      await service.runWeekly(as('BOSS'), '2026-10-05', NOW);
+      expect(prisma.taxRegimeConfig.findMany).not.toHaveBeenCalled();
+      expect(prisma.payslipDeduction.createMany).not.toHaveBeenCalled();
+    });
+
+    it('flags the component-less deduction line as the TDS in the response', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({
+        ...row,
+        deductionsPaise: 150_000,
+        tdsPaise: 150_000,
+        deductions: [
+          {
+            componentId: null,
+            name: 'TDS (new regime)',
+            kind: 'FLAT_PAISE',
+            value: 150_000,
+            capPaise: null,
+            amountPaise: 150_000,
+          },
+          {
+            componentId: 'c-1',
+            name: 'Professional tax',
+            kind: 'FLAT_PAISE',
+            value: 20_000,
+            capPaise: null,
+            amountPaise: 20_000,
+          },
+        ],
+      });
+      const slip = await service.findOne(as('BOSS'), SLIP);
+      expect(slip.tdsPaise).toBe(150_000);
+      expect(slip.deductions.map((d) => [d.name, d.tds])).toEqual([
+        ['TDS (new regime)', true],
+        ['Professional tax', false],
+      ]);
     });
   });
 

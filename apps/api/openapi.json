@@ -8711,6 +8711,253 @@
         ]
       }
     },
+    "/tax/config": {
+      "get": {
+        "operationId": "TaxController_config",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxConfigResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the tax rules."
+          }
+        },
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/tax/config/{regime}": {
+      "put": {
+        "operationId": "TaxController_setConfig",
+        "parameters": [
+          {
+            "name": "regime",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "NEW",
+                "OLD"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTaxRegimeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRegimeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes the tax rules."
+          }
+        },
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/tax/people": {
+      "get": {
+        "operationId": "TaxController_people",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "regime",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "OLD"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxPersonPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the regimes."
+          }
+        },
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/tax/people/{userId}": {
+      "patch": {
+        "operationId": "TaxController_setPersonRegime",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTaxPersonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxPersonResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes a regime."
+          },
+          "404": {
+            "description": "This person was not found."
+          }
+        },
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
+    "/tax/changes": {
+      "get": {
+        "operationId": "TaxController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the log."
+          }
+        },
+        "tags": [
+          "Tax"
+        ]
+      }
+    },
     "/shifts": {
       "get": {
         "operationId": "ShiftsController_list",
@@ -17546,6 +17793,9 @@
           },
           "amountPaise": {
             "type": "number"
+          },
+          "tds": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -17553,7 +17803,8 @@
           "kind",
           "value",
           "capPaise",
-          "amountPaise"
+          "amountPaise",
+          "tds"
         ]
       },
       "PayslipEmployerContributionResponse": {
@@ -17733,6 +17984,9 @@
           "deductionsPaise": {
             "type": "number"
           },
+          "tdsPaise": {
+            "type": "number"
+          },
           "netPaise": {
             "type": "number"
           },
@@ -17783,6 +18037,7 @@
           "unpaidLeaveDays",
           "unpaidLeavePaise",
           "deductionsPaise",
+          "tdsPaise",
           "netPaise",
           "deductions",
           "employerContributionsPaise",
@@ -22180,6 +22435,378 @@
             "minimum": 1
           }
         }
+      },
+      "TaxSlabResponse": {
+        "type": "object",
+        "properties": {
+          "fromPaise": {
+            "type": "number"
+          },
+          "rateBasisPoints": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fromPaise",
+          "rateBasisPoints"
+        ]
+      },
+      "TaxRegimeResponse": {
+        "type": "object",
+        "properties": {
+          "standardDeductionPaise": {
+            "type": "number"
+          },
+          "rebateLimitPaise": {
+            "type": "number"
+          },
+          "rebateMaxPaise": {
+            "type": "number"
+          },
+          "cessBasisPoints": {
+            "type": "number"
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxSlabResponse"
+            }
+          },
+          "regime": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "OLD"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "standardDeductionPaise",
+          "rebateLimitPaise",
+          "rebateMaxPaise",
+          "cessBasisPoints",
+          "slabs",
+          "regime",
+          "configured"
+        ]
+      },
+      "TaxConfigResponse": {
+        "type": "object",
+        "properties": {
+          "regimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxRegimeResponse"
+            }
+          }
+        },
+        "required": [
+          "regimes"
+        ]
+      },
+      "TaxSlabDto": {
+        "type": "object",
+        "properties": {
+          "fromPaise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2000000000
+          },
+          "rateBasisPoints": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "fromPaise",
+          "rateBasisPoints"
+        ]
+      },
+      "UpdateTaxRegimeDto": {
+        "type": "object",
+        "properties": {
+          "standardDeductionPaise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2000000000
+          },
+          "rebateLimitPaise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2000000000
+          },
+          "rebateMaxPaise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2000000000
+          },
+          "cessBasisPoints": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "slabs": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxSlabDto"
+            }
+          }
+        },
+        "required": [
+          "standardDeductionPaise",
+          "rebateLimitPaise",
+          "rebateMaxPaise",
+          "cessBasisPoints",
+          "slabs"
+        ]
+      },
+      "TaxPersonResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          },
+          "employeeType": {
+            "type": "string",
+            "enum": [
+              "FULL_TIME",
+              "INTERN"
+            ]
+          },
+          "taxRegime": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "OLD"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "employeeType",
+          "taxRegime"
+        ]
+      },
+      "TaxPersonPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxPersonResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "UpdateTaxPersonDto": {
+        "type": "object",
+        "properties": {
+          "regime": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "OLD"
+            ]
+          }
+        },
+        "required": [
+          "regime"
+        ]
+      },
+      "TaxChangeRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "TaxRulesResponse": {
+        "type": "object",
+        "properties": {
+          "standardDeductionPaise": {
+            "type": "number"
+          },
+          "rebateLimitPaise": {
+            "type": "number"
+          },
+          "rebateMaxPaise": {
+            "type": "number"
+          },
+          "cessBasisPoints": {
+            "type": "number"
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxSlabResponse"
+            }
+          }
+        },
+        "required": [
+          "standardDeductionPaise",
+          "rebateLimitPaise",
+          "rebateMaxPaise",
+          "cessBasisPoints",
+          "slabs"
+        ]
+      },
+      "TaxChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CONFIG",
+              "PERSON_REGIME"
+            ]
+          },
+          "regime": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "OLD"
+            ],
+            "nullable": true
+          },
+          "user": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaxChangeRef"
+              }
+            ]
+          },
+          "fromRules": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaxRulesResponse"
+              }
+            ]
+          },
+          "toRules": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaxRulesResponse"
+              }
+            ]
+          },
+          "fromRegime": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "OLD"
+            ],
+            "nullable": true
+          },
+          "toRegime": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "OLD"
+            ],
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/TaxChangeRef"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "regime",
+          "user",
+          "fromRules",
+          "toRules",
+          "fromRegime",
+          "toRegime",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "TaxChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
       },
       "ShiftResponse": {
         "type": "object",

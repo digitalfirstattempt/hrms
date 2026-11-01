@@ -101,6 +101,10 @@ export class PayslipDeductionResponse {
   /** What was taken off, integer paise, more than 0. */
   @ApiProperty()
   amountPaise: number;
+
+  /** True for the one line that is the person's TDS (T-751, D-TBD): it has no rate, `value` is its amount. */
+  @ApiProperty()
+  tds: boolean;
 }
 
 /**
@@ -199,6 +203,10 @@ export class PayslipResponse {
   /** Sum of `deductions`, integer paise; 0 when there are none. */
   @ApiProperty()
   deductionsPaise: number;
+
+  /** The TDS part of `deductionsPaise` (T-751, D-TBD), integer paise; 0 when none. */
+  @ApiProperty()
+  tdsPaise: number;
 
   /** Pay after unpaid leave and deductions: `totalEarningsPaise - unpaidLeavePaise - deductionsPaise`, never negative. */
   @ApiProperty()

@@ -13,6 +13,7 @@ const PAYSLIP: PayslipResponse = {
   unpaidLeaveDays: 0,
   unpaidLeavePaise: 0,
   deductionsPaise: 0,
+  tdsPaise: 0,
   netPaise: 3_512_345,
   deductions: [],
   employerContributionsPaise: 0,
@@ -76,6 +77,7 @@ describe('payslipPdf with deductions', () => {
         value: 1200,
         capPaise: null,
         amountPaise: 420_000,
+        tds: false,
       },
       {
         name: 'Professional tax',
@@ -83,6 +85,7 @@ describe('payslipPdf with deductions', () => {
         value: 42_000,
         capPaise: null,
         amountPaise: 42_000,
+        tds: false,
       },
     ],
   };
@@ -140,6 +143,7 @@ describe('payslipPdf with earnings', () => {
         value: 20_000,
         capPaise: null,
         amountPaise: 20_000,
+        tds: false,
       },
     ],
   };
@@ -297,5 +301,31 @@ describe('payslipPdf week and detail edges (T-506)', () => {
         unpaidLeavePaise: 0,
       }).toString('latin1'),
     ).not.toContain('Unpaid leave');
+  });
+});
+
+describe('payslipPdf with TDS', () => {
+  const WITH_TDS: PayslipResponse = {
+    ...PAYSLIP,
+    grossPaise: 3_500_000,
+    deductionsPaise: 150_000,
+    tdsPaise: 150_000,
+    netPaise: 3_350_000,
+    deductions: [
+      {
+        name: 'TDS (new regime)',
+        kind: 'FLAT_PAISE',
+        value: 150_000,
+        capPaise: null,
+        amountPaise: 150_000,
+        tds: true,
+      },
+    ],
+  };
+
+  it('prints the TDS line by its name and amount in the deductions', () => {
+    const text = payslipPdf(WITH_TDS).toString('latin1');
+    expect(text).toContain('(TDS \\(new regime\\))');
+    expect(text).toContain('(- INR 1,500.00)');
   });
 });

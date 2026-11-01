@@ -2356,6 +2356,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tax/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TaxController_config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tax/config/{regime}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TaxController_setConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tax/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TaxController_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tax/people/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TaxController_setPersonRegime"];
+        trace?: never;
+    };
+    "/tax/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TaxController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shifts": {
         parameters: {
             query?: never;
@@ -4744,6 +4824,7 @@ export interface components {
             value: number;
             capPaise: number | null;
             amountPaise: number;
+            tds: boolean;
         };
         PayslipEmployerContributionResponse: {
             name: string;
@@ -4796,6 +4877,7 @@ export interface components {
             unpaidLeaveDays: number;
             unpaidLeavePaise: number;
             deductionsPaise: number;
+            tdsPaise: number;
             netPaise: number;
             deductions: components["schemas"]["PayslipDeductionResponse"][];
             employerContributionsPaise: number;
@@ -5994,6 +6076,91 @@ export interface components {
             kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             value?: number;
             capPaise?: number | null;
+        };
+        TaxSlabResponse: {
+            fromPaise: number;
+            rateBasisPoints: number;
+        };
+        TaxRegimeResponse: {
+            standardDeductionPaise: number;
+            rebateLimitPaise: number;
+            rebateMaxPaise: number;
+            cessBasisPoints: number;
+            slabs: components["schemas"]["TaxSlabResponse"][];
+            /** @enum {string} */
+            regime: "NEW" | "OLD";
+            configured: boolean;
+        };
+        TaxConfigResponse: {
+            regimes: components["schemas"]["TaxRegimeResponse"][];
+        };
+        TaxSlabDto: {
+            fromPaise: number;
+            rateBasisPoints: number;
+        };
+        UpdateTaxRegimeDto: {
+            standardDeductionPaise: number;
+            rebateLimitPaise: number;
+            rebateMaxPaise: number;
+            cessBasisPoints: number;
+            slabs: components["schemas"]["TaxSlabDto"][];
+        };
+        TaxPersonResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            /** @enum {string} */
+            employeeType: "FULL_TIME" | "INTERN";
+            /** @enum {string} */
+            taxRegime: "NEW" | "OLD";
+        };
+        TaxPersonPage: {
+            items: components["schemas"]["TaxPersonResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        UpdateTaxPersonDto: {
+            /** @enum {string} */
+            regime: "NEW" | "OLD";
+        };
+        TaxChangeRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        TaxRulesResponse: {
+            standardDeductionPaise: number;
+            rebateLimitPaise: number;
+            rebateMaxPaise: number;
+            cessBasisPoints: number;
+            slabs: components["schemas"]["TaxSlabResponse"][];
+        };
+        TaxChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "CONFIG" | "PERSON_REGIME";
+            /** @enum {string|null} */
+            regime: "NEW" | "OLD" | null;
+            user: components["schemas"]["TaxChangeRef"] | null;
+            fromRules: components["schemas"]["TaxRulesResponse"] | null;
+            toRules: components["schemas"]["TaxRulesResponse"] | null;
+            /** @enum {string|null} */
+            fromRegime: "NEW" | "OLD" | null;
+            /** @enum {string|null} */
+            toRegime: "NEW" | "OLD" | null;
+            changedBy: components["schemas"]["TaxChangeRef"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TaxChangePage: {
+            items: components["schemas"]["TaxChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         ShiftResponse: {
             /** Format: uuid */
@@ -13598,6 +13765,180 @@ export interface operations {
             };
             /** @description This exception was not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TaxController_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxConfigResponse"];
+                };
+            };
+            /** @description Only the Owner reads the tax rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TaxController_setConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regime: "NEW" | "OLD";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaxRegimeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxRegimeResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes the tax rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TaxController_people: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                regime?: "NEW" | "OLD";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxPersonPage"];
+                };
+            };
+            /** @description Only the Owner reads the regimes. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TaxController_setPersonRegime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaxPersonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxPersonResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes a regime. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TaxController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxChangePage"];
+                };
+            };
+            /** @description Only the Owner reads the log. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

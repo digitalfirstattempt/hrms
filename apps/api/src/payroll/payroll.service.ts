@@ -12,6 +12,9 @@ import {
   DEDUCTION_COMPONENTS_MAX,
   EARNING_COMPONENTS_MAX,
   EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
+  TAX_REGIMES,
+  TAX_SLABS_MAX,
+  type TaxRegime,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -35,6 +38,7 @@ import {
   financialYearOf,
 } from './deductions.js';
 import { computeEarnings } from './earnings.js';
+import { monthlyTds, tdsLineName, type TaxRule } from './tds.js';
 import {
   INCENTIVE_LINE_NAME,
   INCENTIVE_LINE_SORT_ORDER,
@@ -86,6 +90,9 @@ interface RunPeriod {
  */
 export const PAYROLL_RUN_MAX = 2000;
 
+/** A payslip's TDS line prints after every component line and the incentives line (T-751, D-TBD). */
+export const TDS_LINE_SORT_ORDER = 200_000;
+
 /** How many names a run's answer lists for people whose deductions pass their pay; the count is always whole. */
 export const NEGATIVE_NET_NAMES_MAX = 20;
 
@@ -114,6 +121,7 @@ const PAYSLIP_SELECT = {
   unpaidLeaveHalfDays: true,
   unpaidLeavePaise: true,
   deductionsPaise: true,
+  tdsPaise: true,
   employerContributionsPaise: true,
   createdAt: true,
   earnings: {
@@ -129,6 +137,7 @@ const PAYSLIP_SELECT = {
   },
   deductions: {
     select: {
+      componentId: true,
       name: true,
       kind: true,
       value: true,
@@ -206,6 +215,11 @@ function toResponse(
     earnings: fields.earnings.map(({ componentId, ...line }) => ({
       ...line,
       incentive: componentId === null,
+    })),
+    // The one deduction line with no component is the person's TDS (T-751, D-TBD).
+    deductions: fields.deductions.map(({ componentId, ...line }) => ({
+      ...line,
+      tds: componentId === null,
     })),
     weekStart: fromDbDate(weekStart),
     unpaidLeaveDays: unpaidLeaveHalfDays / 2,
@@ -605,6 +619,7 @@ export class PayrollService {
         name: true,
         role: true,
         employeeType: true,
+        taxRegime: true,
         salaryPaise: true,
         // The period's payslips, voided ones too; at most one is in force (partial unique index).
         payslips: {
@@ -673,6 +688,16 @@ export class PayrollService {
       list.push(override);
       overridesByPerson.set(override.userId, list);
     }
+    // TDS on salary (T-751, D-TBD): monthly payslips only, for people whose regime has rules entered.
+    const taxRules = weekStart
+      ? new Map<TaxRegime, TaxRule>()
+      : await this.taxRules();
+    const taxToDate = await this.taxToDate(
+      this.prisma,
+      taxRules,
+      people.map((p) => p.id),
+      month,
+    );
 
     let alreadyGenerated = 0;
     let missingSalary = 0;
@@ -699,6 +724,8 @@ export class PayrollService {
         typeof computeEmployerContributions<(typeof employerComponents)[number]>
       >['lines']
     >();
+    /** Per person, the TDS the payslip about to be written takes. */
+    const tdsByPerson = new Map<string, { regime: TaxRegime; paise: number }>();
     /** Per person, the void of their period's payslip that nothing replaces yet. */
     const openVoids = new Map<string, string>();
     for (const person of people) {
@@ -730,12 +757,28 @@ export class PayrollService {
         unpaidLeaveHalfDays,
         workingDays,
       );
+      const taxRule = taxRules.get(person.taxRegime);
+      const tdsPaise = taxRule
+        ? monthlyTds({
+            rule: taxRule,
+            month,
+            paidThisYearPaise: taxToDate.get(person.id)?.paidPaise ?? 0,
+            tdsThisYearPaise: taxToDate.get(person.id)?.tdsPaise ?? 0,
+            monthPayPaise:
+              person.salaryPaise +
+              earnings.totalPaise +
+              incentivePaise -
+              unpaidLeavePaise,
+            regularPayPaise: person.salaryPaise + earnings.totalPaise,
+          }).tdsPaise
+        : 0;
       const deductions = computeDeductions(
         componentsFor(components, person, overridesByPerson.get(person.id)),
         monthGrossPaise,
         paidThisYear.get(person.id),
         earnings.totalPaise + incentivePaise - unpaidLeavePaise,
         share,
+        tdsPaise,
       );
       if (deductions.exceedsPay) {
         negativeNet.push(person.name);
@@ -755,10 +798,17 @@ export class PayrollService {
         unpaidLeaveHalfDays,
         unpaidLeavePaise,
         deductionsPaise: deductions.totalPaise,
+        ...(tdsPaise > 0 && { tdsPaise }),
         employerContributionsPaise: employer.totalPaise,
         generatedById: caller.id,
       });
       linesByPerson.set(person.id, deductions.lines);
+      if (tdsPaise > 0) {
+        tdsByPerson.set(person.id, {
+          regime: person.taxRegime,
+          paise: tdsPaise,
+        });
+      }
       earningsByPerson.set(person.id, earnings.lines);
       if (incentive) incentivesToPay.set(person.id, incentive);
       employerByPerson.set(person.id, employer.lines);
@@ -788,6 +838,13 @@ export class PayrollService {
         period,
         paidThisYear,
       );
+      await this.assertTaxToDateUnchanged(
+        tx,
+        taxRules,
+        data.map((d) => d.userId),
+        month,
+        taxToDate,
+      );
       const rows = await tx.payslip.createManyAndReturn({
         data,
         skipDuplicates: true,
@@ -807,8 +864,24 @@ export class PayrollService {
           }),
         ),
       );
-      if (lines.length > 0)
-        await tx.payslipDeduction.createMany({ data: lines });
+      const tdsLines = rows.flatMap((row) => {
+        const tds = tdsByPerson.get(row.userId);
+        if (!tds) return [];
+        return [
+          {
+            payslipId: row.id,
+            componentId: null,
+            name: tdsLineName(tds.regime),
+            kind: 'FLAT_PAISE' as const,
+            value: tds.paise,
+            capPaise: null,
+            amountPaise: tds.paise,
+            sortOrder: TDS_LINE_SORT_ORDER,
+          },
+        ];
+      });
+      if (lines.length + tdsLines.length > 0)
+        await tx.payslipDeduction.createMany({ data: [...lines, ...tdsLines] });
       const earningLines = rows.flatMap((row) =>
         (earningsByPerson.get(row.userId) ?? []).map(
           ({ component, amountPaise }) => ({
@@ -904,6 +977,99 @@ export class PayrollService {
       ...totals,
       agencyCostPaise: agencyCostPaise(totals),
     };
+  }
+
+  /** The Owner's tax rules by regime; a regime with none entered is absent, so its people have no TDS (T-751, D-TBD). */
+  private async taxRules(): Promise<Map<TaxRegime, TaxRule>> {
+    const rows = await this.prisma.taxRegimeConfig.findMany({
+      select: {
+        regime: true,
+        standardDeductionPaise: true,
+        rebateLimitPaise: true,
+        rebateMaxPaise: true,
+        cessBasisPoints: true,
+        slabs: {
+          select: { fromPaise: true, rateBasisPoints: true },
+          orderBy: { fromPaise: 'asc' },
+          take: TAX_SLABS_MAX,
+        },
+      },
+      take: TAX_REGIMES.length,
+    });
+    return new Map(rows.map(({ regime, ...rule }) => [regime, rule]));
+  }
+
+  /**
+   * Per person, what they were paid (gross + earnings - unpaid leave) and what TDS was taken in the financial year's
+   * months before `month`, from payslips in force, weekly ones too (T-751, D-TBD). Later months are left out: this
+   * month's projection already covers them. One grouped query, only when some regime has rules.
+   */
+  private async taxToDate(
+    db: Pick<Prisma.TransactionClient, 'payslip'>,
+    taxRules: ReadonlyMap<TaxRegime, TaxRule>,
+    userIds: readonly string[],
+    month: string,
+  ): Promise<Map<string, { paidPaise: number; tdsPaise: number }>> {
+    const byPerson = new Map<string, { paidPaise: number; tdsPaise: number }>();
+    if (taxRules.size === 0 || userIds.length === 0) return byPerson;
+    const rows = await db.payslip.groupBy({
+      by: ['userId'],
+      where: {
+        archivedAt: null,
+        userId: { in: [...userIds] },
+        month: {
+          gte: toDbDate(financialYearOf(month).start),
+          lt: toDbDate(`${month}-01`),
+        },
+      },
+      _sum: {
+        grossPaise: true,
+        earningsPaise: true,
+        unpaidLeavePaise: true,
+        tdsPaise: true,
+      },
+    });
+    for (const row of rows) {
+      byPerson.set(row.userId, {
+        paidPaise:
+          (row._sum.grossPaise ?? 0) +
+          (row._sum.earningsPaise ?? 0) -
+          (row._sum.unpaidLeavePaise ?? 0),
+        tdsPaise: row._sum.tdsPaise ?? 0,
+      });
+    }
+    return byPerson;
+  }
+
+  /**
+   * TDS is worked out from the person's earlier payslips before the write, so a run for an earlier month landing in
+   * between would leave it stale. Under an advisory lock the write reads them again and refuses with 409 when they
+   * moved; running again is safe (T-751, D-TBD, as the yearly ceilings of D-079).
+   */
+  private async assertTaxToDateUnchanged(
+    tx: Prisma.TransactionClient,
+    taxRules: ReadonlyMap<TaxRegime, TaxRule>,
+    userIds: readonly string[],
+    month: string,
+    before: ReadonlyMap<string, { paidPaise: number; tdsPaise: number }>,
+  ): Promise<void> {
+    if (taxRules.size === 0) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('payroll_tax_to_date'))`;
+    const now = await this.taxToDate(tx, taxRules, userIds, month);
+    const key = (
+      m: ReadonlyMap<string, { paidPaise: number; tdsPaise: number }>,
+    ) =>
+      JSON.stringify(
+        userIds.map((id) => [
+          m.get(id)?.paidPaise ?? 0,
+          m.get(id)?.tdsPaise ?? 0,
+        ]),
+      );
+    if (key(now) !== key(before)) {
+      throw new ConflictException(
+        'Another payroll run changed this year’s tax. Run payroll again.',
+      );
+    }
   }
 
   /**
