@@ -846,6 +846,10 @@ describe('Data scope role matrix (e2e)', () => {
     await prisma.offerLetter.deleteMany(where('createdById', userIds));
     await prisma.joining.deleteMany(where('createdById', userIds));
     await prisma.interview.deleteMany(where('createdById', userIds));
+    // A move on a submission with a pending request closes it and writes a status row (T-816).
+    await prisma.stageRequestStatusChange.deleteMany({
+      where: { request: { submissionId: { in: created.submissionIds } } },
+    });
     await prisma.stageChangeRequest.deleteMany(
       where('submissionId', created.submissionIds),
     );

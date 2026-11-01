@@ -40,6 +40,8 @@ type Actor = Caller & Pick<SessionUser, 'name' | 'reportsToId'>;
 
 export const ALREADY_PENDING =
   'A request for this candidate is already waiting for approval.';
+export const OUT_OF_DATE =
+  'This request is out of date: the candidate was moved by someone else after it was made. Ask again if it is still needed.';
 export const NO_REQUEST = 'This request was not found.';
 const SOMEONE_ELSE =
   'Someone else just decided this request. Refresh to see it.';
@@ -365,6 +367,9 @@ export class StageRequestsService {
     note: string | null,
     inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<void> {
+    if (request.status === 'OUT_OF_DATE') {
+      throw new ConflictException(OUT_OF_DATE);
+    }
     if (request.status !== 'PENDING') {
       throw new ConflictException(
         `This request is already ${STAGE_REQUEST_STATUS_LABEL[request.status].toLowerCase()}.`,

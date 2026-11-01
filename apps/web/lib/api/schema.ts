@@ -4963,7 +4963,7 @@ export interface components {
             /** @enum {string} */
             toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
             requestedBy: components["schemas"]["PersonSummary"];
             /** Format: date-time */
             requestedAt: string;
@@ -10811,7 +10811,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
                 toDecide?: boolean;
             };
             header?: never;

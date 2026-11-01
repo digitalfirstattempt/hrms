@@ -3499,7 +3499,8 @@
                 "PENDING",
                 "APPROVED",
                 "REJECTED",
-                "CANCELLED"
+                "CANCELLED",
+                "OUT_OF_DATE"
               ]
             }
           },
@@ -18257,7 +18258,8 @@
               "PENDING",
               "APPROVED",
               "REJECTED",
-              "CANCELLED"
+              "CANCELLED",
+              "OUT_OF_DATE"
             ]
           },
           "requestedBy": {

@@ -17,6 +17,11 @@ function fakeTx(stage: string, count = 1) {
       updateMany: vi.fn().mockResolvedValue({ count }),
     },
     submissionStageChange: { create: vi.fn().mockResolvedValue({}) },
+    stageChangeRequest: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      updateMany: vi.fn(),
+    },
+    stageRequestStatusChange: { create: vi.fn() },
   };
   return { tx, client: tx as unknown as Prisma.TransactionClient };
 }
@@ -66,6 +71,59 @@ describe('moveStage', () => {
       }),
     ).rejects.toThrow(new ConflictException(MOVED_MEANWHILE));
     expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('moveStage and a pending request (T-816)', () => {
+  const move = {
+    submissionId: SUBMISSION,
+    from: 'SCREENING',
+    to: 'INTERVIEW_COMPLETED',
+    changedById: ME,
+  } as const;
+
+  it('closes a pending request asked from the old stage as out of date, with an audit row', async () => {
+    const { tx, client } = fakeTx('SCREENING');
+    tx.stageChangeRequest.findFirst.mockResolvedValue({ id: 'req-1' });
+    tx.stageChangeRequest.updateMany.mockResolvedValue({ count: 1 });
+    await moveStage(client, move);
+    expect(tx.stageChangeRequest.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          submissionId: SUBMISSION,
+          status: 'PENDING',
+          fromStage: { not: 'INTERVIEW_COMPLETED' },
+        },
+      }),
+    );
+    expect(tx.stageChangeRequest.updateMany).toHaveBeenCalledWith({
+      where: { id: 'req-1', status: 'PENDING' },
+      data: { status: 'OUT_OF_DATE' },
+    });
+    expect(tx.stageRequestStatusChange.create).toHaveBeenCalledWith({
+      data: {
+        requestId: 'req-1',
+        fromStatus: 'PENDING',
+        toStatus: 'OUT_OF_DATE',
+        changedById: ME,
+        note: 'Candidate moved from Screening to Interview completed meanwhile.',
+      },
+    });
+  });
+
+  it('writes nothing for a request when none is pending', async () => {
+    const { tx, client } = fakeTx('SCREENING');
+    await moveStage(client, move);
+    expect(tx.stageChangeRequest.updateMany).not.toHaveBeenCalled();
+    expect(tx.stageRequestStatusChange.create).not.toHaveBeenCalled();
+  });
+
+  it('writes no audit row when someone settled the request first', async () => {
+    const { tx, client } = fakeTx('SCREENING');
+    tx.stageChangeRequest.findFirst.mockResolvedValue({ id: 'req-1' });
+    tx.stageChangeRequest.updateMany.mockResolvedValue({ count: 0 });
+    await moveStage(client, move);
+    expect(tx.stageRequestStatusChange.create).not.toHaveBeenCalled();
   });
 });
 

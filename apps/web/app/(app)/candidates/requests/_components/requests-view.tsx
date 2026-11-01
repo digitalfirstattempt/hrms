@@ -233,7 +233,10 @@ function RequestStatus({ request }: { request: StageRequest }) {
         </span>
       )}
       {request.decisionNote && (
-        <span className="block max-w-40 truncate text-xs text-muted-foreground" title={request.decisionNote}>
+        <span
+          className={cn("block text-xs text-muted-foreground", request.status === "OUT_OF_DATE" ? "max-w-48 whitespace-normal" : "max-w-40 truncate")}
+          title={request.decisionNote}
+        >
           “{request.decisionNote}”
         </span>
       )}

@@ -936,6 +936,8 @@ enum StageRequestStatus {
   APPROVED
   REJECTED
   CANCELLED
+  /// Closed by the system when the submission moved by another path (T-816, D-TBD).
+  OUT_OF_DATE
 }
 
 /// A Recruiter's request to move a submission to Selected, Joined or Dropped (T-800, D-133). Nothing moves until
