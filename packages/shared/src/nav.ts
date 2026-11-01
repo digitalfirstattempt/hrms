@@ -38,7 +38,6 @@ const RECRUITING: Role[] = [...RECRUITING_ROLES];
 const LEADERSHIP_TL: Role[] = [...LEADERSHIP, "TL"];
 const LEADERSHIP_TL_ACCOUNTS: Role[] = [...LEADERSHIP_TL, "ACCOUNTS"];
 const LEADERSHIP_ACCOUNTS: Role[] = [...LEADERSHIP, "ACCOUNTS"];
-const LEADERSHIP_RECRUITER: Role[] = [...LEADERSHIP, "RECRUITER"];
 
 export const NAV: NavSection[] = [
   {
@@ -87,7 +86,7 @@ export const NAV: NavSection[] = [
       { slug: "announcements", title: "Announcements", icon: "Megaphone", purpose: "Share news and updates with the people who report to you." },
       { slug: "policies", title: "Policies", icon: "ScrollText", purpose: "Read the company policies and confirm you have read each version." },
       { slug: "feedback", title: "Daily feedback", icon: "MessageSquareText", purpose: "End-of-day updates from recruiters, reviewed by their team lead, manager or the owner.", roles: RECRUITING },
-      { slug: "chat", title: "Chat", icon: "MessagesSquare", purpose: "Company chat for quick questions and updates.", roles: LEADERSHIP_RECRUITER },
+      { slug: "chat", title: "Chat", icon: "MessagesSquare", purpose: "Company chat for quick questions and updates." },
     ],
   },
   {

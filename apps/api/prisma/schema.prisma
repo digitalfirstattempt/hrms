@@ -240,6 +240,11 @@ model User {
   expenseStatusChanges                  ExpenseStatusChange[]                 @relation("ExpenseStatusChangeBy")
   announcements                         Announcement[]                        @relation("AnnouncementCreatedBy")
   pollVotes                             AnnouncementPollVote[]                @relation("AnnouncementPollVoter")
+  chatMessagesSent                      ChatMessage[]                         @relation("ChatMessageSender")
+  chatMessagesReceived                  ChatMessage[]                         @relation("ChatMessageRecipient")
+  chatMessagesArchived                  ChatMessage[]                         @relation("ChatMessageArchivedBy")
+  chatReads                             ChatRead[]                            @relation("ChatReadReader")
+  chatReadsAsPeer                       ChatRead[]                            @relation("ChatReadPeer")
   dailyFeedback                         DailyFeedback[]                       @relation("FeedbackAuthor")
   feedbackReviewed                      DailyFeedback[]                       @relation("FeedbackReviewedBy")
   payslips                              Payslip[]                             @relation("PayslipEmployee")
@@ -1266,6 +1271,52 @@ model Announcement {
   @@index([createdById])
   @@index([createdAt])
   @@map("announcements")
+}
+
+/// A chat message (T-812, D-TBD): plain text from `senderId` to the company channel (`recipientId` null) or
+/// to one person. Never edited or deleted by its author; the Owner archives a channel message (`archivedAt`,
+/// `archivedById`), and a direct message is never archived (the Owner cannot read it).
+model ChatMessage {
+  id           String    @id @default(uuid())
+  senderId     String
+  /// Null = the company channel; otherwise the one person it is for.
+  recipientId  String?
+  body         String
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sender     User  @relation("ChatMessageSender", fields: [senderId], references: [id])
+  // Restrict, never the default SET NULL: a null recipient means the company channel.
+  recipient  User? @relation("ChatMessageRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  archivedBy User? @relation("ChatMessageArchivedBy", fields: [archivedById], references: [id])
+
+  @@index([recipientId, createdAt])
+  @@index([senderId, recipientId, createdAt])
+  @@index([archivedById])
+  @@map("chat_messages")
+}
+
+/// When `userId` last opened a conversation (T-812, D-TBD): with `peerId`, the direct messages with that
+/// person; with `peerId` null, the company channel. Messages from others after `lastReadAt` are unread.
+/// One row per conversation: a partial unique index each for the two cases (null is never equal to null).
+model ChatRead {
+  id         String   @id @default(uuid())
+  userId     String
+  peerId     String?
+  lastReadAt DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User  @relation("ChatReadReader", fields: [userId], references: [id], onDelete: Cascade)
+  // Cascade, never SET NULL: a null peer is the company channel's marker.
+  peer User? @relation("ChatReadPeer", fields: [peerId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, peerId], where: raw("\"peerId\" IS NOT NULL"))
+  @@unique([userId], where: raw("\"peerId\" IS NULL"))
+  @@index([peerId])
+  @@map("chat_reads")
 }
 
 /// An answer to choose in an announcement's poll (T-413, D-026). The announcement's title is the

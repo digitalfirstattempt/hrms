@@ -374,6 +374,25 @@ export function announcementScope(user: Caller): Prisma.AnnouncementWhereInput {
 }
 
 /**
+ * Chat messages (T-812, D-TBD) of one conversation: the company channel (`peerId` null) is read by every role;
+ * a direct conversation only by its two people, so the Owner has no extra reach into it. Not a role scope:
+ * the caller's own id decides. `ChatService.unread` repeats the rule in SQL (the one query Prisma can't write):
+ * change both together.
+ */
+export function chatMessageScope(
+  user: Caller,
+  peerId: string | null,
+): Prisma.ChatMessageWhereInput {
+  if (peerId === null) return { recipientId: null };
+  return {
+    OR: [
+      { senderId: user.id, recipientId: peerId },
+      { senderId: peerId, recipientId: user.id },
+    ],
+  };
+}
+
+/**
  * The people a broadcast notice by `author` goes to (T-804): those who report up to them, never everyone by
  * address. The Owner's reach three levels down (a Manager, their TLs and Recruiters and Accounts), which is
  * everyone else, as only the Owner has no manager (D-010); anyone else's the two levels below them, the same

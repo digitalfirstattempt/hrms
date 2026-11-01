@@ -36,7 +36,7 @@ describe("navForRole", () => {
     ],
     TL: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads",
-      "employees", "attendance", "tasks", "performance", "my-performance", "incentives", "my-payslips", "announcements", "policies", "feedback", "reports", "ai",
+      "employees", "attendance", "tasks", "performance", "my-performance", "incentives", "my-payslips", "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     RECRUITER: [
       "dashboard", "requirements", "candidates", "interviews", "follow-ups",
@@ -44,7 +44,7 @@ describe("navForRole", () => {
     ],
     ACCOUNTS: [
       "dashboard", "clients", "joinings", "vendors", "employees", "attendance", "incentives",
-      "invoices", "payments", "expenses", "payroll", "announcements", "policies", "reports",
+      "invoices", "payments", "expenses", "payroll", "announcements", "policies", "chat", "reports",
     ],
   };
 

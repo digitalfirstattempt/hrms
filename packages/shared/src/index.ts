@@ -21,6 +21,7 @@ export * from "./feedback.js";
 export * from "./leads.js";
 export * from "./data-log.js";
 export * from "./announcements.js";
+export * from "./chat.js";
 export * from "./policies.js";
 export * from "./tasks.js";
 export * from "./shifts.js";

@@ -1492,6 +1492,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChatController_conversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChatController_messages"];
+        put?: never;
+        post: operations["ChatController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChatController_unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ChatController_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ChatController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policies": {
         parameters: {
             query?: never;
@@ -5486,6 +5566,90 @@ export interface components {
         VoteAnnouncementDto: {
             /** Format: uuid */
             optionId: string;
+        };
+        ChatPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        ChatLastMessage: {
+            body: string;
+            /** Format: uuid */
+            senderId: string;
+            senderName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ChatConversation: {
+            peer: components["schemas"]["ChatPerson"];
+            /** @description True once the person is archived: the conversation stays readable but takes no new message. */
+            peerArchived: boolean;
+            lastMessage: components["schemas"]["ChatLastMessage"];
+            /** @description Messages from the person since the caller last read the conversation. */
+            unread: number;
+        };
+        ChatChannelSummary: {
+            lastMessage: components["schemas"]["ChatLastMessage"] | null;
+            /** @description Messages from others since the caller last read the channel. */
+            unread: number;
+        };
+        ChatConversationPage: {
+            items: components["schemas"]["ChatConversation"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            company: components["schemas"]["ChatChannelSummary"];
+        };
+        ChatMessageResponse: {
+            /** Format: uuid */
+            id: string;
+            body: string;
+            sender: components["schemas"]["ChatPerson"];
+            /**
+             * Format: uuid
+             * @description Who a direct message is for; `null` for the company channel.
+             */
+            recipientId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        ChatMessagePage: {
+            items: components["schemas"]["ChatMessageResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ChatUnread: {
+            total: number;
+            /** @description Unread in the company channel. */
+            company: number;
+            /** @description Unread in all direct conversations together. */
+            direct: number;
+        };
+        SendChatMessageDto: {
+            /** @example Is the Deepa Textiles JD final? */
+            body: string;
+            /**
+             * Format: uuid
+             * @description The person a direct message is for. Left out: the company channel.
+             */
+            peerId?: string;
+        };
+        MarkChatReadDto: {
+            /**
+             * Format: uuid
+             * @description The newest message the caller has seen in the conversation.
+             */
+            messageId: string;
+            /**
+             * Format: uuid
+             * @description The other person of a direct conversation. Left out: the company channel.
+             */
+            peerId?: string;
         };
         PolicyResponse: {
             /** Format: uuid */
@@ -12181,6 +12345,182 @@ export interface operations {
                 };
             };
             /** @description Not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ChatController_conversations: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatConversationPage"];
+                };
+            };
+        };
+    };
+    ChatController_messages: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description The other person of a direct conversation. Left out: the company channel. */
+                peerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessagePage"];
+                };
+            };
+            /** @description The person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ChatController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendChatMessageDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageResponse"];
+                };
+            };
+            /** @description Empty or too long text, or a message to yourself. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The person was not found or is archived. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ChatController_unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatUnread"];
+                };
+            };
+        };
+    };
+    ChatController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkChatReadDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatUnread"];
+                };
+            };
+            /** @description The message is not in a conversation the caller may read. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ChatController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageResponse"];
+                };
+            };
+            /** @description Only the Owner archives a message. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, already archived, or a direct message. */
             404: {
                 headers: {
                     [name: string]: unknown;
