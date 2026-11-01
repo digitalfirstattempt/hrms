@@ -197,6 +197,7 @@ model User {
   clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
   clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
   candidateNotesWritten                 CandidateNote[]                       @relation("CandidateNoteAuthor")
+  candidateNotesArchived                CandidateNote[]                       @relation("CandidateNoteArchivedBy")
   requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
   contactsArchived                      ClientContact[]                       @relation("ClientContactArchivedBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
@@ -844,22 +845,27 @@ model Candidate {
   @@map("candidates")
 }
 
-/// A note a recruiter or team lead adds to a candidate (T-793, F-030, D-127): who wrote it and when.
-/// Append-only: never updated or deleted. The free-text `candidates.notes` column stays as the
-/// profile's own note; this is the dated log beside it.
+/// A note someone who can see the candidate adds (T-793, F-030, D-127; T-809, D-TBD): who wrote it and when.
+/// Never edited or deleted; its author can archive it (`archivedAt`, `archivedById`), which hides it.
+/// The free-text `candidates.notes` column stays as the profile's own note; this is the dated log beside it.
 model CandidateNote {
-  id          String   @id @default(uuid())
-  candidateId String
-  authorId    String
-  body        String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String    @id @default(uuid())
+  candidateId  String
+  authorId     String
+  body         String
+  /// Set when the author archives the note; archived notes are hidden. Both set together (CHECK).
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  candidate Candidate @relation(fields: [candidateId], references: [id])
-  author    User      @relation("CandidateNoteAuthor", fields: [authorId], references: [id])
+  candidate  Candidate @relation(fields: [candidateId], references: [id])
+  author     User      @relation("CandidateNoteAuthor", fields: [authorId], references: [id])
+  archivedBy User?     @relation("CandidateNoteArchivedBy", fields: [archivedById], references: [id])
 
   @@index([candidateId, createdAt])
   @@index([authorId])
+  @@index([archivedById])
   @@map("candidate_notes")
 }
 

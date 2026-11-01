@@ -9,7 +9,7 @@ function randomPhone(): string {
   return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
 
-// T-793 (F-030): notes on a candidate, for Team Leads and Recruiters in their data scope.
+// T-793 (F-030), T-809 (F-028): notes on a candidate, for everyone who can see it, in their data scope.
 describe('Candidate notes (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -158,13 +158,128 @@ describe('Candidate notes (e2e)', () => {
     expect((await get(cookie.tl, path)).body.total).toBe(1);
   });
 
-  it('Owner, Manager and Accounts get 403 on read and write', async () => {
-    const { candidate, cookie } = await team();
+  it('the Owner and the Manager of a candidate they can see read and add notes; Accounts gets 403', async () => {
+    const { manager, candidate, cookie } = await team();
     const path = `/candidates/${candidate.id}/notes`;
-    for (const who of ['boss', 'manager', 'accounts'] as const) {
-      expect((await get(cookie[who], path)).status).toBe(403);
-      expect((await post(cookie[who], path, { body: 'x' })).status).toBe(403);
+    // The Manager sees a candidate through a submission on one of their clients, the Owner sees all.
+    const client = await prisma.client.create({
+      data: {
+        name: 'Deepa Textiles',
+        managerId: manager.id,
+        createdById: manager.id,
+      },
+    });
+    const requirement = await prisma.requirement.create({
+      data: {
+        clientId: client.id,
+        title: 'Telecaller',
+        createdById: manager.id,
+      },
+    });
+    await prisma.submission.create({
+      data: {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+        ownerId: candidate.ownerId,
+      },
+    });
+    for (const who of ['boss', 'manager'] as const) {
+      expect(
+        (await post(cookie[who], path, { body: `From ${who}.` })).status,
+      ).toBe(201);
+      expect((await get(cookie[who], path)).status).toBe(200);
     }
+    expect((await get(cookie.rec, path)).body.total).toBe(2);
+    expect((await get(cookie.accounts, path)).status).toBe(403);
+    expect((await post(cookie.accounts, path, { body: 'x' })).status).toBe(403);
+    await prisma.submission.deleteMany({
+      where: { candidateId: candidate.id },
+    });
+    await prisma.requirement.delete({ where: { id: requirement.id } });
+    await prisma.client.delete({ where: { id: client.id } });
+  });
+
+  it('a Manager with no link to the candidate gets 404', async () => {
+    const { candidate, cookie } = await team();
+    const stranger = await createDeepa('MANAGER');
+    const strangerCookie = await sessionFor(stranger);
+    const path = `/candidates/${candidate.id}/notes`;
+    expect((await get(strangerCookie, path)).status).toBe(404);
+    expect((await post(strangerCookie, path, { body: 'x' })).status).toBe(404);
+    expect((await get(cookie.rec, path)).body.total).toBe(0);
+  });
+
+  describe('archiving', () => {
+    it('the author archives their note: it leaves the list and the total, and the row keeps who and when', async () => {
+      const { rec, candidate, cookie } = await team();
+      const path = `/candidates/${candidate.id}/notes`;
+      const keep = await post(cookie.rec, path, { body: 'Keep.' });
+      const drop = await post(cookie.rec, path, { body: 'Drop.' });
+      const res = await post(cookie.rec, `${path}/${drop.body.id}/archive`);
+      expect(res.status).toBe(200);
+      expect(res.body.id).toBe(drop.body.id);
+      const list = await get(cookie.rec, path);
+      expect(list.body.total).toBe(1);
+      expect(list.body.items.map((n: { id: string }) => n.id)).toEqual([
+        keep.body.id,
+      ]);
+      const row = await prisma.candidateNote.findUniqueOrThrow({
+        where: { id: drop.body.id },
+      });
+      expect(row.archivedById).toBe(rec.id);
+      expect(row.archivedAt).not.toBeNull();
+      expect(row.body).toBe('Drop.');
+    });
+
+    it('is refused for someone else’s note, the TL and the Owner included (403), and the note stays', async () => {
+      const { candidate, cookie } = await team();
+      const path = `/candidates/${candidate.id}/notes`;
+      const note = await post(cookie.rec, path, { body: 'Mine.' });
+      for (const who of ['tl', 'boss'] as const) {
+        const res = await post(cookie[who], `${path}/${note.body.id}/archive`);
+        expect(res.status).toBe(403);
+      }
+      expect((await get(cookie.rec, path)).body.total).toBe(1);
+    });
+
+    it('an archived or unknown note is 404, a note of another candidate too, a malformed id 400', async () => {
+      const { rec, candidate, cookie } = await team();
+      const path = `/candidates/${candidate.id}/notes`;
+      const note = await post(cookie.rec, path, { body: 'Once.' });
+      await post(cookie.rec, `${path}/${note.body.id}/archive`).expect(200);
+      expect(
+        (await post(cookie.rec, `${path}/${note.body.id}/archive`)).status,
+      ).toBe(404);
+      const missing = '00000000-0000-4000-8000-000000000000';
+      expect(
+        (await post(cookie.rec, `${path}/${missing}/archive`)).status,
+      ).toBe(404);
+      const other = await prisma.candidate.create({
+        data: { name: 'Deepa', phone: randomPhone(), ownerId: rec.id },
+      });
+      const foreign = await post(cookie.rec, `/candidates/${other.id}/notes`, {
+        body: 'Elsewhere.',
+      });
+      expect(
+        (await post(cookie.rec, `${path}/${foreign.body.id}/archive`)).status,
+      ).toBe(404);
+      expect((await post(cookie.rec, `${path}/nope/archive`)).status).toBe(400);
+    });
+
+    it('is 404 outside the caller’s scope and for an archived candidate, and Accounts gets 403', async () => {
+      const { candidate, cookie } = await team();
+      const path = `/candidates/${candidate.id}/notes`;
+      const note = await post(cookie.rec, path, { body: 'Mine.' });
+      const url = `${path}/${note.body.id}/archive`;
+      expect((await post(cookie.otherRec, url)).status).toBe(404);
+      expect((await post(cookie.accounts, url)).status).toBe(403);
+      await prisma.candidate.update({
+        where: { id: candidate.id },
+        data: { archivedAt: new Date() },
+      });
+      expect((await post(cookie.rec, url)).status).toBe(404);
+      expect((await get(cookie.rec, path)).body.total).toBe(1);
+    });
   });
 
   it('an unknown candidate id is 404 and a malformed one 400', async () => {

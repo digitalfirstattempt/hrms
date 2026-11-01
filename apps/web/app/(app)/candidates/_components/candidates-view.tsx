@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canNoteCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
 import { Lock, MessageCircle, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -74,7 +74,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   // A Recruiter only ever sees their own candidates, so there is nobody to filter by.
   const canFilterOwner = !isRecruiter(me.role);
-  const canWhatsApp = canNoteCandidate(me.role);
+  const canWhatsApp = canWhatsAppCandidate(me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const location = searchParams.get("location") ?? "";

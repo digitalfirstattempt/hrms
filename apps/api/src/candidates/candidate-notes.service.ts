@@ -1,9 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { candidateScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertCandidateVisible } from './candidate-visible.js';
 import type {
   CandidateNotePage,
   CandidateNoteResponse,
@@ -21,16 +25,19 @@ const NOTE_SELECT = {
 
 type NoteRow = Prisma.CandidateNoteGetPayload<{ select: typeof NOTE_SELECT }>;
 
-const NOT_FOUND = 'This candidate was not found.';
+export const NO_NOTE = 'This note was not found.';
+export const NOT_YOUR_NOTE = 'Only the person who wrote a note can archive it.';
 
 function toResponse(row: NoteRow): CandidateNoteResponse {
   return { ...row, createdAt: row.createdAt.toISOString() };
 }
 
 /**
- * Candidate notes (T-793, F-030, D-127): a dated, append-only log beside the profile. A note
- * follows its candidate's data scope (`candidateScope`; out of scope is 404). Reading works for an
- * archived candidate, adding does not. The author is always the caller.
+ * Candidate notes (T-793, F-030, D-127; T-809, D-TBD): a dated log beside the profile. A note
+ * follows its candidate's data scope (`candidateScope`; out of scope is 404), so everyone who sees
+ * the candidate sees the notes. Reading works for an archived candidate, adding and archiving a note
+ * do not. The author is always the caller. A note is never edited; only its author archives it, and
+ * an archived note is hidden.
  */
 @Injectable()
 export class CandidateNotesService {
@@ -42,8 +49,11 @@ export class CandidateNotesService {
     candidateId: string,
     query: PaginationQuery,
   ): Promise<CandidateNotePage> {
-    await this.visible(caller, candidateId, false);
-    const where: Prisma.CandidateNoteWhereInput = { candidateId };
+    await assertCandidateVisible(this.prisma, caller, candidateId, false);
+    const where: Prisma.CandidateNoteWhereInput = {
+      candidateId,
+      archivedAt: null,
+    };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.candidateNote.findMany({
         where,
@@ -66,7 +76,7 @@ export class CandidateNotesService {
     candidateId: string,
     dto: CreateCandidateNoteDto,
   ): Promise<CandidateNoteResponse> {
-    await this.visible(caller, candidateId, true);
+    await assertCandidateVisible(this.prisma, caller, candidateId, true);
     const row = await this.prisma.candidateNote.create({
       data: { candidateId, authorId: caller.id, body: dto.body },
       select: NOTE_SELECT,
@@ -74,22 +84,26 @@ export class CandidateNotesService {
     return toResponse(row);
   }
 
-  /** 404 unless the candidate is in the caller's scope (and, for a write, not archived). */
-  private async visible(
+  /** Hides one of the caller's own notes. Someone else's note is 403, a hidden or missing one 404. */
+  async archive(
     caller: Caller,
     candidateId: string,
-    forWrite: boolean,
-  ): Promise<void> {
-    const row = await this.prisma.candidate.findFirst({
-      where: {
-        AND: [
-          { id: candidateId },
-          candidateScope(caller),
-          forWrite ? { archivedAt: null } : {},
-        ],
-      },
-      select: { id: true },
+    noteId: string,
+  ): Promise<CandidateNoteResponse> {
+    await assertCandidateVisible(this.prisma, caller, candidateId, true);
+    const note = await this.prisma.candidateNote.findFirst({
+      where: { id: noteId, candidateId, archivedAt: null },
+      select: NOTE_SELECT,
     });
-    if (!row) throw new NotFoundException(NOT_FOUND);
+    if (!note) throw new NotFoundException(NO_NOTE);
+    if (note.author.id !== caller.id)
+      throw new ForbiddenException(NOT_YOUR_NOTE);
+    // Guarded on `archivedAt`, so two archives at once cannot both succeed.
+    const { count } = await this.prisma.candidateNote.updateMany({
+      where: { id: noteId, archivedAt: null },
+      data: { archivedAt: new Date(), archivedById: caller.id },
+    });
+    if (count === 0) throw new NotFoundException(NO_NOTE);
+    return toResponse(note);
   }
 }

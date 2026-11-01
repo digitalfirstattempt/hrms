@@ -2,6 +2,7 @@ import { MAX_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { INTERVIEWS } from "@/lib/interviews";
 import type { components, operations } from "@/lib/api/schema";
 
 export type Candidate = components["schemas"]["CandidateResponse"];
@@ -9,6 +10,8 @@ export type CreateCandidateBody = components["schemas"]["CreateCandidateDto"];
 export type UpdateCandidateBody = components["schemas"]["UpdateCandidateDto"];
 export type CandidateListParams = NonNullable<operations["CandidatesController_list"]["parameters"]["query"]>;
 export type CandidateNote = components["schemas"]["CandidateNoteResponse"];
+export type CandidateHistoryItem = components["schemas"]["CandidateHistoryResponse"];
+export type CandidateInterview = components["schemas"]["InterviewResponse"];
 export type DuplicateCheck = components["schemas"]["CandidateDuplicatesResponse"];
 export type DuplicateParams = NonNullable<operations["CandidatesController_checkDuplicates"]["parameters"]["query"]>;
 
@@ -63,6 +66,40 @@ export function useAddCandidateNote() {
     mutationFn: ({ id, body }: { id: string; body: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/notes", { params: { path: { candidateId: id } }, body: { body } })),
     onSuccess: (_note, { id }) => queryClient.invalidateQueries({ queryKey: [CANDIDATES, "notes", id] }),
+  });
+}
+
+/** Archives one of the caller's own notes (`POST /candidates/:id/notes/:noteId/archive`); it leaves the list. */
+export function useArchiveCandidateNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, noteId }: { id: string; noteId: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/notes/{noteId}/archive", { params: { path: { candidateId: id, noteId } } })),
+    onSuccess: (_note, { id }) => queryClient.invalidateQueries({ queryKey: [CANDIDATES, "notes", id] }),
+  });
+}
+
+/**
+ * One page of the candidate's history, newest first (`GET /candidates/:id/history`, T-809): the stage moves of all their
+ * submissions. Under the candidates slug, so a stage move on the board or an approved request refreshes it.
+ */
+export function useCandidateHistory(id: string, page: number) {
+  return useQuery({
+    queryKey: [CANDIDATES, "history", id, page],
+    queryFn: () => unwrap(api.GET("/candidates/{candidateId}/history", { params: { path: { candidateId: id }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * One page of the candidate's interviews across their submissions, newest first (`GET /interviews?candidateId=`, T-809).
+ * Under the interviews slug, so scheduling or changing an interview refreshes it.
+ */
+export function useCandidateInterviews(id: string, page: number) {
+  return useQuery({
+    queryKey: [INTERVIEWS, "candidate", id, page],
+    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { candidateId: id, page } } })),
+    placeholderData: keepPreviousData,
   });
 }
 

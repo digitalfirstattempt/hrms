@@ -2440,6 +2440,114 @@
         ]
       }
     },
+    "/candidates/{candidateId}/notes/{noteId}/archive": {
+      "post": {
+        "operationId": "CandidateNotesController_archive",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "noteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateNoteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The note is someone else’s."
+          },
+          "404": {
+            "description": "Candidate or note not found, outside your scope, archived, or the candidate is archived."
+          }
+        },
+        "tags": [
+          "CandidateNotes"
+        ]
+      }
+    },
+    "/candidates/{candidateId}/history": {
+      "get": {
+        "operationId": "CandidateHistoryController_list",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateHistoryPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "CandidateHistory"
+        ]
+      }
+    },
     "/leads": {
       "get": {
         "operationId": "LeadsController_list",
@@ -7583,6 +7691,15 @@
           },
           {
             "name": "submissionId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "candidateId",
             "required": false,
             "in": "query",
             "schema": {
@@ -16341,6 +16458,46 @@
           "body"
         ]
       },
+      "HistoryClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "HistoryRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "#/components/schemas/HistoryClient"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "client"
+        ]
+      },
       "PersonSummary": {
         "type": "object",
         "properties": {
@@ -16366,6 +16523,122 @@
           "id",
           "name",
           "role"
+        ]
+      },
+      "HistoryApprovedRequest": {
+        "type": "object",
+        "properties": {
+          "requestedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "requestedBy",
+          "requestedAt"
+        ]
+      },
+      "CandidateHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/HistoryRequirement"
+          },
+          "fromStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
+          "toStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedRequest": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoryApprovedRequest"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "submissionId",
+          "requirement",
+          "fromStage",
+          "toStage",
+          "note",
+          "changedBy",
+          "createdAt",
+          "approvedRequest"
+        ]
+      },
+      "CandidateHistoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateHistoryResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "LeadCandidateSummary": {

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -10,6 +11,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
@@ -26,8 +28,9 @@ import {
 import { CreateCandidateNoteDto } from './dto/create-candidate-note.dto.js';
 
 /**
- * A candidate's notes (T-793, F-030, D-127). Team Leads and Recruiters only, on candidates in their
- * data scope: out of scope is 404, any other role is 403.
+ * A candidate's notes (T-793, F-030, D-127; T-809, D-TBD). Everyone who can see the candidate may read
+ * and add, on candidates in their data scope: out of scope is 404, Accounts is 403. Only a note's
+ * author archives it.
  */
 @Controller('candidates/:candidateId/notes')
 @Roles(...CANDIDATE_NOTE_ROLES)
@@ -57,5 +60,21 @@ export class CandidateNotesController {
     @Body() body: CreateCandidateNoteDto,
   ): Promise<CandidateNoteResponse> {
     return this.notes.add(user, candidateId, body);
+  }
+
+  @Post(':noteId/archive')
+  @HttpCode(200)
+  @ApiOkResponse({ type: CandidateNoteResponse })
+  @ApiForbiddenResponse({ description: 'The note is someone else’s.' })
+  @ApiNotFoundResponse({
+    description:
+      'Candidate or note not found, outside your scope, archived, or the candidate is archived.',
+  })
+  archive(
+    @CurrentUser() user: SessionUser,
+    @Param('candidateId', ParseUUIDPipe) candidateId: string,
+    @Param('noteId', ParseUUIDPipe) noteId: string,
+  ): Promise<CandidateNoteResponse> {
+    return this.notes.archive(user, candidateId, noteId);
   }
 }

@@ -43,6 +43,12 @@ export class ListInterviewsQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a candidate from the pipeline.' })
   submissionId?: string;
 
+  /** One candidate's interviews across their submissions (the candidate profile, T-809). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a candidate.' })
+  candidateId?: string;
+
   @ApiPropertyOptional({ example: '2026-10-01' })
   @IsOptional()
   @Matches(DAY, { message: 'Enter the first day as YYYY-MM-DD.' })
