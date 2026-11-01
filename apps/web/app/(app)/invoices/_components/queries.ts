@@ -8,10 +8,12 @@ export type InvoiceSummary = components["schemas"]["InvoiceSummary"];
 export type Invoice = components["schemas"]["InvoiceResponse"];
 export type RaiseInvoiceBody = components["schemas"]["CreateInvoiceDto"];
 export type BillableJoining = components["schemas"]["BillableJoiningResponse"];
+export type BillingDue = components["schemas"]["BillingDueResponse"];
 export type CompanySettings = components["schemas"]["CompanySettingsResponse"];
 export type InvoiceEmail = components["schemas"]["InvoiceEmailResponse"];
 export type InvoiceListParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
 export type BillableParams = NonNullable<operations["InvoicesController_billable"]["parameters"]["query"]>;
+export type BillingDueParams = NonNullable<operations["InvoicesController_billingDue"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list, the open invoice and the billable list. */
 const INVOICES = "invoices";
@@ -63,6 +65,15 @@ export function useBillableJoinings(params: BillableParams, enabled: boolean) {
     queryFn: () => unwrap(api.GET("/invoices/billable-joinings", { params: { query: params } })),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** Placements still to bill and when each matures (`GET /invoices/billing-due`, T-802). */
+export function useBillingDue(params: BillingDueParams) {
+  return useQuery({
+    queryKey: [INVOICES, "billing-due", params],
+    queryFn: () => unwrap(api.GET("/invoices/billing-due", { params: { query: params } })),
+    placeholderData: keepPreviousData,
   });
 }
 

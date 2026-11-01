@@ -2580,6 +2580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/billing-due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoicesController_billingDue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoices/{id}": {
         parameters: {
             query?: never;
@@ -5676,6 +5692,9 @@ export interface components {
             /** @example 2026-11-03 */
             joiningDate: string;
             annualCtcPaise: number | null;
+            billingDays: number;
+            /** @example 2026-12-03 */
+            maturesOn: string;
             pendingDocuments: number;
             submission: components["schemas"]["JoiningSubmissionSummary"];
             createdBy: components["schemas"]["SubmissionPerson"];
@@ -6264,6 +6283,33 @@ export interface components {
             page: number;
             pageSize: number;
             defaultDueDays: number;
+        };
+        BillingDueResponse: {
+            /** Format: uuid */
+            joiningId: string;
+            /** Format: uuid */
+            submissionId: string;
+            /** Format: date */
+            joiningDate: string;
+            billingDays: number;
+            /** Format: date */
+            maturesOn: string;
+            /** @enum {string} */
+            status: "DUE" | "UPCOMING";
+            daysToMaturity: number;
+            candidate: components["schemas"]["BillableCandidate"];
+            requirement: components["schemas"]["BillableRequirement"];
+            client: components["schemas"]["BillableClient"];
+            feePaise: number | null;
+            blockedReason: string | null;
+        };
+        BillingDuePage: {
+            items: components["schemas"]["BillingDueResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            dueCount: number;
+            upcomingCount: number;
         };
         InvoiceStatutoryResponse: {
             companyName: string | null;
@@ -14317,6 +14363,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillableJoiningPage"];
+                };
+            };
+        };
+    };
+    InvoicesController_billingDue: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+                status?: "DUE" | "UPCOMING";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDuePage"];
                 };
             };
         };

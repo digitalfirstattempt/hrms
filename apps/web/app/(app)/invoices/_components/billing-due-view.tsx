@@ -1,0 +1,162 @@
+"use client";
+
+import { DEFAULT_PAGE_SIZE, MATURITY_STATUSES, MATURITY_STATUS_LABEL, ROLE_LABEL, canAccess, findNavItem, type MaturityStatus } from "@fa/shared";
+import { CalendarClock, Lock } from "lucide-react";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadError } from "@/components/patterns/load-error";
+import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
+import { SearchBox } from "@/components/patterns/search-box";
+import { StatCard } from "@/components/patterns/stat-card";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatBusinessDate } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
+import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
+import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
+import { useBillingDue, type BillingDue } from "./queries";
+import { InvoicesViewSwitch } from "./view-switch";
+
+const ALL = "all";
+
+/** "in 20 days", "today", "15 days ago": how far the maturity day is from today. */
+function maturityNote(days: number): string {
+  if (days === 0) return "today";
+  const n = Math.abs(days);
+  const unit = n === 1 ? "day" : "days";
+  return days > 0 ? `in ${n} ${unit}` : `${n} ${unit} ago`;
+}
+
+/**
+ * Billing due (T-802, D-TBD): the placements still to bill, each with the day it matures (joining
+ * date + the client's billing days at the time it was scheduled). Same roles and scope as Invoices
+ * (the API enforces them). Search, status and page live in the URL.
+ */
+export function BillingDueView() {
+  const me = useCurrentUser();
+  const item = findNavItem("invoices", me.role);
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
+  return <BillingDueList />;
+}
+
+function BillingDueList() {
+  const { searchParams, page, setParams } = useListParams();
+  const q = searchParams.get("q") ?? "";
+  const status = MATURITY_STATUSES.find((s) => s === searchParams.get("status"));
+
+  const { data, isPending, error, isFetching } = useBillingDue({ q: q || undefined, status, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+  const filtered = Boolean(q || status);
+
+  return (
+    <>
+      <PageHeader
+        title="Billing due"
+        description="Placed candidates still to bill, and the day each one matures: joining date plus the client's billing days."
+        actions={<InvoicesViewSwitch current="due" />}
+      />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <StatCard label="Due now" value={data ? String(data.dueCount) : undefined} error={Boolean(error)} />
+          <StatCard label="Upcoming" value={data ? String(data.upcomingCount) : undefined} error={Boolean(error)} />
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, job or client" label="Search billing due" />
+          <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All statuses</SelectItem>
+              {MATURITY_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {MATURITY_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {error ? (
+          <LoadError error={error} />
+        ) : isPending ? (
+          <div className="grid gap-2 rounded-xl border bg-card p-4">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-10" />
+            ))}
+          </div>
+        ) : data.items.length === 0 ? (
+          <EmptyState
+            icon={CalendarClock}
+            title={filtered ? "No placements match these filters" : "Nothing to bill"}
+            hint={filtered ? "Try another status or search." : "Candidates who join (and are not yet invoiced) appear here with their maturity date."}
+          />
+        ) : (
+          <div className="rounded-xl border bg-card">
+            <Table aria-busy={isFetching}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-overline uppercase">Candidate</TableHead>
+                  <TableHead className="hidden text-overline uppercase sm:table-cell">Joined</TableHead>
+                  <TableHead className="hidden text-overline uppercase sm:table-cell">Billing days</TableHead>
+                  <TableHead className="text-overline uppercase">Matures</TableHead>
+                  <TableHead className="hidden text-overline text-right uppercase sm:table-cell">Fee</TableHead>
+                  <TableHead className="hidden text-overline uppercase sm:table-cell">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.items.map((row) => (
+                  <DueRow key={row.joiningId} row={row} />
+                ))}
+              </TableBody>
+            </Table>
+            <div className="border-t px-4 py-3">
+              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+const TONE: Record<MaturityStatus, "warning" | "info"> = { DUE: "warning", UPCOMING: "info" };
+
+function DueRow({ row }: { row: BillingDue }) {
+  return (
+    <TableRow>
+      <TableCell className="min-w-48 max-w-80">
+        <span className="block font-medium whitespace-normal">{row.candidate.name}</span>
+        <span className="block text-xs whitespace-normal text-muted-foreground">
+          {row.requirement.title}, {row.client.name}
+        </span>
+        <span className="block text-xs whitespace-normal text-muted-foreground sm:hidden">
+          Joined {formatBusinessDate(row.joiningDate)}
+          {row.feePaise !== null && ` · ${formatPaise(row.feePaise)}`}
+        </span>
+        {row.blockedReason && <span className="block text-xs whitespace-normal text-danger">{row.blockedReason}</span>}
+      </TableCell>
+      <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">{formatBusinessDate(row.joiningDate)}</TableCell>
+      <TableCell className="hidden tabular sm:table-cell">{row.billingDays}</TableCell>
+      <TableCell className="whitespace-nowrap">
+        <span className={cn("block tabular font-medium", row.status === "DUE" && "text-warning")}>{formatBusinessDate(row.maturesOn)}</span>
+        <span className="block text-xs text-muted-foreground">{maturityNote(row.daysToMaturity)}</span>
+        <div className="mt-1 sm:hidden">
+          <StatusBadge tone={TONE[row.status]}>{MATURITY_STATUS_LABEL[row.status]}</StatusBadge>
+        </div>
+      </TableCell>
+      <TableCell className="hidden text-right whitespace-nowrap tabular sm:table-cell">{row.feePaise === null ? "—" : formatPaise(row.feePaise)}</TableCell>
+      <TableCell className="hidden sm:table-cell">
+        <StatusBadge tone={TONE[row.status]}>{MATURITY_STATUS_LABEL[row.status]}</StatusBadge>
+      </TableCell>
+    </TableRow>
+  );
+}

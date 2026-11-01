@@ -1,0 +1,69 @@
+import type { Prisma } from '../generated/prisma/client.js';
+import { billingDuePage } from './billing-due-page.js';
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const BOSS = { id: id(1), role: 'BOSS' as const };
+
+describe('billingDuePage', () => {
+  let queryRaw: ReturnType<typeof vi.fn>;
+  let db: Prisma.TransactionClient;
+
+  beforeEach(() => {
+    queryRaw = vi.fn();
+    db = { $queryRaw: queryRaw } as unknown as Prisma.TransactionClient;
+  });
+
+  const base = { skip: 0, take: 10, today: '2026-11-01' };
+
+  it('counts both statuses, totals them and reads the page ids in order', async () => {
+    queryRaw
+      .mockResolvedValueOnce([
+        { status: 'DUE', n: 2 },
+        { status: 'UPCOMING', n: 3 },
+      ])
+      .mockResolvedValueOnce([{ id: id(10) }, { id: id(11) }]);
+    expect(await billingDuePage(db, BOSS, base)).toEqual({
+      ids: [id(10), id(11)],
+      total: 5,
+      counts: { DUE: 2, UPCOMING: 3 },
+    });
+  });
+
+  it('totals only the filtered status but keeps both counts', async () => {
+    queryRaw
+      .mockResolvedValueOnce([
+        { status: 'DUE', n: 2 },
+        { status: 'UPCOMING', n: 3 },
+      ])
+      .mockResolvedValueOnce([{ id: id(12) }]);
+    const result = await billingDuePage(db, BOSS, {
+      ...base,
+      status: 'UPCOMING',
+    });
+    expect(result.total).toBe(3);
+    expect(result.counts).toEqual({ DUE: 2, UPCOMING: 3 });
+  });
+
+  it('treats a missing status as zero and skips the page query when nothing matches', async () => {
+    queryRaw.mockResolvedValueOnce([{ status: 'DUE', n: 1 }]);
+    const result = await billingDuePage(db, BOSS, {
+      ...base,
+      status: 'UPCOMING',
+    });
+    expect(result).toEqual({
+      ids: [],
+      total: 0,
+      counts: { DUE: 1, UPCOMING: 0 },
+    });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the page query when the page is past the end', async () => {
+    queryRaw.mockResolvedValueOnce([{ status: 'DUE', n: 4 }]);
+    const result = await billingDuePage(db, BOSS, { ...base, skip: 20 });
+    expect(result.ids).toEqual([]);
+    expect(result.total).toBe(4);
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+});

@@ -23,9 +23,11 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { BillableJoiningPage } from './dto/billable-joining.response.js';
+import { BillingDuePage } from './dto/billing-due.response.js';
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import { InvoicePage, InvoiceResponse } from './dto/invoice.response.js';
 import { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
+import { ListBillingDueQuery } from './dto/list-billing-due.query.js';
 import { ListInvoicesQuery } from './dto/list-invoices.query.js';
 import { VoidInvoiceDto } from './dto/void-invoice.dto.js';
 import { invoiceFileName, invoicePdf } from './invoice-pdf.js';
@@ -58,6 +60,16 @@ export class InvoicesController {
     @Query() query: ListBillableJoiningsQuery,
   ): Promise<BillableJoiningPage> {
     return this.invoices.billable(user, query);
+  }
+
+  /** Placements still to bill and when each matures (T-802). Declared before `:id`. */
+  @Get('billing-due')
+  @ApiOkResponse({ type: BillingDuePage })
+  billingDue(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListBillingDueQuery,
+  ): Promise<BillingDuePage> {
+    return this.invoices.billingDue(user, query);
   }
 
   @Get(':id')

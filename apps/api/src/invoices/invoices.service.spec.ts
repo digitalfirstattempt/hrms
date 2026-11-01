@@ -32,7 +32,7 @@ const CLIENT = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const JOINING = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const NOW = new Date('2026-10-13T06:00:00Z');
 
-/** The part of a joining row `feeFor` and `billableFrom` read. */
+/** The part of a joining row `feeFor` and `billableFrom` read; the days are the joining's own (T-802), the client's are shown beside them. */
 function joining(
   over: {
     requirementFee?: number | null;
@@ -44,6 +44,7 @@ function joining(
   return {
     id: JOINING,
     joiningDate: new Date(`${over.joiningDate ?? '2026-09-01'}T00:00:00.000Z`),
+    billingDays: over.billingDays ?? 0,
     submission: {
       stage: 'JOINED',
       archivedAt: null,
@@ -249,6 +250,7 @@ function billableJoining(
     id: id(n),
     submissionId: id(n + 1000),
     joiningDate: new Date(`${over.joiningDate ?? '2026-09-01'}T00:00:00.000Z`),
+    billingDays: over.billingDays ?? 0,
     submission: {
       stage: over.stage ?? 'JOINED',
       archivedAt: null,
@@ -1592,6 +1594,7 @@ describe('InvoicesService.billable', () => {
       id: id(10),
       submissionId: id(100),
       joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      billingDays: 0,
       submission: {
         candidate: { id: id(1), name: 'Candidate 1' },
         requirement: {
@@ -1673,6 +1676,7 @@ describe('InvoicesService.billable', () => {
       id: id(30),
       submissionId: id(130),
       joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      billingDays: 0,
       submission: {
         candidate: { id: id(31), name: 'Candidate 31' },
         requirement: {
@@ -1695,6 +1699,7 @@ describe('InvoicesService.billable', () => {
       id: id(40),
       submissionId: id(140),
       joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      billingDays: 0,
       submission: {
         candidate: { id: id(41), name: 'Candidate 41' },
         requirement: {
@@ -1717,6 +1722,7 @@ describe('InvoicesService.billable', () => {
       id: id(50),
       submissionId: id(150),
       joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      billingDays: 0,
       submission: {
         candidate: { id: id(51), name: 'Candidate 51' },
         requirement: {

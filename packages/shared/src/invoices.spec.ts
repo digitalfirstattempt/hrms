@@ -8,6 +8,8 @@ import {
   COMPANY_SETTINGS_WRITE_ROLES,
   GST_RATE_PERCENT,
   INVOICE_STANDING_LABEL,
+  MATURITY_STATUSES,
+  MATURITY_STATUS_LABEL,
   INVOICE_STANDINGS,
   INVOICE_STATUS_LABEL,
   INVOICE_STATUSES,
@@ -77,6 +79,11 @@ describe("invoice lists and limits", () => {
   it("pins the status and standing lists", () => {
     expect([...INVOICE_STATUSES]).toEqual(["ISSUED", "VOID"]);
     expect([...INVOICE_STANDINGS]).toEqual(["OPEN", "PART_PAID", "PAID", "OVERDUE", "VOID"]);
+  });
+
+  it("has a label for every maturity status", () => {
+    expect(Object.keys(MATURITY_STATUS_LABEL).sort()).toEqual([...MATURITY_STATUSES].sort());
+    expect([...MATURITY_STATUSES]).toEqual(["DUE", "UPCOMING"]);
   });
 
   it("pins GST at 18%", () => {

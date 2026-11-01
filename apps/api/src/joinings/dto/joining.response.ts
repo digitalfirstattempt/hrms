@@ -34,6 +34,14 @@ export class JoiningResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   annualCtcPaise: number | null;
 
+  /** The client's billing days when the joining was scheduled (T-802); kept even if the client changes later. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  billingDays: number;
+
+  /** The day the placement matures for billing: `joiningDate` + `billingDays`, `YYYY-MM-DD`. */
+  @ApiProperty({ example: '2026-12-03' })
+  maturesOn: string;
+
   /** Joining-kit documents still pending, of `JOINING_DOCUMENT_TYPES` (T-768, D-121). */
   @ApiProperty({ type: 'integer', minimum: 0 })
   pendingDocuments: number;

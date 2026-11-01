@@ -194,10 +194,16 @@ describe('Invoices (e2e)', () => {
       },
       select: { id: true },
     });
+    // A joining holds the client's days from when it was scheduled (T-802).
+    const { billingDays } = await prisma.client.findUniqueOrThrow({
+      where: { id: client.id },
+      select: { billingDays: true },
+    });
     const joining = await prisma.joining.create({
       data: {
         submissionId: submission.id,
         joiningDate: toDbDate(options.joiningDate ?? addDays(TODAY, -5)),
+        billingDays: billingDays ?? 0,
         createdById: manager.id,
       },
       select: { id: true },

@@ -23,6 +23,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
+import { maturesOn } from '../invoices/maturity.js';
 import { moveDuePayout } from '../vendor-payouts/payout-sync.js';
 import type { CreateJoiningDto } from './dto/create-joining.dto.js';
 import type {
@@ -50,6 +51,7 @@ const JOINING_SELECT = {
   id: true,
   joiningDate: true,
   annualCtcPaise: true,
+  billingDays: true,
   submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
@@ -66,6 +68,7 @@ function toResponse({ _count, ...row }: JoiningRow): JoiningResponse {
     ...row,
     pendingDocuments: JOINING_DOCUMENT_TYPES.length - _count.documents,
     joiningDate: fromDbDate(row.joiningDate) as string,
+    maturesOn: maturesOn(row.joiningDate, row.billingDays),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -150,7 +153,12 @@ export class JoiningsService {
           LIVE_SUBMISSION,
         ],
       },
-      select: { id: true, stage: true, joining: { select: { id: true } } },
+      select: {
+        id: true,
+        stage: true,
+        joining: { select: { id: true } },
+        requirement: { select: { client: { select: { billingDays: true } } } },
+      },
     });
     if (!submission) throw new NotFoundException(NO_SUBMISSION);
     if (submission.stage !== 'SELECTED') {
@@ -164,6 +172,8 @@ export class JoiningsService {
           submissionId: submission.id,
           joiningDate,
           annualCtcPaise: dto.annualCtcPaise,
+          // The client's days now, kept on the placement (T-802).
+          billingDays: submission.requirement.client.billingDays ?? 0,
           createdById: caller.id,
           changes: {
             create: {

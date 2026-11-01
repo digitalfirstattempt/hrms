@@ -110,6 +110,7 @@ export function JoiningsView() {
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="text-overline uppercase">Stage</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Documents</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Billing matures</TableHead>
                   {canSchedule && (
                     <TableHead className="w-28">
                       <span className="sr-only">Actions</span>
@@ -136,6 +137,10 @@ export function JoiningsView() {
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       <DocumentsButton joining={joining} onOpen={setDocuments} />
+                    </TableCell>
+                    <TableCell className="hidden whitespace-nowrap lg:table-cell">
+                      <span className="tabular">{formatBusinessDate(joining.maturesOn)}</span>
+                      <span className="block text-xs text-muted-foreground">{joining.billingDays} billing days</span>
                     </TableCell>
                     {canSchedule && (
                       <TableCell className="text-right">

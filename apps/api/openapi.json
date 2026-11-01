@@ -9630,6 +9630,80 @@
         ]
       }
     },
+    "/invoices/billing-due": {
+      "get": {
+        "operationId": "InvoicesController_billingDue",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DUE",
+                "UPCOMING"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDuePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
     "/invoices/{id}": {
       "get": {
         "operationId": "InvoicesController_findOne",
@@ -20935,6 +21009,14 @@
             "type": "integer",
             "nullable": true
           },
+          "billingDays": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maturesOn": {
+            "type": "string",
+            "example": "2026-12-03"
+          },
           "pendingDocuments": {
             "type": "integer",
             "minimum": 0
@@ -20954,6 +21036,8 @@
           "id",
           "joiningDate",
           "annualCtcPaise",
+          "billingDays",
+          "maturesOn",
           "pendingDocuments",
           "submission",
           "createdBy",
@@ -23159,6 +23243,108 @@
           "page",
           "pageSize",
           "defaultDueDays"
+        ]
+      },
+      "BillingDueResponse": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joiningDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "billingDays": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maturesOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DUE",
+              "UPCOMING"
+            ]
+          },
+          "daysToMaturity": {
+            "type": "integer"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/BillableCandidate"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/BillableRequirement"
+          },
+          "client": {
+            "$ref": "#/components/schemas/BillableClient"
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "blockedReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "joiningId",
+          "submissionId",
+          "joiningDate",
+          "billingDays",
+          "maturesOn",
+          "status",
+          "daysToMaturity",
+          "candidate",
+          "requirement",
+          "client",
+          "feePaise",
+          "blockedReason"
+        ]
+      },
+      "BillingDuePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingDueResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "dueCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "upcomingCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "dueCount",
+          "upcomingCount"
         ]
       },
       "InvoiceStatutoryResponse": {
