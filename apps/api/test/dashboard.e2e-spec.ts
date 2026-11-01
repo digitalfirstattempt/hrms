@@ -1054,6 +1054,13 @@ describe('Dashboard (e2e, T-601)', () => {
       const due = async (user: TestUser) =>
         alertOf(await dashboard(user), 'BILLING_DUE')?.count ?? 0;
       const before = await due(fx.boss);
+      const ownList = (status: string) =>
+        listed(
+          cookie,
+          `/invoices/billing-due?status=${status}&pageSize=1&clientId=${clientIds[0]}`,
+        );
+      const ownDueBefore = await ownList('DUE');
+      const ownUpcomingBefore = await ownList('UPCOMING');
       const place = async (joiningDate: string, billingDays: number) => {
         const sub = await submit(fx.recruiter, requirementIds[0], 'JOINED');
         return prisma.joining.create({
@@ -1072,13 +1079,19 @@ describe('Dashboard (e2e, T-601)', () => {
       await place(addDays(periods.today, -30), 31);
       await place(addDays(periods.today, 5), 0);
 
+      // The alert counts every client, and the spec files share one database, so another file's
+      // placements can add to it between two reads: the exact rows are checked on this file's own
+      // client, the alert only has to cover them and equal the list behind its link.
+      expect(await ownList('DUE')).toBe(ownDueBefore + 2);
+      expect(await ownList('UPCOMING')).toBe(ownUpcomingBefore + 2);
       await settled(async () => {
         const body = await dashboard(fx.boss);
-        expect(alertOf(body, 'BILLING_DUE')?.count).toBe(before + 2);
-        expect(alertOf(body, 'BILLING_DUE')?.count).toBe(
+        const count = alertOf(body, 'BILLING_DUE')?.count ?? 0;
+        expect(count).toBeGreaterThanOrEqual(before + 2);
+        expect(count).toBe(
           await listed(cookie, '/invoices/billing-due?status=DUE&pageSize=1'),
         );
-        expect(await due(fx.accounts)).toBe(before + 2);
+        expect(await due(fx.accounts)).toBeGreaterThanOrEqual(before + 2);
       });
       // A Manager and the TL get no billing alert, though the Manager may open the list.
       expect(alertOf(await dashboard(fx.tl), 'BILLING_DUE')).toBe(undefined);
