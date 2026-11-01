@@ -1320,6 +1320,11 @@ enum NotificationKind {
   REWARD_GIVEN
   INTERVIEW_REMINDER
   INCENTIVE_APPROVED
+  PAYSLIP_READY
+  EXPENSE_ASKED
+  EXPENSE_DECIDED
+  POLICY_PUBLISHED
+  ANNOUNCEMENT_POSTED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -1414,7 +1419,8 @@ model Notification {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
-  user      User       @relation("NotificationRecipient", fields: [userId], references: [id])
+  /// Cascade: a bell row is disposable and a broadcast notice (T-804) reaches every active person, so a hard delete of a user (specs only; people are archived) must not be blocked by it.
+  user      User       @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
   task      Task?      @relation(fields: [taskId], references: [id])
   meeting   Meeting?   @relation(fields: [meetingId], references: [id])
   interview Interview? @relation(fields: [interviewId], references: [id])

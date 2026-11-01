@@ -11,16 +11,18 @@ import {
   type ExpenseStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { expenseScope } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateExpenseDto } from './dto/create-expense.dto.js';
 import type { ExpensePage, ExpenseResponse } from './dto/expense.response.js';
 import type { ListExpensesQuery } from './dto/list-expenses.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'reportsToId'>;
 
 const PERSON = { select: { id: true, name: true, role: true } } as const;
 
@@ -62,7 +64,7 @@ const NOT_FOUND = 'This expense was not found.';
  * The Owner has no one above them, so they decide their own expenses.
  */
 export function canDecideExpense(
-  caller: Caller,
+  caller: Pick<SessionUser, 'id' | 'role'>,
   submitter: { id: string; reportsToId: string | null },
 ): boolean {
   if (isOwner(caller.role)) return true;
@@ -144,23 +146,43 @@ export class ExpensesService {
     caller: Caller,
     dto: CreateExpenseDto,
   ): Promise<ExpenseResponse> {
-    const row = await this.prisma.expense.create({
-      data: {
-        title: dto.title,
-        category: dto.category,
-        amountPaise: dto.amountPaise,
-        spentOn: toDbDate(dto.spentOn),
-        notes: dto.notes ?? null,
-        submittedById: caller.id,
-        statusChanges: {
-          create: {
-            fromStatus: null,
-            toStatus: 'PENDING',
-            changedById: caller.id,
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.expense.create({
+        data: {
+          title: dto.title,
+          category: dto.category,
+          amountPaise: dto.amountPaise,
+          spentOn: toDbDate(dto.spentOn),
+          notes: dto.notes ?? null,
+          submittedById: caller.id,
+          statusChanges: {
+            create: {
+              fromStatus: null,
+              toStatus: 'PENDING',
+              changedById: caller.id,
+            },
           },
         },
-      },
-      select: EXPENSE_SELECT,
+        select: EXPENSE_SELECT,
+      });
+      // The approver is whoever `canDecideExpense` names: the submitter's direct manager, or the Owner above
+      // a Manager. The Owner has no one above them, so their own expense tells nobody.
+      const approver = caller.reportsToId
+        ? await tx.user.findFirst({
+            where: { id: caller.reportsToId, archivedAt: null },
+            select: { id: true, role: true },
+          })
+        : null;
+      if (approver && canDecideExpense(approver, caller)) {
+        await createNotifications(tx, [
+          {
+            userId: approver.id,
+            kind: 'EXPENSE_ASKED',
+            message: `${caller.name} logged an expense for your approval: ${dto.title}, ${formatRupees(dto.amountPaise)}.`,
+          },
+        ]);
+      }
+      return created;
     });
     return toResponse(caller, row);
   }
@@ -210,6 +232,16 @@ export class ExpensesService {
           note,
         },
       });
+      // The Owner deciding their own expense tells nobody.
+      if (expense.submittedBy.id !== caller.id) {
+        await createNotifications(tx, [
+          {
+            userId: expense.submittedBy.id,
+            kind: 'EXPENSE_DECIDED',
+            message: `${caller.name} ${to === 'APPROVED' ? 'approved' : 'rejected'} your expense: ${expense.title}.`,
+          },
+        ]);
+      }
     });
     return this.findOne(caller, id);
   }

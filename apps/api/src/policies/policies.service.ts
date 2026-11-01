@@ -6,7 +6,12 @@ import {
 } from '@nestjs/common';
 import { canManagePolicies } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { policyAudienceScope } from '../common/data-scope.js';
+import { createNotifications } from '../common/create-notifications.js';
+import {
+  policyAudienceScope,
+  reportingAudience,
+} from '../common/data-scope.js';
+import { audienceIds } from '../common/notification-audience.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -23,6 +28,7 @@ import type { AcknowledgePolicyDto } from './dto/acknowledge-policy.dto.js';
 import type { RevisePolicyDto } from './dto/revise-policy.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Author = Caller & Pick<SessionUser, 'name'>;
 
 const NOT_FOUND = 'This policy was not found.';
 const REVISED_SINCE_READ =
@@ -119,8 +125,29 @@ export class PoliciesService {
     };
   }
 
+  /** A new version asks everyone to acknowledge it again; the people who report up to its author get a bell notice (T-804). */
+  private async notifyAudience(
+    tx: Prisma.TransactionClient,
+    author: Author,
+    message: string,
+  ): Promise<void> {
+    const recipients = await audienceIds(
+      tx,
+      author.id,
+      reportingAudience(author),
+    );
+    await createNotifications(
+      tx,
+      recipients.map((userId) => ({
+        userId,
+        kind: 'POLICY_PUBLISHED' as const,
+        message,
+      })),
+    );
+  }
+
   /** Publishes version 1 and writes the first log row with it. */
-  async publish(user: Caller, dto: CreatePolicyDto): Promise<PolicyResponse> {
+  async publish(user: Author, dto: CreatePolicyDto): Promise<PolicyResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.policy.create({
         data: { title: dto.title, body: dto.body, createdById: user.id },
@@ -136,6 +163,11 @@ export class PoliciesService {
           changedById: user.id,
         },
       });
+      await this.notifyAudience(
+        tx,
+        user,
+        `${user.name} published a policy: ${dto.title}. Please read it and confirm.`,
+      );
       return created;
     });
     return toResponse(row, await this.pendingCount(user, row));
@@ -147,7 +179,7 @@ export class PoliciesService {
    * edited from an older version is a 409, and one that changes nothing is a 400.
    */
   async revise(
-    user: Caller,
+    user: Author,
     id: string,
     dto: RevisePolicyDto,
   ): Promise<PolicyResponse> {
@@ -184,6 +216,11 @@ export class PoliciesService {
           changedById: user.id,
         },
       });
+      await this.notifyAudience(
+        tx,
+        user,
+        `${user.name} published version ${toVersion} of ${dto.title}. Please read it and confirm again.`,
+      );
       return updated;
     });
     return toResponse(row, await this.pendingCount(user, row));

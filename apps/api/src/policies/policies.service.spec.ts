@@ -10,8 +10,8 @@ const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 describe('PoliciesService rules', () => {
-  const OWNER = { id: id(1), role: 'BOSS' as const };
-  const RECRUITER = { id: id(2), role: 'RECRUITER' as const };
+  const OWNER = { id: id(1), name: 'Deepa', role: 'BOSS' as const };
+  const RECRUITER = { id: id(2), name: 'Deepa', role: 'RECRUITER' as const };
   const row = {
     id: id(10),
     title: 'Leave policy',
@@ -30,6 +30,9 @@ describe('PoliciesService rules', () => {
   let userCount: ReturnType<typeof vi.fn>;
   let service: PoliciesService;
   const txUpdate = vi.fn();
+  const txCreate = vi.fn();
+  const txUserFindMany = vi.fn();
+  const txNotifyMany = vi.fn();
   const changeCreate = vi.fn();
   const queryRaw = vi.fn();
 
@@ -41,10 +44,15 @@ describe('PoliciesService rules', () => {
     userCount = vi.fn().mockResolvedValue(3);
     txUpdate.mockReset().mockResolvedValue({ ...row, version: 3 });
     changeCreate.mockReset().mockResolvedValue({});
+    txCreate.mockReset().mockResolvedValue({ ...row, version: 1 });
+    txUserFindMany.mockReset().mockResolvedValue([{ id: id(2) }]);
+    txNotifyMany.mockReset().mockResolvedValue({ count: 1 });
     queryRaw.mockReset();
     const tx = {
       $queryRaw: queryRaw,
-      policy: { update: txUpdate },
+      policy: { update: txUpdate, create: txCreate },
+      user: { findMany: txUserFindMany },
+      notification: { createMany: txNotifyMany },
       policyChange: { create: changeCreate },
     };
     const prisma = {
@@ -54,6 +62,38 @@ describe('PoliciesService rules', () => {
       $transaction: (run: (t: typeof tx) => unknown) => run(tx),
     } as unknown as PrismaService;
     service = new PoliciesService(prisma);
+  });
+
+  describe('publish (T-804)', () => {
+    it('asks the people who report up to the author to read it, in the same transaction', async () => {
+      await service.publish(OWNER, { title: row.title, body: row.body });
+      expect(txUserFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              {
+                OR: [
+                  { reportsToId: OWNER.id },
+                  { reportsTo: { reportsToId: OWNER.id } },
+                  { reportsTo: { reportsTo: { reportsToId: OWNER.id } } },
+                ],
+              },
+              { archivedAt: null, id: { not: OWNER.id } },
+            ],
+          },
+        }),
+      );
+      expect(txNotifyMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: id(2),
+            kind: 'POLICY_PUBLISHED',
+            message: `Deepa published a policy: ${row.title}. Please read it and confirm.`,
+          },
+        ],
+        skipDuplicates: undefined,
+      });
+    });
   });
 
   describe('revise', () => {
@@ -75,6 +115,16 @@ describe('PoliciesService rules', () => {
         data: { fromVersion: 2, toVersion: 3, changedById: OWNER.id },
       });
       expect(res.version).toBe(3);
+      expect(txNotifyMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: id(2),
+            kind: 'POLICY_PUBLISHED',
+            message: `Deepa published version 3 of ${dto.title}. Please read it and confirm again.`,
+          },
+        ],
+        skipDuplicates: undefined,
+      });
     });
 
     it('is a 409 when a newer version was published since', async () => {

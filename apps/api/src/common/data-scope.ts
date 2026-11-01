@@ -353,6 +353,24 @@ export function announcementScope(user: Caller): Prisma.AnnouncementWhereInput {
 }
 
 /**
+ * The people a broadcast notice by `author` goes to (T-804): those who report up to them, never everyone by
+ * address. The Owner's reach three levels down (a Manager, their TLs and Recruiters and Accounts), which is
+ * everyone else, as only the Owner has no manager (D-010); anyone else's the two levels below them, the same
+ * reach as `announcementScope` and `policyAudienceScope` read from the other side. Used by announcements and
+ * policies, so the two cannot reach different people.
+ */
+export function reportingAudience(author: Caller): Prisma.UserWhereInput {
+  const below = [
+    { reportsToId: author.id },
+    { reportsTo: { reportsToId: author.id } },
+  ];
+  if (author.role !== OWNER_ROLE) return { OR: below };
+  return {
+    OR: [...below, { reportsTo: { reportsTo: { reportsToId: author.id } } }],
+  };
+}
+
+/**
  * Daily feedback (T-404), for reading and reviewing (T-412): a Recruiter their own; a TL their
  * team's; a Manager the chain below them (reports and reports' reports); the Owner all. Accounts none.
  */

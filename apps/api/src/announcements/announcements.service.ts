@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import { isOwner } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { announcementScope } from '../common/data-scope.js';
+import { createNotifications } from '../common/create-notifications.js';
+import { announcementScope, reportingAudience } from '../common/data-scope.js';
+import { audienceIds } from '../common/notification-audience.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -21,6 +23,7 @@ import type { ListAnnouncementsQuery } from './dto/list-announcements.query.js';
 import type { VoteAnnouncementDto } from './dto/vote-announcement.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Author = Caller & Pick<SessionUser, 'name'>;
 
 const NOT_FOUND = 'This announcement was not found.';
 const ALREADY_VOTED = 'You have already voted in this poll.';
@@ -137,7 +140,7 @@ export class AnnouncementsService {
    * the caller's place (D-018).
    */
   async create(
-    user: Caller,
+    user: Author,
     dto: CreateAnnouncementDto,
   ): Promise<AnnouncementResponse> {
     const data: Prisma.AnnouncementUncheckedCreateInput = {
@@ -150,9 +153,25 @@ export class AnnouncementsService {
         create: dto.pollOptions.map((label, position) => ({ label, position })),
       };
     }
-    const row = await this.prisma.announcement.create({
-      data,
-      select: announcementSelect(user),
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.announcement.create({
+        data,
+        select: announcementSelect(user),
+      });
+      const recipients = await audienceIds(
+        tx,
+        user.id,
+        reportingAudience(user),
+      );
+      await createNotifications(
+        tx,
+        recipients.map((userId) => ({
+          userId,
+          kind: 'ANNOUNCEMENT_POSTED' as const,
+          message: `${user.name} posted an announcement: ${dto.title}`,
+        })),
+      );
+      return created;
     });
     return toResponse(user, row, new Map());
   }

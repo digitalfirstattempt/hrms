@@ -8,10 +8,12 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  canAccess,
   canSeeSalary,
   DEDUCTION_COMPONENTS_MAX,
   EARNING_COMPONENTS_MAX,
   EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
+  findNavItem,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -21,9 +23,12 @@ import {
   indiaDay,
   indiaDayStart,
   monthEndOf,
+  monthLabel,
   nextMonthStartOf,
+  sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { ownPayslipScope, payslipScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -780,6 +785,17 @@ export class PayrollService {
         ...NO_COST,
       };
     }
+    // A "payslip ready" notice goes only to a person who can open My payslips now (T-804): the page's
+    // roles and the Owner's `payslip.selfService` setting, the same rule as `selfServiceOpen`.
+    const selfServiceOn = await this.settings.get('payslip.selfService');
+    const myPayslips = findNavItem('my-payslips');
+    const notifyOf = new Set(
+      people
+        .filter(
+          (p) => selfServiceOn && myPayslips && canAccess(p.role, myPayslips),
+        )
+        .map((p) => p.id),
+    );
     const created = await this.prisma.$transaction(async (tx) => {
       await this.assertYearlyTotalsUnchanged(
         tx,
@@ -875,6 +891,19 @@ export class PayrollService {
           });
         }
       }
+      // Only payslips this run wrote (`rows`), so a payslip another run wrote first notifies once.
+      await createNotifications(
+        tx,
+        rows
+          .filter((row) => notifyOf.has(row.userId))
+          .map((row) => ({
+            userId: row.userId,
+            kind: 'PAYSLIP_READY' as const,
+            message: weekStart
+              ? `Your payslip for the week of ${sentenceDay(weekStart)} is ready.`
+              : `Your payslip for ${monthLabel(month)} is ready.`,
+          })),
+      );
       return rows;
     });
     // A payslip another run wrote in the meantime was skipped: it already exists.

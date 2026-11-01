@@ -136,6 +136,7 @@ describe('PayrollService', () => {
     payslipDeduction: { createMany: ReturnType<typeof vi.fn> };
     incentive: Record<'findMany' | 'updateMany', ReturnType<typeof vi.fn>>;
     incentiveEvent: { createMany: ReturnType<typeof vi.fn> };
+    notification: { createMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
@@ -181,6 +182,7 @@ describe('PayrollService', () => {
         createMany: vi.fn(),
         groupBy: vi.fn().mockResolvedValue([]),
       },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       $queryRaw: vi.fn().mockResolvedValue([]),
       $executeRaw: vi.fn(),
       // An array of queries, or an interactive transaction run against the same mocks.
@@ -511,6 +513,44 @@ describe('PayrollService', () => {
       });
       // No components, so no lines: today's payslips are unchanged.
       expect(prisma.payslipDeduction.createMany).not.toHaveBeenCalled();
+    });
+
+    describe('payslip ready notices (T-804)', () => {
+      it('tells each person a payslip was written for, in the same transaction, and nobody else', async () => {
+        prisma.user.findMany.mockResolvedValue([
+          person('a', 3_500_000),
+          person('b', 2_000_000, IN_FORCE),
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.notification.createMany).toHaveBeenCalledWith({
+          data: [
+            {
+              userId: 'a',
+              kind: 'PAYSLIP_READY',
+              message: 'Your payslip for October 2026 is ready.',
+            },
+          ],
+          skipDuplicates: undefined,
+        });
+      });
+
+      it('sends nothing while staff self-service is off', async () => {
+        selfService.mockResolvedValue(false);
+        prisma.user.findMany.mockResolvedValue([person('a', 3_500_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      });
+
+      it("sends nothing to a role that cannot open My payslips, whose link would be 'No access'", async () => {
+        prisma.user.findMany.mockResolvedValue([
+          { ...person('a', 3_500_000), role: 'ACCOUNTS' },
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      });
     });
 
     it('writes a voided payslip again from the salary now and links it to the void', async () => {

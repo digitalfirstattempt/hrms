@@ -10,7 +10,12 @@ import { canDecideExpense, ExpensesService } from './expenses.service.js';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const EXPENSE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
-const as = (role: Role) => ({ id: ME, role });
+const as = (role: Role) => ({
+  id: ME,
+  role,
+  name: 'Deepa',
+  reportsToId: null as string | null,
+});
 
 describe('canDecideExpense', () => {
   it('lets the Owner decide any expense, their own included', () => {
@@ -89,21 +94,31 @@ describe('ExpensesService', () => {
 
   let prisma: {
     expense: Record<
-      'findMany' | 'count' | 'aggregate' | 'findFirst' | 'create',
+      'findMany' | 'count' | 'aggregate' | 'findFirst',
       ReturnType<typeof vi.fn>
     >;
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
-    expense: { updateMany: ReturnType<typeof vi.fn> };
+    expense: Record<'updateMany' | 'create', ReturnType<typeof vi.fn>>;
     expenseStatusChange: { create: ReturnType<typeof vi.fn> };
+    user: Record<'findFirst' | 'findMany', ReturnType<typeof vi.fn>>;
+    notification: { createMany: ReturnType<typeof vi.fn> };
   };
   let service: ExpensesService;
 
   beforeEach(() => {
     tx = {
-      expense: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      expense: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        create: vi.fn().mockResolvedValue(row({ submittedById: ME })),
+      },
       expenseStatusChange: { create: vi.fn() },
+      user: {
+        findFirst: vi.fn().mockResolvedValue({ id: OTHER, role: 'MANAGER' }),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
     };
     prisma = {
       expense: {
@@ -111,7 +126,6 @@ describe('ExpensesService', () => {
         count: vi.fn().mockResolvedValue(1),
         aggregate: vi.fn().mockResolvedValue({ _sum: { amountPaise: 45_000 } }),
         findFirst: vi.fn(),
-        create: vi.fn().mockResolvedValue(row({ submittedById: ME })),
       },
       $transaction: vi.fn((arg: unknown) =>
         Array.isArray(arg)
@@ -272,29 +286,76 @@ describe('ExpensesService', () => {
     });
   });
 
-  it('logs an expense as pending for the caller with its first audit row', async () => {
-    const res = await service.create(as('ACCOUNTS'), {
+  describe('create', () => {
+    const dto = {
       title: 'Cab to the client',
-      category: 'TRAVEL',
+      category: 'TRAVEL' as const,
       amountPaise: 45_000,
       spentOn: '2026-10-08',
-    });
-    expect(prisma.expense.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: {
-          title: 'Cab to the client',
-          category: 'TRAVEL',
-          amountPaise: 45_000,
-          spentOn: new Date('2026-10-08T00:00:00.000Z'),
-          notes: null,
-          submittedById: ME,
-          statusChanges: {
-            create: { fromStatus: null, toStatus: 'PENDING', changedById: ME },
+    };
+    /** Accounts (ME) report to the Manager OTHER, who decides their expenses. */
+    const accounts = { ...as('ACCOUNTS'), reportsToId: OTHER };
+
+    it('logs an expense as pending for the caller with its first audit row', async () => {
+      const res = await service.create(accounts, dto);
+      expect(tx.expense.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            title: 'Cab to the client',
+            category: 'TRAVEL',
+            amountPaise: 45_000,
+            spentOn: new Date('2026-10-08T00:00:00.000Z'),
+            notes: null,
+            submittedById: ME,
+            statusChanges: {
+              create: {
+                fromStatus: null,
+                toStatus: 'PENDING',
+                changedById: ME,
+              },
+            },
           },
-        },
-      }),
-    );
-    expect(res.spentOn).toBe('2026-10-08');
+        }),
+      );
+      expect(res.spentOn).toBe('2026-10-08');
+    });
+
+    it("asks the submitter's manager to approve it, in the same transaction (T-804)", async () => {
+      await service.create(accounts, dto);
+      expect(tx.user.findFirst).toHaveBeenCalledWith({
+        where: { id: OTHER, archivedAt: null },
+        select: { id: true, role: true },
+      });
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: OTHER,
+            kind: 'EXPENSE_ASKED',
+            message:
+              'Deepa logged an expense for your approval: Cab to the client, ₹450.',
+          },
+        ],
+        skipDuplicates: undefined,
+      });
+    });
+
+    it('tells nobody when the submitter has no manager, as the Owner', async () => {
+      await service.create(as('BOSS'), dto);
+      expect(tx.user.findFirst).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('tells nobody when the manager is archived', async () => {
+      tx.user.findFirst.mockResolvedValue(null);
+      await service.create(accounts, dto);
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('tells nobody when the person above cannot decide it (a Team Lead)', async () => {
+      tx.user.findFirst.mockResolvedValue({ id: OTHER, role: 'TL' });
+      await service.create(accounts, dto);
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('decide', () => {
@@ -381,6 +442,31 @@ describe('ExpensesService', () => {
       });
       expect(res.status).toBe('APPROVED');
       expect(res.canDecide).toBe(false);
+    });
+
+    it('tells the submitter the decision in the same transaction (T-804)', async () => {
+      prisma.expense.findFirst
+        .mockResolvedValueOnce(row())
+        .mockResolvedValueOnce(row({ status: 'REJECTED' }));
+      await service.decide(as('MANAGER'), EXPENSE, 'REJECTED', null);
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: OTHER,
+            kind: 'EXPENSE_DECIDED',
+            message: 'Deepa rejected your expense: Cab to the client.',
+          },
+        ],
+        skipDuplicates: undefined,
+      });
+    });
+
+    it('tells nobody when the Owner decides their own expense', async () => {
+      prisma.expense.findFirst
+        .mockResolvedValueOnce(row({ submittedById: ME }))
+        .mockResolvedValueOnce(row({ submittedById: ME, status: 'APPROVED' }));
+      await service.decide(as('BOSS'), EXPENSE, 'APPROVED', null);
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
   });
 });
