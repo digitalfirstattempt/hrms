@@ -259,3 +259,29 @@ describe('foldMonth', () => {
     expect(summary.daysOnLeave).toBe(2);
   });
 });
+
+describe('foldMonth: breaks (T-818, D-TBD)', () => {
+  it('takes break minutes out of a day and of the month total', () => {
+    const { days, summary } = foldMonth(
+      monthRange('2026-10'),
+      [
+        {
+          day: d('2026-10-05'),
+          checkInAt: t('2026-10-05T04:00:00Z'),
+          checkOutAt: t('2026-10-05T12:00:00Z'),
+          lateMinutes: 0,
+          breaks: [
+            {
+              startedAt: t('2026-10-05T06:00:00Z'),
+              endedAt: t('2026-10-05T06:45:00Z'),
+            },
+          ],
+        },
+      ],
+      [],
+      '2026-10-10',
+    );
+    expect(days[4]?.workedMinutes).toBe(8 * 60 - 45);
+    expect(summary.workedMinutes).toBe(8 * 60 - 45);
+  });
+});

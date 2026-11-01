@@ -1,7 +1,9 @@
 import {
   attendanceDay,
   attendanceStatus,
+  breakMinutes,
   canCheckInNow,
+  idleBreakStart,
   isHalfOn,
   lateMinutes,
   onFullLeave,
@@ -171,5 +173,44 @@ describe('half-day leave (T-760, D-078)', () => {
     expect(onFullLeave(null, d('2026-10-20'))).toBe(false);
     expect(onFullLeave(leave, d('2026-10-20'))).toBe(false);
     expect(onFullLeave(leave, d('2026-10-21'))).toBe(true);
+  });
+});
+
+describe('breaks in the hours (T-818, D-TBD)', () => {
+  const at = (hhmm: string) => new Date(`2026-10-13T${hhmm}:00Z`);
+
+  it('counts closed breaks, and an open one up to the given moment', () => {
+    const breaks = [
+      { startedAt: at('06:00'), endedAt: at('06:30') },
+      { startedAt: at('08:00'), endedAt: null },
+    ];
+    expect(breakMinutes(breaks, at('08:20'))).toBe(50);
+    expect(breakMinutes([], at('08:20'))).toBe(0);
+  });
+
+  it('takes breaks out of the worked minutes, never below zero, null while checked in', () => {
+    const breaks = [{ startedAt: at('06:00'), endedAt: at('07:00') }];
+    expect(workedMinutes(at('04:00'), at('10:00'), breaks)).toBe(300);
+    expect(workedMinutes(at('04:00'), at('10:00'))).toBe(360);
+    expect(workedMinutes(at('06:00'), at('06:30'), breaks)).toBe(0);
+    expect(workedMinutes(at('04:00'), null, breaks)).toBeNull();
+  });
+
+  it('holds the idle start between the latest floor (or 12 hours ago) and now', () => {
+    const now = at('12:00');
+    expect(idleBreakStart(at('11:00'), [at('04:00')], now)).toEqual(
+      at('11:00'),
+    );
+    expect(
+      idleBreakStart(at('03:00'), [at('04:00'), at('09:00')], now),
+    ).toEqual(at('09:00'));
+    expect(idleBreakStart(at('13:00'), [at('04:00')], now)).toEqual(now);
+    expect(
+      idleBreakStart(
+        new Date('2026-10-01T00:00:00Z'),
+        [new Date('2026-10-01T00:00:00Z')],
+        now,
+      ),
+    ).toEqual(new Date('2026-10-13T00:00:00Z'));
   });
 });

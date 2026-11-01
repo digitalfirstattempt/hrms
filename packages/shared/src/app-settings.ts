@@ -182,7 +182,7 @@ export const APP_SETTINGS = {
     max: 120,
     label: "Idle after (minutes)",
     description:
-      "A checked-in person who has sent no request for this many minutes shows as Idle to the Owner, Managers and Team Leads. Someone on a break shows On break instead.",
+      "A checked-in person who has sent no request for this many minutes shows as Idle to the Owner, Managers and Team Leads. Someone on a break shows On break instead. It is also how long the web app waits with no keyboard, mouse or touch input before it starts an automatic break, which ends at the next input and is taken out of the day's hours (D-TBD).",
   },
   "revenue.monthlyTargetRupees": {
     type: "integer",

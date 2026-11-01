@@ -6,6 +6,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { AttendanceService } from '../attendance/attendance.service.js';
 import { AuthService } from './auth.service.js';
 import {
   Clock,
@@ -45,6 +46,7 @@ describe('AuthService', () => {
   let update: ReturnType<typeof vi.fn>;
   let service: AuthService;
   let throttle: LoginThrottle;
+  let autoCheckIn: ReturnType<typeof vi.fn>;
   const IP = '203.0.113.7';
 
   beforeEach(() => {
@@ -54,10 +56,26 @@ describe('AuthService', () => {
       user: { findFirst, update },
     } as unknown as PrismaService;
     throttle = new LoginThrottle(new Clock());
-    service = new AuthService(prisma, jwt, throttle);
+    autoCheckIn = vi.fn().mockResolvedValue(undefined);
+    service = new AuthService(prisma, jwt, throttle, {
+      autoCheckIn,
+    } as unknown as AttendanceService);
   });
 
   describe('login', () => {
+    it("writes the day's check-in after a good sign-in, and not after a wrong password (D-TBD)", async () => {
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        passwordHash: await hashPassword('s3cret-pass'),
+      });
+      await expect(
+        service.login(deepa.email, 'wrong-pass', IP),
+      ).rejects.toThrow();
+      expect(autoCheckIn).not.toHaveBeenCalled();
+      await service.login(deepa.email, 's3cret-pass', IP);
+      expect(autoCheckIn).toHaveBeenCalledWith(deepa, expect.any(Date));
+    });
+
     it('returns the user without the hash and a token holding only the user id', async () => {
       findFirst.mockResolvedValue({
         ...deepaRow,

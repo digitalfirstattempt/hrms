@@ -2,12 +2,14 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
 import { kolkataMinuteOfDay } from './../src/auth/shift.js';
-import { indiaDay } from './../src/common/date-only.js';
+import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
   bootApp,
   createDeepa,
+  PASSWORD,
+  forgetCheckIns,
   sessionFor,
   userIds,
   leaveFields,
@@ -93,25 +95,86 @@ describe('Attendance and leave (e2e, T-402)', () => {
   });
 
   describe('check-in', () => {
-    it('signing in does not create a check-in (acceptance)', async () => {
+    it('signing in checks the person in for the day, once (acceptance, T-818)', async () => {
       const { recruiter } = await org();
-      const cookie = await sessionFor(recruiter);
       expect(
         await prisma.attendanceDay.count({ where: { userId: recruiter.id } }),
       ).toBe(0);
+      const cookie = await sessionFor(recruiter);
+      expect(
+        await prisma.attendanceDay.count({ where: { userId: recruiter.id } }),
+      ).toBe(1);
+      // A second sign-in (another device) does not write a second row or move the time.
+      const first = await prisma.attendanceDay.findFirstOrThrow({
+        where: { userId: recruiter.id },
+      });
+      await http()
+        .post('/api/v1/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email: recruiter.email, password: 'wrong-password-123' })
+        .expect(401);
+      await http()
+        .post('/api/v1/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email: recruiter.email, password: PASSWORD })
+        .expect(200);
+      const rows = await prisma.attendanceDay.findMany({
+        where: { userId: recruiter.id },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.checkInAt).toEqual(first.checkInAt);
       const res = await get(cookie, '/attendance/today').expect(200);
       expect(res.body).toMatchObject({
         day: indiaDay(new Date()),
         shiftStart: null,
         shiftEnd: null,
-        status: 'NOT_CHECKED_IN',
-        record: null,
+        status: 'CHECKED_IN',
+        breakAuto: false,
+        idleMinutes: 10,
+        record: { checkOutAt: null, lateMinutes: null, breakMinutes: 0 },
       });
     });
 
-    it('checks in once a day, then out once (200, then 409)', async () => {
+    it('a wrong password writes no check-in', async () => {
+      const { recruiter } = await org();
+      await http()
+        .post('/api/v1/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email: recruiter.email, password: 'wrong-password-123' })
+        .expect(401);
+      expect(
+        await prisma.attendanceDay.count({ where: { userId: recruiter.id } }),
+      ).toBe(0);
+    });
+
+    it('signing in on a whole day of approved leave does not check in; the button does', async () => {
+      const { recruiter } = await org();
+      const today = indiaDay(new Date());
+      await prisma.leaveRequest.create({
+        data: {
+          userId: recruiter.id,
+          startDate: toDbDate(today),
+          endDate: toDbDate(today),
+          ...(await leaveFields(prisma, today, today)),
+          reason: 'Family function',
+          status: 'APPROVED',
+        },
+      });
+      const cookie = await sessionFor(recruiter);
+      expect(
+        await prisma.attendanceDay.count({ where: { userId: recruiter.id } }),
+      ).toBe(0);
+      expect(
+        (await get(cookie, '/attendance/today').expect(200)).body.status,
+      ).toBe('ON_LEAVE');
+      await post(cookie, '/attendance/check-in').expect(200);
+    });
+
+    it('the button is the fallback: checks in once a day, then out once (200, then 409)', async () => {
       const { recruiter } = await org();
       const cookie = await sessionFor(recruiter);
+      // Signing in checked them in (T-818); clear it to reach the day's start.
+      await forgetCheckIns(prisma, recruiter);
 
       const early = await post(cookie, '/attendance/check-out').expect(409);
       expect(early.body.message).toBe(
@@ -141,10 +204,11 @@ describe('Attendance and leave (e2e, T-402)', () => {
         shiftStartMinute: wrap(now, -120),
         shiftEndMinute: wrap(now, 120),
       });
-      const res = await post(
-        await sessionFor(tl),
-        '/attendance/check-in',
-      ).expect(200);
+      // Signing in is the check-in (T-818), so the late mark is from the sign-in time.
+      const res = await get(await sessionFor(tl), '/attendance/today').expect(
+        200,
+      );
+      expect(res.body.status).toBe('CHECKED_IN');
       expect(res.body.shiftStart).toMatch(/^\d{2}:\d{2}$/);
       // A minute may tick over between reading the clock and checking in.
       expect([120, 121]).toContain(res.body.record.lateMinutes);
@@ -159,12 +223,158 @@ describe('Attendance and leave (e2e, T-402)', () => {
     });
   });
 
+  describe('idle breaks and hours (T-818, D-TBD)', () => {
+    const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
+
+    it('starts an automatic break at the idle time, ends with the next input, and the hours drop it', async () => {
+      const { recruiter, tl } = await org();
+      const cookie = await sessionFor(recruiter);
+      // Checked in 3 hours ago, so there is room for a break to be backdated.
+      await prisma.attendanceDay.updateMany({
+        where: { userId: recruiter.id },
+        data: { checkInAt: minutesAgo(180) },
+      });
+
+      const started = await post(cookie, '/attendance/idle', {
+        idleSince: minutesAgo(40).toISOString(),
+      }).expect(200);
+      expect(started.body.breakAuto).toBe(true);
+      expect(started.body.breakStartedAt).toEqual(expect.any(String));
+      // A second report while on the break is the usual 409.
+      await post(cookie, '/attendance/idle', {
+        idleSince: minutesAgo(30).toISOString(),
+      }).expect(409);
+      // The board shows them on a break.
+      const board = await get(await sessionFor(tl), '/attendance/team').expect(
+        200,
+      );
+      expect(
+        board.body.items.find(
+          (i: { person: { id: string } }) => i.person.id === recruiter.id,
+        ),
+      ).toMatchObject({ status: 'CHECKED_IN' });
+
+      const ended = await post(cookie, '/attendance/break/end').expect(200);
+      expect(ended.body.breakStartedAt).toBeNull();
+      expect(ended.body.breakAuto).toBe(false);
+      // About 40 minutes (a minute may tick over).
+      expect(ended.body.record.breakMinutes).toBeGreaterThanOrEqual(39);
+      expect(ended.body.record.breakMinutes).toBeLessThanOrEqual(41);
+      expect(ended.body.record.workedMinutes).toBeNull();
+
+      const out = await post(cookie, '/attendance/check-out').expect(200);
+      expect(
+        out.body.record.workedMinutes + out.body.record.breakMinutes,
+      ).toBeGreaterThanOrEqual(179);
+      expect(out.body.record.workedMinutes).toBeLessThanOrEqual(141);
+      expect(out.body.record.workedMinutes).toBeGreaterThanOrEqual(138);
+    });
+
+    it('holds a client time before the check-in at the check-in, and a future time at now', async () => {
+      const { recruiter } = await org();
+      const cookie = await sessionFor(recruiter);
+      const row = await prisma.attendanceDay.findFirstOrThrow({
+        where: { userId: recruiter.id },
+      });
+      await post(cookie, '/attendance/idle', {
+        idleSince: new Date(
+          row.checkInAt.getTime() - 5 * 3_600_000,
+        ).toISOString(),
+      }).expect(200);
+      const first = await prisma.attendanceBreak.findFirstOrThrow({
+        where: { attendanceDayId: row.id },
+      });
+      expect(first.startedAt).toEqual(row.checkInAt);
+      expect(first.auto).toBe(true);
+      await post(cookie, '/attendance/break/end').expect(200);
+      await post(cookie, '/attendance/idle', {
+        idleSince: new Date(Date.now() + 3_600_000).toISOString(),
+      }).expect(200);
+      const second = await prisma.attendanceBreak.findFirstOrThrow({
+        where: { attendanceDayId: row.id, endedAt: null },
+      });
+      expect(second.startedAt.getTime()).toBeLessThanOrEqual(Date.now());
+      const closed = await prisma.attendanceBreak.findUniqueOrThrow({
+        where: { id: first.id },
+      });
+      expect(second.startedAt.getTime()).toBeGreaterThanOrEqual(
+        closed.endedAt!.getTime(),
+      );
+    });
+
+    it('is 409 with no check-in, 400 for a bad time, and needs X-Requested-With', async () => {
+      const { recruiter } = await org();
+      const cookie = await sessionFor(recruiter);
+      await post(cookie, '/attendance/idle', {
+        idleSince: 'not a time',
+      }).expect(400);
+      await post(cookie, '/attendance/idle', {}).expect(400);
+      await http()
+        .post('/api/v1/attendance/idle')
+        .set('Cookie', cookie)
+        .send({ idleSince: new Date().toISOString() })
+        .expect(403);
+      await forgetCheckIns(prisma, recruiter);
+      const res = await post(cookie, '/attendance/idle', {
+        idleSince: new Date().toISOString(),
+      }).expect(409);
+      expect(res.body.message).toBe('Check in before you start a break.');
+    });
+
+    it('the idle report is not activity, so a person away stays Idle', async () => {
+      const { recruiter } = await org();
+      const cookie = await sessionFor(recruiter);
+      await post(cookie, '/attendance/idle', {
+        idleSince: new Date().toISOString(),
+      }).expect(200);
+      expect(
+        await prisma.userPresence.count({ where: { userId: recruiter.id } }),
+      ).toBe(0);
+    });
+
+    it('month totals and the list take breaks out of the hours', async () => {
+      const { recruiter } = await org();
+      const cookie = await sessionFor(recruiter);
+      const today = indiaDay(new Date());
+      const row = await prisma.attendanceDay.findFirstOrThrow({
+        where: { userId: recruiter.id },
+      });
+      const checkIn = new Date(Date.now() - 4 * 3_600_000);
+      await prisma.attendanceDay.update({
+        where: { id: row.id },
+        data: {
+          checkInAt: checkIn,
+          checkOutAt: new Date(checkIn.getTime() + 3_600_000 * 3),
+        },
+      });
+      await prisma.attendanceBreak.create({
+        data: {
+          attendanceDayId: row.id,
+          startedAt: new Date(checkIn.getTime() + 3_600_000),
+          endedAt: new Date(checkIn.getTime() + 3_600_000 + 30 * 60_000),
+          auto: true,
+        },
+      });
+      const list = await get(cookie, '/attendance').expect(200);
+      expect(list.body.items[0].workedMinutes).toBe(150);
+      expect(list.body.items[0].breakMinutes).toBe(30);
+      const month = await get(
+        cookie,
+        `/attendance/month?month=${today.slice(0, 7)}`,
+      ).expect(200);
+      const day = month.body.days.find(
+        (d: { day: string }) => d.day === row.day.toISOString().slice(0, 10),
+      );
+      expect(day.workedMinutes).toBe(150);
+      expect(month.body.summary.workedMinutes).toBe(150);
+    });
+  });
+
   describe('GET /attendance', () => {
     it("shows a recruiter their own days and a TL their team's", async () => {
       const { tl, recruiter, otherTl } = await org();
       const recruiterCookie = await sessionFor(recruiter);
-      await post(recruiterCookie, '/attendance/check-in').expect(200);
-      await post(await sessionFor(otherTl), '/attendance/check-in').expect(200);
+      await sessionFor(otherTl); // signing in checks them in (T-818)
 
       const own = await get(recruiterCookie, '/attendance').expect(200);
       expect(

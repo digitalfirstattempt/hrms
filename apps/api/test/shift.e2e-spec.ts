@@ -111,6 +111,8 @@ describe('Shift login window (e2e, T-106)', () => {
   it('after the shift ends a person can still read today and check out, but nothing else', async () => {
     const deepa = await createDeepa('RECRUITER', null, shiftCoveringNow());
     const cookie = cookieFrom(await login(deepa.email).expect(200));
+    // Signing in wrote today's check-in (T-818); the test sets the day up itself.
+    await prisma.attendanceDay.deleteMany({ where: { userId: deepa.id } });
 
     // The shift ends with the day still open. The open row is written from the same day rule the
     // API uses, so this holds at any time of day.
@@ -160,6 +162,8 @@ describe('Shift login window (e2e, T-106)', () => {
   it("after the shift ended a person closes the previous attendance day's open row, and nothing older", async () => {
     const deepa = await createDeepa('RECRUITER', null, shiftCoveringNow());
     const cookie = cookieFrom(await login(deepa.email).expect(200));
+    // Signing in wrote today's check-in (T-818); the test sets the days up itself.
+    await prisma.attendanceDay.deleteMany({ where: { userId: deepa.id } });
 
     // Outside the shift, with the open row on the day before the day the API computes now (what an
     // overnight shift read next morning, or a day shift left open overnight, looks like). Both
@@ -203,6 +207,7 @@ describe('Shift login window (e2e, T-106)', () => {
     // A row two days back is out of reach: still open, and check-out is 409.
     const older = await createDeepa('RECRUITER', null, shiftCoveringNow());
     const olderCookie = cookieFrom(await login(older.email).expect(200));
+    await prisma.attendanceDay.deleteMany({ where: { userId: older.id } }); // the sign-in's row (T-818)
     await prisma.user.update({ where: { id: older.id }, data: outside });
     const stale = await prisma.attendanceDay.create({
       data: {

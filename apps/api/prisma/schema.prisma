@@ -2076,8 +2076,9 @@ enum LeaveStatus {
   CANCELLED
 }
 
-/// One person's attendance on one business day (T-402, D-033): an explicit check-in, then a
-/// check-out. Signing in never writes one. One row per person per day.
+/// One person's attendance on one business day (T-402, D-033, amended by D-TBD): the first sign-in of the
+/// day writes the check-in (a button is the fallback), then a check-out. One row per person per day. Deleted
+/// with the person (people are archived, never deleted; every sign-in writes a row, so test cleanup needs it).
 model AttendanceDay {
   id          String    @id @default(uuid())
   userId      String
@@ -2092,7 +2093,7 @@ model AttendanceDay {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user   User              @relation("AttendanceUser", fields: [userId], references: [id])
+  user   User              @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
   breaks AttendanceBreak[]
 
   @@unique([userId, day])
@@ -2100,14 +2101,17 @@ model AttendanceDay {
   @@map("attendance_days")
 }
 
-/// A break inside a checked-in day, started and ended by the person (T-798, F-054, D-132). At most one open
-/// (`endedAt` null) per day, a partial unique index. CHECK: `endedAt` not before `startedAt`. Closed with the day
-/// at check-out. Breaks do not change worked minutes (D-033). Deleted with their day.
+/// A break inside a checked-in day: the person's own (T-798, F-054, D-132) or an automatic one the browser
+/// reports after idle time (`auto`, T-818, D-TBD). At most one open (`endedAt` null) per day, a partial unique
+/// index. CHECK: `endedAt` not before `startedAt`. Closed with the day at check-out. Worked minutes exclude
+/// breaks (D-TBD). Deleted with their day.
 model AttendanceBreak {
   id              String    @id @default(uuid())
   attendanceDayId String
   startedAt       DateTime
   endedAt         DateTime?
+  /// True when the web app started it after the person sat idle (T-818); false for the button.
+  auto            Boolean   @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

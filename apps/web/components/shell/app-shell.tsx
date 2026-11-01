@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { canAccess, findNavItem, navForRole, type NavItem, type NavSection } from "@fa/shared";
+import { AttendanceAutopilot } from "@/components/shell/attendance-autopilot";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { Topbar } from "@/components/shell/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -26,6 +27,7 @@ export function AppShell({ defaultOpen, children }: { defaultOpen: boolean; chil
   const nav = useMemo(() => (open ? navForRole(role) : withoutMyPayslips(navForRole(role))), [role, open]);
   return (
     <SidebarProvider defaultOpen={defaultOpen} data-role={role}>
+      <AttendanceAutopilot />
       <AppSidebar sections={nav.sections} footer={nav.footer} />
       <SidebarInset>
         <Topbar sections={nav.sections} footer={nav.footer} />

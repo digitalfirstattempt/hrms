@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -21,6 +21,7 @@ import {
   TeamAttendancePage,
   TodayAttendanceResponse,
 } from './dto/attendance.response.js';
+import { IdleBreakDto } from './dto/idle-break.dto.js';
 import { MonthAttendanceQuery } from './dto/month-attendance.query.js';
 import {
   ListAttendanceQuery,
@@ -79,6 +80,24 @@ export class AttendanceController {
     @CurrentUser() user: SessionUser,
   ): Promise<TodayAttendanceResponse> {
     return this.attendance.startBreak(user);
+  }
+
+  /**
+   * An automatic break after idle time (T-818, D-TBD). Passive: the browser sends it while the
+   * person is away, so it must not count as activity.
+   */
+  @Post('idle')
+  @PassiveRequest()
+  @HttpCode(200)
+  @ApiOkResponse({ type: TodayAttendanceResponse })
+  @ApiConflictResponse({
+    description: 'Not checked in, or already on a break.',
+  })
+  idle(
+    @CurrentUser() user: SessionUser,
+    @Body() body: IdleBreakDto,
+  ): Promise<TodayAttendanceResponse> {
+    return this.attendance.startIdleBreak(user, new Date(body.idleSince));
   }
 
   /** Open after the shift ends, like check-out, so a break left open can be closed. */

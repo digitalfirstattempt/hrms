@@ -7,6 +7,7 @@ import {
 import { addDays, indiaDay } from '../common/date-only.js';
 
 const MINUTES_PER_DAY = 24 * 60;
+const MAX_IDLE_BACKDATE_MS = 12 * 60 * 60 * 1000;
 
 /**
  * The business day a check-in or check-out at `now` belongs to, `YYYY-MM-DD` (T-402, D-033): the
@@ -49,13 +50,55 @@ export function lateMinutes(
   return (minute - start + MINUTES_PER_DAY) % MINUTES_PER_DAY;
 }
 
-/** Whole minutes between check-in and check-out; null while still checked in. */
+/** A break inside a day; `endedAt` is null while it is open. */
+export interface DayBreak {
+  startedAt: Date;
+  endedAt: Date | null;
+}
+
+/** Whole minutes spent on breaks; an open break counts up to `until` (check-out, else now). */
+export function breakMinutes(breaks: DayBreak[], until: Date): number {
+  const ms = breaks.reduce(
+    (sum, b) =>
+      sum + Math.max(0, (b.endedAt ?? until).getTime() - b.startedAt.getTime()),
+    0,
+  );
+  return Math.floor(ms / 60_000);
+}
+
+/**
+ * Whole minutes from check-in to check-out without the breaks (T-818, D-TBD); null while still
+ * checked in. Check-out closes an open break, so a checked-out day has none open.
+ */
 export function workedMinutes(
   checkInAt: Date,
   checkOutAt: Date | null,
+  breaks: DayBreak[] = [],
 ): number | null {
   if (!checkOutAt) return null;
-  return Math.floor((checkOutAt.getTime() - checkInAt.getTime()) / 60_000);
+  const span = Math.floor(
+    (checkOutAt.getTime() - checkInAt.getTime()) / 60_000,
+  );
+  return Math.max(0, span - breakMinutes(breaks, checkOutAt));
+}
+
+/**
+ * When an idle break that the browser says began at `idleSince` really starts (T-818, D-TBD): the
+ * client's time, held between the latest of the check-in, the end of the last break and 12 hours
+ * ago, and `now`. A person can only shorten their own hours by lying, and never overlap a break.
+ */
+export function idleBreakStart(
+  idleSince: Date,
+  floors: Date[],
+  now: Date,
+): Date {
+  const floor = Math.max(
+    now.getTime() - MAX_IDLE_BACKDATE_MS,
+    ...floors.map((d) => d.getTime()),
+  );
+  return new Date(
+    Math.min(Math.max(idleSince.getTime(), floor), now.getTime()),
+  );
 }
 
 /** Where someone is on a day: a check-in wins over approved leave (they came in after all). */

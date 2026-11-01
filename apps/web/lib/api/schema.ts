@@ -164,6 +164,342 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attendance/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_today"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceController_checkIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/check-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceController_checkOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/break/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceController_startBreak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/idle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceController_idle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/break/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceController_endBreak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_month"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_presenceBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_team"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leaves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeavesController_list"];
+        put?: never;
+        post: operations["LeavesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leaves/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeavesController_balances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leaves/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LeavesController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leaves/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LeavesController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leaves/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LeavesController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave-policy/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeavePolicyController_listTypes"];
+        put?: never;
+        post: operations["LeavePolicyController_createType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave-policy/types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["LeavePolicyController_updateType"];
+        trace?: never;
+    };
+    "/leave-policy/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeavePolicyController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave-policy/holidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeavePolicyController_listHolidays"];
+        put?: never;
+        post: operations["LeavePolicyController_createHoliday"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave-policy/holidays/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["LeavePolicyController_deleteHoliday"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/leave-policy/weekly-offs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LeavePolicyController_weeklyOffs"];
+        put: operations["LeavePolicyController_setWeeklyOffs"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1348,102 +1684,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/leave-policy/types": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavePolicyController_listTypes"];
-        put?: never;
-        post: operations["LeavePolicyController_createType"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leave-policy/types/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["LeavePolicyController_updateType"];
-        trace?: never;
-    };
-    "/leave-policy/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavePolicyController_changes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leave-policy/holidays": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavePolicyController_listHolidays"];
-        put?: never;
-        post: operations["LeavePolicyController_createHoliday"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leave-policy/holidays/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["LeavePolicyController_deleteHoliday"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leave-policy/weekly-offs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavePolicyController_weeklyOffs"];
-        put: operations["LeavePolicyController_setWeeklyOffs"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/announcements": {
         parameters: {
             query?: never;
@@ -1886,230 +2126,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["NotificationsController_markRead"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance/today": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AttendanceController_today"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance/check-in": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AttendanceController_checkIn"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance/check-out": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AttendanceController_checkOut"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance/break/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AttendanceController_startBreak"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance/break/end": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AttendanceController_endBreak"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AttendanceController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance/month": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AttendanceController_month"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance/presence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AttendanceController_presenceBoard"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance/team": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AttendanceController_team"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leaves": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavesController_list"];
-        put?: never;
-        post: operations["LeavesController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leaves/balances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["LeavesController_balances"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leaves/{id}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["LeavesController_approve"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leaves/{id}/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["LeavesController_reject"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/leaves/{id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["LeavesController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4072,6 +4088,322 @@ export interface components {
             /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
             value: boolean | number | string;
         };
+        AttendanceRecord: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            day: string;
+            /** Format: date-time */
+            checkInAt: string;
+            /** Format: date-time */
+            checkOutAt: string | null;
+            lateMinutes: number | null;
+            breakMinutes: number;
+            workedMinutes: number | null;
+        };
+        TodayAttendanceResponse: {
+            /** Format: date */
+            day: string;
+            /** @example 09:30 */
+            shiftStart: string | null;
+            /** @example 18:30 */
+            shiftEnd: string | null;
+            /** @enum {string} */
+            status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
+            leaveHalf: boolean;
+            record: components["schemas"]["AttendanceRecord"] | null;
+            /** Format: date-time */
+            breakStartedAt: string | null;
+            breakAuto: boolean;
+            idleMinutes: number;
+        };
+        IdleBreakDto: {
+            /** Format: date-time */
+            idleSince: string;
+        };
+        PersonSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        AttendanceResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            day: string;
+            /** Format: date-time */
+            checkInAt: string;
+            /** Format: date-time */
+            checkOutAt: string | null;
+            lateMinutes: number | null;
+            breakMinutes: number;
+            workedMinutes: number | null;
+            person: components["schemas"]["PersonSummary"];
+        };
+        AttendancePage: {
+            items: components["schemas"]["AttendanceResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AttendanceMonthDay: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
+            future: boolean;
+            late: boolean;
+            lateMinutes: number | null;
+            /** Format: date-time */
+            checkInAt: string | null;
+            /** Format: date-time */
+            checkOutAt: string | null;
+            workedMinutes: number | null;
+            onLeave: boolean;
+            leaveHalf: boolean;
+            holiday: string | null;
+            weeklyOff: boolean;
+        };
+        AttendanceMonthSummary: {
+            daysPresent: number;
+            daysLate: number;
+            /** @example 1.5 */
+            daysOnLeave: number;
+            openDays: number;
+            workedMinutes: number;
+        };
+        AttendanceMonthResponse: {
+            /** @example 2026-10 */
+            month: string;
+            person: components["schemas"]["PersonSummary"];
+            days: components["schemas"]["AttendanceMonthDay"][];
+            summary: components["schemas"]["AttendanceMonthSummary"];
+        };
+        PresenceResponse: {
+            person: components["schemas"]["PersonSummary"];
+            /** @enum {string} */
+            status: "ONLINE" | "IDLE" | "ON_BREAK" | "OFFLINE";
+            /** Format: date-time */
+            lastActiveAt: string | null;
+            /** Format: date-time */
+            breakStartedAt: string | null;
+        };
+        PresencePage: {
+            items: components["schemas"]["PresenceResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            idleMinutes: number;
+        };
+        TeamAttendanceRow: {
+            person: components["schemas"]["PersonSummary"];
+            shiftStart: string | null;
+            shiftEnd: string | null;
+            /** @enum {string} */
+            status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
+            leaveHalf: boolean;
+            record: components["schemas"]["AttendanceRecord"] | null;
+        };
+        TeamAttendancePage: {
+            items: components["schemas"]["TeamAttendanceRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        LeaveTypeSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            paid: boolean;
+        };
+        LeaveStatusChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | null;
+            /** @enum {string} */
+            toStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            changedBy: components["schemas"]["PersonSummary"];
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        LeaveResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            person: components["schemas"]["PersonSummary"];
+            /** Format: date */
+            startDate: string;
+            /** Format: date */
+            endDate: string;
+            leaveType: components["schemas"]["LeaveTypeSummary"];
+            /** @example 1.5 */
+            days: number;
+            startHalf: boolean;
+            endHalf: boolean;
+            reason: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            /** Format: date-time */
+            createdAt: string;
+            history: components["schemas"]["LeaveStatusChangeResponse"][];
+            canDecide: boolean;
+            canCancel: boolean;
+        };
+        LeavePage: {
+            items: components["schemas"]["LeaveResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        LeaveBalanceResponse: {
+            leaveType: components["schemas"]["LeaveTypeSummary"];
+            year: number;
+            allowanceDays: number | null;
+            /** @example 2 */
+            carriedDays: number;
+            /** @example 2.5 */
+            usedDays: number;
+            /** @example 7.5 */
+            remainingDays: number | null;
+        };
+        LeaveBalancePage: {
+            items: components["schemas"]["LeaveBalanceResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateLeaveDto: {
+            /**
+             * Format: uuid
+             * @description A leave type in use (`GET /leaves/balances`).
+             */
+            leaveTypeId: string;
+            /**
+             * Format: date
+             * @example 2026-10-20
+             */
+            startDate: string;
+            /**
+             * Format: date
+             * @example 2026-10-21
+             */
+            endDate: string;
+            /** @description The first day is only a half day. A single half day sets this one. */
+            startHalf?: boolean;
+            /** @description The last day is only a half day. Only for leave of two or more days: 400 on a single day (use `startHalf`). */
+            endHalf?: boolean;
+            /** @example Family function in Jaipur */
+            reason: string;
+        };
+        LeaveNoteDto: {
+            note?: string | null;
+        };
+        RejectLeaveDto: {
+            /** @example Two people on the team are already off that week. */
+            note: string;
+        };
+        LeaveTypeResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            paid: boolean;
+            yearlyAllowanceDays: number | null;
+            carryForwardDays: number;
+            prorateFirstYear: boolean;
+            appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
+            active: boolean;
+        };
+        LeaveTypePage: {
+            items: components["schemas"]["LeaveTypeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateLeaveTypeDto: {
+            /** @example Casual leave */
+            name: string;
+            paid: boolean;
+            /** @description Days per India calendar year; empty for no cap. */
+            yearlyAllowanceDays?: number | null;
+            /** @description Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087). */
+            carryForwardDays?: number;
+            /** @description A person who joined this year gets the allowance by the months left. Needs an allowance. */
+            prorateFirstYear?: boolean;
+            /** @description Only these employee types may ask for it. Empty for every type. */
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+        };
+        UpdateLeaveTypeDto: {
+            name?: string;
+            paid?: boolean;
+            yearlyAllowanceDays?: number | null;
+            /** @description Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087). */
+            carryForwardDays?: number;
+            /** @description A person who joined this year gets the allowance by the months left. Needs an allowance. */
+            prorateFirstYear?: boolean;
+            /** @description Only these employee types may ask for it. Empty for every type. */
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+            /** @description Off keeps old requests and hides it from new ones. */
+            active?: boolean;
+        };
+        LeavePolicyChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            subject: "LEAVE_TYPE" | "HOLIDAY" | "WEEKLY_OFF";
+            /** @enum {string} */
+            action: "CREATED" | "UPDATED" | "DELETED";
+            label: string;
+            details: string[];
+            changedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        LeavePolicyChangePage: {
+            items: components["schemas"]["LeavePolicyChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        HolidayResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            date: string;
+            name: string;
+        };
+        HolidayPage: {
+            items: components["schemas"]["HolidayResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateHolidayDto: {
+            /**
+             * Format: date
+             * @example 2026-10-20
+             */
+            date: string;
+            /** @example Diwali */
+            name: string;
+        };
+        WeeklyOffsResponse: {
+            days: number[];
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["PersonSummary"] | null;
+        };
+        SetWeeklyOffsDto: {
+            /**
+             * @example [
+             *       0
+             *     ]
+             */
+            days: number[];
+        };
         HealthResponse: {
             /** @enum {string} */
             status: "ok" | "degraded";
@@ -4703,13 +5035,6 @@ export interface components {
             code: number;
             title: string;
             client: components["schemas"]["HistoryClient"];
-        };
-        PersonSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
         };
         HistoryApprovedRequest: {
             requestedBy: components["schemas"]["PersonSummary"];
@@ -5474,104 +5799,6 @@ export interface components {
         MyPayslipsStatusResponse: {
             enabled: boolean;
         };
-        LeaveTypeResponse: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            paid: boolean;
-            yearlyAllowanceDays: number | null;
-            carryForwardDays: number;
-            prorateFirstYear: boolean;
-            appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
-            active: boolean;
-        };
-        LeaveTypePage: {
-            items: components["schemas"]["LeaveTypeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateLeaveTypeDto: {
-            /** @example Casual leave */
-            name: string;
-            paid: boolean;
-            /** @description Days per India calendar year; empty for no cap. */
-            yearlyAllowanceDays?: number | null;
-            /** @description Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087). */
-            carryForwardDays?: number;
-            /** @description A person who joined this year gets the allowance by the months left. Needs an allowance. */
-            prorateFirstYear?: boolean;
-            /** @description Only these employee types may ask for it. Empty for every type. */
-            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
-        };
-        UpdateLeaveTypeDto: {
-            name?: string;
-            paid?: boolean;
-            yearlyAllowanceDays?: number | null;
-            /** @description Most unused days of last year that add to this year. 0 or empty for none. Needs an allowance (T-762, D-087). */
-            carryForwardDays?: number;
-            /** @description A person who joined this year gets the allowance by the months left. Needs an allowance. */
-            prorateFirstYear?: boolean;
-            /** @description Only these employee types may ask for it. Empty for every type. */
-            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
-            /** @description Off keeps old requests and hides it from new ones. */
-            active?: boolean;
-        };
-        LeavePolicyChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            subject: "LEAVE_TYPE" | "HOLIDAY" | "WEEKLY_OFF";
-            /** @enum {string} */
-            action: "CREATED" | "UPDATED" | "DELETED";
-            label: string;
-            details: string[];
-            changedBy: components["schemas"]["PersonSummary"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        LeavePolicyChangePage: {
-            items: components["schemas"]["LeavePolicyChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        HolidayResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date */
-            date: string;
-            name: string;
-        };
-        HolidayPage: {
-            items: components["schemas"]["HolidayResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateHolidayDto: {
-            /**
-             * Format: date
-             * @example 2026-10-20
-             */
-            date: string;
-            /** @example Diwali */
-            name: string;
-        };
-        WeeklyOffsResponse: {
-            days: number[];
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["PersonSummary"] | null;
-        };
-        SetWeeklyOffsDto: {
-            /**
-             * @example [
-             *       0
-             *     ]
-             */
-            days: number[];
-        };
         AnnouncementAuthor: {
             /** Format: uuid */
             id: string;
@@ -5973,209 +6200,6 @@ export interface components {
         };
         SetNotificationPreferencesDto: {
             muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED")[];
-        };
-        AttendanceRecord: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date */
-            day: string;
-            /** Format: date-time */
-            checkInAt: string;
-            /** Format: date-time */
-            checkOutAt: string | null;
-            lateMinutes: number | null;
-            workedMinutes: number | null;
-        };
-        TodayAttendanceResponse: {
-            /** Format: date */
-            day: string;
-            /** @example 09:30 */
-            shiftStart: string | null;
-            /** @example 18:30 */
-            shiftEnd: string | null;
-            /** @enum {string} */
-            status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
-            leaveHalf: boolean;
-            record: components["schemas"]["AttendanceRecord"] | null;
-            /** Format: date-time */
-            breakStartedAt: string | null;
-        };
-        AttendanceResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date */
-            day: string;
-            /** Format: date-time */
-            checkInAt: string;
-            /** Format: date-time */
-            checkOutAt: string | null;
-            lateMinutes: number | null;
-            workedMinutes: number | null;
-            person: components["schemas"]["PersonSummary"];
-        };
-        AttendancePage: {
-            items: components["schemas"]["AttendanceResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        AttendanceMonthDay: {
-            /** Format: date */
-            day: string;
-            /** @enum {string} */
-            status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
-            future: boolean;
-            late: boolean;
-            lateMinutes: number | null;
-            /** Format: date-time */
-            checkInAt: string | null;
-            /** Format: date-time */
-            checkOutAt: string | null;
-            workedMinutes: number | null;
-            onLeave: boolean;
-            leaveHalf: boolean;
-            holiday: string | null;
-            weeklyOff: boolean;
-        };
-        AttendanceMonthSummary: {
-            daysPresent: number;
-            daysLate: number;
-            /** @example 1.5 */
-            daysOnLeave: number;
-            openDays: number;
-            workedMinutes: number;
-        };
-        AttendanceMonthResponse: {
-            /** @example 2026-10 */
-            month: string;
-            person: components["schemas"]["PersonSummary"];
-            days: components["schemas"]["AttendanceMonthDay"][];
-            summary: components["schemas"]["AttendanceMonthSummary"];
-        };
-        PresenceResponse: {
-            person: components["schemas"]["PersonSummary"];
-            /** @enum {string} */
-            status: "ONLINE" | "IDLE" | "ON_BREAK" | "OFFLINE";
-            /** Format: date-time */
-            lastActiveAt: string | null;
-            /** Format: date-time */
-            breakStartedAt: string | null;
-        };
-        PresencePage: {
-            items: components["schemas"]["PresenceResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-            idleMinutes: number;
-        };
-        TeamAttendanceRow: {
-            person: components["schemas"]["PersonSummary"];
-            shiftStart: string | null;
-            shiftEnd: string | null;
-            /** @enum {string} */
-            status: "NOT_CHECKED_IN" | "CHECKED_IN" | "CHECKED_OUT" | "ON_LEAVE";
-            leaveHalf: boolean;
-            record: components["schemas"]["AttendanceRecord"] | null;
-        };
-        TeamAttendancePage: {
-            items: components["schemas"]["TeamAttendanceRow"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        LeaveTypeSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            paid: boolean;
-        };
-        LeaveStatusChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string|null} */
-            fromStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | null;
-            /** @enum {string} */
-            toStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-            changedBy: components["schemas"]["PersonSummary"];
-            note: string | null;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        LeaveResponse: {
-            /** Format: uuid */
-            id: string;
-            code: number;
-            person: components["schemas"]["PersonSummary"];
-            /** Format: date */
-            startDate: string;
-            /** Format: date */
-            endDate: string;
-            leaveType: components["schemas"]["LeaveTypeSummary"];
-            /** @example 1.5 */
-            days: number;
-            startHalf: boolean;
-            endHalf: boolean;
-            reason: string;
-            /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-            /** Format: date-time */
-            createdAt: string;
-            history: components["schemas"]["LeaveStatusChangeResponse"][];
-            canDecide: boolean;
-            canCancel: boolean;
-        };
-        LeavePage: {
-            items: components["schemas"]["LeaveResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        LeaveBalanceResponse: {
-            leaveType: components["schemas"]["LeaveTypeSummary"];
-            year: number;
-            allowanceDays: number | null;
-            /** @example 2 */
-            carriedDays: number;
-            /** @example 2.5 */
-            usedDays: number;
-            /** @example 7.5 */
-            remainingDays: number | null;
-        };
-        LeaveBalancePage: {
-            items: components["schemas"]["LeaveBalanceResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateLeaveDto: {
-            /**
-             * Format: uuid
-             * @description A leave type in use (`GET /leaves/balances`).
-             */
-            leaveTypeId: string;
-            /**
-             * Format: date
-             * @example 2026-10-20
-             */
-            startDate: string;
-            /**
-             * Format: date
-             * @example 2026-10-21
-             */
-            endDate: string;
-            /** @description The first day is only a half day. A single half day sets this one. */
-            startHalf?: boolean;
-            /** @description The last day is only a half day. Only for leave of two or more days: 400 on a single day (use `startHalf`). */
-            endHalf?: boolean;
-            /** @example Family function in Jaipur */
-            reason: string;
-        };
-        LeaveNoteDto: {
-            note?: string | null;
-        };
-        RejectLeaveDto: {
-            /** @example Two people on the team are already off that week. */
-            note: string;
         };
         DashboardPeriods: {
             /** Format: date */
@@ -8629,6 +8653,844 @@ export interface operations {
             };
             /** @description No setting has this key. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_today: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayAttendanceResponse"];
+                };
+            };
+        };
+    };
+    AttendanceController_checkIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayAttendanceResponse"];
+                };
+            };
+            /** @description Already checked in today. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_checkOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayAttendanceResponse"];
+                };
+            };
+            /** @description Not checked in, or already out. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_startBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayAttendanceResponse"];
+                };
+            };
+            /** @description Not checked in, or already on a break. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_idle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdleBreakDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayAttendanceResponse"];
+                };
+            };
+            /** @description Not checked in, or already on a break. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_endBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodayAttendanceResponse"];
+                };
+            };
+            /** @description Not on a break. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                userId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendancePage"];
+                };
+            };
+        };
+    };
+    AttendanceController_month: {
+        parameters: {
+            query: {
+                month: string;
+                userId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonthResponse"];
+                };
+            };
+            /** @description The person is outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_presenceBoard: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresencePage"];
+                };
+            };
+            /** @description Only leads see presence. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_team: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamAttendancePage"];
+                };
+            };
+            /** @description Only leads see a team board. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+                userId?: string;
+                toDecide?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeavePage"];
+                };
+            };
+        };
+    };
+    LeavesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLeaveDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveResponse"];
+                };
+            };
+            /** @description Invalid dates or reason. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Overlaps leave already asked for. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavesController_balances: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveBalancePage"];
+                };
+            };
+        };
+    };
+    LeavesController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveResponse"];
+                };
+            };
+            /** @description You may not decide this leave. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No longer pending. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavesController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectLeaveDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveResponse"];
+                };
+            };
+            /** @description The reason is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You may not decide this leave. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No longer pending. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavesController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveResponse"];
+                };
+            };
+            /** @description Not your leave. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided, cancelled or started. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_listTypes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                active?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveTypePage"];
+                };
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_createType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLeaveTypeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveTypeResponse"];
+                };
+            };
+            /** @description Invalid name or allowance. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is taken. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_updateType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLeaveTypeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveTypeResponse"];
+                };
+            };
+            /** @description Invalid name or allowance. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such leave type. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is taken. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                subject?: "LEAVE_TYPE" | "HOLIDAY" | "WEEKLY_OFF";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeavePolicyChangePage"];
+                };
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_listHolidays: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidayPage"];
+                };
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_createHoliday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHolidayDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidayResponse"];
+                };
+            };
+            /** @description Invalid date or name. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The date is already a holiday. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_deleteHoliday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such holiday. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_weeklyOffs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOffsResponse"];
+                };
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LeavePolicyController_setWeeklyOffs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWeeklyOffsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyOffsResponse"];
+                };
+            };
+            /** @description Invalid days. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner manages the leave policy. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12026,339 +12888,6 @@ export interface operations {
             };
         };
     };
-    LeavePolicyController_listTypes: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                active?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveTypePage"];
-                };
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_createType: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateLeaveTypeDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveTypeResponse"];
-                };
-            };
-            /** @description Invalid name or allowance. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The name is taken. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_updateType: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateLeaveTypeDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveTypeResponse"];
-                };
-            };
-            /** @description Invalid name or allowance. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such leave type. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The name is taken. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_changes: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                subject?: "LEAVE_TYPE" | "HOLIDAY" | "WEEKLY_OFF";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeavePolicyChangePage"];
-                };
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_listHolidays: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                year?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HolidayPage"];
-                };
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_createHoliday: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateHolidayDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HolidayResponse"];
-                };
-            };
-            /** @description Invalid date or name. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The date is already a holiday. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_deleteHoliday: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such holiday. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_weeklyOffs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WeeklyOffsResponse"];
-                };
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavePolicyController_setWeeklyOffs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetWeeklyOffsDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WeeklyOffsResponse"];
-                };
-            };
-            /** @description Invalid days. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner manages the leave policy. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     AnnouncementsController_list: {
         parameters: {
             query?: {
@@ -13444,481 +13973,6 @@ export interface operations {
             };
             /** @description Not found or not yours. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceController_today: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodayAttendanceResponse"];
-                };
-            };
-        };
-    };
-    AttendanceController_checkIn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodayAttendanceResponse"];
-                };
-            };
-            /** @description Already checked in today. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceController_checkOut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodayAttendanceResponse"];
-                };
-            };
-            /** @description Not checked in, or already out. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceController_startBreak: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodayAttendanceResponse"];
-                };
-            };
-            /** @description Not checked in, or already on a break. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceController_endBreak: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodayAttendanceResponse"];
-                };
-            };
-            /** @description Not on a break. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                userId?: string;
-                from?: string;
-                to?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendancePage"];
-                };
-            };
-        };
-    };
-    AttendanceController_month: {
-        parameters: {
-            query: {
-                month: string;
-                userId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceMonthResponse"];
-                };
-            };
-            /** @description The person is outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceController_presenceBoard: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PresencePage"];
-                };
-            };
-            /** @description Only leads see presence. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceController_team: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                date?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamAttendancePage"];
-                };
-            };
-            /** @description Only leads see a team board. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavesController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-                userId?: string;
-                toDecide?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeavePage"];
-                };
-            };
-        };
-    };
-    LeavesController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateLeaveDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveResponse"];
-                };
-            };
-            /** @description Invalid dates or reason. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Overlaps leave already asked for. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavesController_balances: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveBalancePage"];
-                };
-            };
-        };
-    };
-    LeavesController_approve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LeaveNoteDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveResponse"];
-                };
-            };
-            /** @description You may not decide this leave. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No longer pending. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavesController_reject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RejectLeaveDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveResponse"];
-                };
-            };
-            /** @description The reason is missing. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description You may not decide this leave. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No longer pending. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    LeavesController_cancel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LeaveNoteDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LeaveResponse"];
-                };
-            };
-            /** @description Not your leave. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already decided, cancelled or started. */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

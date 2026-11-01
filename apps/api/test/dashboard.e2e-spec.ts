@@ -51,9 +51,14 @@ describe('Dashboard (e2e, T-601)', () => {
   const lastWeek = new Date(now.getTime() - 10 * 86_400_000);
 
   async function dashboard(user: TestUser): Promise<DashboardResponse> {
+    const cookie = await sessionFor(user);
+    // Signing in checks the person in (T-818); the fixture's one check-in is the recruiter's.
+    await prisma.attendanceDay.deleteMany({
+      where: { userId: user.id, NOT: { userId: fx.recruiter.id } },
+    });
     const res = await request(app.getHttpServer())
       .get('/api/v1/dashboard')
-      .set('Cookie', await sessionFor(user))
+      .set('Cookie', cookie)
       .expect(200);
     return res.body as DashboardResponse;
   }

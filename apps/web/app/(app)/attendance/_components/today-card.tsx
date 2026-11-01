@@ -52,9 +52,17 @@ export function TodayCard() {
             </h2>
             <AttendanceStatusBadge status={data.status} />
             {data.leaveHalf && <StatusBadge tone="warning">Half-day leave</StatusBadge>}
-            {data.breakStartedAt && <StatusBadge tone="info">On break since {formatTime(data.breakStartedAt)}</StatusBadge>}
+            {data.breakStartedAt && (
+              <StatusBadge tone="info">
+                {data.breakAuto ? "Automatic break" : "On break"} since {formatTime(data.breakStartedAt)}
+              </StatusBadge>
+            )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">Shift {shiftLabel(data.shiftStart, data.shiftEnd)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Signing in checks you in. After {data.idleMinutes === 1 ? "1 minute" : `${data.idleMinutes} minutes`} with no keyboard, mouse or touch input in this app, a break starts by itself and ends when you
+            are back; breaks are taken out of your hours.
+          </p>
         </div>
         {!record && (
           <Button size="lg" onClick={() => onCheck("in")} disabled={busy}>
@@ -79,7 +87,7 @@ export function TodayCard() {
         )}
       </div>
       {record && (
-        <dl className="mt-4 grid grid-cols-2 gap-3 border-t pt-4 text-sm sm:grid-cols-4">
+        <dl className="mt-4 grid grid-cols-2 gap-3 border-t pt-4 text-sm sm:grid-cols-5">
           <div>
             <dt className="text-xs text-muted-foreground">Checked in</dt>
             <dd className="tabular font-medium">{formatTime(record.checkInAt)}</dd>
@@ -87,6 +95,10 @@ export function TodayCard() {
           <div>
             <dt className="text-xs text-muted-foreground">Checked out</dt>
             <dd className="tabular font-medium">{record.checkOutAt ? formatTime(record.checkOutAt) : "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Breaks</dt>
+            <dd className="tabular font-medium">{formatMinutes(record.breakMinutes)}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Worked</dt>

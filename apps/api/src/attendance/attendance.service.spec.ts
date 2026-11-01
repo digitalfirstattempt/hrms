@@ -5,6 +5,7 @@ import {
   attendanceScope,
 } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AttendanceService } from './attendance.service.js';
@@ -44,6 +45,7 @@ const row = (
   checkInAt: over.checkInAt ?? NOW,
   checkOutAt: over.checkOutAt ?? null,
   lateMinutes: 15,
+  breaks: [] as { startedAt: Date; endedAt: Date | null }[],
 });
 
 const prismaError = (code: string) =>
@@ -112,6 +114,7 @@ const service = (prisma: object) =>
     {
       rules: vi.fn().mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
     } as unknown as LeavePolicyService,
+    { get: vi.fn().mockResolvedValue(10) } as unknown as AppSettingsService,
   );
 
 describe('AttendanceService.checkIn (D-033)', () => {
@@ -620,6 +623,7 @@ describe('AttendanceService.list: scope wiring', () => {
         checkOutAt: null,
         lateMinutes: 15,
         workedMinutes: null,
+        breakMinutes: 0,
         person: { id: ME, name: 'Deepa', role: 'RECRUITER' },
       },
     ]);
@@ -769,5 +773,142 @@ describe('AttendanceService.month: scope wiring', () => {
     expect(result.days).toHaveLength(28);
     expect(result.month).toBe('2026-02');
     expect(result.person.id).toBe(OTHER);
+  });
+});
+
+describe('AttendanceService.autoCheckIn (T-818, D-TBD)', () => {
+  const leaveOn = (startHalf: boolean) => ({
+    startDate: new Date('2026-10-13T00:00:00.000Z'),
+    endDate: new Date('2026-10-13T00:00:00.000Z'),
+    startHalf,
+    endHalf: false,
+  });
+
+  it("writes today's row with the late mark from the shift", async () => {
+    const prisma = mock();
+    await service(prisma).autoCheckIn(caller(), NOW);
+    expect(prisma.attendanceDay.create).toHaveBeenCalledWith({
+      data: {
+        userId: ME,
+        day: new Date('2026-10-13T00:00:00.000Z'),
+        checkInAt: NOW,
+        lateMinutes: 15,
+      },
+    });
+  });
+
+  it('writes nothing when the day already has a row, a checked-out one too', async () => {
+    const prisma = mock({ existing: { id: 'a1', checkOutAt: new Date() } });
+    await service(prisma).autoCheckIn(caller(), NOW);
+    expect(prisma.attendanceDay.create).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing on a whole day of approved leave', async () => {
+    const prisma = mock();
+    prisma.leaveRequest.findFirst.mockResolvedValue(leaveOn(false));
+    await service(prisma).autoCheckIn(caller(), NOW);
+    expect(prisma.attendanceDay.create).not.toHaveBeenCalled();
+  });
+
+  it('checks in on a half day of leave', async () => {
+    const prisma = mock();
+    prisma.leaveRequest.findFirst.mockResolvedValue(leaveOn(true));
+    await service(prisma).autoCheckIn(caller(), NOW);
+    expect(prisma.attendanceDay.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('swallows a lost race and a database failure: the sign-in goes on', async () => {
+    const lost = mock({
+      create: vi.fn().mockRejectedValue(prismaError('P2002')),
+    });
+    await expect(
+      service(lost).autoCheckIn(caller(), NOW),
+    ).resolves.toBeUndefined();
+    const down = mock({ create: vi.fn().mockRejectedValue(new Error('down')) });
+    await expect(
+      service(down).autoCheckIn(caller(), NOW),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe('AttendanceService.startIdleBreak (T-818, D-TBD)', () => {
+  const open = {
+    id: 'a1',
+    checkOutAt: null,
+    checkInAt: new Date('2026-10-13T03:30:00Z'),
+  };
+  const startOf = (prisma: ReturnType<typeof mock>) =>
+    prisma.attendanceBreak.create.mock.calls[0]?.[0].data.startedAt;
+
+  it('starts an automatic break at the idle time the browser reported', async () => {
+    const prisma = mock({ existing: open });
+    const idleSince = new Date('2026-10-13T04:00:00Z');
+    await service(prisma).startIdleBreak(caller(), idleSince, NOW);
+    expect(prisma.attendanceBreak.create).toHaveBeenCalledWith({
+      data: { attendanceDayId: 'a1', startedAt: idleSince, auto: true },
+      select: { id: true },
+    });
+  });
+
+  it('holds a time before the check-in at the check-in and a future one at now', async () => {
+    const early = mock({ existing: open });
+    await service(early).startIdleBreak(
+      caller(),
+      new Date('2026-10-12T00:00:00Z'),
+      NOW,
+    );
+    expect(startOf(early)).toEqual(open.checkInAt);
+    const late = mock({ existing: open });
+    await service(late).startIdleBreak(
+      caller(),
+      new Date('2026-10-14T00:00:00Z'),
+      NOW,
+    );
+    expect(startOf(late)).toEqual(NOW);
+  });
+
+  it('is 409 with no open check-in or when already on a break', async () => {
+    await expect(
+      service(mock({ existing: null })).startIdleBreak(caller(), NOW, NOW),
+    ).rejects.toThrow(
+      new ConflictException('Check in before you start a break.'),
+    );
+    const racing = mock({
+      existing: open,
+      createBreak: vi.fn().mockRejectedValue(prismaError('P2002')),
+    });
+    await expect(
+      service(racing).startIdleBreak(caller(), NOW, NOW),
+    ).rejects.toThrow(new ConflictException('You are already on a break.'));
+  });
+});
+
+describe('AttendanceService.today: breaks in the hours (T-818, D-TBD)', () => {
+  it('takes break minutes out of the worked minutes after check-out', async () => {
+    const checkInAt = new Date('2026-10-13T04:00:00Z');
+    const checkOutAt = new Date('2026-10-13T12:00:00Z');
+    // today() reads the row first, and `mock` serves `existing` for the first read.
+    const record = {
+      ...row({ checkInAt, checkOutAt }),
+      breaks: [
+        {
+          startedAt: new Date('2026-10-13T06:00:00Z'),
+          endedAt: new Date('2026-10-13T06:30:00Z'),
+        },
+        {
+          startedAt: new Date('2026-10-13T08:00:00Z'),
+          endedAt: new Date('2026-10-13T08:15:00Z'),
+        },
+      ],
+    };
+    const prisma = mock({
+      existing: record as unknown as { id: string },
+      todayRecord: record,
+    });
+    const result = await service(prisma).today(caller(), checkOutAt);
+    expect(result.record?.workedMinutes).toBe(8 * 60 - 45);
+    expect(result.record?.breakMinutes).toBe(45);
+    expect(result.idleMinutes).toBe(10);
+    expect(result.breakAuto).toBe(false);
   });
 });
