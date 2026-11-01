@@ -176,6 +176,7 @@ describe('Submissions (e2e)', () => {
           client: { id: client.id, name: client.name },
         },
         owner: { id: rec.id, name: 'Deepa' },
+        pendingRequest: null,
       });
       const log = await history(recCookie, submission.id);
       expect(log.total).toBe(1);
@@ -299,21 +300,24 @@ describe('Submissions (e2e)', () => {
       // The Manager of the client may move it too; a move back is allowed.
       await post(managerCookie, path, { stage: 'INTERESTED' }).expect(200);
 
-      // Joined needs a joining row first (T-432, D-095): select, give a date, then join.
-      await post(recCookie, path, { stage: 'SELECTED' }).expect(200);
+      // Joined needs a joining row first (T-432, D-095): select, give a date, then join. A Recruiter's move
+      // to Selected or Joined is a request (T-800), so the Manager moves here.
+      await post(managerCookie, path, { stage: 'SELECTED' }).expect(200);
       await post(managerCookie, '/joinings', {
         submissionId: submission.id,
         joiningDate: '2031-03-03',
       }).expect(201);
-      await post(recCookie, path, { stage: 'JOINED', note: '' }).expect(200);
+      await post(managerCookie, path, { stage: 'JOINED', note: '' }).expect(
+        200,
+      );
 
       const log = await history(recCookie, submission.id);
       expect(log.total).toBe(5);
       expect(
         log.items.map((c) => [c.fromStage, c.toStage, c.changedBy.id, c.note]),
       ).toEqual([
-        ['SELECTED', 'JOINED', rec.id, null],
-        ['INTERESTED', 'SELECTED', rec.id, null],
+        ['SELECTED', 'JOINED', manager.id, null],
+        ['INTERESTED', 'SELECTED', manager.id, null],
         ['SCREENING', 'INTERESTED', manager.id, null],
         ['INTERESTED', 'SCREENING', rec.id, 'Spoke on the phone.'],
         [null, 'INTERESTED', rec.id, null],
@@ -325,9 +329,9 @@ describe('Submissions (e2e)', () => {
       const path = `/submissions/${submission.id}/move`;
 
       for (const stage of ['SELECTED', 'INTERESTED'] as const) {
-        const refused = await post(recCookie, path, { stage: 'JOINED' }).expect(
-          400,
-        );
+        const refused = await post(managerCookie, path, {
+          stage: 'JOINED',
+        }).expect(400);
         expect(refused.body.message).toBe('Set the joining date first.');
         const row = await prisma.submission.findUniqueOrThrow({
           where: { id: submission.id },

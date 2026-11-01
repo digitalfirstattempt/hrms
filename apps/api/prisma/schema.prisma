@@ -200,6 +200,8 @@ model User {
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
   ownedSubmissions                      Submission[]                          @relation("SubmissionOwner")
   stageChanges                          SubmissionStageChange[]               @relation("StageChangeBy")
+  stageRequests                         StageChangeRequest[]                  @relation("StageRequester")
+  stageRequestChanges                   StageRequestStatusChange[]            @relation("StageRequestChangeBy")
   createdInterviews                     Interview[]                           @relation("InterviewCreatedBy")
   createdJoinings                       Joining[]                             @relation("JoiningCreatedBy")
   interviewChanges                      InterviewChange[]                     @relation("InterviewChangeBy")
@@ -871,6 +873,8 @@ model Submission {
   requirement  Requirement             @relation(fields: [requirementId], references: [id])
   owner        User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
   stageChanges SubmissionStageChange[]
+  /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
+  stageRequests StageChangeRequest[]
   interviews   Interview[]
   joining      Joining?
   /// Offer letter versions prepared for this candidate, oldest first (T-785).
@@ -905,6 +909,59 @@ model SubmissionStageChange {
   @@index([submissionId])
   @@index([changedById])
   @@map("submission_stage_changes")
+}
+
+/// Where a stage-change request is (T-800, D-133). Matches `STAGE_REQUEST_STATUSES` in @fa/shared.
+enum StageRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// A Recruiter's request to move a submission to Selected, Joined or Dropped (T-800, D-133). Nothing moves until
+/// the requester's direct line (or the Owner) approves; approving writes the normal `submission_stage_changes` row.
+model StageChangeRequest {
+  id            String             @id @default(uuid())
+  submissionId  String
+  /// The Recruiter who asked. The approver is their `reportsToId`, or the Owner.
+  requestedById String
+  /// The stage the submission was at when asked; approving is refused when it has moved since.
+  fromStage     Stage
+  toStage       Stage
+  /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
+  status        StageRequestStatus @default(PENDING)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  submission    Submission                 @relation(fields: [submissionId], references: [id])
+  requestedBy   User                       @relation("StageRequester", fields: [requestedById], references: [id])
+  statusChanges StageRequestStatusChange[]
+
+  @@unique([submissionId], where: raw("\"status\" = 'PENDING'"))
+  @@index([requestedById])
+  @@index([status, createdAt])
+  @@map("stage_change_requests")
+}
+
+/// Audit log of a stage-change request: asked (from null, the note is the Recruiter's reason), approved, rejected or cancelled; who, when, why.
+model StageRequestStatusChange {
+  id          String              @id @default(uuid())
+  requestId   String
+  /// Null for the first row, when the request is made.
+  fromStatus  StageRequestStatus?
+  toStatus    StageRequestStatus
+  changedById String
+  note        String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  request   StageChangeRequest @relation(fields: [requestId], references: [id])
+  changedBy User               @relation("StageRequestChangeBy", fields: [changedById], references: [id])
+
+  @@index([requestId])
+  @@index([changedById])
+  @@map("stage_request_status_changes")
 }
 
 model Interview {
@@ -1320,6 +1377,8 @@ enum NotificationKind {
   REWARD_GIVEN
   INTERVIEW_REMINDER
   INCENTIVE_APPROVED
+  STAGE_CHANGE_ASKED
+  STAGE_CHANGE_DECIDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

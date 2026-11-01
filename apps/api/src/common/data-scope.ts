@@ -728,6 +728,13 @@ export function offerLetterScope(user: Caller): Prisma.OfferLetterWhereInput {
   return { submission: submissionScope(user) };
 }
 
+/** Stage-change requests follow their submission (T-800, D-133). */
+export function stageRequestScope(
+  user: Caller,
+): Prisma.StageChangeRequestWhereInput {
+  return { submission: submissionScope(user) };
+}
+
 /** Stage-change log rows follow their submission. */
 export function stageChangeScope(
   user: Caller,

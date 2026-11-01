@@ -37,6 +37,7 @@ import { PerformanceModule } from './performance/performance.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
+import { StageRequestsModule } from './stage-requests/stage-requests.module.js';
 import { SubmissionsModule } from './submissions/submissions.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { IncentivesModule } from './incentives/incentives.module.js';
@@ -60,6 +61,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     LeadsModule,
     DataLogModule,
     SubmissionsModule,
+    StageRequestsModule,
     ClientsModule,
     ExpensesModule,
     PayrollModule,

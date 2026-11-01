@@ -1,0 +1,48 @@
+import { BadRequestException } from '@nestjs/common';
+import type { Stage } from '@fa/shared';
+import type { Prisma } from '../generated/prisma/client.js';
+import { lapseIncentives } from '../incentives/incentive-sync.js';
+import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
+import { moveStage } from './stage-move.js';
+import { NO_JOINING_DATE } from './submission-messages.js';
+
+type StageChange = Parameters<typeof moveStage>[1];
+
+/** A move to Joined needs the joining row first (T-432, D-095: a joining counts on its date). Any other stage passes. */
+export async function assertJoiningSet(
+  db: Prisma.TransactionClient,
+  submissionId: string,
+  to: Stage,
+): Promise<void> {
+  if (to !== 'JOINED') return;
+  const joining = await db.joining.findUnique({
+    where: { submissionId },
+    select: { id: true },
+  });
+  if (!joining) throw new BadRequestException(NO_JOINING_DATE);
+}
+
+/**
+ * A person-made stage change with every consequence, in the caller's transaction: the guarded move
+ * and its log row (`moveStage`), then the vendor payout a move to or from Joined raises or cancels
+ * (T-702, D-100) and the incentives leaving Joined lapses (T-783, D-119). `POST /submissions/:id/move`
+ * and the approval of a stage-change request (T-800, D-133) both call it, so they cannot differ.
+ */
+export async function changeStage(
+  tx: Prisma.TransactionClient,
+  change: StageChange,
+): Promise<void> {
+  await moveStage(tx, change);
+  await syncVendorPayout(tx, {
+    submissionId: change.submissionId,
+    from: change.from,
+    to: change.to,
+    userId: change.changedById,
+  });
+  await lapseIncentives(tx, {
+    submissionId: change.submissionId,
+    from: change.from,
+    to: change.to,
+    userId: change.changedById,
+  });
+}

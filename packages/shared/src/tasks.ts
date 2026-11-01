@@ -18,7 +18,7 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 };
 
 /** Why someone got an in-app notification (T-403, D-019). The API's Prisma enum `NotificationKind` uses this list. */
-export const NOTIFICATION_KINDS = ["TASK_ASSIGNED", "FOLLOW_UP_ASSIGNED", "MEETING_INVITED", "MEETING_RESCHEDULED", "MEETING_CANCELLED", "LEAVE_ASKED", "LEAVE_DECIDED", "LEAVE_CANCELLED", "REWARD_GIVEN", "INTERVIEW_REMINDER", "INCENTIVE_APPROVED"] as const;
+export const NOTIFICATION_KINDS = ["TASK_ASSIGNED", "FOLLOW_UP_ASSIGNED", "MEETING_INVITED", "MEETING_RESCHEDULED", "MEETING_CANCELLED", "LEAVE_ASKED", "LEAVE_DECIDED", "LEAVE_CANCELLED", "REWARD_GIVEN", "INTERVIEW_REMINDER", "INCENTIVE_APPROVED", "STAGE_CHANGE_ASKED", "STAGE_CHANGE_DECIDED"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
@@ -33,6 +33,8 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   REWARD_GIVEN: "Reward",
   INTERVIEW_REMINDER: "Interview reminder",
   INCENTIVE_APPROVED: "Incentive approved",
+  STAGE_CHANGE_ASKED: "Stage change asked",
+  STAGE_CHANGE_DECIDED: "Stage change decided",
 };
 
 /**
@@ -46,6 +48,8 @@ const REQUIRED_NOTIFICATION_REASON: Partial<Record<NotificationKind, string>> = 
   LEAVE_DECIDED: "It tells you the decision on your leave.",
   INCENTIVE_APPROVED: "It tells you a decision about your pay.",
   REWARD_GIVEN: "It tells you a reward was given to you.",
+  STAGE_CHANGE_ASKED: "A Recruiter is waiting for your approval of a stage change.",
+  STAGE_CHANGE_DECIDED: "It tells you the decision on your request.",
 };
 
 /** Why a kind cannot be turned off, or null when it can. */

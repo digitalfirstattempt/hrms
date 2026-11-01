@@ -28,6 +28,7 @@ import {
   requirementScope,
   rewardScope,
   stageChangeScope,
+  stageRequestScope,
   submissionScope,
   taskScope,
   userEditScope,
@@ -381,6 +382,27 @@ describe('Data scope role matrix (e2e)', () => {
           submissionId: subB.id,
           toStage: 'INTERESTED',
           changedById: recB.id,
+        },
+      })
+    ).id;
+
+    f.stageRequestA = (
+      await prisma.stageChangeRequest.create({
+        data: {
+          submissionId: subA.id,
+          requestedById: recA.id,
+          fromStage: 'INTERESTED',
+          toStage: 'SELECTED',
+        },
+      })
+    ).id;
+    f.stageRequestB = (
+      await prisma.stageChangeRequest.create({
+        data: {
+          submissionId: subB.id,
+          requestedById: recB.id,
+          fromStage: 'INTERESTED',
+          toStage: 'SELECTED',
         },
       })
     ).id;
@@ -823,6 +845,9 @@ describe('Data scope role matrix (e2e)', () => {
     await prisma.offerLetter.deleteMany(where('createdById', userIds));
     await prisma.joining.deleteMany(where('createdById', userIds));
     await prisma.interview.deleteMany(where('createdById', userIds));
+    await prisma.stageChangeRequest.deleteMany(
+      where('submissionId', created.submissionIds),
+    );
     await prisma.submissionStageChange.deleteMany(
       where('submissionId', created.submissionIds),
     );
@@ -1700,6 +1725,12 @@ describe('Data scope role matrix (e2e)', () => {
         select: { id: true },
       }),
     );
+    add('stageRequestScope', 'stageRequest', named('stageRequest'), (u, ids) =>
+      prisma.stageChangeRequest.findMany({
+        where: { AND: [stageRequestScope(u), { id: { in: ids } }] },
+        select: { id: true },
+      }),
+    );
     add(
       'leadScope',
       'lead',
@@ -2115,6 +2146,7 @@ describe('Data scope role matrix (e2e)', () => {
         'joiningScope',
         'offerLetterScope',
         'stageChangeScope',
+        'stageRequestScope',
         'leadScope',
         'vendorScope',
         'vendorPayoutScope',

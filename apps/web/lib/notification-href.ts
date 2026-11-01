@@ -15,6 +15,8 @@ const NOTIFICATION_HREF: Record<NotificationKind, string> = {
   REWARD_GIVEN: "/performance?tab=rewards",
   INTERVIEW_REMINDER: "/interviews",
   INCENTIVE_APPROVED: "/incentives",
+  STAGE_CHANGE_ASKED: "/candidates/requests",
+  STAGE_CHANGE_DECIDED: "/candidates/requests",
 };
 
 /** Where a notification opens; a reward notice opens its own month so the reward is on screen (T-436). */

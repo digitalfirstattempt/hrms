@@ -49,6 +49,21 @@ export class SubmissionPerson {
   name: string;
 }
 
+/** The stage-change request waiting for an approver on a submission (T-800, D-133). */
+export class SubmissionPendingRequest {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: STAGES })
+  toStage: Stage;
+
+  @ApiProperty({ type: SubmissionPerson })
+  requestedBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
 /** A candidate put forward for one requirement, at one pipeline stage. */
 export class SubmissionResponse {
   @ApiProperty({ format: 'uuid' })
@@ -73,6 +88,10 @@ export class SubmissionResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+
+  /** The request waiting for approval, or null (T-800, D-133). */
+  @ApiProperty({ type: SubmissionPendingRequest, nullable: true })
+  pendingRequest: SubmissionPendingRequest | null;
 }
 
 export class SubmissionPage implements Page<SubmissionResponse> {

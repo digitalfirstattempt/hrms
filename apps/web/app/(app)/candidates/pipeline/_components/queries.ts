@@ -9,6 +9,7 @@ import { saveBlob } from "@/lib/save-blob";
 export type Submission = components["schemas"]["SubmissionResponse"];
 export type StageChange = components["schemas"]["StageChangeResponse"];
 export type MoveSubmissionBody = components["schemas"]["MoveSubmissionDto"];
+export type AskStageChangeBody = components["schemas"]["CreateStageRequestDto"];
 export type CreateSubmissionBody = components["schemas"]["CreateSubmissionDto"];
 export type OfferLetter = components["schemas"]["OfferLetterResponse"];
 export type CreateOfferLetterBody = components["schemas"]["CreateOfferLetterDto"];
@@ -65,6 +66,15 @@ export function useMoveSubmission() {
       invalidateStageDependents(queryClient);
       return queryClient.invalidateQueries({ queryKey: PIPELINE });
     },
+  });
+}
+
+/** A Recruiter asks for a move to Selected, Joined or Dropped (`POST /stage-change-requests`, T-800). Nothing moves until an approver says yes. */
+export function useAskStageChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AskStageChangeBody) => unwrap(api.POST("/stage-change-requests", { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["candidates"] }),
   });
 }
 

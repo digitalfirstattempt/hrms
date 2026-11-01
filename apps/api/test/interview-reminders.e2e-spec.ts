@@ -277,7 +277,7 @@ describe('Interview reminders (e2e)', () => {
     await schedule(t.recCookie, dropped.submissionId, 20);
     await send(
       'post',
-      t.recCookie,
+      t.tlCookie,
       `/submissions/${dropped.submissionId}/move`,
       {
         stage: 'DROPPED',
