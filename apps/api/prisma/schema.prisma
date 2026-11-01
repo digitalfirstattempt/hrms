@@ -283,6 +283,8 @@ model User {
   leaveStatusChanges                    LeaveStatusChange[]                   @relation("LeaveStatusChangeBy")
   performanceTargets                    PerformanceTarget[]                   @relation("PerformanceTargetUser")
   performanceTargetsSet                 PerformanceTarget[]                   @relation("PerformanceTargetSetBy")
+  performanceTeamTargets                PerformanceTeamTarget[]               @relation("PerformanceTeamTargetLead")
+  performanceTeamTargetsSet             PerformanceTeamTarget[]               @relation("PerformanceTeamTargetSetBy")
   rewardsReceived                       PerformanceReward[]                   @relation("PerformanceRewardRecipient")
   rewardsGranted                        PerformanceReward[]                   @relation("PerformanceRewardGrantedBy")
   rewardStatusChanges                   PerformanceRewardStatusChange[]       @relation("PerformanceRewardStatusChangeBy")
@@ -888,18 +890,18 @@ model Submission {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  candidate    Candidate               @relation(fields: [candidateId], references: [id])
-  requirement  Requirement             @relation(fields: [requirementId], references: [id])
-  owner        User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
-  stageChanges SubmissionStageChange[]
+  candidate     Candidate               @relation(fields: [candidateId], references: [id])
+  requirement   Requirement             @relation(fields: [requirementId], references: [id])
+  owner         User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
+  stageChanges  SubmissionStageChange[]
   /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
   stageRequests StageChangeRequest[]
-  interviews   Interview[]
-  joining      Joining?
+  interviews    Interview[]
+  joining       Joining?
   /// Offer letter versions prepared for this candidate, oldest first (T-785).
-  offerLetters OfferLetter[]
+  offerLetters  OfferLetter[]
   /// Selection-based invoice lines for this submission; at most one is in force (partial unique index, T-513).
-  invoiceLines InvoiceLine[]
+  invoiceLines  InvoiceLine[]
 
   @@unique([candidateId, requirementId])
   @@index([requirementId])
@@ -2673,15 +2675,18 @@ model VendorUser {
 /// they should reach. 0 means no target for that measure. One row per recruiter per month; setting it
 /// again updates it. Set by their TL, a Manager above them or the Owner (`setById` is the last one).
 model PerformanceTarget {
-  id                String   @id @default(uuid())
-  userId            String
+  id                     String   @id @default(uuid())
+  userId                 String
   /// First day of the month (India), a business date.
-  month             DateTime @db.Date
-  submissionsTarget Int      @default(0)
-  joiningsTarget    Int      @default(0)
-  setById           String
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  month                  DateTime @db.Date
+  submissionsTarget      Int      @default(0)
+  joiningsTarget         Int      @default(0)
+  /// Per-day goals for every day of `month` (T-817, D-TBD); 0 = none.
+  dailySubmissionsTarget Int      @default(0)
+  dailyJoiningsTarget    Int      @default(0)
+  setById                String
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   user  User @relation("PerformanceTargetUser", fields: [userId], references: [id])
   setBy User @relation("PerformanceTargetSetBy", fields: [setById], references: [id])
@@ -2690,6 +2695,28 @@ model PerformanceTarget {
   @@index([month])
   @@index([setById])
   @@map("performance_targets")
+}
+
+/// A Team Lead team's target for one month (T-817, D-TBD): the team is the Team Lead and their active
+/// direct reports. Set by the Owner or a Manager; progress is counted, never stored.
+model PerformanceTeamTarget {
+  id                String   @id @default(uuid())
+  teamLeadId        String
+  /// First day of the month (India), a business date.
+  month             DateTime @db.Date
+  submissionsTarget Int      @default(0)
+  joiningsTarget    Int      @default(0)
+  setById           String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  teamLead User @relation("PerformanceTeamTargetLead", fields: [teamLeadId], references: [id])
+  setBy    User @relation("PerformanceTeamTargetSetBy", fields: [setById], references: [id])
+
+  @@unique([teamLeadId, month])
+  @@index([month])
+  @@index([setById])
+  @@map("performance_team_targets")
 }
 
 /// A manual reward or badge for one person and one month (T-405, D-055). Given by the Owner or a

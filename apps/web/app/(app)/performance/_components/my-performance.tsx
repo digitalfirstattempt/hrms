@@ -55,6 +55,16 @@ export function MyPerformance({ month, role }: { month: string; role: "RECRUITER
       </Card>
       <Card className="gap-0 py-0">
         <CardContent className="grid gap-2 p-4">
+          <p className="text-xs font-medium text-muted-foreground">Today</p>
+          <TargetMeter label="Submissions today" actual={data.todaySubmissions} target={data.dailySubmissionsTarget} className="[&>span]:text-lg [&>span]:font-semibold" />
+          <TargetMeter label="Joinings today" actual={data.todayJoinings} target={data.dailyJoiningsTarget} className="[&>span]:text-lg [&>span]:font-semibold" />
+          <p className="text-xs text-muted-foreground">
+            Submissions then joinings today, against your daily goals{data.dailySubmissionsTarget + data.dailyJoiningsTarget > 0 ? "." : " (none set)."}
+          </p>
+        </CardContent>
+      </Card>
+      <Card className="gap-0 py-0">
+        <CardContent className="grid gap-2 p-4">
           <p className="text-xs font-medium text-muted-foreground">Your rank</p>
           <p className="tabular text-2xl font-semibold tracking-tight">{rankText(data.rank, data.outOf)}</p>
           <p className="text-xs text-muted-foreground">{role === "TL" ? "Among the team leads who report to your manager" : "Among the recruiters who report to your team lead"}, by joinings then submissions.</p>

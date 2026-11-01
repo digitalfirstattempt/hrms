@@ -27,6 +27,7 @@ import {
   LeaderboardQuery,
   ListRewardsQuery,
   MyPerformanceQuery,
+  TeamsQuery,
 } from './dto/performance.query.js';
 import {
   LeaderboardPage,
@@ -35,12 +36,15 @@ import {
   RewardPage,
   RewardResponse,
   TargetResponse,
+  TeamPage,
+  TeamTargetResponse,
 } from './dto/performance.response.js';
 import { MyOverviewResponse } from './dto/my-overview.response.js';
-import { SetTargetDto } from './dto/set-target.dto.js';
+import { SetTargetDto, SetTeamTargetDto } from './dto/set-target.dto.js';
 import { MyOverviewService } from './my-overview.service.js';
 import { PerformanceService } from './performance.service.js';
 import { RewardsService } from './rewards.service.js';
+import { TeamTargetsService } from './team-targets.service.js';
 
 /**
  * Performance (T-405, D-055). Roles follow the Performance `NavItem` (Owner, Manager, TL,
@@ -56,6 +60,7 @@ export class PerformanceController {
     private readonly performance: PerformanceService,
     private readonly rewards: RewardsService,
     private readonly overview: MyOverviewService,
+    private readonly teams: TeamTargetsService,
   ) {}
 
   @Get('leaderboard')
@@ -111,6 +116,30 @@ export class PerformanceController {
     @Body() body: SetTargetDto,
   ): Promise<TargetResponse> {
     return this.performance.setTarget(user, body);
+  }
+
+  /** Team targets (T-817, D-TBD): Team Lead teams with counted progress; a TL sees only their own. */
+  @Get('teams')
+  @Roles('BOSS', 'MANAGER', 'TL')
+  @ApiOkResponse({ type: TeamPage })
+  @ApiBadRequestResponse({ description: 'The month is not valid.' })
+  listTeams(
+    @CurrentUser() user: SessionUser,
+    @Query() query: TeamsQuery,
+  ): Promise<TeamPage> {
+    return this.teams.list(user, query);
+  }
+
+  @Put('teams/targets')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: TeamTargetResponse })
+  @ApiBadRequestResponse({ description: 'A number or the month is not valid.' })
+  @ApiNotFoundResponse({ description: 'Not a team lead in your scope.' })
+  setTeamTarget(
+    @CurrentUser() user: SessionUser,
+    @Body() body: SetTeamTargetDto,
+  ): Promise<TeamTargetResponse> {
+    return this.teams.set(user, body);
   }
 
   @Get('rewards')

@@ -475,6 +475,8 @@ describe('Performance (e2e, T-405)', () => {
       expect(Object.keys(body).sort()).toEqual(
         [
           'badges',
+          'dailyJoiningsTarget',
+          'dailySubmissionsTarget',
           'interviews',
           'joinings',
           'joiningsTarget',
@@ -486,6 +488,8 @@ describe('Performance (e2e, T-405)', () => {
           'selections',
           'submissions',
           'submissionsTarget',
+          'todayJoinings',
+          'todaySubmissions',
         ].sort(),
       );
       const bea = (await get(fx.bea, '/performance/me'))

@@ -79,6 +79,22 @@ export class LeaderboardRow {
   @ApiProperty()
   joiningsTarget: number;
 
+  /** Submissions the person created today, India time (T-817). */
+  @ApiProperty()
+  todaySubmissions: number;
+
+  /** Submissions at Joined now whose joining date is today (T-817). */
+  @ApiProperty()
+  todayJoinings: number;
+
+  /** Today's submissions goal: the one saved on this month's targets; 0 = none (T-817). */
+  @ApiProperty()
+  dailySubmissionsTarget: number;
+
+  /** Today's joinings goal; 0 = none (T-817). */
+  @ApiProperty()
+  dailyJoiningsTarget: number;
+
   /** What the person typed in for the month (T-796): calls, lineups, interviews and selections, summed. */
   @ApiProperty({ type: DailyCountValues })
   activity: DailyCountValues;
@@ -152,6 +168,22 @@ export class MyPerformanceResponse {
   @ApiProperty()
   joiningsTarget: number;
 
+  /** Submissions the person created today, India time (T-817). */
+  @ApiProperty()
+  todaySubmissions: number;
+
+  /** Submissions at Joined now whose joining date is today (T-817). */
+  @ApiProperty()
+  todayJoinings: number;
+
+  /** Today's submissions goal: the one saved on this month's targets; 0 = none (T-817). */
+  @ApiProperty()
+  dailySubmissionsTarget: number;
+
+  /** Today's joinings goal; 0 = none (T-817). */
+  @ApiProperty()
+  dailyJoiningsTarget: number;
+
   @ApiProperty({ minimum: 1 })
   rank: number;
 
@@ -174,11 +206,79 @@ export class TargetResponse {
   @ApiProperty()
   joiningsTarget: number;
 
+  @ApiProperty()
+  dailySubmissionsTarget: number;
+
+  @ApiProperty()
+  dailyJoiningsTarget: number;
+
   @ApiProperty({ type: PerformancePerson })
   setBy: PerformancePerson;
 
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
+}
+
+/** A team's target as saved (T-817). */
+export class TeamTargetResponse {
+  @ApiProperty({ format: 'uuid' })
+  teamLeadId: string;
+
+  @ApiProperty({ type: String, example: '2026-11' })
+  month: string;
+
+  @ApiProperty()
+  submissionsTarget: number;
+
+  @ApiProperty()
+  joiningsTarget: number;
+
+  @ApiProperty({ type: PerformancePerson })
+  setBy: PerformancePerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  updatedAt: string;
+}
+
+/** One Team Lead's team for a month: its counted progress against its target (T-817). Targets are 0 when none is set. */
+export class TeamRow {
+  @ApiProperty({ type: PerformancePerson })
+  teamLead: PerformancePerson;
+
+  /** People counted: the Team Lead and their active direct reports. */
+  @ApiProperty()
+  members: number;
+
+  /** Submissions created in the month by the team (the leaderboard's definition). */
+  @ApiProperty()
+  submissions: number;
+
+  /** Submissions at Joined now whose joining date is in the month, by the team. */
+  @ApiProperty()
+  joinings: number;
+
+  @ApiProperty()
+  submissionsTarget: number;
+
+  @ApiProperty()
+  joiningsTarget: number;
+}
+
+export class TeamPage implements Page<TeamRow> {
+  @ApiProperty({ type: [TeamRow] })
+  items: TeamRow[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+
+  @ApiProperty({ type: String, example: '2026-11' })
+  month: string;
 }
 
 /** A person who got a reward. */

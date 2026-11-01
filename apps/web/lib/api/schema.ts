@@ -3764,6 +3764,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/performance/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PerformanceController_listTeams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/performance/teams/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PerformanceController_setTeamTarget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/rewards": {
         parameters: {
             query?: never;
@@ -7934,6 +7966,10 @@ export interface components {
             badges: ("FIRST_JOINING" | "FIVE_JOININGS" | "TOP_OF_MONTH")[];
             submissionsTarget: number;
             joiningsTarget: number;
+            todaySubmissions: number;
+            todayJoinings: number;
+            dailySubmissionsTarget: number;
+            dailyJoiningsTarget: number;
             activity: components["schemas"]["DailyCountValues"];
         };
         PointValuesResponse: {
@@ -7966,6 +8002,10 @@ export interface components {
             points: components["schemas"]["PointValuesResponse"];
             submissionsTarget: number;
             joiningsTarget: number;
+            todaySubmissions: number;
+            todayJoinings: number;
+            dailySubmissionsTarget: number;
+            dailyJoiningsTarget: number;
             rank: number;
             outOf: number;
         };
@@ -8016,11 +8056,63 @@ export interface components {
             submissionsTarget: number;
             /** @example 4 */
             joiningsTarget: number;
+            /**
+             * @description Submissions wanted each day of the month (T-817); 0 = none. Left out, the saved value stays.
+             * @example 3
+             */
+            dailySubmissionsTarget?: number;
+            /**
+             * @description Joinings wanted each day of the month (T-817); 0 = none. Left out, the saved value stays.
+             * @example 1
+             */
+            dailyJoiningsTarget?: number;
         };
         TargetResponse: {
             /** Format: uuid */
             userId: string;
             /** @example 2026-10 */
+            month: string;
+            submissionsTarget: number;
+            joiningsTarget: number;
+            dailySubmissionsTarget: number;
+            dailyJoiningsTarget: number;
+            setBy: components["schemas"]["PerformancePerson"];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TeamRow: {
+            teamLead: components["schemas"]["PerformancePerson"];
+            members: number;
+            submissions: number;
+            joinings: number;
+            submissionsTarget: number;
+            joiningsTarget: number;
+        };
+        TeamPage: {
+            items: components["schemas"]["TeamRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /** @example 2026-11 */
+            month: string;
+        };
+        SetTeamTargetDto: {
+            /**
+             * Format: uuid
+             * @description The Team Lead.
+             */
+            teamLeadId: string;
+            /** @example 2026-11 */
+            month: string;
+            /** @example 200 */
+            submissionsTarget: number;
+            /** @example 20 */
+            joiningsTarget: number;
+        };
+        TeamTargetResponse: {
+            /** Format: uuid */
+            teamLeadId: string;
+            /** @example 2026-11 */
             month: string;
             submissionsTarget: number;
             joiningsTarget: number;
@@ -18344,6 +18436,75 @@ export interface operations {
                 content?: never;
             };
             /** @description Not a recruiter in your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PerformanceController_listTeams: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamPage"];
+                };
+            };
+            /** @description The month is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PerformanceController_setTeamTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTeamTargetDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamTargetResponse"];
+                };
+            };
+            /** @description A number or the month is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a team lead in your scope. */
             404: {
                 headers: {
                     [name: string]: unknown;

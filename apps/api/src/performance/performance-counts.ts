@@ -1,4 +1,5 @@
 import {
+  indiaDayRange,
   indiaDayStart,
   nextMonthStartOf,
   toDbDate,
@@ -84,6 +85,50 @@ export async function monthScores(
     db.submission.groupBy({
       by: ['ownerId'],
       where: { AND: [owned, joinedInMonth(month)] },
+      _count: { _all: true },
+    }),
+  ]);
+  const scores = new Map<string, MonthScore>(
+    userIds.map((id) => [id, { submissions: 0, joinings: 0 }]),
+  );
+  for (const row of created) {
+    const score = scores.get(row.ownerId);
+    if (score) score.submissions = row._count._all;
+  }
+  for (const row of joined) {
+    const score = scores.get(row.ownerId);
+    if (score) score.joinings = row._count._all;
+  }
+  return scores;
+}
+
+/**
+ * Each person's India day (`YYYY-MM-DD`), counted like `monthScores` (T-817): live submissions the
+ * person owns created that day, and live submissions at Joined now whose joining date is that day.
+ */
+export async function dayScores(
+  db: Db,
+  userIds: string[],
+  day: string,
+): Promise<Map<string, MonthScore>> {
+  const owned: Prisma.SubmissionWhereInput = { ownerId: { in: userIds } };
+  const [created, joined] = await Promise.all([
+    db.submission.groupBy({
+      by: ['ownerId'],
+      where: {
+        AND: [owned, LIVE_SUBMISSION, { createdAt: indiaDayRange(day) }],
+      },
+      _count: { _all: true },
+    }),
+    db.submission.groupBy({
+      by: ['ownerId'],
+      where: {
+        AND: [
+          owned,
+          JOINED_SUBMISSION,
+          { joining: { joiningDate: toDbDate(day) } },
+        ],
+      },
       _count: { _all: true },
     }),
   ]);

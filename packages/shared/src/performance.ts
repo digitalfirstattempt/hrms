@@ -26,6 +26,12 @@ export const REWARD_RECIPIENT_ROLES = ["TL", "RECRUITER"] as const satisfies rea
 /** The largest monthly target of either kind. 0 means "no target" for that measure. */
 export const MAX_MONTHLY_TARGET = 10_000;
 
+/** The largest daily target of either kind (T-817). 0 means "no target" for that measure. */
+export const MAX_DAILY_TARGET = 500;
+
+/** The largest team target of either kind (T-817): a team adds up its recruiters' months. */
+export const MAX_TEAM_TARGET = 100_000;
+
 export const MAX_REWARD_TITLE = 80;
 export const MAX_REWARD_NOTE = 500;
 /** The most characters an optional gift text may have (T-815). */

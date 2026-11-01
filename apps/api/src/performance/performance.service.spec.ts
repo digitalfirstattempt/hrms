@@ -132,6 +132,10 @@ describe('PerformanceService.leaderboard', () => {
         badges: ['FIRST_JOINING', 'TOP_OF_MONTH'],
         submissionsTarget: 10,
         joiningsTarget: 2,
+        todaySubmissions: 0,
+        todayJoinings: 0,
+        dailySubmissionsTarget: 0,
+        dailyJoiningsTarget: 0,
         activity: { calls: 40, lineups: 6, interviews: 2, selections: 1 },
       },
       {
@@ -147,6 +151,10 @@ describe('PerformanceService.leaderboard', () => {
         badges: [],
         submissionsTarget: 0,
         joiningsTarget: 0,
+        todaySubmissions: 0,
+        todayJoinings: 0,
+        dailySubmissionsTarget: 0,
+        dailyJoiningsTarget: 0,
         activity: { calls: 0, lineups: 0, interviews: 0, selections: 0 },
       },
     ]);
@@ -324,6 +332,10 @@ describe('PerformanceService.mine', () => {
       points: { submission: 1, interview: 2, selection: 5, joining: 10 },
       submissionsTarget: 8,
       joiningsTarget: 1,
+      todaySubmissions: 0,
+      todayJoinings: 0,
+      dailySubmissionsTarget: 0,
+      dailyJoiningsTarget: 0,
       rank: 2,
       outOf: 2,
     });
@@ -335,6 +347,36 @@ describe('PerformanceService.mine', () => {
       archivedAt: null,
       reportsToId: TL,
     });
+  });
+
+  it('adds today’s counted progress and the daily goals saved on this month’s row', async () => {
+    const { db, service } = setup();
+    db.user.findMany.mockResolvedValue([{ id: ANN, name: 'Deepa A' }]);
+    db.performanceTarget.findMany.mockResolvedValue([
+      { userId: ANN, dailySubmissionsTarget: 5, dailyJoiningsTarget: 1 },
+    ]);
+    // Only the day's two counts have a day in their filter: 2 created, 1 joined (the joining date is a Date).
+    db.submission.groupBy.mockImplementation((args: { where: object }) => {
+      const where = JSON.stringify(args.where);
+      if (where.includes('2026-10-08T18:30:00.000Z'))
+        return Promise.resolve([{ ownerId: ANN, _count: { _all: 2 } }]);
+      if (where.includes('"joiningDate":"2026-10-09T00:00:00.000Z"'))
+        return Promise.resolve([{ ownerId: ANN, _count: { _all: 1 } }]);
+      return Promise.resolve([]);
+    });
+    const res = await service.mine(recruiter, query('2026-09'), NOW);
+    expect(res).toMatchObject({
+      month: '2026-09',
+      todaySubmissions: 2,
+      todayJoinings: 1,
+      dailySubmissionsTarget: 5,
+      dailyJoiningsTarget: 1,
+    });
+    // The goal is read from the month today falls in, not the month on the page.
+    const where = db.performanceTarget.findMany.mock.calls[0]?.[0] as {
+      where: { month: Date };
+    };
+    expect(where.where.month).toEqual(new Date('2026-10-01T00:00:00.000Z'));
   });
 
   it('is rank 1 of 1 for someone who reports to no one, with no target', async () => {

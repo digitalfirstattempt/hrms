@@ -2,6 +2,7 @@ import { JOINED_SUBMISSION } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  dayScores,
   monthDate,
   monthFirstDay,
   monthScores,
@@ -102,6 +103,32 @@ describe('month keys', () => {
   it('turns a month into its first day', () => {
     expect(monthFirstDay('2026-10')).toBe('2026-10-01');
     expect(monthDate('2026-10').toISOString()).toBe('2026-10-01T00:00:00.000Z');
+  });
+});
+
+describe('dayScores (T-817)', () => {
+  it('counts one India day: submissions by creation time, joinings by joining date, zeros for no activity', async () => {
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce([{ ownerId: 'ann', _count: { _all: 2 } }])
+      .mockResolvedValueOnce([{ ownerId: 'ann', _count: { _all: 1 } }]);
+    const db = {
+      submission: { groupBy },
+    } as unknown as Prisma.TransactionClient;
+    const scores = await dayScores(db, ['ann', 'bob'], '2026-10-31');
+    expect(scores.get('ann')).toEqual({ submissions: 2, joinings: 1 });
+    expect(scores.get('bob')).toEqual({ submissions: 0, joinings: 0 });
+    expect(groupBy.mock.calls[0]?.[0].where.AND[2]).toEqual({
+      createdAt: {
+        gte: new Date('2026-10-30T18:30:00.000Z'),
+        lt: new Date('2026-10-31T18:30:00.000Z'),
+      },
+    });
+    expect(groupBy.mock.calls[1]?.[0].where.AND).toEqual([
+      { ownerId: { in: ['ann', 'bob'] } },
+      JOINED_SUBMISSION,
+      { joining: { joiningDate: new Date('2026-10-31T00:00:00.000Z') } },
+    ]);
   });
 });
 
