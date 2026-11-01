@@ -45,6 +45,7 @@ const NOTIFICATION_KIND_DEFS = {
   ANNOUNCEMENT_POSTED: { label: "Announcement", href: "/announcements" },
   STAGE_CHANGE_ASKED: { label: "Stage change asked", href: "/candidates/requests", required: "A Recruiter is waiting for your approval of a stage change." },
   STAGE_CHANGE_DECIDED: { label: "Stage change decided", href: "/candidates/requests", required: "It tells you the decision on your request." },
+  REWARD_CLAIMED: { label: "Reward claimed", href: "/performance?tab=rewards" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

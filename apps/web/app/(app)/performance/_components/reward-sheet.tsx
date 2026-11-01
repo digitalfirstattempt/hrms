@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_REWARD_NOTE, MAX_REWARD_TITLE } from "@fa/shared";
+import { MAX_REWARD_GIFT, MAX_REWARD_NOTE, MAX_REWARD_TITLE } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -49,8 +49,9 @@ function RewardForm({ month: viewed, onDone }: { month: string; onDone: () => vo
     }
     const data = new FormData(event.currentTarget);
     const note = String(data.get("note") ?? "").trim();
+    const gift = String(data.get("gift") ?? "").trim();
     grant.mutate(
-      { recipientId, month, title: String(data.get("title") ?? ""), note: note || null },
+      { recipientId, month, title: String(data.get("title") ?? ""), note: note || null, gift: gift || null },
       {
         onSuccess: (reward) => {
           toast.success(`Reward given to ${reward.recipient.name}.`);
@@ -93,6 +94,9 @@ function RewardForm({ month: viewed, onDone }: { month: string; onDone: () => vo
         </Field>
         <Field id="note" label="Note" hint="Optional. Say why they earned it.">
           <Textarea id="note" name="note" rows={4} maxLength={MAX_REWARD_NOTE} />
+        </Field>
+        <Field id="gift" label="Gift" hint="Optional. Something to hand over, such as a voucher. They mark it claimed, then you mark it handed over.">
+          <Input id="gift" name="gift" maxLength={MAX_REWARD_GIFT} placeholder="Movie voucher" />
         </Field>
         <FormErrorNote />
       </div>

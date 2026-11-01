@@ -1,7 +1,8 @@
-import { REWARD_RECIPIENT_ROLES, isOwner } from '@fa/shared';
+import { REWARD_RECIPIENT_ROLES, isOwner, type RewardStatus } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -29,12 +30,21 @@ export function rewardGivenMessage(by: string, title: string, month: string) {
   return `${by} gave you a reward for ${monthLabel(month)}: ${title}`;
 }
 
+/** The notification sentence for the person who gave a reward, when its recipient claims the gift (T-815). */
+export function rewardClaimedMessage(by: string, title: string, month: string) {
+  return `${by} claimed their reward for ${monthLabel(month)}: ${title}`;
+}
+
 /** The fields of `RewardResponse`. */
 const REWARD_SELECT = {
   id: true,
   month: true,
   title: true,
   note: true,
+  gift: true,
+  status: true,
+  claimedAt: true,
+  handedOverAt: true,
   recipient: { select: { id: true, name: true, role: true } },
   grantedBy: { select: { id: true, name: true } },
   createdAt: true,
@@ -48,11 +58,13 @@ function toResponse(row: RewardRow): RewardResponse {
   return {
     ...row,
     month: fromDbDate(row.month).slice(0, 7),
+    claimedAt: row.claimedAt?.toISOString() ?? null,
+    handedOverAt: row.handedOverAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
 
-/** Manual rewards and badges (T-405, D-055). */
+/** Manual rewards and badges (T-405, D-055) and the claim and hand-over of their gifts (T-815, D-TBD). */
 @Injectable()
 export class RewardsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -150,7 +162,15 @@ export class RewardsService {
           month: monthDate(dto.month),
           title: dto.title,
           note: dto.note ?? null,
+          gift: dto.gift ?? null,
           grantedById: user.id,
+          statusChanges: {
+            create: {
+              fromStatus: null,
+              toStatus: 'GIVEN',
+              changedById: user.id,
+            },
+          },
         },
         select: REWARD_SELECT,
       });
@@ -198,4 +218,123 @@ export class RewardsService {
     });
     return toResponse(row);
   }
+
+  /**
+   * The recipient claims the gift of a reward (T-815): Given to Claimed. Only the recipient (403 for anyone else),
+   * only a reward with a gift (409), only once (409). The giver gets a `REWARD_CLAIMED` notification and the
+   * status log gets a row, in the same transaction.
+   */
+  async claim(
+    user: Caller,
+    id: string,
+    now = new Date(),
+  ): Promise<RewardResponse> {
+    const reward = await this.liveReward(id);
+    if (reward.recipient.id !== user.id) {
+      throw new ForbiddenException(
+        'Only the person this reward was given to can claim it.',
+      );
+    }
+    if (!reward.gift) {
+      throw new ConflictException('This reward has no gift to claim.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const row = await this.changeStatus(tx, reward, 'CLAIMED', user.id, {
+        claimedAt: now,
+      });
+      const month = fromDbDate(reward.month).slice(0, 7);
+      await createNotifications(tx, [
+        {
+          userId: reward.grantedBy.id,
+          kind: 'REWARD_CLAIMED',
+          month,
+          message: rewardClaimedMessage(user.name, reward.title, month),
+        },
+      ]);
+      return toResponse(row);
+    });
+  }
+
+  /**
+   * The person who gave a reward marks its gift handed over (T-815): Claimed to Handed over. Only the giver (403
+   * for anyone else, the Owner included), and only after the recipient claimed it (409).
+   */
+  async handOver(
+    user: Caller,
+    id: string,
+    now = new Date(),
+  ): Promise<RewardResponse> {
+    const reward = await this.liveReward(id);
+    if (reward.grantedBy.id !== user.id) {
+      throw new ForbiddenException(
+        'Only the person who gave this reward can hand it over.',
+      );
+    }
+    return this.prisma.$transaction(async (tx) =>
+      toResponse(
+        await this.changeStatus(tx, reward, 'HANDED_OVER', user.id, {
+          handedOverAt: now,
+        }),
+      ),
+    );
+  }
+
+  /** A reward that is not withdrawn, by id. The caller checks that the person may act on it. */
+  private async liveReward(id: string): Promise<RewardRow> {
+    const reward = await this.prisma.performanceReward.findFirst({
+      where: { id, archivedAt: null },
+      select: REWARD_SELECT,
+    });
+    if (!reward) throw new NotFoundException('This reward was not found.');
+    return reward;
+  }
+
+  /**
+   * Moves a reward one step along Given, Claimed, Handed over and writes the log row. The update names the status
+   * it expects, so two requests at once change it once and the other is a 409.
+   */
+  private async changeStatus(
+    tx: Prisma.TransactionClient,
+    reward: RewardRow,
+    to: Exclude<RewardStatus, 'GIVEN'>,
+    changedById: string,
+    dates: { claimedAt: Date } | { handedOverAt: Date },
+  ): Promise<RewardRow> {
+    const from: RewardStatus = to === 'CLAIMED' ? 'GIVEN' : 'CLAIMED';
+    if (reward.status !== from) {
+      throw new ConflictException(statusConflict(reward.status, to));
+    }
+    const { count } = await tx.performanceReward.updateMany({
+      where: { id: reward.id, status: from, archivedAt: null },
+      data: { status: to, ...dates },
+    });
+    if (count === 0) {
+      throw new ConflictException(
+        'This reward was changed just now. Reload and try again.',
+      );
+    }
+    await tx.performanceRewardStatusChange.create({
+      data: {
+        rewardId: reward.id,
+        fromStatus: from,
+        toStatus: to,
+        changedById,
+      },
+    });
+    return tx.performanceReward.findUniqueOrThrow({
+      where: { id: reward.id },
+      select: REWARD_SELECT,
+    });
+  }
+}
+
+/** Why a step is out of order: the reward is not at the status the step starts from. */
+function statusConflict(
+  status: RewardStatus,
+  to: Exclude<RewardStatus, 'GIVEN'>,
+): string {
+  if (to === 'CLAIMED') return 'This reward was already claimed.';
+  return status === 'GIVEN'
+    ? 'The recipient has not claimed this reward yet.'
+    : 'This reward was already handed over.';
 }

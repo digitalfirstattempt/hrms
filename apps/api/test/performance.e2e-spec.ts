@@ -265,6 +265,9 @@ describe('Performance (e2e, T-405)', () => {
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.requirement.deleteMany({ where: { id: requirementId } });
     await prisma.client.deleteMany({ where: { id: clientId } });
+    await prisma.performanceRewardStatusChange.deleteMany({
+      where: { reward: { recipientId: { in: userIds } } },
+    });
     await prisma.performanceReward.deleteMany({
       where: { recipientId: { in: userIds } },
     });

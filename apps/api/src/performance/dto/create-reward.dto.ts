@@ -1,4 +1,9 @@
-import { MAX_REWARD_NOTE, MAX_REWARD_TITLE, MONTH_PATTERN } from '@fa/shared';
+import {
+  MAX_REWARD_GIFT,
+  MAX_REWARD_NOTE,
+  MAX_REWARD_TITLE,
+  MONTH_PATTERN,
+} from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -48,4 +53,19 @@ export class CreateRewardDto {
     message: `Keep the note to ${MAX_REWARD_NOTE} characters.`,
   })
   note?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: MAX_REWARD_GIFT,
+    description:
+      'A gift to hand over. The recipient claims it, then you hand it over.',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_REWARD_GIFT, {
+    message: `Keep the gift to ${MAX_REWARD_GIFT} characters.`,
+  })
+  gift?: string | null;
 }

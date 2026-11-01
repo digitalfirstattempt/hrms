@@ -1,11 +1,16 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import type { ListRewardsQuery } from './dto/performance.query.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { RewardsService, rewardGivenMessage } from './rewards.service.js';
+import {
+  RewardsService,
+  rewardClaimedMessage,
+  rewardGivenMessage,
+} from './rewards.service.js';
 
 const ME = '00000000-0000-4000-8000-000000000001';
 const ANN = '00000000-0000-4000-8000-000000000002';
@@ -15,6 +20,14 @@ describe('rewardGivenMessage', () => {
   it('names the giver, the month in words and the title', () => {
     expect(rewardGivenMessage('Deepa', 'Top recruiter', '2026-09')).toBe(
       'Deepa gave you a reward for September 2026: Top recruiter',
+    );
+  });
+});
+
+describe('rewardClaimedMessage', () => {
+  it('names the recipient, the month in words and the title', () => {
+    expect(rewardClaimedMessage('Deepa', 'Top recruiter', '2026-09')).toBe(
+      'Deepa claimed their reward for September 2026: Top recruiter',
     );
   });
 });
@@ -48,6 +61,10 @@ describe('RewardsService.grant', () => {
           month: new Date('2026-10-01T00:00:00Z'),
           title: 'Top recruiter',
           note: null,
+          gift: null,
+          status: 'GIVEN',
+          claimedAt: null,
+          handedOverAt: null,
           recipient: { id: ANN, name: 'Deepa', role: 'RECRUITER' },
           grantedBy: { id: ME, name: 'Deepa' },
           createdAt: NOW,
@@ -80,6 +97,20 @@ describe('RewardsService.grant', () => {
     });
   });
 
+  it('writes the gift and the first log row with the reward', async () => {
+    await service.grant(manager, { ...body, gift: 'Voucher' }, NOW);
+    expect(tx.performanceReward.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          gift: 'Voucher',
+          statusChanges: {
+            create: { fromStatus: null, toStatus: 'GIVEN', changedById: ME },
+          },
+        }),
+      }),
+    );
+  });
+
   it('writes nothing when the recipient is not in scope', async () => {
     prisma.user.findFirst.mockResolvedValueOnce(null);
     await expect(service.grant(manager, body, NOW)).rejects.toThrow(
@@ -94,6 +125,10 @@ const rewardRow = {
   month: new Date('2026-09-01T00:00:00Z'),
   title: 'Top recruiter',
   note: 'Great month',
+  gift: 'Movie voucher' as string | null,
+  status: 'GIVEN' as 'GIVEN' | 'CLAIMED' | 'HANDED_OVER',
+  claimedAt: null as Date | null,
+  handedOverAt: null as Date | null,
   recipient: { id: ANN, name: 'Deepa', role: 'RECRUITER' },
   grantedBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-02T04:30:00Z'),
@@ -359,5 +394,144 @@ describe('RewardsService.withdraw', () => {
       ConflictException,
     );
     expect(prisma.performanceReward.findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+});
+
+describe('RewardsService.claim and handOver (T-815)', () => {
+  const NOW = new Date('2026-10-09T04:30:00Z');
+  const recipient = {
+    id: ANN,
+    name: 'Deepa Ann',
+    role: 'RECRUITER' as const,
+    reportsToId: null,
+  };
+  const giver = {
+    id: ME,
+    name: 'Deepa',
+    role: 'MANAGER' as const,
+    reportsToId: null,
+  };
+
+  function setup(
+    row: Partial<typeof rewardRow> = {},
+    options: { count?: number } = {},
+  ) {
+    const reward = { ...rewardRow, ...row };
+    const tx = {
+      performanceReward: {
+        updateMany: vi.fn().mockResolvedValue({ count: options.count ?? 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(reward),
+      },
+      performanceRewardStatusChange: { create: vi.fn() },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    const prisma = {
+      performanceReward: { findFirst: vi.fn().mockResolvedValue(reward) },
+      $transaction: vi.fn((fn: (c: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    return {
+      tx,
+      prisma,
+      service: new RewardsService(prisma as unknown as PrismaService),
+    };
+  }
+
+  it('claims a Given reward: guarded update, log row, notice to the giver', async () => {
+    const { tx, service } = setup();
+    await service.claim(recipient, REWARD, NOW);
+    expect(tx.performanceReward.updateMany).toHaveBeenCalledWith({
+      where: { id: REWARD, status: 'GIVEN', archivedAt: null },
+      data: { status: 'CLAIMED', claimedAt: NOW },
+    });
+    expect(tx.performanceRewardStatusChange.create).toHaveBeenCalledWith({
+      data: {
+        rewardId: REWARD,
+        fromStatus: 'GIVEN',
+        toStatus: 'CLAIMED',
+        changedById: ANN,
+      },
+    });
+    expect(tx.notification.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: ME,
+          kind: 'REWARD_CLAIMED',
+          month: '2026-09',
+          message:
+            'Deepa Ann claimed their reward for September 2026: Top recruiter',
+        },
+      ],
+    });
+  });
+
+  it('refuses a claim by anyone but the recipient (403), a reward with no gift and one already claimed (409)', async () => {
+    await expect(setup().service.claim(giver, REWARD)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      setup({ gift: null }).service.claim(recipient, REWARD),
+    ).rejects.toBeInstanceOf(ConflictException);
+    const claimed = setup({ status: 'CLAIMED' });
+    await expect(claimed.service.claim(recipient, REWARD)).rejects.toThrow(
+      'already claimed',
+    );
+    expect(claimed.tx.performanceReward.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is a 409 and writes no log row or notice when a racing claim won', async () => {
+    const { tx, service } = setup({}, { count: 0 });
+    await expect(service.claim(recipient, REWARD)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(tx.performanceRewardStatusChange.create).not.toHaveBeenCalled();
+    expect(tx.notification.createMany).not.toHaveBeenCalled();
+  });
+
+  it('hands over a Claimed reward, and notifies nobody', async () => {
+    const { tx, service } = setup({
+      status: 'CLAIMED',
+      claimedAt: NOW,
+    });
+    await service.handOver(giver, REWARD, NOW);
+    expect(tx.performanceReward.updateMany).toHaveBeenCalledWith({
+      where: { id: REWARD, status: 'CLAIMED', archivedAt: null },
+      data: { status: 'HANDED_OVER', handedOverAt: NOW },
+    });
+    expect(tx.performanceRewardStatusChange.create).toHaveBeenCalledWith({
+      data: {
+        rewardId: REWARD,
+        fromStatus: 'CLAIMED',
+        toStatus: 'HANDED_OVER',
+        changedById: ME,
+      },
+    });
+    expect(tx.notification.createMany).not.toHaveBeenCalled();
+  });
+
+  it('refuses a hand-over by anyone but the giver (403), before a claim or twice (409)', async () => {
+    await expect(
+      setup({ status: 'CLAIMED' }).service.handOver(
+        { ...giver, id: ANN },
+        REWARD,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(setup().service.handOver(giver, REWARD)).rejects.toThrow(
+      'has not claimed',
+    );
+    await expect(
+      setup({ status: 'HANDED_OVER' }).service.handOver(giver, REWARD),
+    ).rejects.toThrow('already handed over');
+  });
+
+  it('is a 404 for a missing or withdrawn reward', async () => {
+    const { prisma, service } = setup();
+    prisma.performanceReward.findFirst.mockResolvedValue(null);
+    await expect(service.claim(recipient, REWARD)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.handOver(giver, REWARD)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });
