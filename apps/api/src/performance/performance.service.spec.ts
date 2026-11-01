@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { APP_SETTINGS, type AppSettingKey } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -42,6 +43,7 @@ function leaderboardQuery(over: Partial<LeaderboardQuery> = {}) {
 
 function setup(teamLeadsRanked = false) {
   const db = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
     user: {
       findMany: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue({ id: ANN }),
@@ -58,7 +60,16 @@ function setup(teamLeadsRanked = false) {
     ...db,
     $transaction: vi.fn((fn: (c: typeof db) => Promise<unknown>) => fn(db)),
   };
-  const settings = { get: vi.fn().mockResolvedValue(teamLeadsRanked) };
+  // The team lead switch as given, every other setting at its registry default (the point values).
+  const settings = {
+    get: vi.fn((key: AppSettingKey) =>
+      Promise.resolve(
+        key === 'performance.teamLeadTargets'
+          ? teamLeadsRanked
+          : APP_SETTINGS[key].default,
+      ),
+    ),
+  };
   return {
     db,
     prisma,
@@ -84,7 +95,9 @@ describe('PerformanceService.leaderboard', () => {
         { ownerId: ANN, _count: { _all: 3 } },
         { ownerId: BEA, _count: { _all: 5 } },
       ])
+      .mockResolvedValueOnce([{ ownerId: ANN, _count: { _all: 1 } }])
       .mockResolvedValueOnce([{ ownerId: ANN, _count: { _all: 1 } }]);
+    db.$queryRaw.mockResolvedValue([{ ownerId: ANN, n: 2 }]);
     db.performanceTarget.findMany.mockResolvedValue([
       { userId: ANN, submissionsTarget: 10, joiningsTarget: 2 },
     ]);
@@ -101,6 +114,8 @@ describe('PerformanceService.leaderboard', () => {
       pageSize: 10,
       month: '2026-10',
       teamLeadsRanked: false,
+      sort: 'joinings',
+      points: { submission: 1, interview: 2, selection: 5, joining: 10 },
     });
     expect(res.items).toEqual([
       {
@@ -110,6 +125,11 @@ describe('PerformanceService.leaderboard', () => {
         reportsTo: { id: TL, name: 'Lead' },
         submissions: 3,
         joinings: 1,
+        interviews: 2,
+        selections: 1,
+        // 3 x 1 + 2 x 2 + 1 x 5 + 1 x 10, the Owner's default points.
+        score: 22,
+        badges: ['FIRST_JOINING', 'TOP_OF_MONTH'],
         submissionsTarget: 10,
         joiningsTarget: 2,
         activity: { calls: 40, lineups: 6, interviews: 2, selections: 1 },
@@ -121,6 +141,10 @@ describe('PerformanceService.leaderboard', () => {
         reportsTo: null,
         submissions: 5,
         joinings: 0,
+        interviews: 0,
+        selections: 0,
+        score: 5,
+        badges: [],
         submissionsTarget: 0,
         joiningsTarget: 0,
         activity: { calls: 0, lineups: 0, interviews: 0, selections: 0 },
@@ -132,6 +156,56 @@ describe('PerformanceService.leaderboard', () => {
     expect(where.where.AND).toEqual(
       expect.arrayContaining([{ role: 'RECRUITER' }, { archivedAt: null }]),
     );
+  });
+
+  it('ranks by score when asked, and a changed point setting changes the score', async () => {
+    const { db, settings, service } = setup();
+    db.user.findMany.mockResolvedValue(people);
+    // ANN: 1 submission and 1 joining. BEA: 6 submissions.
+    const counts = () => {
+      db.submission.groupBy
+        .mockResolvedValueOnce([
+          { ownerId: ANN, _count: { _all: 1 } },
+          { ownerId: BEA, _count: { _all: 6 } },
+        ])
+        .mockResolvedValueOnce([{ ownerId: ANN, _count: { _all: 1 } }]);
+    };
+    counts();
+    const byScore = await service.leaderboard(
+      manager,
+      leaderboardQuery({ sort: 'score' }),
+      NOW,
+    );
+    expect(byScore.sort).toBe('score');
+    // ANN 1 + 10 = 11 beats BEA 6.
+    expect(byScore.items.map((r) => [r.userId, r.score, r.rank])).toEqual([
+      [ANN, 11, 1],
+      [BEA, 6, 2],
+    ]);
+
+    // The Owner makes a joining worth 0: the same data now scores ANN 1, BEA 6.
+    settings.get.mockImplementation((key) =>
+      Promise.resolve(
+        key === 'performance.pointsPerJoining'
+          ? 0
+          : key === 'performance.teamLeadTargets'
+            ? false
+            : APP_SETTINGS[key].default,
+      ),
+    );
+    counts();
+    const changed = await service.leaderboard(
+      manager,
+      leaderboardQuery({ sort: 'score' }),
+      NOW,
+    );
+    expect(changed.points.joining).toBe(0);
+    expect(changed.items.map((r) => [r.userId, r.score, r.rank])).toEqual([
+      [BEA, 6, 1],
+      [ANN, 1, 2],
+    ]);
+    // Top of the month follows the score, not the joinings.
+    expect(changed.items[0]?.badges).toEqual(['TOP_OF_MONTH']);
   });
 
   it('keeps the whole group ranks when a search and a page pick the rows', async () => {
@@ -243,6 +317,11 @@ describe('PerformanceService.mine', () => {
       month: '2026-10',
       submissions: 2,
       joinings: 0,
+      interviews: 0,
+      selections: 0,
+      score: 2,
+      badges: [],
+      points: { submission: 1, interview: 2, selection: 5, joining: 10 },
       submissionsTarget: 8,
       joiningsTarget: 1,
       rank: 2,
@@ -303,7 +382,9 @@ describe('PerformanceService.mine', () => {
   it('does not ask the setting for a recruiter', async () => {
     const { settings, service } = setup();
     await service.mine({ ...recruiter, reportsToId: null }, query(), NOW);
-    expect(settings.get).not.toHaveBeenCalled();
+    expect(settings.get).not.toHaveBeenCalledWith(
+      'performance.teamLeadTargets',
+    );
   });
 });
 

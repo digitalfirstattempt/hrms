@@ -5,6 +5,7 @@ import {
   monthDate,
   monthFirstDay,
   monthScores,
+  rankByScore,
   rankPeople,
 } from './performance-counts.js';
 
@@ -14,6 +15,40 @@ const person = (
   submissions: number,
   joinings: number,
 ) => ({ id, name, submissions, joinings });
+
+describe('rankByScore', () => {
+  const scored = (
+    id: string,
+    name: string,
+    score: number,
+    joinings: number,
+    submissions = 0,
+  ) => ({ id, name, score, joinings, submissions });
+
+  it('ranks by score first, then joinings, then submissions', () => {
+    const ranked = rankByScore([
+      scored('a', 'Deepa A', 10, 1, 0),
+      scored('b', 'Deepa B', 30, 0, 30),
+      scored('c', 'Deepa C', 10, 1, 4),
+      scored('d', 'Deepa D', 10, 0, 10),
+    ]);
+    expect(ranked.map((p) => [p.id, p.rank])).toEqual([
+      ['b', 1],
+      ['c', 2],
+      ['a', 3],
+      ['d', 4],
+    ]);
+  });
+
+  it('shares a rank only when score, joinings and submissions are all equal', () => {
+    const ranked = rankByScore([
+      scored('a', 'Deepa A', 10, 1, 2),
+      scored('b', 'Deepa B', 10, 1, 2),
+      scored('c', 'Deepa C', 10, 0, 10),
+    ]);
+    expect(ranked.map((p) => p.rank)).toEqual([1, 1, 3]);
+  });
+});
 
 describe('rankPeople', () => {
   it('ranks by joinings first, then submissions', () => {

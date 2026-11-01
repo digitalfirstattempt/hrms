@@ -13544,6 +13544,20 @@
                 "TL"
               ]
             }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Joinings ranks by joinings then submissions; score ranks by the monthly score, then joinings, then submissions.",
+            "schema": {
+              "default": "joinings",
+              "type": "string",
+              "enum": [
+                "joinings",
+                "score"
+              ]
+            }
           }
         ],
         "responses": {
@@ -28489,6 +28503,26 @@
           "joinings": {
             "type": "number"
           },
+          "interviews": {
+            "type": "number"
+          },
+          "selections": {
+            "type": "number"
+          },
+          "score": {
+            "type": "number"
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FIRST_JOINING",
+                "FIVE_JOININGS",
+                "TOP_OF_MONTH"
+              ]
+            }
+          },
           "submissionsTarget": {
             "type": "number"
           },
@@ -28506,9 +28540,36 @@
           "reportsTo",
           "submissions",
           "joinings",
+          "interviews",
+          "selections",
+          "score",
+          "badges",
           "submissionsTarget",
           "joiningsTarget",
           "activity"
+        ]
+      },
+      "PointValuesResponse": {
+        "type": "object",
+        "properties": {
+          "submission": {
+            "type": "number"
+          },
+          "interview": {
+            "type": "number"
+          },
+          "selection": {
+            "type": "number"
+          },
+          "joining": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "submission",
+          "interview",
+          "selection",
+          "joining"
         ]
       },
       "LeaderboardPage": {
@@ -28535,6 +28596,16 @@
           },
           "teamLeadsRanked": {
             "type": "boolean"
+          },
+          "points": {
+            "$ref": "#/components/schemas/PointValuesResponse"
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "joinings",
+              "score"
+            ]
           }
         },
         "required": [
@@ -28543,7 +28614,9 @@
           "page",
           "pageSize",
           "month",
-          "teamLeadsRanked"
+          "teamLeadsRanked",
+          "points",
+          "sort"
         ]
       },
       "MyPerformanceResponse": {
@@ -28558,6 +28631,29 @@
           },
           "joinings": {
             "type": "number"
+          },
+          "interviews": {
+            "type": "number"
+          },
+          "selections": {
+            "type": "number"
+          },
+          "score": {
+            "type": "number"
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FIRST_JOINING",
+                "FIVE_JOININGS",
+                "TOP_OF_MONTH"
+              ]
+            }
+          },
+          "points": {
+            "$ref": "#/components/schemas/PointValuesResponse"
           },
           "submissionsTarget": {
             "type": "number"
@@ -28578,6 +28674,11 @@
           "month",
           "submissions",
           "joinings",
+          "interviews",
+          "selections",
+          "score",
+          "badges",
+          "points",
           "submissionsTarget",
           "joiningsTarget",
           "rank",

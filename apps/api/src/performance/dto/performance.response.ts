@@ -1,6 +1,8 @@
 import {
+  ACTIVITY_BADGE_CODES,
   REWARD_STATUSES,
   ROLES,
+  type ActivityBadgeCode,
   type Page,
   type RewardStatus,
   type Role,
@@ -17,9 +19,24 @@ export class PerformancePerson {
   name: string;
 }
 
+/** The Owner's points per counted item (T-813, D-141): what a score is made of. */
+export class PointValuesResponse {
+  @ApiProperty()
+  submission: number;
+
+  @ApiProperty()
+  interview: number;
+
+  @ApiProperty()
+  selection: number;
+
+  @ApiProperty()
+  joining: number;
+}
+
 /** One recruiter's month. Targets are 0 when none is set. */
 export class LeaderboardRow {
-  /** 1-based; people with the same joinings and submissions share a rank. */
+  /** 1-based; people with the same sort keys (joinings and submissions, or score as well) share a rank. */
   @ApiProperty({ minimum: 1 })
   rank: number;
 
@@ -39,6 +56,22 @@ export class LeaderboardRow {
   /** Submissions at Joined now whose joining date is in the month (D-095). */
   @ApiProperty()
   joinings: number;
+
+  /** Interviews scheduled in the month on the person's submissions, cancelled ones left out (T-813). */
+  @ApiProperty()
+  interviews: number;
+
+  /** Submissions moved to Selected in the month, each counted once (T-813). */
+  @ApiProperty()
+  selections: number;
+
+  /** The monthly score: each count times its points (T-813, D-141). */
+  @ApiProperty()
+  score: number;
+
+  /** The activity badges the person holds for the month, derived from the data (T-813). */
+  @ApiProperty({ enum: ACTIVITY_BADGE_CODES, isArray: true })
+  badges: ActivityBadgeCode[];
 
   @ApiProperty()
   submissionsTarget: number;
@@ -72,6 +105,14 @@ export class LeaderboardPage implements Page<LeaderboardRow> {
   /** Whether team leads have targets, a rank and "my performance" now (the Owner's setting, T-431). */
   @ApiProperty()
   teamLeadsRanked: boolean;
+
+  /** The points per item the scores use now. */
+  @ApiProperty({ type: PointValuesResponse })
+  points: PointValuesResponse;
+
+  /** What the rank is by. */
+  @ApiProperty({ enum: ['joinings', 'score'] })
+  sort: 'joinings' | 'score';
 }
 
 /** A recruiter's own month and where they stand among the recruiters of their team lead. */
@@ -84,6 +125,26 @@ export class MyPerformanceResponse {
 
   @ApiProperty()
   joinings: number;
+
+  /** Interviews scheduled in the month on the person's submissions, cancelled ones left out (T-813). */
+  @ApiProperty()
+  interviews: number;
+
+  /** Submissions moved to Selected in the month, each counted once (T-813). */
+  @ApiProperty()
+  selections: number;
+
+  /** The monthly score: each count times its points (T-813, D-141). */
+  @ApiProperty()
+  score: number;
+
+  /** The activity badges the person holds for the month, derived from the data (T-813). Top of the month is among the ranked group. */
+  @ApiProperty({ enum: ACTIVITY_BADGE_CODES, isArray: true })
+  badges: ActivityBadgeCode[];
+
+  /** The points per item the score uses now. */
+  @ApiProperty({ type: PointValuesResponse })
+  points: PointValuesResponse;
 
   @ApiProperty()
   submissionsTarget: number;

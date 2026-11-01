@@ -25,9 +25,17 @@ import type {
 import {
   monthDate,
   monthScores,
+  rankByScore,
   rankPeople,
   type MonthScore,
 } from './performance-counts.js';
+import {
+  monthExtras,
+  readPoints,
+  scorePerson,
+  withBadges,
+  type MonthExtras,
+} from './performance-score.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
@@ -55,7 +63,9 @@ export class PerformanceService {
   /**
    * One month's leaderboard of the recruiters the caller may see (`peopleScope`: Owner all, Manager
    * their chain, TL their team). Ranks are over that whole group; `q` and the page only choose which
-   * rows come back. Counts: `monthScores`. With `role: 'TL'` it ranks team leads instead, a separate
+   * rows come back. Counts: `monthScores` and `monthExtras`; each row's score is those counts times the
+   * Owner's point settings (T-813, D-141), and the rank is by joinings (default) or by score (`sort`).
+   * Badges are derived per row from the same group. With `role: 'TL'` it ranks team leads instead, a separate
    * list so recruiter ranks never change; that needs the `performance.teamLeadTargets` setting on
    * (403 otherwise) and a caller who runs team leads (a TL reads their own month through `mine`).
    */
@@ -66,6 +76,7 @@ export class PerformanceService {
   ): Promise<LeaderboardPage> {
     const month = query.month ?? currentMonth(now);
     const role = query.role ?? 'RECRUITER';
+    const sort = query.sort ?? 'joinings';
     const teamLeadsRanked = await this.settings.get(TEAM_LEAD_SETTING);
     if (role === 'TL' && (!teamLeadsRanked || user.role === 'TL')) {
       throw new ForbiddenException('Team leads are not ranked.');
@@ -88,14 +99,20 @@ export class PerformanceService {
           `The leaderboard ranks up to ${LEADERBOARD_MAX_PEOPLE} people.`,
         );
       }
-      const scores = await monthScores(
-        db,
-        people.map((p) => p.id),
-        month,
+      const ids = people.map((p) => p.id);
+      const points = await readPoints(this.settings);
+      const [scores, extras] = await Promise.all([
+        monthScores(db, ids, month),
+        monthExtras(db, ids, month),
+      ]);
+      const scored = withBadges(
+        people.map((p) => ({
+          ...p,
+          ...scorePerson(scoreOf(scores, p.id), extrasOf(extras, p.id), points),
+        })),
       );
-      const ranked = rankPeople(
-        people.map((p) => ({ ...p, ...scoreOf(scores, p.id) })),
-      );
+      const ranked =
+        sort === 'score' ? rankByScore(scored) : rankPeople(scored);
       const needle = query.q?.toLowerCase();
       const matching = needle
         ? ranked.filter((p) => p.name.toLowerCase().includes(needle))
@@ -123,6 +140,10 @@ export class PerformanceService {
           reportsTo: r.reportsTo,
           submissions: r.submissions,
           joinings: r.joinings,
+          interviews: r.interviews,
+          selections: r.selections,
+          score: r.score,
+          badges: r.badges,
           submissionsTarget: targetOf.get(r.id)?.submissionsTarget ?? 0,
           joiningsTarget: targetOf.get(r.id)?.joiningsTarget ?? 0,
           activity: activityOf.get(r.id) ?? {
@@ -137,6 +158,8 @@ export class PerformanceService {
         pageSize: query.pageSize,
         month,
         teamLeadsRanked,
+        points,
+        sort,
       };
     }, READ_TRANSACTION);
   }
@@ -171,13 +194,23 @@ export class PerformanceService {
               orderBy: { id: 'asc' },
               take: LEADERBOARD_MAX_PEOPLE,
             });
-      const scores = await monthScores(
-        db,
-        group.map((p) => p.id),
-        month,
-      );
+      const ids = group.map((p) => p.id);
+      const points = await readPoints(this.settings);
+      const [scores, extras] = await Promise.all([
+        monthScores(db, ids, month),
+        monthExtras(db, ids, month),
+      ]);
       const ranked = rankPeople(
-        group.map((p) => ({ ...p, ...scoreOf(scores, p.id) })),
+        withBadges(
+          group.map((p) => ({
+            ...p,
+            ...scorePerson(
+              scoreOf(scores, p.id),
+              extrasOf(extras, p.id),
+              points,
+            ),
+          })),
+        ),
       );
       const self = ranked.find((p) => p.id === user.id);
       const target = await db.performanceTarget.findUnique({
@@ -188,6 +221,11 @@ export class PerformanceService {
         month,
         submissions: self?.submissions ?? 0,
         joinings: self?.joinings ?? 0,
+        interviews: self?.interviews ?? 0,
+        selections: self?.selections ?? 0,
+        score: self?.score ?? 0,
+        badges: self?.badges ?? [],
+        points,
         submissionsTarget: target?.submissionsTarget ?? 0,
         joiningsTarget: target?.joiningsTarget ?? 0,
         rank: self?.rank ?? 1,
@@ -255,6 +293,10 @@ export class PerformanceService {
       updatedAt: row.updatedAt.toISOString(),
     };
   }
+}
+
+function extrasOf(extras: Map<string, MonthExtras>, id: string): MonthExtras {
+  return extras.get(id) ?? { interviews: 0, selections: 0, joinedBefore: 0 };
 }
 
 function scoreOf(scores: Map<string, MonthScore>, id: string): MonthScore {

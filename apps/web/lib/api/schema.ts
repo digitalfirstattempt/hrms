@@ -7697,9 +7697,19 @@ export interface components {
             reportsTo: components["schemas"]["PerformancePerson"] | null;
             submissions: number;
             joinings: number;
+            interviews: number;
+            selections: number;
+            score: number;
+            badges: ("FIRST_JOINING" | "FIVE_JOININGS" | "TOP_OF_MONTH")[];
             submissionsTarget: number;
             joiningsTarget: number;
             activity: components["schemas"]["DailyCountValues"];
+        };
+        PointValuesResponse: {
+            submission: number;
+            interview: number;
+            selection: number;
+            joining: number;
         };
         LeaderboardPage: {
             items: components["schemas"]["LeaderboardRow"][];
@@ -7709,12 +7719,20 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             teamLeadsRanked: boolean;
+            points: components["schemas"]["PointValuesResponse"];
+            /** @enum {string} */
+            sort: "joinings" | "score";
         };
         MyPerformanceResponse: {
             /** @example 2026-10 */
             month: string;
             submissions: number;
             joinings: number;
+            interviews: number;
+            selections: number;
+            score: number;
+            badges: ("FIRST_JOINING" | "FIVE_JOININGS" | "TOP_OF_MONTH")[];
+            points: components["schemas"]["PointValuesResponse"];
             submissionsTarget: number;
             joiningsTarget: number;
             rank: number;
@@ -17758,6 +17776,8 @@ export interface operations {
                 month?: string;
                 /** @description TL ranks team leads separately; 403 unless the Owner turned that on. */
                 role?: "RECRUITER" | "TL";
+                /** @description Joinings ranks by joinings then submissions; score ranks by the monthly score, then joinings, then submissions. */
+                sort?: "joinings" | "score";
             };
             header?: never;
             path?: never;

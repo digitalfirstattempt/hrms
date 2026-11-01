@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastMonths, monthChoices, percentOfTarget, rankText, targetText } from "./format";
+import { countText, lastMonths, monthChoices, percentOfTarget, pointsText, rankText, targetText } from "./format";
 
 describe("performance format", () => {
   it("measures progress toward a target, capped at 100", () => {
@@ -33,5 +33,18 @@ describe("performance format", () => {
     expect(monthChoices("2026-10", "2026-09", 3)).toEqual(["2026-10", "2026-09", "2026-08"]);
     expect(monthChoices("2026-10", "2025-08", 3)).toEqual(["2026-10", "2026-09", "2026-08", "2025-08"]);
     expect(monthChoices("2026-01", "2024-12", 2)).toEqual(["2026-01", "2025-12", "2024-12"]);
+  });
+
+  it("writes the points a score is made of, one per kind in order", () => {
+    expect(pointsText({ submission: 1, interview: 2, selection: 5, joining: 10 })).toBe(
+      "1 point per submission, 2 per interview, 5 per selection, 10 per joining",
+    );
+    expect(pointsText({ submission: 0, interview: 1, selection: 0, joining: 3 })).toBe("0 points per submission, 1 per interview, 0 per selection, 3 per joining");
+  });
+
+  it("writes a count with its noun in the right number", () => {
+    expect(countText(1, "interview")).toBe("1 interview");
+    expect(countText(0, "joining")).toBe("0 joinings");
+    expect(countText(2, "selection")).toBe("2 selections");
   });
 });

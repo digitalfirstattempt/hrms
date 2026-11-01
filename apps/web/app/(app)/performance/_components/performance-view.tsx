@@ -19,7 +19,7 @@ import { RewardsList } from "./rewards-list";
 
 const TABS = ["leaderboard", "rewards"] as const;
 
-/** URL state: `month` (this month when absent), `tab`, `page`, `q`. An empty value removes the key. */
+/** URL state: `month` (this month when absent), `tab`, `page`, `q`, `sort`. An empty value removes the key. */
 function useViewParams() {
   const { searchParams, get, page, setParams } = useListParams();
   const thisMonth = currentMonthInIndia();
@@ -30,6 +30,7 @@ function useViewParams() {
     tab: TABS.find((t) => t === searchParams.get("tab")) ?? "leaderboard",
     page,
     q: get("q"),
+    sort: get("sort") === "score" ? ("score" as const) : ("joinings" as const),
     searchParams,
     setParams,
   };
@@ -76,7 +77,7 @@ function MyView({ title }: { title: string }) {
 
 function TeamView({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const { month, thisMonth, tab, page, q, setParams, searchParams } = useViewParams();
+  const { month, thisMonth, tab, page, q, sort, setParams, searchParams } = useViewParams();
   const [giving, setGiving] = useState(false);
   const teamLeadsRanked = useTeamLeadsRanked();
   // The Owner and Managers rank team leads in their own list; a team lead sees their own month (T-431, D-074).
@@ -106,7 +107,7 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
           </section>
         )}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Tabs value={tab} onValueChange={(value) => setParams({ tab: value === "leaderboard" ? null : value, page: null, q: null })}>
+          <Tabs value={tab} onValueChange={(value) => setParams({ tab: value === "leaderboard" ? null : value, page: null, q: null, sort: null })}>
             <TabsList>
               <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
               <TabsTrigger value="rewards">Rewards</TabsTrigger>
@@ -129,6 +130,8 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
             month={month}
             q={q}
             page={page}
+            sort={sort}
+            onSort={(value) => setParams({ sort: value === "score" ? "score" : null, page: null })}
             onSearch={(value) => setParams({ q: value || null, page: null })}
             onPage={(value) => setParams({ page: value > 1 ? String(value) : null })}
           />
