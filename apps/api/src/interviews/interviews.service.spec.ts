@@ -171,6 +171,7 @@ function mock(
         return {};
       }),
     },
+    stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },
     interview: {
       aggregate: vi.fn().mockImplementation(async () => {
         order.push('last round');

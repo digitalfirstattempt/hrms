@@ -22,6 +22,6 @@ describe("stage-change approval (D-133)", () => {
   });
 
   it("labels every status", () => {
-    expect(STAGE_REQUEST_STATUSES.map((s) => STAGE_REQUEST_STATUS_LABEL[s])).toEqual(["Pending", "Approved", "Rejected", "Cancelled"]);
+    expect(STAGE_REQUEST_STATUSES.map((s) => STAGE_REQUEST_STATUS_LABEL[s])).toEqual(["Pending", "Approved", "Rejected", "Cancelled", "Out of date"]);
   });
 });

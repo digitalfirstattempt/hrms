@@ -2,7 +2,7 @@ import { isRecruiter, type Role } from "./roles.js";
 import { STAGE_LABEL, type Stage } from "./stages.js";
 
 /** Where a stage-change request is (T-800, D-133). The API's Prisma enum `StageRequestStatus` uses this list. */
-export const STAGE_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
+export const STAGE_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "OUT_OF_DATE"] as const;
 export type StageRequestStatus = (typeof STAGE_REQUEST_STATUSES)[number];
 
 export const STAGE_REQUEST_STATUS_LABEL: Record<StageRequestStatus, string> = {
@@ -10,6 +10,7 @@ export const STAGE_REQUEST_STATUS_LABEL: Record<StageRequestStatus, string> = {
   APPROVED: "Approved",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
+  OUT_OF_DATE: "Out of date",
 };
 
 /** The stages a Recruiter cannot move a candidate to alone: the big outcomes need an approver's yes (T-800, D-133). */

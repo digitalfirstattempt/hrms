@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { STAGES, type Stage } from '@fa/shared';
+import { STAGE_LABEL, STAGES, type Stage } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
 export const MOVED_MEANWHILE =
@@ -35,6 +35,41 @@ export async function moveStage(
       toStage: move.to,
       changedById: move.changedById,
       note: move.note ?? null,
+    },
+  });
+  await closeStaleRequest(tx, move);
+}
+
+/**
+ * A pending stage-change request asked from a stage the submission has now left is out of date
+ * (T-816, D-TBD): close it in the same transaction as the move, with a status-change row naming who
+ * moved the candidate. An approval has already settled its own request, so it never matches here.
+ */
+async function closeStaleRequest(
+  tx: Prisma.TransactionClient,
+  move: StageMove,
+): Promise<void> {
+  const stale = await tx.stageChangeRequest.findFirst({
+    where: {
+      submissionId: move.submissionId,
+      status: 'PENDING',
+      fromStage: { not: move.to },
+    },
+    select: { id: true, fromStage: true },
+  });
+  if (!stale) return;
+  const { count } = await tx.stageChangeRequest.updateMany({
+    where: { id: stale.id, status: 'PENDING' },
+    data: { status: 'OUT_OF_DATE' },
+  });
+  if (count === 0) return;
+  await tx.stageRequestStatusChange.create({
+    data: {
+      requestId: stale.id,
+      fromStatus: 'PENDING',
+      toStatus: 'OUT_OF_DATE',
+      changedById: move.changedById,
+      note: `Candidate moved from ${STAGE_LABEL[move.from]} to ${STAGE_LABEL[move.to]} meanwhile.`,
     },
   });
 }

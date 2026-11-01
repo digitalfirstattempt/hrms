@@ -141,6 +141,10 @@ describe('Stage-change requests (e2e)', () => {
       where: { request: { submission: mine } },
     });
     await prisma.stageChangeRequest.deleteMany({ where: { submission: mine } });
+    await prisma.interviewChange.deleteMany({
+      where: { interview: { submission: mine } },
+    });
+    await prisma.interview.deleteMany({ where: { submission: mine } });
     await prisma.joining.deleteMany({ where: { submission: mine } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: mine },
@@ -427,7 +431,7 @@ describe('Stage-change requests (e2e)', () => {
       ).toBe(1);
     });
 
-    it('is 409 and moves nothing when the candidate moved since the request', async () => {
+    it('is 409 and moves nothing when the request is out of date (T-816, D-TBD)', async () => {
       const { recruiter, tl, requirement } = await org();
       const id = await submit(recruiter, requirement.id);
       const asked = await ask(recruiter, id, 'SELECTED');
@@ -439,12 +443,96 @@ describe('Stage-change requests (e2e)', () => {
         `/stage-change-requests/${asked.body.id}/approve`,
       );
       expect(res.status).toBe(409);
-      expect(res.body.message).toMatch(/no longer at Interested/);
+      expect(res.body.message).toMatch(/out of date/);
       expect(await stageOf(id)).toBe('SCREENING');
       const [row] = await prisma.stageChangeRequest.findMany({
         where: { id: asked.body.id },
       });
-      expect(row.status).toBe('PENDING');
+      expect(row.status).toBe('OUT_OF_DATE');
+    });
+  });
+
+  // T-816 (D-TBD): any stage change closes the pending request whose fromStage the submission has left.
+  describe('a move while a request is pending', () => {
+    const read = async (user: TestUser, id: string) =>
+      (
+        await get(
+          await sessionFor(user),
+          '/stage-change-requests?pageSize=100',
+        ).expect(200)
+      ).body.items.find((r: StageRequest) => r.id === id) as StageRequest;
+
+    it('a lead’s direct move closes it as Out of date, logs who moved, and the list shows no live buttons (acceptance)', async () => {
+      const { recruiter, tl, requirement } = await org();
+      const id = await submit(recruiter, requirement.id);
+      const asked = await ask(recruiter, id, 'SELECTED', 'Offer accepted');
+      await post(await sessionFor(tl), `/submissions/${id}/move`, {
+        stage: 'SCREENING',
+      }).expect(200);
+      const seen = await read(tl, asked.body.id);
+      expect(seen.status).toBe('OUT_OF_DATE');
+      expect(seen.canDecide).toBe(false);
+      expect(seen.canCancel).toBe(false);
+      expect(seen.decidedBy?.id).toBe(tl.id);
+      expect(seen.decisionNote).toMatch(/moved from Interested to Screening/);
+      const own = await read(recruiter, asked.body.id);
+      expect(own.canCancel).toBe(false);
+      const log = await prisma.stageRequestStatusChange.findMany({
+        where: { requestId: asked.body.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(log.map((l) => [l.fromStatus, l.toStatus])).toEqual([
+        [null, 'PENDING'],
+        ['PENDING', 'OUT_OF_DATE'],
+      ]);
+      expect(log[1].changedById).toBe(tl.id);
+      // The pending marker on the submission is gone, and the candidate can be asked for again.
+      await ask(recruiter, id, 'SELECTED').then((r) =>
+        expect(r.status).toBe(201),
+      );
+      for (const action of ['approve', 'reject', 'cancel']) {
+        const who = action === 'cancel' ? recruiter : tl;
+        const res = await post(
+          await sessionFor(who),
+          `/stage-change-requests/${asked.body.id}/${action}`,
+          { note: 'x' },
+        );
+        expect(res.status).toBe(409);
+      }
+    });
+
+    it('the Recruiter’s own non-approval move is allowed and also closes it', async () => {
+      const { recruiter, tl, requirement } = await org();
+      const id = await submit(recruiter, requirement.id);
+      const asked = await ask(recruiter, id, 'DROPPED');
+      await post(await sessionFor(recruiter), `/submissions/${id}/move`, {
+        stage: 'SCREENING',
+      }).expect(200);
+      expect((await read(tl, asked.body.id)).status).toBe('OUT_OF_DATE');
+      expect(await stageOf(id)).toBe('SCREENING');
+    });
+
+    it('an interview scheduled meanwhile closes it too (every stage path)', async () => {
+      const { recruiter, tl, requirement } = await org();
+      const id = await submit(recruiter, requirement.id);
+      const asked = await ask(recruiter, id, 'SELECTED');
+      await post(await sessionFor(recruiter), '/interviews', {
+        submissionId: id,
+        scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
+      }).expect(201);
+      expect(await stageOf(id)).toBe('INTERVIEW_SCHEDULED');
+      expect((await read(tl, asked.body.id)).status).toBe('OUT_OF_DATE');
+    });
+
+    it('approving a request does not mark itself out of date', async () => {
+      const { recruiter, tl, requirement } = await org();
+      const id = await submit(recruiter, requirement.id);
+      const asked = await ask(recruiter, id, 'SELECTED');
+      await post(
+        await sessionFor(tl),
+        `/stage-change-requests/${asked.body.id}/approve`,
+      ).expect(200);
+      expect((await read(tl, asked.body.id)).status).toBe('APPROVED');
     });
   });
 

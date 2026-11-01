@@ -6,4 +6,5 @@ export const STAGE_REQUEST_TONE: Record<StageRequestStatus, Tone> = {
   APPROVED: "success",
   REJECTED: "danger",
   CANCELLED: "neutral",
+  OUT_OF_DATE: "neutral",
 };
