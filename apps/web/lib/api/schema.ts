@@ -2068,6 +2068,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TrendsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/interviews": {
         parameters: {
             query?: never;
@@ -5805,6 +5821,15 @@ export interface components {
             total: number;
             items: components["schemas"]["ContractEndingClient"][];
         };
+        DashboardTargets: {
+            month: string;
+            /** @enum {string} */
+            scope: "OWN" | "CHAIN";
+            submissions: number;
+            submissionsTarget: number;
+            joinings: number;
+            joiningsTarget: number;
+        };
         DashboardResponse: {
             /** Format: date-time */
             generatedAt: string;
@@ -5814,6 +5839,7 @@ export interface components {
             interviewOutcomes?: components["schemas"]["InterviewOutcomeCount"][];
             alerts: components["schemas"]["DashboardAlert"][];
             contractsEnding?: components["schemas"]["ContractsEnding"];
+            targets?: components["schemas"]["DashboardTargets"];
         };
         ActivityEvent: {
             id: string;
@@ -5858,6 +5884,15 @@ export interface components {
             teamSize: number;
             top: components["schemas"]["TeamPerformer"] | null;
             lowest: components["schemas"]["TeamPerformer"] | null;
+        };
+        TrendMonth: {
+            month: string;
+            submissions?: number;
+            joinings?: number;
+            revenuePaise?: number;
+        };
+        DashboardTrendsResponse: {
+            months: components["schemas"]["TrendMonth"][];
         };
         InterviewSubmissionSummary: {
             /** Format: uuid */
@@ -13135,6 +13170,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamPerformersResponse"];
+                };
+            };
+        };
+    };
+    TrendsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardTrendsResponse"];
                 };
             };
         };

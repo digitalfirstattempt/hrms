@@ -8,8 +8,10 @@ import { InterviewStatusChart } from "./_components/interview-status-chart";
 import { LiveActivity } from "./_components/live-activity";
 import { QuickActions } from "./_components/quick-actions";
 import { RevenueChart } from "./_components/revenue-chart";
+import { TargetProgress } from "./_components/target-progress";
 import { TeamPerformers } from "./_components/team-performers";
 import { TodaysInterviews } from "./_components/todays-interviews";
+import { TrendChart } from "./_components/trend-chart";
 
 export const metadata = moduleMetadata("dashboard");
 
@@ -21,6 +23,8 @@ export default function DashboardPage() {
       <DashboardAlerts />
       <ContractsEnding />
       <DashboardView />
+      <TargetProgress />
+      <TrendChart />
       <RevenueChart />
       <InterviewStatusChart />
       <LiveActivity />

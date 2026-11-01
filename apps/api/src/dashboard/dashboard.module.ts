@@ -8,6 +8,8 @@ import { RevenueController } from './revenue.controller.js';
 import { RevenueService } from './revenue.service.js';
 import { TeamPerformersController } from './team-performers.controller.js';
 import { TeamPerformersService } from './team-performers.service.js';
+import { TrendsController } from './trends.controller.js';
+import { TrendsService } from './trends.service.js';
 
 /** Role dashboards (T-601, D-036): read-only KPIs over other modules' tables. */
 @Module({
@@ -17,12 +19,14 @@ import { TeamPerformersService } from './team-performers.service.js';
     ActivityController,
     RevenueController,
     TeamPerformersController,
+    TrendsController,
   ],
   providers: [
     DashboardService,
     ActivityService,
     RevenueService,
     TeamPerformersService,
+    TrendsService,
   ],
 })
 export class DashboardModule {}

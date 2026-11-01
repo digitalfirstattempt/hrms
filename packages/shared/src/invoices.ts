@@ -63,6 +63,16 @@ export function canSeeInvoiceTiles(role: Role): boolean {
   return INVOICE_TILE_ROLES.some((r) => r === role);
 }
 
+/**
+ * Roles whose dashboard shows this month's revenue tiles, invoices raised and money collected (T-808): the Owner, a Manager
+ * (their own clients' only) and Accounts. The API sends the tiles to these roles and leaves them out for the others.
+ */
+export const REVENUE_TILE_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
+
+export function canSeeRevenueTiles(role: Role): boolean {
+  return REVENUE_TILE_ROLES.some((r) => r === role);
+}
+
 /** Roles that read First Attempt's own GSTIN and state, and the one that sets them (D-038). */
 export const COMPANY_SETTINGS_READ_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
 export const COMPANY_SETTINGS_WRITE_ROLES = ["BOSS"] as const satisfies readonly Role[];

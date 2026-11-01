@@ -729,6 +729,8 @@ describe('Dashboard (e2e, T-601)', () => {
           'payslipsGrossThisMonth',
           'invoicesOutstanding',
           'invoicesOverdue',
+          'revenueRaisedThisMonth',
+          'revenueCollectedThisMonth',
         ]);
         const pending = await prisma.expense.aggregate({
           where: { status: 'PENDING', archivedAt: null },

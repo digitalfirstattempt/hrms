@@ -32,6 +32,15 @@ for (const role of ROLES) {
     await expect(page.getByRole("heading", { name: "Interviews today by status" })).toHaveCount(role === "BOSS" || role === "MANAGER" ? 1 : 0);
     // The revenue chart: Owner and Manager only (T-780); only the Owner is offered the target.
     await expect(page.getByRole("heading", { name: "Revenue", exact: true })).toHaveCount(role === "BOSS" || role === "MANAGER" ? 1 : 0);
+    // Revenue tiles (T-808): the Owner, Manager and Accounts. The trend chart is every role's; Accounts' is revenue.
+    for (const label of ["Invoiced this month", "Collected this month"]) {
+      await expect(page.getByText(label, { exact: true })).toHaveCount(role === "BOSS" || role === "MANAGER" || role === "ACCOUNTS" ? 1 : 0);
+    }
+    await expect(page.getByRole("heading", { name: "Last 6 months", exact: true })).toBeVisible();
+    // Targets against achievement (T-808): Owner, Manager and Recruiter always; a Team Lead only while team leads have targets (a setting other specs flip), Accounts never.
+    const targets = page.getByRole("heading", { name: "Targets this month", exact: true });
+    if (role === "ACCOUNTS") await expect(targets).toHaveCount(0);
+    else if (role !== "TL") await expect(targets).toBeVisible();
     // Quick actions (T-777): exactly the buttons the role's create routes allow.
     const quick = page.getByRole("region", { name: "Quick actions" });
     for (const action of QUICK_ACTIONS) {
