@@ -14,7 +14,7 @@ import { useSetBillingDays, type BillingDue } from "./queries";
 const MAX_DAYS = 3650;
 
 /**
- * "Billing days" for one placement (T-806, D-TBD): replaces the client's days the joining was
+ * "Billing days" for one placement (T-806, D-140): replaces the client's days the joining was
  * scheduled with. The maturity date moves with it; the change is logged with who, from, to and why.
  * Owner and Accounts only (the API enforces it; the caller hides the button for others).
  */

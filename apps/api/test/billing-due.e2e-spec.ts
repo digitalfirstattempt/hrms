@@ -365,7 +365,7 @@ describe('Billing due (e2e)', () => {
     });
   });
 
-  // T-806 (D-TBD): the Owner and Accounts override the days of one placement.
+  // T-806 (D-140): the Owner and Accounts override the days of one placement.
   describe('PATCH /joinings/:id/billing-days', () => {
     const setDays = (
       cookie: string,
