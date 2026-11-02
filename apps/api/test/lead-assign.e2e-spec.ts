@@ -313,6 +313,22 @@ describe('Lead assign (e2e)', () => {
       await assign(managerCookie, lead.id, secondRequirement.id).expect(200);
     });
 
+    it('an out-of-scope requirement with required questions is the plain "not yours" 400, not the pre-screening one (T-888)', async () => {
+      const { managerCookie, foreign } = await org();
+      await prisma.prescreenQuestion.create({
+        data: {
+          requirementId: foreign.id,
+          text: 'Own laptop?',
+          type: 'YES_NO',
+          mandatory: true,
+        },
+      });
+      const lead = await addLead(managerCookie);
+      const res = await assign(managerCookie, lead.id, foreign.id);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(NO_REQUIREMENT);
+    });
+
     it('refuses an archived requirement and one outside the caller’s scope (400), rolling back', async () => {
       const { manager, managerCookie, tlCookie, client, foreign, requirement } =
         await org();

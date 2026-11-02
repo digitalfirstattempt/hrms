@@ -182,10 +182,6 @@ export class SubmissionsService {
     note: string | null = null,
     screened = false,
   ): Promise<SubmissionResponse> {
-    // A path that did not ask the pre-screening questions cannot put a candidate on a job that requires them (D-157).
-    if (!screened) {
-      await this.prescreening.assertNoRequiredQuestions(db, dto.requirementId);
-    }
     const candidate = await db.candidate.findFirst({
       where: {
         AND: [
@@ -217,6 +213,11 @@ export class SubmissionsService {
     }
     if (requirement.status !== 'OPEN') {
       throw new BadRequestException(NOT_OPEN);
+    }
+    // A path that did not ask the pre-screening questions cannot put a candidate on a job that requires them (D-157).
+    // After the scope checks, so a requirement outside the caller's reach is never locked or described.
+    if (!screened) {
+      await this.prescreening.assertNoRequiredQuestions(db, requirement.id);
     }
     const existing = await db.submission.findFirst({
       where: { candidateId: candidate.id, requirementId: requirement.id },
