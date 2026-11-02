@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  builderFileName,
-  exportFileName,
-  formatCell,
-  isNumeric,
-} from "./format";
+import { builderFileName, exportFileName, formatCell, isNumeric } from "./format";
 
 describe("formatCell", () => {
   it("shows a dash for nothing", () => {
@@ -38,38 +33,20 @@ describe("formatCell", () => {
 
 describe("isNumeric", () => {
   it("is true for counts, percentages, days and money only", () => {
-    const formats = [
-      "TEXT",
-      "CODE",
-      "COUNT",
-      "PERCENT",
-      "DAYS",
-      "MONEY",
-    ] as const;
-    expect(formats.filter(isNumeric)).toEqual([
-      "COUNT",
-      "PERCENT",
-      "DAYS",
-      "MONEY",
-    ]);
+    const formats = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY"] as const;
+    expect(formats.filter(isNumeric)).toEqual(["COUNT", "PERCENT", "DAYS", "MONEY"]);
   });
 });
 
 describe("exportFileName", () => {
   it("matches the name the API gives the file", () => {
-    expect(
-      exportFileName("Recruiter performance", "2026-10-01", "2026-10-13"),
-    ).toBe("recruiter-performance-2026-10-01-to-2026-10-13.csv");
+    expect(exportFileName("Recruiter performance", "2026-10-01", "2026-10-13")).toBe("recruiter-performance-2026-10-01-to-2026-10-13.csv");
   });
 });
 
 describe("builderFileName", () => {
   it("names the file after the dataset, the window and the format", () => {
-    expect(
-      builderFileName("Invoices", "2026-10-01", "2026-10-15", "XLSX"),
-    ).toBe("invoices-2026-10-01-to-2026-10-15.xlsx");
-    expect(builderFileName("Joinings", "2026-10-01", "2026-10-15", "PDF")).toBe(
-      "joinings-2026-10-01-to-2026-10-15.pdf",
-    );
+    expect(builderFileName("Invoices", "2026-10-01", "2026-10-15", "XLSX")).toBe("invoices-2026-10-01-to-2026-10-15.xlsx");
+    expect(builderFileName("Joinings", "2026-10-01", "2026-10-15", "PDF")).toBe("joinings-2026-10-01-to-2026-10-15.pdf");
   });
 });

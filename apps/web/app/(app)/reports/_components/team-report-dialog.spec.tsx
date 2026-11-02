@@ -6,34 +6,17 @@ import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { TeamReportButton } from "./team-report-dialog";
 
-const hooks = vi.hoisted(() => ({
-  useAssistantStatus: vi.fn(),
-  useTeamReport: vi.fn(),
-  useCurrentUser: vi.fn(),
-}));
-vi.mock("@/lib/assistant", () => ({
-  useAssistantStatus: hooks.useAssistantStatus,
-  useTeamReport: hooks.useTeamReport,
-}));
+const hooks = vi.hoisted(() => ({ useAssistantStatus: vi.fn(), useTeamReport: vi.fn(), useCurrentUser: vi.fn() }));
+vi.mock("@/lib/assistant", () => ({ useAssistantStatus: hooks.useAssistantStatus, useTeamReport: hooks.useTeamReport }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: hooks.useCurrentUser }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const mutate = vi.fn();
 
-function setup({
-  role = "MANAGER",
-  enabled = true,
-  write = {} as Record<string, unknown>,
-} = {}) {
+function setup({ role = "MANAGER", enabled = true, write = {} as Record<string, unknown> } = {}) {
   hooks.useCurrentUser.mockReturnValue({ role });
   hooks.useAssistantStatus.mockReturnValue({ data: { enabled } });
-  hooks.useTeamReport.mockReturnValue({
-    mutate,
-    isPending: false,
-    error: null,
-    data: undefined,
-    ...write,
-  });
+  hooks.useTeamReport.mockReturnValue({ mutate, isPending: false, error: null, data: undefined, ...write });
   render(<TeamReportButton />);
   return userEvent.setup();
 }
@@ -52,14 +35,11 @@ describe("TeamReportButton", () => {
     expect(hooks.useAssistantStatus).not.toHaveBeenCalled();
   });
 
-  it.each(["BOSS", "MANAGER", "TL"])(
-    "is shown to %s and asks nothing until opened",
-    (role) => {
-      setup({ role });
-      expect(screen.getByRole("button", { name: /Team report/ })).toBeTruthy();
-      expect(hooks.useAssistantStatus).not.toHaveBeenCalled();
-    },
-  );
+  it.each(["BOSS", "MANAGER", "TL"])("is shown to %s and asks nothing until opened", (role) => {
+    setup({ role });
+    expect(screen.getByRole("button", { name: /Team report/ })).toBeTruthy();
+    expect(hooks.useAssistantStatus).not.toHaveBeenCalled();
+  });
 
   it("says AI is not set up when the server has no key, with no way to write", async () => {
     const user = setup({ enabled: false });
@@ -76,38 +56,17 @@ describe("TeamReportButton", () => {
   });
 
   it("shows the report with its dates and a copy button, and writes again", async () => {
-    const user = setup({
-      write: {
-        data: {
-          period: "MONTH",
-          from: "2026-11-01",
-          to: "2026-11-10",
-          report: "Submissions rose from 6 to 8.",
-        },
-      },
-    });
+    const user = setup({ write: { data: { period: "MONTH", from: "2026-11-01", to: "2026-11-10", report: "Submissions rose from 6 to 8." } } });
     await user.click(screen.getByRole("button", { name: /Team report/ }));
-    expect(screen.getByTestId("team-report-text").textContent).toBe(
-      "Submissions rose from 6 to 8.",
-    );
-    expect(
-      screen.getByText(/This month: 1 Nov 2026 to 10 Nov 2026/),
-    ).toBeTruthy();
+    expect(screen.getByTestId("team-report-text").textContent).toBe("Submissions rose from 6 to 8.");
+    expect(screen.getByText(/This month: 1 Nov 2026 to 10 Nov 2026/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Copy/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Write again" })).toBeTruthy();
   });
 
   it("shows the API's sentence when the report fails", async () => {
-    const user = setup({
-      write: {
-        error: new ApiError(429, [
-          "Your last question is still being answered. Wait for it, then ask again.",
-        ]),
-      },
-    });
+    const user = setup({ write: { error: new ApiError(429, ["Your last question is still being answered. Wait for it, then ask again."]) } });
     await user.click(screen.getByRole("button", { name: /Team report/ }));
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Your last question is still being answered. Wait for it, then ask again.",
-    );
+    expect(screen.getByRole("alert").textContent).toBe("Your last question is still being answered. Wait for it, then ask again.");
   });
 });

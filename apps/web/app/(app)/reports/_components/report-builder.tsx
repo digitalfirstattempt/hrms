@@ -24,22 +24,9 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
@@ -62,9 +49,7 @@ export function ReportBuilder() {
   const me = useCurrentUser();
   const { searchParams, page, setParams } = useListParams();
 
-  const dataset =
-    BUILDER_DATASETS.find((d) => d === searchParams.get("dataset")) ??
-    BUILDER_DATASETS[0];
+  const dataset = BUILDER_DATASETS.find((d) => d === searchParams.get("dataset")) ?? BUILDER_DATASETS[0];
   const offered = builderColumnsFor(me.role, dataset);
   const asked = new Set((searchParams.get("cols") ?? "").split(","));
   const picked = offered.filter((c) => asked.has(c.key));
@@ -76,30 +61,23 @@ export function ReportBuilder() {
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
   const filter = BUILDER_FILTER[dataset];
-  const filterValue = filter?.values.find(
-    (v) => v === searchParams.get("filter"),
-  );
+  const filterValue = filter?.values.find((v) => v === searchParams.get("filter"));
 
-  const { data, isPending, isPlaceholderData, error, isFetching } = useBuilder(
-    dataset,
-    {
-      columns: chosenKeys,
-      q: q || undefined,
-      from: from || undefined,
-      to: to || undefined,
-      filter: filterValue,
-      page,
-      pageSize: DEFAULT_PAGE_SIZE,
-    },
-  );
+  const { data, isPending, isPlaceholderData, error, isFetching } = useBuilder(dataset, {
+    columns: chosenKeys,
+    q: q || undefined,
+    from: from || undefined,
+    to: to || undefined,
+    filter: filterValue,
+    page,
+    pageSize: DEFAULT_PAGE_SIZE,
+  });
   const download = useBuilderDownload();
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const toggle = (key: string) => {
     // Flip the one key, keeping the dataset's own column order.
-    const next = offered
-      .filter((c) => chosenKeys.includes(c.key) !== (c.key === key))
-      .map((c) => c.key);
+    const next = offered.filter((c) => chosenKeys.includes(c.key) !== (c.key === key)).map((c) => c.key);
     if (next.length === 0) return;
     setParams({ cols: next.join(","), page: null });
   };
@@ -107,23 +85,9 @@ export function ReportBuilder() {
   const onDownload = (format: BuilderExportFormat) => {
     if (!data || isPlaceholderData || download.isPending) return;
     download.mutate(
+      { dataset, params: { columns: chosenKeys, q: q || undefined, from: data.from, to: data.to, filter: filterValue, format } },
       {
-        dataset,
-        params: {
-          columns: chosenKeys,
-          q: q || undefined,
-          from: data.from,
-          to: data.to,
-          filter: filterValue,
-          format,
-        },
-      },
-      {
-        onSuccess: (blob) =>
-          saveBlob(
-            blob,
-            builderFileName(data.title, data.from, data.to, format),
-          ),
+        onSuccess: (blob) => saveBlob(blob, builderFileName(data.title, data.from, data.to, format)),
         onError: (e) => toast.error(errorMessage(e)),
       },
     );
@@ -136,31 +100,14 @@ export function ReportBuilder() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <p className="text-sm text-muted-foreground">
-        Build your own report: choose what to list, narrow it down, then
-        download it as Excel or PDF.
-      </p>
+      <p className="text-sm text-muted-foreground">Build your own report: choose what to list, narrow it down, then download it as Excel or PDF.</p>
 
-      <section
-        aria-label="Report setup"
-        className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-xl border bg-card p-4"
-      >
+      <section aria-label="Report setup" className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-xl border bg-card p-4">
         <div className="grid gap-1.5 sm:max-w-xs">
           <label htmlFor="builder-dataset" className="text-sm font-medium">
             What to report on
           </label>
-          <Select
-            value={dataset}
-            onValueChange={(v) =>
-              setParams({
-                dataset: v === BUILDER_DATASETS[0] ? null : v,
-                cols: null,
-                q: null,
-                filter: null,
-                page: null,
-              })
-            }
-          >
+          <Select value={dataset} onValueChange={(v) => setParams({ dataset: v === BUILDER_DATASETS[0] ? null : v, cols: null, q: null, filter: null, page: null })}>
             <SelectTrigger id="builder-dataset" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -172,9 +119,7 @@ export function ReportBuilder() {
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">
-            {BUILDER_DATASET_PURPOSE[dataset]}
-          </p>
+          <p className="text-xs text-muted-foreground">{BUILDER_DATASET_PURPOSE[dataset]}</p>
         </div>
 
         <fieldset className="grid gap-2">
@@ -185,56 +130,26 @@ export function ReportBuilder() {
               const last = checked && chosenKeys.length === 1;
               return (
                 <li key={column.key}>
-                  <label
-                    className={cn(
-                      "flex items-center gap-3 rounded-md border px-3 py-2 text-sm",
-                      last ? "opacity-60" : "cursor-pointer hover:bg-muted/50",
-                      checked && "border-primary bg-primary/5",
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-primary"
-                      checked={checked}
-                      disabled={last}
-                      onChange={() => toggle(column.key)}
-                    />
+                  <label className={cn("flex items-center gap-3 rounded-md border px-3 py-2 text-sm", last ? "opacity-60" : "cursor-pointer hover:bg-muted/50", checked && "border-primary bg-primary/5")}>
+                    <input type="checkbox" className="size-4 accent-primary" checked={checked} disabled={last} onChange={() => toggle(column.key)} />
                     <span>{column.label}</span>
                   </label>
                 </li>
               );
             })}
           </ul>
-          <p className="text-xs text-muted-foreground">
-            Keep at least one. The report lists them in this order.
-          </p>
+          <p className="text-xs text-muted-foreground">Keep at least one. The report lists them in this order.</p>
         </fieldset>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <SearchBox
-            key={dataset}
-            value={q}
-            onSearch={(value) => setParams({ q: value, page: null })}
-            placeholder={BUILDER_SEARCH_HINT[dataset]}
-            label="Search report"
-          />
+          <SearchBox key={dataset} value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder={BUILDER_SEARCH_HINT[dataset]} label="Search report" />
           {filter && (
-            <Select
-              value={filterValue ?? ALL}
-              onValueChange={(v) =>
-                setParams({ filter: v === ALL ? null : v, page: null })
-              }
-            >
-              <SelectTrigger
-                className="w-full sm:w-44"
-                aria-label={`Filter by ${filter.noun}`}
-              >
+            <Select value={filterValue ?? ALL} onValueChange={(v) => setParams({ filter: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full sm:w-44" aria-label={`Filter by ${filter.noun}`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>
-                  {filter.noun === "stage" ? "All stages" : "All standings"}
-                </SelectItem>
+                <SelectItem value={ALL}>{filter.noun === "stage" ? "All stages" : "All standings"}</SelectItem>
                 {filter.values.map((v) => (
                   <SelectItem key={v} value={v}>
                     {filter.label[v]}
@@ -257,28 +172,12 @@ export function ReportBuilder() {
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="tabular text-sm font-medium" aria-live="polite">
-          {data
-            ? `${data.total} ${data.total === 1 ? "row" : "rows"}`
-            : "Counting rows…"}
+          {data ? `${data.total} ${data.total === 1 ? "row" : "rows"}` : "Counting rows…"}
         </p>
         <div className="flex flex-wrap gap-2">
           {BUILDER_EXPORT_FORMATS.map((format) => (
-            <Button
-              key={format}
-              variant="outline"
-              onClick={() => onDownload(format)}
-              disabled={
-                busy ||
-                data.total === 0 ||
-                tooMany ||
-                (format === "PDF" && tooWide)
-              }
-            >
-              <Download />{" "}
-              {download.isPending &&
-              download.variables?.params.format === format
-                ? "Preparing…"
-                : `Download ${BUILDER_EXPORT_LABEL[format]}`}
+            <Button key={format} variant="outline" onClick={() => onDownload(format)} disabled={busy || data.total === 0 || tooMany || (format === "PDF" && tooWide)}>
+              <Download /> {download.isPending && download.variables?.params.format === format ? "Preparing…" : `Download ${BUILDER_EXPORT_LABEL[format]}`}
             </Button>
           ))}
         </div>
@@ -295,14 +194,8 @@ export function ReportBuilder() {
       ) : data.items.length === 0 ? (
         <EmptyState
           icon={BarChart3}
-          title={
-            filtered ? "Nothing matches these filters" : "Nothing to report yet"
-          }
-          hint={
-            filtered
-              ? `Try another search${filter ? ` or ${filter.noun}` : ""}, or wider dates.`
-              : "Rows appear here once your data has some for these dates."
-          }
+          title={filtered ? "Nothing matches these filters" : "Nothing to report yet"}
+          hint={filtered ? `Try another search${filter ? ` or ${filter.noun}` : ""}, or wider dates.` : "Rows appear here once your data has some for these dates."}
         />
       ) : (
         <div className="rounded-xl border bg-card">
@@ -310,13 +203,7 @@ export function ReportBuilder() {
             <TableHeader>
               <TableRow>
                 {data.columns.map((column) => (
-                  <TableHead
-                    key={column.key}
-                    className={cn(
-                      "text-overline uppercase",
-                      isNumeric(column.format) && "text-right",
-                    )}
-                  >
+                  <TableHead key={column.key} className={cn("text-overline uppercase", isNumeric(column.format) && "text-right")}>
                     {column.label}
                   </TableHead>
                 ))}
@@ -328,13 +215,7 @@ export function ReportBuilder() {
                   {data.columns.map((column, i) => (
                     <TableCell
                       key={column.key}
-                      className={cn(
-                        i === 0
-                          ? "min-w-40 font-medium whitespace-normal"
-                          : "whitespace-nowrap",
-                        column.format === "CODE" && "font-mono text-xs",
-                        isNumeric(column.format) && "text-right tabular",
-                      )}
+                      className={cn(i === 0 ? "min-w-40 font-medium whitespace-normal" : "whitespace-nowrap", column.format === "CODE" && "font-mono text-xs", isNumeric(column.format) && "text-right tabular")}
                     >
                       {formatCell(column.format, row.cells[i])}
                     </TableCell>
@@ -344,22 +225,13 @@ export function ReportBuilder() {
             </TableBody>
           </Table>
           <div className="border-t px-4 py-3">
-            <Pager
-              page={data.page}
-              pageSize={data.pageSize}
-              total={data.total}
-              onPage={(p) => setParams({ page: p > 1 ? String(p) : null })}
-            />
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
           </div>
         </div>
       )}
 
       <div className="grid gap-1 text-xs text-muted-foreground">
-        <p>
-          You see only the rows in your data, and only the columns your role may
-          read. The date range filters on the{" "}
-          {BUILDER_DATE_LABEL[dataset].toLowerCase()} (India time).
-        </p>
+        <p>You see only the rows in your data, and only the columns your role may read. The date range filters on the {BUILDER_DATE_LABEL[dataset].toLowerCase()} (India time).</p>
         <p className={cn((tooMany || (tooWide && !tooMany)) && "text-danger")}>
           {tooMany
             ? `This report has ${data.total} rows. A download holds at most ${BUILDER_EXPORT_MAX_ROWS}: narrow the dates or filters.`
