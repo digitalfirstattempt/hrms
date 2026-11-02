@@ -183,6 +183,35 @@ describe('Rejection reasons (e2e)', () => {
     ).toBe(403);
   });
 
+  it('refuses a null field on update, and writes by non-Owners, Accounts analytics and vendor sessions', async () => {
+    const w = await world();
+    const reason = await addReason(w.bossCookie);
+    const patch = (cookie: string, body: object) =>
+      http()
+        .patch(`/api/v1/rejection-reasons/${reason.id}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body);
+    expect((await patch(w.bossCookie, { label: null })).status).toBe(400);
+    expect((await patch(w.bossCookie, { vendorFeedback: null })).status).toBe(
+      400,
+    );
+    for (const cookie of [w.managerCookie, w.tlCookie, w.recCookie]) {
+      expect((await patch(cookie, { label: 'x' })).status).toBe(403);
+      expect(
+        (await post(cookie, `/rejection-reasons/${reason.id}/archive`)).status,
+      ).toBe(403);
+    }
+    const accounts = await sessionFor(await createDeepa('ACCOUNTS'));
+    expect((await get(accounts, '/rejection-reasons/analytics')).status).toBe(
+      403,
+    );
+    expect((await get(w.vendorCookie, '/rejection-reasons')).status).toBe(401);
+    expect(
+      (await get(w.vendorCookie, '/rejection-reasons/analytics')).status,
+    ).toBe(401);
+  });
+
   it('validates the body and refuses a duplicate name', async () => {
     const w = await world();
     const reason = await addReason(w.bossCookie);
@@ -233,10 +262,7 @@ describe('Rejection reasons (e2e)', () => {
 
     const seen = await vendorView(w.vendorCookie);
     expect(seen.stage).toBe('DROPPED');
-    expect(seen.rejection).toEqual({
-      label: reason.label,
-      vendorFeedback: reason.vendorFeedback,
-    });
+    expect(seen.rejection).toEqual({ vendorFeedback: reason.vendorFeedback });
 
     const back = await post(
       w.managerCookie,

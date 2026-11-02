@@ -7611,7 +7611,6 @@ export interface components {
             password: string;
         };
         VendorRejection: {
-            label: string;
             vendorFeedback: string;
         };
         VendorSubmissionResponse: {

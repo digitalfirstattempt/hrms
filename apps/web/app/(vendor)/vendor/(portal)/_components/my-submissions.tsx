@@ -106,9 +106,7 @@ function SubmissionRow({ submission }: { submission: VendorSubmission }) {
       <TableCell>{submission.stage ? <StageBadge stage={submission.stage} /> : <StatusBadge tone="info">Submitted</StatusBadge>}</TableCell>
       <TableCell className="max-w-56 whitespace-normal">
         {submission.rejection && (
-          <span className="block">
-            <span className="font-medium">{submission.rejection.label}.</span> {submission.rejection.vendorFeedback}
-          </span>
+          <span className="block">{submission.rejection.vendorFeedback}</span>
         )}
         {submission.remark ?? (submission.rejection ? null : NONE)}
       </TableCell>

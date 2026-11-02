@@ -27832,15 +27832,11 @@
       "VendorRejection": {
         "type": "object",
         "properties": {
-          "label": {
-            "type": "string"
-          },
           "vendorFeedback": {
             "type": "string"
           }
         },
         "required": [
-          "label",
           "vendorFeedback"
         ]
       },

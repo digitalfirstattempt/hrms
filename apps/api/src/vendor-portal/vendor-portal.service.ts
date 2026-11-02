@@ -73,7 +73,7 @@ const SUBMISSION_SELECT = {
     where: { archivedAt: null },
     select: {
       stage: true,
-      rejectionReason: { select: { label: true, vendorFeedback: true } },
+      rejectionReason: { select: { vendorFeedback: true } },
     },
     orderBy: { updatedAt: 'desc' },
     take: 1,

@@ -2,11 +2,8 @@ import { STAGES, type Page, type Stage } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { CandidateResumeResponse } from '../../candidates/dto/candidate-resume.response.js';
 
-/** Why a candidate was dropped, in the words the agency chose for vendors (T-882, F-149). No staff, client or job. */
+/** Why a candidate was dropped, in the words the agency chose for vendors (T-882, F-149). Never the staff-facing reason name, no staff, client or job. */
 export class VendorRejection {
-  @ApiProperty()
-  label: string;
-
   @ApiProperty()
   vendorFeedback: string;
 }
