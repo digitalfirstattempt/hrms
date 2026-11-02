@@ -1,6 +1,6 @@
 "use client";
 
-import { APPROVAL_STAGES, needsStageApproval, STAGE_LABEL, STAGES, type Stage } from "@fa/shared";
+import { APPROVAL_STAGES, MAX_PAGE_SIZE, needsStageApproval, STAGE_LABEL, STAGES, type Stage } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -11,10 +11,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { useCurrentUser } from "@/lib/session";
+import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { useAskStageChange, useMoveSubmission, type Submission } from "./queries";
 
 /** Longest note the API takes (`MoveSubmissionDto`). */
 const MAX_NOTE = 500;
+
+/** The select value for "no reason"; a real reason is a uuid. */
+const NO_REASON = "none";
 
 /** What to move and where to: from a card's menu, a drop on a column, or the detail sheet. */
 export type MoveRequest = { submission: Submission; to: Stage };
@@ -42,6 +46,10 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const move = useMoveSubmission();
   const ask = useAskStageChange();
   const [to, setTo] = useState<Stage>(request.to);
+  const [reasonId, setReasonId] = useState(NO_REASON);
+  const dropping = to === "DROPPED";
+  const reasons = useRejectionReasons(1, MAX_PAGE_SIZE, dropping);
+  const rejectionReasonId = dropping && reasonId !== NO_REASON ? reasonId : null;
   const asking = needsStageApproval(me.role, to);
   const waiting = asking ? submission.pendingRequest : null;
   const pending = move.isPending || ask.isPending;
@@ -52,7 +60,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     const approvalStage = APPROVAL_STAGES.find((s) => s === to);
     if (asking && approvalStage) {
       ask.mutate(
-        { submissionId: submission.id, stage: approvalStage, note: note || null },
+        { submissionId: submission.id, stage: approvalStage, note: note || null, rejectionReasonId },
         {
           onSuccess: (saved) => {
             toast.success(`Asked to move ${saved.submission.candidate.name} to ${STAGE_LABEL[saved.toStage]}. Waiting for approval.`);
@@ -63,7 +71,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
       return;
     }
     move.mutate(
-      { id: submission.id, body: { stage: to, note: note || null } },
+      { id: submission.id, body: { stage: to, note: note || null, rejectionReasonId } },
       {
         onSuccess: (saved) => {
           toast.success(`${saved.candidate.name} moved to ${STAGE_LABEL[saved.stage]}.`);
@@ -99,6 +107,23 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           </SelectContent>
         </Select>
       </Field>
+      {dropping && (
+        <Field id="move-reason" label="Rejection reason" hint="Optional. The vendor who supplied the candidate is told the vendor feedback of this reason.">
+          <Select value={reasonId} onValueChange={setReasonId}>
+            <SelectTrigger id="move-reason" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_REASON}>No reason given</SelectItem>
+              {reasons.data?.items.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       <Field id="move-note" label={asking ? "Reason" : "Note"}>
         <Textarea
           id="move-note"

@@ -32,4 +32,10 @@ export class CreateStageRequestDto {
     message: `Keep the reason to ${STAGE_REQUEST_NOTE_MAX} characters.`,
   })
   note?: string | null;
+
+  /** Why it should be dropped, from `GET /rejection-reasons`. Only with stage DROPPED (T-882, F-149). */
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid rejection reason.' })
+  rejectionReasonId?: string | null;
 }

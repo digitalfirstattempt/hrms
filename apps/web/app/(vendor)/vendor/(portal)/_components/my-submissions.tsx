@@ -104,7 +104,12 @@ function SubmissionRow({ submission }: { submission: VendorSubmission }) {
       </TableCell>
       <TableCell className="whitespace-nowrap">{formatBusinessDate(kolkataDay(submission.submittedAt))}</TableCell>
       <TableCell>{submission.stage ? <StageBadge stage={submission.stage} /> : <StatusBadge tone="info">Submitted</StatusBadge>}</TableCell>
-      <TableCell className="max-w-56 whitespace-normal">{submission.remark ?? NONE}</TableCell>
+      <TableCell className="max-w-56 whitespace-normal">
+        {submission.rejection && (
+          <span className="block">{submission.rejection.vendorFeedback}</span>
+        )}
+        {submission.remark ?? (submission.rejection ? null : NONE)}
+      </TableCell>
       <TableCell>
         <ResumeCell submission={submission} />
       </TableCell>

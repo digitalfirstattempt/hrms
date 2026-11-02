@@ -13,6 +13,7 @@ import { EmployerContributionsSection } from "./employer-contributions-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
 import { NotificationPreferencesSection } from "./notification-preferences-section";
+import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
 import { ShiftsSection } from "./shifts-section";
@@ -32,6 +33,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "company", label: "Company details", node: <CompanySection /> },
   { id: "leave", label: "Leave policy", node: <LeavePolicySection /> },
   { id: "shifts", label: "Shifts", node: <ShiftsSection /> },
+  { id: "rejection-reasons", label: "Rejection reasons", node: <RejectionReasonsSection /> },
   { id: "earnings", label: "Payroll earnings", node: <EarningsSection /> },
   { id: "deductions", label: "Payroll deductions", node: <DeductionsSection /> },
   { id: "exceptions", label: "Deduction exceptions", node: <DeductionOverridesSection /> },

@@ -79,6 +79,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
     ["Client", sub.requirement.client.name],
     ["Current company", sub.candidate.currentCompany],
     ["Worked by", sub.owner.name],
+    ...(sub.rejectionReason ? [["Dropped because", sub.rejectionReason.label] as [string, React.ReactNode]] : []),
     ["In this stage", `${formatAge(ageInDays(sub.stageSince))} (since ${formatDateTime(sub.stageSince)})`],
     ["Put forward", formatDateTime(sub.createdAt)],
   ];

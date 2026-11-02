@@ -351,7 +351,7 @@ describe('SubmissionsService', () => {
       );
       expect(tx.submission.updateMany).toHaveBeenCalledWith({
         where: { id: SUBMISSION, stage: 'INTERESTED' },
-        data: { stage: 'SCREENING' },
+        data: { stage: 'SCREENING', rejectionReasonId: null },
       });
       expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
         data: {

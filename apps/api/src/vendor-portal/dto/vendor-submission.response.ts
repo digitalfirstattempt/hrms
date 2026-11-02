@@ -2,6 +2,12 @@ import { STAGES, type Page, type Stage } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { CandidateResumeResponse } from '../../candidates/dto/candidate-resume.response.js';
 
+/** Why a candidate was dropped, in the words the agency chose for vendors (T-882, F-149). Never the staff-facing reason name, no staff, client or job. */
+export class VendorRejection {
+  @ApiProperty()
+  vendorFeedback: string;
+}
+
 /**
  * One candidate a vendor submitted, as that vendor sees it (T-701, D-040). It carries nothing
  * about staff, clients, requirements or other vendors: only the details the vendor entered, the
@@ -49,6 +55,10 @@ export class VendorSubmissionResponse {
    */
   @ApiProperty({ enum: STAGES, nullable: true })
   stage: Stage | null;
+
+  /** Why the candidate was dropped, only while the latest submission is Dropped with a reason; else null. */
+  @ApiProperty({ type: VendorRejection, nullable: true })
+  rejection: VendorRejection | null;
 
   /** A message from staff for the vendor, or null. */
   @ApiProperty({ type: String, nullable: true })

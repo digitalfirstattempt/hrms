@@ -25,7 +25,11 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertJoiningSet, changeStage } from './change-stage.js';
+import {
+  assertJoiningSet,
+  assertRejectionReason,
+  changeStage,
+} from './change-stage.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
 import { NO_JOINING_DATE, NO_SUBMISSION } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
@@ -54,6 +58,7 @@ const SUBMISSION_SELECT = {
   ...SUBMISSION_BRIEF_SELECT,
   createdAt: true,
   owner: PERSON,
+  rejectionReason: { select: { id: true, label: true } },
   stageChanges: {
     select: { createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -236,6 +241,7 @@ export class SubmissionsService {
       throw new ForbiddenException(needsApprovalMessage(dto.stage));
     }
     await assertJoiningSet(this.prisma, id, dto.stage);
+    await assertRejectionReason(this.prisma, dto.stage, dto.rejectionReasonId);
     await this.prisma.$transaction((tx) =>
       changeStage(tx, {
         submissionId: id,
@@ -243,6 +249,7 @@ export class SubmissionsService {
         to: dto.stage,
         changedById: caller.id,
         note: dto.note,
+        rejectionReasonId: dto.rejectionReasonId,
       }),
     );
     return this.findOne(caller, id);

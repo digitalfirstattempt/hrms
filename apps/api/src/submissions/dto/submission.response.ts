@@ -64,6 +64,15 @@ export class SubmissionPendingRequest {
   createdAt: string;
 }
 
+/** Why a submission was dropped, from the rejection catalog (T-882). */
+export class SubmissionRejectionReason {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  label: string;
+}
+
 /** A candidate put forward for one requirement, at one pipeline stage. */
 export class SubmissionResponse {
   @ApiProperty({ format: 'uuid' })
@@ -71,6 +80,10 @@ export class SubmissionResponse {
 
   @ApiProperty({ enum: STAGES })
   stage: Stage;
+
+  /** Why it was dropped; null when not dropped or no reason was given (T-882). */
+  @ApiProperty({ type: SubmissionRejectionReason, nullable: true })
+  rejectionReason: SubmissionRejectionReason | null;
 
   /** When it reached its current stage (the latest stage-log row). */
   @ApiProperty({ type: String, format: 'date-time' })

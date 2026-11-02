@@ -2516,6 +2516,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rejection-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RejectionReasonsController_list"];
+        put?: never;
+        post: operations["RejectionReasonsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rejection-reasons/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RejectionReasonsController_analytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rejection-reasons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["RejectionReasonsController_update"];
+        trace?: never;
+    };
+    "/rejection-reasons/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RejectionReasonsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deduction-overrides": {
         parameters: {
             query?: never;
@@ -5204,6 +5268,11 @@ export interface components {
             /** Format: uuid */
             requirementId: string;
         };
+        SubmissionRejectionReason: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
         SubmissionClientSummary: {
             /** Format: uuid */
             id: string;
@@ -5230,6 +5299,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
             /** Format: date-time */
             stageSince: string;
             candidate: components["schemas"]["SubmissionCandidateSummary"];
@@ -5277,6 +5347,8 @@ export interface components {
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             note?: string | null;
+            /** Format: uuid */
+            rejectionReasonId?: string | null;
         };
         DataLogEntryResponse: {
             /** Format: uuid */
@@ -5346,6 +5418,7 @@ export interface components {
         StageRequestResponse: {
             /** Format: uuid */
             id: string;
+            rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
             submission: components["schemas"]["StageRequestSubmission"];
             /** @enum {string} */
             fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
@@ -5376,6 +5449,8 @@ export interface components {
             /** @enum {string} */
             stage: "SELECTED" | "JOINED" | "DROPPED";
             note?: string | null;
+            /** Format: uuid */
+            rejectionReasonId?: string | null;
         };
         StageRequestNoteDto: {
             note?: string | null;
@@ -6713,6 +6788,36 @@ export interface components {
             appliesToRoles?: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
         };
+        RejectionReasonResponse: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            vendorFeedback: string;
+        };
+        RejectionReasonPage: {
+            items: components["schemas"]["RejectionReasonResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RejectionReasonCount: {
+            /** Format: uuid */
+            reasonId: string | null;
+            label: string | null;
+            count: number;
+        };
+        RejectionReasonAnalytics: {
+            items: components["schemas"]["RejectionReasonCount"][];
+            total: number;
+        };
+        CreateRejectionReasonDto: {
+            label: string;
+            vendorFeedback: string;
+        };
+        UpdateRejectionReasonDto: {
+            label?: string;
+            vendorFeedback?: string;
+        };
         DeductionOverrideRef: {
             /** Format: uuid */
             id: string;
@@ -7562,6 +7667,9 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        VendorRejection: {
+            vendorFeedback: string;
+        };
         VendorSubmissionResponse: {
             /** Format: uuid */
             id: string;
@@ -7577,6 +7685,7 @@ export interface components {
             resume: components["schemas"]["CandidateResumeResponse"] | null;
             /** @enum {string|null} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            rejection: components["schemas"]["VendorRejection"] | null;
             remark: string | null;
             /** Format: date-time */
             submittedAt: string;
@@ -15087,6 +15196,190 @@ export interface operations {
                 content?: never;
             };
             /** @description This deduction was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RejectionReasonsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RejectionReasonPage"];
+                };
+            };
+        };
+    };
+    RejectionReasonsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRejectionReasonDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RejectionReasonResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many reasons. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RejectionReasonsController_analytics: {
+        parameters: {
+            query?: {
+                vendorId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RejectionReasonAnalytics"];
+                };
+            };
+        };
+    };
+    RejectionReasonsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRejectionReasonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RejectionReasonResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This rejection reason was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RejectionReasonsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RejectionReasonResponse"];
+                };
+            };
+            /** @description Only the Owner archives them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This rejection reason was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

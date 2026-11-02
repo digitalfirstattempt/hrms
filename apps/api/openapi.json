@@ -9193,6 +9193,219 @@
         ]
       }
     },
+    "/rejection-reasons": {
+      "get": {
+        "operationId": "RejectionReasonsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionReasonPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RejectionReasons"
+        ]
+      },
+      "post": {
+        "operationId": "RejectionReasonsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRejectionReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionReasonResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "409": {
+            "description": "The name is already used."
+          },
+          "422": {
+            "description": "Too many reasons."
+          }
+        },
+        "tags": [
+          "RejectionReasons"
+        ]
+      }
+    },
+    "/rejection-reasons/analytics": {
+      "get": {
+        "operationId": "RejectionReasonsController_analytics",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionReasonAnalytics"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RejectionReasons"
+        ]
+      }
+    },
+    "/rejection-reasons/{id}": {
+      "patch": {
+        "operationId": "RejectionReasonsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRejectionReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionReasonResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes them."
+          },
+          "404": {
+            "description": "This rejection reason was not found."
+          },
+          "409": {
+            "description": "The name is already used."
+          }
+        },
+        "tags": [
+          "RejectionReasons"
+        ]
+      }
+    },
+    "/rejection-reasons/{id}/archive": {
+      "post": {
+        "operationId": "RejectionReasonsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectionReasonResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This rejection reason was not found."
+          }
+        },
+        "tags": [
+          "RejectionReasons"
+        ]
+      }
+    },
     "/deduction-overrides": {
       "get": {
         "operationId": "DeductionOverridesController_list",
@@ -19014,6 +19227,22 @@
           "requirementId"
         ]
       },
+      "SubmissionRejectionReason": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
       "SubmissionClientSummary": {
         "type": "object",
         "properties": {
@@ -19109,6 +19338,15 @@
               "DROPPED"
             ]
           },
+          "rejectionReason": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionRejectionReason"
+              }
+            ]
+          },
           "stageSince": {
             "type": "string",
             "format": "date-time"
@@ -19139,6 +19377,7 @@
         "required": [
           "id",
           "stage",
+          "rejectionReason",
           "stageSince",
           "candidate",
           "requirement",
@@ -19306,6 +19545,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "rejectionReasonId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "required": [
@@ -19568,6 +19812,15 @@
             "type": "string",
             "format": "uuid"
           },
+          "rejectionReason": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionRejectionReason"
+              }
+            ]
+          },
           "submission": {
             "$ref": "#/components/schemas/StageRequestSubmission"
           },
@@ -19645,6 +19898,7 @@
         },
         "required": [
           "id",
+          "rejectionReason",
           "submission",
           "fromStage",
           "toStage",
@@ -19704,6 +19958,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "rejectionReasonId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "required": [
@@ -24516,6 +24775,122 @@
           }
         }
       },
+      "RejectionReasonResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "vendorFeedback": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "vendorFeedback"
+        ]
+      },
+      "RejectionReasonPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RejectionReasonResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RejectionReasonCount": {
+        "type": "object",
+        "properties": {
+          "reasonId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reasonId",
+          "label",
+          "count"
+        ]
+      },
+      "RejectionReasonAnalytics": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RejectionReasonCount"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "CreateRejectionReasonDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "vendorFeedback": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "label",
+          "vendorFeedback"
+        ]
+      },
+      "UpdateRejectionReasonDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "vendorFeedback": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
       "DeductionOverrideRef": {
         "type": "object",
         "properties": {
@@ -27681,6 +28056,17 @@
           "password"
         ]
       },
+      "VendorRejection": {
+        "type": "object",
+        "properties": {
+          "vendorFeedback": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendorFeedback"
+        ]
+      },
       "VendorSubmissionResponse": {
         "type": "object",
         "properties": {
@@ -27742,6 +28128,15 @@
             ],
             "nullable": true
           },
+          "rejection": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorRejection"
+              }
+            ]
+          },
           "remark": {
             "type": "string",
             "nullable": true
@@ -27763,6 +28158,7 @@
           "noticePeriodDays",
           "resume",
           "stage",
+          "rejection",
           "remark",
           "submittedAt"
         ]

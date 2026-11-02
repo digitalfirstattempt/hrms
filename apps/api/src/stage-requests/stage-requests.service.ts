@@ -25,7 +25,11 @@ import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertJoiningSet, changeStage } from '../submissions/change-stage.js';
+import {
+  assertJoiningSet,
+  assertRejectionReason,
+  changeStage,
+} from '../submissions/change-stage.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { CreateStageRequestDto } from './dto/create-stage-request.dto.js';
 import type { ListStageRequestsQuery } from './dto/list-stage-requests.query.js';
@@ -50,6 +54,7 @@ const STAGE_REQUEST_SELECT = {
   id: true,
   fromStage: true,
   toStage: true,
+  rejectionReason: { select: { id: true, label: true } },
   status: true,
   createdAt: true,
   requestedBy: { select: { ...PERSON_SELECT, reportsToId: true } },
@@ -205,6 +210,7 @@ export class StageRequestsService {
       );
     }
     await assertJoiningSet(this.prisma, submission.id, dto.stage);
+    await assertRejectionReason(this.prisma, dto.stage, dto.rejectionReasonId);
     const pending = await this.prisma.stageChangeRequest.findFirst({
       where: { submissionId: submission.id, status: 'PENDING' },
       select: { id: true },
@@ -224,6 +230,7 @@ export class StageRequestsService {
             requestedById: caller.id,
             fromStage: submission.stage,
             toStage: dto.stage,
+            rejectionReasonId: dto.rejectionReasonId ?? null,
             statusChanges: {
               create: {
                 fromStatus: null,
@@ -295,6 +302,7 @@ export class StageRequestsService {
           from: request.fromStage,
           to: request.toStage,
           changedById: caller.id,
+          rejectionReasonId: request.rejectionReason?.id ?? null,
           note: approvedMoveNote(
             request.requestedBy.name,
             request.statusChanges[0]?.note ?? null,
