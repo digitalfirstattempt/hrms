@@ -69,3 +69,14 @@ export function useBuilderDownload() {
       unwrap(api.GET("/report-builder/{dataset}/export", { params: { path: { dataset }, query: params }, parseAs: "blob" })),
   });
 }
+
+export type RecruiterWorkload = components["schemas"]["RecruiterWorkloadResponse"];
+
+/** One page of recruiter workload, by name, with totals over every match (`GET /reports/workload`). */
+export function useRecruiterWorkload(params: { q?: string; page: number; pageSize: number }) {
+  return useQuery({
+    queryKey: ["reports", "workload", params],
+    queryFn: () => unwrap(api.GET("/reports/workload", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}

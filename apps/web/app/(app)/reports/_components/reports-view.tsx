@@ -8,6 +8,7 @@ import {
   REPORT_PURPOSE,
   REPORT_SEARCH_HINT,
   RECRUITER_COMPARE_LABEL,
+  WORKLOAD_TAB_LABEL,
   BUILDER_TAB_LABEL,
   REPORT_STATUS_FILTER,
   ROLE_LABEL,
@@ -41,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { exportFileName, formatCell, isNumeric } from "./format";
 import { useExportReport, useReport } from "./queries";
 import { RecruiterComparisonTab } from "./recruiter-comparison";
+import { RecruiterWorkloadTab } from "./recruiter-workload";
 import { ReportBuilder } from "./report-builder";
 import { SchedulesTab } from "./schedules-tab";
 import { TeamReportButton } from "./team-report-dialog";
@@ -48,6 +50,8 @@ import { TeamReportButton } from "./team-report-dialog";
 const ALL = "all";
 /** The `?report=` value of the Compare tab, which is not a report kind: it puts recruiters side by side (T-772). */
 const COMPARE = "compare";
+/** The `?report=` value of the Workload tab (T-844): open jobs and live candidates per recruiter, not a report kind. */
+const WORKLOAD = "workload";
 /** The `?report=` value of the Custom report tab (T-797), which builds a report from a dataset, not one of the kinds. */
 const CUSTOM = "custom";
 /** The `?report=` value of the Schedules tab (T-811): saved emails of a report, not a report kind. */
@@ -78,11 +82,12 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const kind = kinds.find((k) => k === searchParams.get("report")) ?? kinds[0] ?? null;
   const mayCompare = canOpenReport(me.role, "RECRUITER");
   const comparing = mayCompare && searchParams.get("report") === COMPARE;
+  const workloading = mayCompare && searchParams.get("report") === WORKLOAD;
   const mayBuild = canUseReportBuilder(me.role);
   const building = mayBuild && searchParams.get("report") === CUSTOM;
   const maySchedule = canManageSchedules(me.role);
   const scheduling = maySchedule && searchParams.get("report") === SCHEDULES;
-  const notAReport = comparing || building || scheduling;
+  const notAReport = comparing || workloading || building || scheduling;
   const q = searchParams.get("q") ?? "";
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
@@ -145,7 +150,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Tabs value={scheduling ? SCHEDULES : building ? CUSTOM : comparing ? COMPARE : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null, dataset: null, cols: null, filter: null })}>
+          <Tabs value={scheduling ? SCHEDULES : building ? CUSTOM : comparing ? COMPARE : workloading ? WORKLOAD : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null, dataset: null, cols: null, filter: null })}>
             <TabsList>
               {kinds.map((k) => (
                 <TabsTrigger key={k} value={k}>
@@ -153,6 +158,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
                 </TabsTrigger>
               ))}
               {mayCompare && <TabsTrigger value={COMPARE}>{RECRUITER_COMPARE_LABEL}</TabsTrigger>}
+              {mayCompare && <TabsTrigger value={WORKLOAD}>{WORKLOAD_TAB_LABEL}</TabsTrigger>}
               {mayBuild && <TabsTrigger value={CUSTOM}>{BUILDER_TAB_LABEL}</TabsTrigger>}
               {maySchedule && <TabsTrigger value={SCHEDULES}>{SCHEDULES_TAB_LABEL}</TabsTrigger>}
             </TabsList>
@@ -162,6 +168,11 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
           <SchedulesTab />
         ) : building ? (
           <ReportBuilder />
+        ) : workloading ? (
+          <>
+            <p className="text-sm text-muted-foreground">See who has room for another job: each recruiter&rsquo;s open jobs against their capacity and the candidates they are working now.</p>
+            <RecruiterWorkloadTab />
+          </>
         ) : comparing ? (
           <>
             <p className="text-sm text-muted-foreground">Put two to five recruiters side by side for a month: submissions, interviews, selections, joinings and how far each is toward the targets set for that month.</p>

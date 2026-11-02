@@ -8,7 +8,9 @@ import {
   REPORT_ROLES,
   REPORT_SEARCH_HINT,
   REPORT_STATUS_FILTER,
+  RECRUITER_JOB_CAPACITY,
   reportsForRole,
+  workloadLevel,
 } from "./reports.js";
 import { ROLES } from "./roles.js";
 
@@ -49,5 +51,14 @@ describe("reports", () => {
         expect(canOpenReport(role, kind)).toBe(reportsForRole(role).includes(kind));
       }
     }
+  });
+});
+
+describe("workloadLevel", () => {
+  it("has room below the capacity, is full at it and over above it", () => {
+    expect(workloadLevel(0)).toBe("AVAILABLE");
+    expect(workloadLevel(RECRUITER_JOB_CAPACITY - 1)).toBe("AVAILABLE");
+    expect(workloadLevel(RECRUITER_JOB_CAPACITY)).toBe("FULL");
+    expect(workloadLevel(RECRUITER_JOB_CAPACITY + 1)).toBe("OVER");
   });
 });

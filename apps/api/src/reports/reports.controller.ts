@@ -26,6 +26,7 @@ import {
   CompareRecruiterPage,
   RecruiterComparisonResponse,
 } from './dto/compare.response.js';
+import { RecruiterWorkloadResponse } from './dto/workload.response.js';
 import { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportResponse } from './dto/report.response.js';
 import { ReportsService } from './reports.service.js';
@@ -49,7 +50,7 @@ const KIND = {
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
-  // `compare` routes come before `:kind`, which would otherwise answer 404 "no such report".
+  // `compare` and `workload` routes come before `:kind`, which would otherwise answer 404 "no such report".
   @Get('compare/people')
   @ApiOkResponse({ type: CompareRecruiterPage })
   @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
@@ -58,6 +59,16 @@ export class ReportsController {
     @Query() query: PaginationQuery,
   ): Promise<CompareRecruiterPage> {
     return this.reports.comparable(user, query);
+  }
+
+  @Get('workload')
+  @ApiOkResponse({ type: RecruiterWorkloadResponse })
+  @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
+  workload(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<RecruiterWorkloadResponse> {
+    return this.reports.workload(user, query);
   }
 
   @Get('compare')
