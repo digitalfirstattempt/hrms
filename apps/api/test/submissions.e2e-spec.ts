@@ -128,6 +128,9 @@ describe('Submissions (e2e)', () => {
 
   afterAll(async () => {
     const mine = { candidate: { ownerId: { in: userIds } } };
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.joiningChange.deleteMany({
       where: { joining: { submission: mine } },
     });
@@ -323,6 +326,41 @@ describe('Submissions (e2e)', () => {
         ['INTERESTED', 'SCREENING', rec.id, 'Spoke on the phone.'],
         [null, 'INTERESTED', rec.id, null],
       ]);
+    });
+
+    it('a direct move to Joined tells the owner, their Team Lead and the Owner, not the mover (T-911), and joining again tells them again', async () => {
+      const { boss, manager, tl, rec, submission, managerCookie, client } =
+        await submitted();
+      const path = `/submissions/${submission.id}/move`;
+      await post(managerCookie, path, { stage: 'SELECTED' }).expect(200);
+      await post(managerCookie, '/joinings', {
+        submissionId: submission.id,
+        joiningDate: '2031-03-03',
+      }).expect(201);
+      const notices = async (user: typeof boss) =>
+        (
+          (
+            await get(
+              await sessionFor(user),
+              '/notifications?kind=CANDIDATE_JOINED',
+            ).expect(200)
+          ).body.items as { message: string }[]
+        ).filter((n) => n.message.includes(submission.candidate.name));
+      await post(managerCookie, path, { stage: 'JOINED' }).expect(200);
+      for (const user of [rec, tl, boss]) {
+        const [notice, ...rest] = await notices(user);
+        expect(rest).toHaveLength(0);
+        expect(notice?.message).toBe(
+          `${manager.name} marked ${submission.candidate.name} as joined at ${client.name}.`,
+        );
+      }
+      expect(await notices(manager)).toHaveLength(0);
+      // Leaving Joined and joining again is a new fact: everyone is told a second time (D-160).
+      await post(managerCookie, path, { stage: 'SELECTED' }).expect(200);
+      await post(managerCookie, path, { stage: 'JOINED' }).expect(200);
+      for (const user of [rec, tl, boss]) {
+        expect(await notices(user)).toHaveLength(2);
+      }
     });
 
     it('refuses a move to Joined while the submission has no joining row (400), whatever the stage', async () => {

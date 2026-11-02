@@ -1488,6 +1488,7 @@ enum NotificationKind {
   STAGE_CHANGE_ASKED
   STAGE_CHANGE_DECIDED
   REWARD_CLAIMED
+  CANDIDATE_JOINED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

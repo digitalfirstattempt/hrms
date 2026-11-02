@@ -7650,7 +7650,8 @@
                 "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED",
-                "REWARD_CLAIMED"
+                "REWARD_CLAIMED",
+                "CANDIDATE_JOINED"
               ]
             }
           }
@@ -22733,7 +22734,8 @@
               "ANNOUNCEMENT_POSTED",
               "STAGE_CHANGE_ASKED",
               "STAGE_CHANGE_DECIDED",
-              "REWARD_CLAIMED"
+              "REWARD_CLAIMED",
+              "CANDIDATE_JOINED"
             ]
           },
           "message": {
@@ -22838,7 +22840,8 @@
                 "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED",
-                "REWARD_CLAIMED"
+                "REWARD_CLAIMED",
+                "CANDIDATE_JOINED"
               ]
             }
           }
@@ -22873,7 +22876,8 @@
                 "ANNOUNCEMENT_POSTED",
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED",
-                "REWARD_CLAIMED"
+                "REWARD_CLAIMED",
+                "CANDIDATE_JOINED"
               ]
             }
           }

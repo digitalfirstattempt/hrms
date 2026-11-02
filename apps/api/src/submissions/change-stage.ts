@@ -3,6 +3,7 @@ import type { Stage } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { lapseIncentives } from '../incentives/incentive-sync.js';
 import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
+import { notifyJoined } from './joined-notice.js';
 import { moveStage } from './stage-move.js';
 import { NO_JOINING_DATE, NO_REJECTION_REASON } from './submission-messages.js';
 
@@ -42,7 +43,8 @@ export async function assertRejectionReason(
 /**
  * A person-made stage change with every consequence, in the caller's transaction: the guarded move
  * and its log row (`moveStage`), then the vendor payout a move to or from Joined raises or cancels
- * (T-702, D-100) and the incentives leaving Joined lapses (T-783, D-119). `POST /submissions/:id/move`
+ * (T-702, D-100), the incentives leaving Joined lapses (T-783, D-119) and the notice a move to Joined sends
+ * (T-911). `POST /submissions/:id/move`
  * and the approval of a stage-change request (T-800, D-133) both call it, so they cannot differ.
  */
 export async function changeStage(
@@ -62,4 +64,5 @@ export async function changeStage(
     to: change.to,
     userId: change.changedById,
   });
+  await notifyJoined(tx, change);
 }
