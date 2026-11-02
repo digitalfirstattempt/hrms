@@ -13051,6 +13051,62 @@
         ]
       }
     },
+    "/reports/workload": {
+      "get": {
+        "operationId": "ReportsController_workload",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterWorkloadResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role cannot open this report."
+          }
+        },
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
     "/reports/compare": {
       "get": {
         "operationId": "ReportsController_compare",
@@ -28726,6 +28782,99 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "RecruiterWorkloadRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "teamLead": {
+            "type": "string",
+            "nullable": true
+          },
+          "openJobs": {
+            "type": "number"
+          },
+          "activeCandidates": {
+            "type": "number"
+          },
+          "loadPercent": {
+            "type": "number"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "FULL",
+              "OVER"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "teamLead",
+          "openJobs",
+          "activeCandidates",
+          "loadPercent",
+          "level"
+        ]
+      },
+      "RecruiterWorkloadResponse": {
+        "type": "object",
+        "properties": {
+          "capacity": {
+            "type": "number"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecruiterWorkloadRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "overCapacity": {
+            "type": "number"
+          },
+          "openJobs": {
+            "type": "number"
+          },
+          "activeCandidates": {
+            "type": "number"
+          },
+          "unassignedJobs": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "capacity",
+          "generatedAt",
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "overCapacity",
+          "openJobs",
+          "activeCandidates",
+          "unassignedJobs"
         ]
       },
       "RecruiterComparisonRow": {

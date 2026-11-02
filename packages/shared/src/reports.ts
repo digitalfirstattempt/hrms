@@ -116,3 +116,27 @@ export const RECRUITER_COMPARE_MAX = 5;
 
 /** The name of the Compare tab on the Reports page, which sits after the report tabs for roles that open the Recruiter report. */
 export const RECRUITER_COMPARE_LABEL = "Compare recruiters";
+
+/**
+ * Recruiter workload (T-844, F-111, D-157): the most open jobs one recruiter is meant to work at once. A fixed
+ * number, not a per-person setting: a recruiter with fewer jobs has room, with more is over capacity.
+ */
+export const RECRUITER_JOB_CAPACITY = 5;
+
+export const WORKLOAD_LEVELS = ["AVAILABLE", "FULL", "OVER"] as const;
+export type WorkloadLevel = (typeof WORKLOAD_LEVELS)[number];
+
+export const WORKLOAD_LEVEL_LABEL: Record<WorkloadLevel, string> = {
+  AVAILABLE: "Has room",
+  FULL: "At capacity",
+  OVER: "Over capacity",
+};
+
+/** How loaded a recruiter is, from the number of open jobs they are assigned to. */
+export function workloadLevel(openJobs: number): WorkloadLevel {
+  if (openJobs > RECRUITER_JOB_CAPACITY) return "OVER";
+  return openJobs === RECRUITER_JOB_CAPACITY ? "FULL" : "AVAILABLE";
+}
+
+/** The name of the Workload tab on the Reports page, next to Compare recruiters, for the roles that open the Recruiter report. */
+export const WORKLOAD_TAB_LABEL = "Workload";

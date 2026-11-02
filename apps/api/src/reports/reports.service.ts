@@ -19,6 +19,7 @@ import type {
   CompareRecruiterPage,
   RecruiterComparisonResponse,
 } from './dto/compare.response.js';
+import type { RecruiterWorkloadResponse } from './dto/workload.response.js';
 import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import type { ReportResponse } from './dto/report.response.js';
 import {
@@ -26,6 +27,7 @@ import {
   compareRecruiters,
   monthWindow,
 } from './recruiter-comparison.js';
+import { recruiterWorkload } from './recruiter-workload.js';
 import { reportCsv } from './report-csv.js';
 import { REPORTS, type ReportFilters } from './report-defs.js';
 import {
@@ -174,6 +176,28 @@ export class ReportsService {
       ...monthWindow(month),
       generatedAt: now.toISOString(),
       items,
+    };
+  }
+
+  /**
+   * Who carries how much (T-844, F-111, D-157): open jobs and active candidates of the recruiters
+   * the Recruiter report lists, so the role that opens that report opens this (403 for the rest).
+   */
+  async workload(
+    user: Caller,
+    query: PaginationQuery,
+    now = new Date(),
+  ): Promise<RecruiterWorkloadResponse> {
+    this.assertMayCompare(user);
+    const body = await this.prisma.$transaction(
+      (db) => recruiterWorkload(db, user, query, pageArgs(query)),
+      READ_TRANSACTION,
+    );
+    return {
+      ...body,
+      generatedAt: now.toISOString(),
+      page: query.page,
+      pageSize: query.pageSize,
     };
   }
 

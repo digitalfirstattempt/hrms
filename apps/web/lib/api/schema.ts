@@ -3556,6 +3556,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/workload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_workload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/compare": {
         parameters: {
             query?: never;
@@ -7827,6 +7843,30 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        RecruiterWorkloadRow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            teamLead: string | null;
+            openJobs: number;
+            activeCandidates: number;
+            loadPercent: number;
+            /** @enum {string} */
+            level: "AVAILABLE" | "FULL" | "OVER";
+        };
+        RecruiterWorkloadResponse: {
+            capacity: number;
+            /** Format: date-time */
+            generatedAt: string;
+            items: components["schemas"]["RecruiterWorkloadRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            overCapacity: number;
+            openJobs: number;
+            activeCandidates: number;
+            unassignedJobs: number;
         };
         RecruiterComparisonRow: {
             /** Format: uuid */
@@ -17904,6 +17944,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompareRecruiterPage"];
+                };
+            };
+            /** @description Your role cannot open this report. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_workload: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterWorkloadResponse"];
                 };
             };
             /** @description Your role cannot open this report. */
