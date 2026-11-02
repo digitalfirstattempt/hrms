@@ -11,7 +11,7 @@ export interface QuestionRules {
 }
 
 /**
- * The 400 sentence when a question is set up inconsistently, or null (T-888, D-157). The
+ * The 400 sentence when a question is set up inconsistently, or null (T-888, D-161). The
  * criterion must fit the type, a score needs a criterion to be earned by, and a knockout must be
  * mandatory and have a criterion. The migration holds the same rules as CHECKs.
  */

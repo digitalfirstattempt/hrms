@@ -16,7 +16,7 @@ type Question = {
   score?: number;
 };
 
-// T-888 (F-155, D-157): job-specific pre-screening questions, mandatory answers, scores and knockouts.
+// T-888 (F-155, D-161): job-specific pre-screening questions, mandatory answers, scores and knockouts.
 describe('Pre-screening questions (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

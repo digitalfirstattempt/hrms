@@ -1,6 +1,6 @@
 import type { Role } from "./roles.js";
 
-/** How a pre-screening question is answered (T-888, D-157). The API's Prisma enum `PrescreenQuestionType` uses this list. */
+/** How a pre-screening question is answered (T-888, D-161). The API's Prisma enum `PrescreenQuestionType` uses this list. */
 export const PRESCREEN_QUESTION_TYPES = ["YES_NO", "NUMBER", "TEXT"] as const;
 export type PrescreenQuestionType = (typeof PRESCREEN_QUESTION_TYPES)[number];
 

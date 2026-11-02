@@ -70,7 +70,7 @@ export class SubmissionsController {
     return this.submissions.stageChanges(user, id, query);
   }
 
-  /** The pre-screening answers and score (T-888, D-157). */
+  /** The pre-screening answers and score (T-888, D-161). */
   @Get(':id/prescreen')
   @ApiOkResponse({ type: SubmissionPrescreenResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })

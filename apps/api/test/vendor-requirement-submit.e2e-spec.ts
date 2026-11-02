@@ -232,7 +232,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
   });
 
   describe('submit against a requirement', () => {
-    it('is refused (400) on a requirement with required pre-screening questions, leaving no candidate (T-888, D-157)', async () => {
+    it('is refused (400) on a requirement with required pre-screening questions, leaving no candidate (T-888, D-161)', async () => {
       const v = await vendor('Screened');
       const r = await job(clientMine, 'Screened job');
       await share(v, r);

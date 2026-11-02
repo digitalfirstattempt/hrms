@@ -715,7 +715,7 @@ model Requirement {
   assignmentChanges  RequirementAssignmentChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
   changes            RequirementChange[]
-  /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-157).
+  /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
   prescreenQuestions PrescreenQuestion[]
 
   @@index([clientId])
@@ -911,7 +911,7 @@ model Submission {
   offerLetters     OfferLetter[]
   /// Selection-based invoice lines for this submission; at most one is in force (partial unique index, T-513).
   invoiceLines     InvoiceLine[]
-  /// The recruiter's pre-screening answers, one per question answered (T-888, D-157).
+  /// The recruiter's pre-screening answers, one per question answered (T-888, D-161).
   prescreenAnswers PrescreenAnswer[]
 
   @@unique([candidateId, requirementId])
@@ -3354,7 +3354,7 @@ model ScheduledReportRun {
   @@map("scheduled_report_runs")
 }
 
-/// A pre-screening question on one requirement (T-888, D-157). Archived, never deleted, because answers point at it.
+/// A pre-screening question on one requirement (T-888, D-161). Archived, never deleted, because answers point at it.
 /// `expectedYes` (YES_NO) and `minNumber` (NUMBER) are the criterion; a TEXT question has none. `score` is awarded when
 /// the criterion is met; `knockout` refuses the submission when it is not (a knockout question needs a criterion and is
 /// mandatory: CHECKs in the migration).
@@ -3380,7 +3380,7 @@ model PrescreenQuestion {
   @@map("prescreen_questions")
 }
 
-/// One answer on a submission (T-888, D-157). `questionText`, `met` and `maxScore` are copied when the answer is saved,
+/// One answer on a submission (T-888, D-161). `questionText`, `met` and `maxScore` are copied when the answer is saved,
 /// so a later edit of the question never changes what was asked or scored. `met` is null when the question has no criterion.
 model PrescreenAnswer {
   id           String   @id @default(uuid())

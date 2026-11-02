@@ -139,7 +139,7 @@ export class SubmissionsService {
   }
 
   /**
-   * `POST /submissions` (T-888, D-157): `create`, then the requirement's pre-screening answers,
+   * `POST /submissions` (T-888, D-161): `create`, then the requirement's pre-screening answers,
    * in one transaction. A missing mandatory answer or an unmet knockout is a 400 and no
    * submission is left behind. Assigning a lead and the vendor portal call `create` directly
    * and are not screened.
@@ -173,7 +173,7 @@ export class SubmissionsService {
    * transaction client as `db`
    * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-054),
    * and a `note` to put on the first log row. `screened` is for `createScreened` only: every other
-   * caller is refused (400) on a requirement with required pre-screening questions (D-157).
+   * caller is refused (400) on a requirement with required pre-screening questions (D-161).
    */
   async create(
     caller: Caller,
@@ -214,7 +214,7 @@ export class SubmissionsService {
     if (requirement.status !== 'OPEN') {
       throw new BadRequestException(NOT_OPEN);
     }
-    // A path that did not ask the pre-screening questions cannot put a candidate on a job that requires them (D-157).
+    // A path that did not ask the pre-screening questions cannot put a candidate on a job that requires them (D-161).
     // After the scope checks, so a requirement outside the caller's reach is never locked or described.
     if (!screened) {
       await this.prescreening.assertNoRequiredQuestions(db, requirement.id);

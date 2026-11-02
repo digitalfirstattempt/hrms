@@ -287,7 +287,7 @@ describe('Lead assign (e2e)', () => {
       ).toBe(0);
     });
 
-    it('refuses a requirement with required pre-screening questions (400) and leaves the lead open (T-888, D-157)', async () => {
+    it('refuses a requirement with required pre-screening questions (400) and leaves the lead open (T-888, D-161)', async () => {
       const { managerCookie, requirement, secondRequirement } = await org();
       await prisma.prescreenQuestion.create({
         data: {

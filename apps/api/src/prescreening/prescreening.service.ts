@@ -51,7 +51,7 @@ function questionSelect(caller: Pick<Caller, 'role'>) {
 }
 
 /**
- * Job-specific pre-screening (T-888, F-155, D-157). A requirement carries up to
+ * Job-specific pre-screening (T-888, F-155, D-161). A requirement carries up to
  * `MAX_PRESCREEN_QUESTIONS` live questions. Putting a candidate forward answers them: every
  * mandatory one must be answered, each answer is scored, and a knockout the answer does not meet
  * refuses the submission. Reads and writes follow `requirementScope`.
@@ -274,7 +274,7 @@ export class PrescreeningService {
       orderBy: [{ question: { createdAt: 'asc' } }, { questionId: 'asc' }],
       take: MAX_PRESCREEN_QUESTIONS,
     });
-    // The scoring shows the answer key, so it is for the roles that see the key (D-157).
+    // The scoring shows the answer key, so it is for the roles that see the key (D-161).
     if (!canSeePrescreenCriteria(caller.role)) {
       return {
         answers: rows.map((r) => ({
