@@ -92,6 +92,13 @@ enum RequirementPriority {
   HIGH
 }
 
+/// How a pre-screening question is answered. Matches PRESCREEN_QUESTION_TYPES in @fa/shared.
+enum PrescreenQuestionType {
+  YES_NO
+  NUMBER
+  TEXT
+}
+
 /// What happened to a person on a requirement. Matches REQUIREMENT_ASSIGNMENT_ACTIONS in @fa/shared.
 enum RequirementAssignmentAction {
   ASSIGNED
@@ -697,17 +704,19 @@ model Requirement {
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
-  client            Client                        @relation(fields: [clientId], references: [id])
-  createdBy         User                          @relation("RequirementCreatedBy", fields: [createdById], references: [id])
-  archivedBy        User?                         @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
-  assignments       RequirementAssignment[]
-  submissions       Submission[]
+  client             Client                        @relation(fields: [clientId], references: [id])
+  createdBy          User                          @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  archivedBy         User?                         @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
+  assignments        RequirementAssignment[]
+  submissions        Submission[]
   /// Vendors this requirement is shared with (T-705, D-051).
-  vendorAssignments VendorRequirement[]
+  vendorAssignments  VendorRequirement[]
   /// Who was put on and taken off this requirement (T-208, D-062).
-  assignmentChanges RequirementAssignmentChange[]
+  assignmentChanges  RequirementAssignmentChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
-  changes           RequirementChange[]
+  changes            RequirementChange[]
+  /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
+  prescreenQuestions PrescreenQuestion[]
 
   @@index([clientId])
   @@index([createdById])
@@ -898,13 +907,15 @@ model Submission {
   rejectionReason RejectionReason?      @relation(fields: [rejectionReasonId], references: [id])
   stageChanges  SubmissionStageChange[]
   /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
-  stageRequests StageChangeRequest[]
-  interviews    Interview[]
-  joining       Joining?
+  stageRequests    StageChangeRequest[]
+  interviews       Interview[]
+  joining          Joining?
   /// Offer letter versions prepared for this candidate, oldest first (T-785).
-  offerLetters  OfferLetter[]
+  offerLetters     OfferLetter[]
   /// Selection-based invoice lines for this submission; at most one is in force (partial unique index, T-513).
-  invoiceLines  InvoiceLine[]
+  invoiceLines     InvoiceLine[]
+  /// The recruiter's pre-screening answers, one per question answered (T-888, D-161).
+  prescreenAnswers PrescreenAnswer[]
 
   @@unique([candidateId, requirementId])
   @@index([requirementId])
@@ -3365,4 +3376,51 @@ model RejectionReason {
   requests    StageChangeRequest[]
 
   @@map("rejection_reasons")
+}
+
+/// A pre-screening question on one requirement (T-888, D-161). Archived, never deleted, because answers point at it.
+/// `expectedYes` (YES_NO) and `minNumber` (NUMBER) are the criterion; a TEXT question has none. `score` is awarded when
+/// the criterion is met; `knockout` refuses the submission when it is not (a knockout question needs a criterion and is
+/// mandatory: CHECKs in the migration).
+model PrescreenQuestion {
+  id            String                @id @default(uuid())
+  requirementId String
+  text          String
+  type          PrescreenQuestionType
+  mandatory     Boolean               @default(false)
+  knockout      Boolean               @default(false)
+  expectedYes   Boolean?
+  minNumber     Int?
+  /// Points for meeting the criterion, 0 to 100.
+  score         Int                   @default(0)
+  archivedAt    DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  requirement Requirement       @relation(fields: [requirementId], references: [id])
+  answers     PrescreenAnswer[]
+
+  @@index([requirementId, archivedAt])
+  @@map("prescreen_questions")
+}
+
+/// One answer on a submission (T-888, D-161). `questionText`, `met` and `maxScore` are copied when the answer is saved,
+/// so a later edit of the question never changes what was asked or scored. `met` is null when the question has no criterion.
+model PrescreenAnswer {
+  id           String   @id @default(uuid())
+  submissionId String
+  questionId   String
+  questionText String
+  answer       String
+  met          Boolean?
+  maxScore     Int
+  scoreAwarded Int
+  createdAt    DateTime @default(now())
+
+  submission Submission        @relation(fields: [submissionId], references: [id])
+  question   PrescreenQuestion @relation(fields: [questionId], references: [id])
+
+  @@unique([submissionId, questionId])
+  @@index([questionId])
+  @@map("prescreen_answers")
 }

@@ -166,6 +166,9 @@ describe('Lead assign (e2e)', () => {
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.prescreenQuestion.deleteMany({
+      where: { requirement: { createdById: { in: userIds } } },
+    });
     await prisma.requirement.deleteMany({
       where: { createdById: { in: userIds } },
     });
@@ -282,6 +285,48 @@ describe('Lead assign (e2e)', () => {
       expect(
         await prisma.candidate.count({ where: { phone: lead.phone } }),
       ).toBe(0);
+    });
+
+    it('refuses a requirement with required pre-screening questions (400) and leaves the lead open (T-888, D-161)', async () => {
+      const { managerCookie, requirement, secondRequirement } = await org();
+      await prisma.prescreenQuestion.create({
+        data: {
+          requirementId: requirement.id,
+          text: 'Own laptop?',
+          type: 'YES_NO',
+          mandatory: true,
+        },
+      });
+      // Optional questions do not block: nothing is asked of this path.
+      await prisma.prescreenQuestion.create({
+        data: {
+          requirementId: secondRequirement.id,
+          text: 'Anything else?',
+          type: 'TEXT',
+        },
+      });
+      const lead = await addLead(managerCookie);
+      const res = await assign(managerCookie, lead.id, requirement.id);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/pre-screening/);
+      expect((await leadOf(managerCookie, lead.id)).candidate).toBeNull();
+      await assign(managerCookie, lead.id, secondRequirement.id).expect(200);
+    });
+
+    it('an out-of-scope requirement with required questions is the plain "not yours" 400, not the pre-screening one (T-888)', async () => {
+      const { managerCookie, foreign } = await org();
+      await prisma.prescreenQuestion.create({
+        data: {
+          requirementId: foreign.id,
+          text: 'Own laptop?',
+          type: 'YES_NO',
+          mandatory: true,
+        },
+      });
+      const lead = await addLead(managerCookie);
+      const res = await assign(managerCookie, lead.id, foreign.id);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(NO_REQUIREMENT);
     });
 
     it('refuses an archived requirement and one outside the caller’s scope (400), rolling back', async () => {

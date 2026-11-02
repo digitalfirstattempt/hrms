@@ -24,6 +24,8 @@ import {
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { PrescreeningService } from '../prescreening/prescreening.service.js';
+import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   assertJoiningSet,
@@ -103,7 +105,10 @@ function toResponse(row: SubmissionRow): SubmissionResponse {
  */
 @Injectable()
 export class SubmissionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly prescreening: PrescreeningService,
+  ) {}
 
   async list(
     caller: Caller,
@@ -139,19 +144,48 @@ export class SubmissionsService {
   }
 
   /**
+   * `POST /submissions` (T-888, D-161): `create`, then the requirement's pre-screening answers,
+   * in one transaction. A missing mandatory answer or an unmet knockout is a 400 and no
+   * submission is left behind. Assigning a lead and the vendor portal call `create` directly
+   * and are not screened.
+   */
+  createScreened(
+    caller: Caller,
+    dto: CreateSubmissionDto,
+  ): Promise<SubmissionResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const submission = await this.create(caller, dto, tx, null, true);
+      await this.prescreening.recordAnswers(
+        tx,
+        dto.requirementId,
+        submission.id,
+        dto.answers ?? [],
+      );
+      return submission;
+    });
+  }
+
+  /** The pre-screening answers and score of one submission. */
+  prescreen(caller: Caller, id: string): Promise<SubmissionPrescreenResponse> {
+    return this.prescreening.ofSubmission(caller, id);
+  }
+
+  /**
    * Puts a candidate forward for a requirement at `INTERESTED`, owned by the caller, and writes
    * the first stage-log row (null → Interested) with it. The candidate and the requirement must
    * be active and in the caller's scope, the requirement open and its client not archived (else
    * 400). One submission per candidate per requirement, whoever owns the first (409). Pass a
    * transaction client as `db`
    * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-054),
-   * and a `note` to put on the first log row.
+   * and a `note` to put on the first log row. `screened` is for `createScreened` only: every other
+   * caller is refused (400) on a requirement with required pre-screening questions (D-161).
    */
   async create(
     caller: Caller,
     dto: CreateSubmissionDto,
     db: Prisma.TransactionClient = this.prisma,
     note: string | null = null,
+    screened = false,
   ): Promise<SubmissionResponse> {
     const candidate = await db.candidate.findFirst({
       where: {
@@ -184,6 +218,11 @@ export class SubmissionsService {
     }
     if (requirement.status !== 'OPEN') {
       throw new BadRequestException(NOT_OPEN);
+    }
+    // A path that did not ask the pre-screening questions cannot put a candidate on a job that requires them (D-161).
+    // After the scope checks, so a requirement outside the caller's reach is never locked or described.
+    if (!screened) {
+      await this.prescreening.assertNoRequiredQuestions(db, requirement.id);
     }
     const existing = await db.submission.findFirst({
       where: { candidateId: candidate.id, requirementId: requirement.id },

@@ -900,6 +900,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{requirementId}/prescreen-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PrescreeningController_list"];
+        put?: never;
+        post: operations["PrescreeningController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{requirementId}/prescreen-questions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PrescreeningController_update"];
+        trace?: never;
+    };
+    "/requirements/{requirementId}/prescreen-questions/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PrescreeningController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidates": {
         parameters: {
             query?: never;
@@ -1180,6 +1228,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["SubmissionsController_stageChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/prescreen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_prescreen"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4992,6 +5056,50 @@ export interface components {
             /** Format: uuid */
             userId: string;
         };
+        PrescreenQuestionResponse: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            /** @enum {string} */
+            type: "YES_NO" | "NUMBER" | "TEXT";
+            mandatory: boolean;
+            knockout?: boolean;
+            expectedYes?: boolean | null;
+            minNumber?: number | null;
+            score?: number;
+        };
+        PrescreenQuestionPage: {
+            items: components["schemas"]["PrescreenQuestionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreatePrescreenQuestionDto: {
+            /** @example Can you work night shifts? */
+            text: string;
+            /** @enum {string} */
+            type: "YES_NO" | "NUMBER" | "TEXT";
+            /** @default false */
+            mandatory: boolean;
+            /** @default false */
+            knockout: boolean;
+            expectedYes?: boolean | null;
+            minNumber?: number | null;
+            /** @default 0 */
+            score: number;
+        };
+        UpdatePrescreenQuestionDto: {
+            /** @example Can you work night shifts? */
+            text?: string;
+            /** @default false */
+            mandatory: boolean;
+            /** @default false */
+            knockout: boolean;
+            expectedYes?: boolean | null;
+            minNumber?: number | null;
+            /** @default 0 */
+            score: number;
+        };
         CandidateVendorSummary: {
             /** Format: uuid */
             id: string;
@@ -5337,11 +5445,32 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        PrescreenAnswerResponse: {
+            /** Format: uuid */
+            questionId: string;
+            question: string;
+            answer: string;
+            met?: boolean | null;
+            maxScore?: number;
+            scoreAwarded?: number;
+        };
+        SubmissionPrescreenResponse: {
+            answers: components["schemas"]["PrescreenAnswerResponse"][];
+            score?: number;
+            maxScore?: number;
+        };
+        PrescreenAnswerDto: {
+            /** Format: uuid */
+            questionId: string;
+            /** @example YES */
+            answer: string;
+        };
         CreateSubmissionDto: {
             /** Format: uuid */
             candidateId: string;
             /** Format: uuid */
             requirementId: string;
+            answers?: components["schemas"]["PrescreenAnswerDto"][];
         };
         MoveSubmissionDto: {
             /** @enum {string} */
@@ -10900,6 +11029,147 @@ export interface operations {
             };
         };
     };
+    PrescreeningController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                requirementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrescreenQuestionPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrescreeningController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requirementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePrescreenQuestionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrescreenQuestionResponse"];
+                };
+            };
+            /** @description Invalid input or too many questions. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrescreeningController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requirementId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePrescreenQuestionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrescreenQuestionResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrescreeningController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requirementId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrescreenQuestionResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CandidatesController_list: {
         parameters: {
             query?: {
@@ -11660,7 +11930,7 @@ export interface operations {
                     "application/json": components["schemas"]["SubmissionResponse"];
                 };
             };
-            /** @description Invalid input, or the candidate or requirement is not one of yours or not open. */
+            /** @description Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11726,6 +11996,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StageChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_prescreen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionPrescreenResponse"];
                 };
             };
             /** @description Not found or outside your scope. */
