@@ -29,9 +29,23 @@ import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
@@ -68,7 +82,13 @@ export function ReportsView() {
   const item = findNavItem("reports", me.role);
   if (!item) return null;
   if (!canAccess(me.role, item)) {
-    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+    return (
+      <EmptyState
+        icon={Lock}
+        title="No access"
+        hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`}
+      />
+    );
   }
   return <ReportsBody title={item.title} purpose={item.purpose} />;
 }
@@ -79,7 +99,8 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const { searchParams, page, setParams } = useListParams();
 
   const kinds = reportsForRole(me.role);
-  const kind = kinds.find((k) => k === searchParams.get("report")) ?? kinds[0] ?? null;
+  const kind =
+    kinds.find((k) => k === searchParams.get("report")) ?? kinds[0] ?? null;
   const mayCompare = canOpenReport(me.role, "RECRUITER");
   const comparing = mayCompare && searchParams.get("report") === COMPARE;
   const workloading = mayCompare && searchParams.get("report") === WORKLOAD;
@@ -92,16 +113,21 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
   const statusFilter = kind ? REPORT_STATUS_FILTER[kind] : null;
-  const status = statusFilter?.values.find((s) => s === searchParams.get("status"));
+  const status = statusFilter?.values.find(
+    (s) => s === searchParams.get("status"),
+  );
 
-  const { data, isPending, isPlaceholderData, error, isFetching } = useReport(notAReport ? null : kind, {
-    q: q || undefined,
-    from: from || undefined,
-    to: to || undefined,
-    status,
-    page,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
+  const { data, isPending, isPlaceholderData, error, isFetching } = useReport(
+    notAReport ? null : kind,
+    {
+      q: q || undefined,
+      from: from || undefined,
+      to: to || undefined,
+      status,
+      page,
+      pageSize: DEFAULT_PAGE_SIZE,
+    },
+  );
   const exportReport = useExportReport();
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
@@ -110,7 +136,10 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const onExport = () => {
     if (!kind || !data || isPlaceholderData || exportReport.isPending) return;
     exportReport.mutate(
-      { kind, params: { q: q || undefined, from: data.from, to: data.to, status } },
+      {
+        kind,
+        params: { q: q || undefined, from: data.from, to: data.to, status },
+      },
       {
         onSuccess: (blob) => {
           saveBlob(blob, exportFileName(data.title, data.from, data.to));
@@ -124,7 +153,11 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
     return (
       <>
         <PageHeader title={title} description={purpose} />
-        <EmptyState icon={BarChart3} title="No reports for your role yet" hint="Recruitment reports are for Owners, Managers and Team Leads. Finance reports are for Owners, Managers and Accounts." />
+        <EmptyState
+          icon={BarChart3}
+          title="No reports for your role yet"
+          hint="Recruitment reports are for Owners, Managers and Team Leads. Finance reports are for Owners, Managers and Accounts."
+        />
       </>
     );
   }
@@ -141,8 +174,19 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
           <>
             {scheduling ? null : <TeamReportButton />}
             {notAReport ? null : (
-              <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.total === 0 || tooMany || exportReport.isPending}>
-                <Download /> {exportReport.isPending ? "Exporting…" : "Export CSV"}
+              <Button
+                variant="outline"
+                onClick={onExport}
+                disabled={
+                  !data ||
+                  isPlaceholderData ||
+                  data.total === 0 ||
+                  tooMany ||
+                  exportReport.isPending
+                }
+              >
+                <Download />{" "}
+                {exportReport.isPending ? "Exporting…" : "Export CSV"}
               </Button>
             )}
           </>
@@ -150,17 +194,52 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Tabs value={scheduling ? SCHEDULES : building ? CUSTOM : comparing ? COMPARE : workloading ? WORKLOAD : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null, dataset: null, cols: null, filter: null })}>
+          <Tabs
+            value={
+              scheduling
+                ? SCHEDULES
+                : building
+                  ? CUSTOM
+                  : comparing
+                    ? COMPARE
+                    : workloading
+                      ? WORKLOAD
+                      : kind
+            }
+            onValueChange={(v) =>
+              setParams({
+                report: v,
+                q: null,
+                status: null,
+                page: null,
+                dataset: null,
+                cols: null,
+                filter: null,
+              })
+            }
+          >
             <TabsList>
               {kinds.map((k) => (
                 <TabsTrigger key={k} value={k}>
                   {REPORT_LABEL[k]}
                 </TabsTrigger>
               ))}
-              {mayCompare && <TabsTrigger value={COMPARE}>{RECRUITER_COMPARE_LABEL}</TabsTrigger>}
-              {mayCompare && <TabsTrigger value={WORKLOAD}>{WORKLOAD_TAB_LABEL}</TabsTrigger>}
-              {mayBuild && <TabsTrigger value={CUSTOM}>{BUILDER_TAB_LABEL}</TabsTrigger>}
-              {maySchedule && <TabsTrigger value={SCHEDULES}>{SCHEDULES_TAB_LABEL}</TabsTrigger>}
+              {mayCompare && (
+                <TabsTrigger value={COMPARE}>
+                  {RECRUITER_COMPARE_LABEL}
+                </TabsTrigger>
+              )}
+              {mayCompare && (
+                <TabsTrigger value={WORKLOAD}>{WORKLOAD_TAB_LABEL}</TabsTrigger>
+              )}
+              {mayBuild && (
+                <TabsTrigger value={CUSTOM}>{BUILDER_TAB_LABEL}</TabsTrigger>
+              )}
+              {maySchedule && (
+                <TabsTrigger value={SCHEDULES}>
+                  {SCHEDULES_TAB_LABEL}
+                </TabsTrigger>
+              )}
             </TabsList>
           </Tabs>
         </div>
@@ -170,27 +249,54 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
           <ReportBuilder />
         ) : workloading ? (
           <>
-            <p className="text-sm text-muted-foreground">See who has room for another job: each recruiter&rsquo;s open jobs against their capacity and the candidates they are working now.</p>
+            <p className="text-sm text-muted-foreground">
+              See who has room for another job: each recruiter&rsquo;s open jobs
+              against their capacity and the candidates they are working now.
+            </p>
             <RecruiterWorkloadTab />
           </>
         ) : comparing ? (
           <>
-            <p className="text-sm text-muted-foreground">Put two to five recruiters side by side for a month: submissions, interviews, selections, joinings and how far each is toward the targets set for that month.</p>
+            <p className="text-sm text-muted-foreground">
+              Put two to five recruiters side by side for a month: submissions,
+              interviews, selections, joinings and how far each is toward the
+              targets set for that month.
+            </p>
             <RecruiterComparisonTab />
           </>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground">{REPORT_PURPOSE[kind]}</p>
+            <p className="text-sm text-muted-foreground">
+              {REPORT_PURPOSE[kind]}
+            </p>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <SearchBox key={kind} value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder={REPORT_SEARCH_HINT[kind]} label="Search report" />
+              <SearchBox
+                key={kind}
+                value={q}
+                onSearch={(value) => setParams({ q: value, page: null })}
+                placeholder={REPORT_SEARCH_HINT[kind]}
+                label="Search report"
+              />
               {statusFilter && (
-                <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
-                  <SelectTrigger className="w-full sm:w-40" aria-label={`Filter by ${statusFilter.noun}`}>
+                <Select
+                  value={status ?? ALL}
+                  onValueChange={(v) =>
+                    setParams({ status: v === ALL ? null : v, page: null })
+                  }
+                >
+                  <SelectTrigger
+                    className="w-full sm:w-40"
+                    aria-label={`Filter by ${statusFilter.noun}`}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={ALL}>{statusFilter.noun === "category" ? "All categories" : "All statuses"}</SelectItem>
+                    <SelectItem value={ALL}>
+                      {statusFilter.noun === "category"
+                        ? "All categories"
+                        : "All statuses"}
+                    </SelectItem>
                     {statusFilter.values.map((s) => (
                       <SelectItem key={s} value={s}>
                         {statusFilter.label[s]}
@@ -221,7 +327,11 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
             ) : data.items.length === 0 ? (
               <EmptyState
                 icon={BarChart3}
-                title={filtered ? "Nothing matches these filters" : "Nothing to report yet"}
+                title={
+                  filtered
+                    ? "Nothing matches these filters"
+                    : "Nothing to report yet"
+                }
                 hint={
                   filtered
                     ? `Try another search${statusFilter ? ` or ${statusFilter.noun}` : ""}.`
@@ -234,7 +344,13 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
                   <TableHeader>
                     <TableRow>
                       {data.columns.map((column) => (
-                        <TableHead key={column.key} className={cn("text-overline uppercase", isNumeric(column.format) && "text-right")}>
+                        <TableHead
+                          key={column.key}
+                          className={cn(
+                            "text-overline uppercase",
+                            isNumeric(column.format) && "text-right",
+                          )}
+                        >
                           {column.label}
                         </TableHead>
                       ))}
@@ -247,7 +363,9 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
                           <TableCell
                             key={column.key}
                             className={cn(
-                              i === 0 ? "min-w-40 font-medium whitespace-normal" : "whitespace-nowrap",
+                              i === 0
+                                ? "min-w-40 font-medium whitespace-normal"
+                                : "whitespace-nowrap",
                               column.format === "CODE" && "font-mono text-xs",
                               isNumeric(column.format) && "text-right tabular",
                             )}
@@ -261,15 +379,32 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
                   <TableFooter>
                     <TableRow>
                       {data.columns.map((column, i) => (
-                        <TableCell key={column.key} className={cn("font-semibold whitespace-nowrap", isNumeric(column.format) && "text-right tabular")}>
-                          {i === 0 ? String(data.totals[0]) : data.totals[i] === null ? "" : formatCell(column.format, data.totals[i])}
+                        <TableCell
+                          key={column.key}
+                          className={cn(
+                            "font-semibold whitespace-nowrap",
+                            isNumeric(column.format) && "text-right tabular",
+                          )}
+                        >
+                          {i === 0
+                            ? String(data.totals[0])
+                            : data.totals[i] === null
+                              ? ""
+                              : formatCell(column.format, data.totals[i])}
                         </TableCell>
                       ))}
                     </TableRow>
                   </TableFooter>
                 </Table>
                 <div className="border-t px-4 py-3">
-                  <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+                  <Pager
+                    page={data.page}
+                    pageSize={data.pageSize}
+                    total={data.total}
+                    onPage={(p) =>
+                      setParams({ page: p > 1 ? String(p) : null })
+                    }
+                  />
                 </div>
               </div>
             )}

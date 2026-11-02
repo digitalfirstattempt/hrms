@@ -7866,7 +7866,7 @@ export interface components {
             overCapacity: number;
             openJobs: number;
             activeCandidates: number;
-            unassignedJobs: number;
+            unassignedJobs: number | null;
         };
         RecruiterComparisonRow: {
             /** Format: uuid */

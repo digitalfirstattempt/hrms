@@ -1,4 +1,4 @@
-import { RECRUITER_JOB_CAPACITY, workloadLevel } from '@fa/shared';
+import { RECRUITER_JOB_CAPACITY, isTeamLead, workloadLevel } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { requirementScope, submissionScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
@@ -20,11 +20,12 @@ const OPEN_JOB: Prisma.RequirementWhereInput = {
   archivedAt: null,
 };
 
-/** A candidate still moving: live, and not yet Joined or Dropped. */
+/** A candidate still moving: live, on an open job, and not yet Joined or Dropped. */
 function activeSubmissions(user: Caller): Prisma.SubmissionWhereInput {
   return {
     AND: [
       LIVE_SUBMISSION,
+      { requirement: { status: 'OPEN' } },
       submissionScope(user),
       { stage: { notIn: ['JOINED', 'DROPPED'] } },
     ],
@@ -85,9 +86,12 @@ export async function recruiterWorkload(
     ]);
   const jobsOf = new Map(jobs.map((r) => [r.userId, r._count._all]));
   const activeOf = new Map(candidates.map((r) => [r.ownerId, r._count._all]));
-  const unassignedJobs = await db.requirement.count({
-    where: { AND: [openJobsOf(user), { assignments: { none: {} } }] },
-  });
+  // A Team Lead's `requirementScope` is the jobs their team is on, so none of them can be unassigned.
+  const unassignedJobs = isTeamLead(user.role)
+    ? null
+    : await db.requirement.count({
+        where: { AND: [openJobsOf(user), { assignments: { none: {} } }] },
+      });
   const items = people.map((person): RecruiterWorkloadRow => {
     const open = jobsOf.get(person.id) ?? 0;
     return {

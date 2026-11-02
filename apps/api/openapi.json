@@ -28861,7 +28861,8 @@
             "type": "number"
           },
           "unassignedJobs": {
-            "type": "number"
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [

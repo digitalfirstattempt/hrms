@@ -76,7 +76,7 @@ describe('Recruiter workload (e2e, T-844)', () => {
     clientId: string,
     label: string,
     managerId: string,
-    extra: { status?: 'OPEN' | 'CLOSED'; archived?: boolean } = {},
+    extra: { status?: 'OPEN' | 'ON_HOLD' | 'CLOSED'; archived?: boolean } = {},
   ) {
     const created = await prisma.requirement.create({
       data: {
@@ -105,6 +105,7 @@ describe('Recruiter workload (e2e, T-844)', () => {
     owner: TestUser,
     requirementId: string,
     stage: 'INTERESTED' | 'SCREENING' | 'JOINED' | 'DROPPED' = 'INTERESTED',
+    archivedCandidate = false,
   ) {
     const candidate = await prisma.candidate.create({
       data: {
@@ -113,6 +114,7 @@ describe('Recruiter workload (e2e, T-844)', () => {
           .toString()
           .padStart(9, '0')}`,
         ownerId: owner.id,
+        archivedAt: archivedCandidate ? new Date() : null,
       },
       select: { id: true },
     });
@@ -141,19 +143,31 @@ describe('Recruiter workload (e2e, T-844)', () => {
       jobsA.push(id);
       await assign(id, fx.busy);
     }
-    await assign(
-      await job(clientA, 'closed', fx.manager.id, { status: 'CLOSED' }),
-      fx.busy,
-    );
-    await assign(
-      await job(clientA, 'archived', fx.manager.id, { archived: true }),
-      fx.busy,
-    );
+    const closed = await job(clientA, 'closed', fx.manager.id, {
+      status: 'CLOSED',
+    });
+    const archived = await job(clientA, 'archived', fx.manager.id, {
+      archived: true,
+    });
+    const onHold = await job(clientA, 'on hold', fx.manager.id, {
+      status: 'ON_HOLD',
+    });
+    await assign(closed, fx.busy);
+    await assign(archived, fx.busy);
     await job(clientA, 'nobody', fx.manager.id);
     const jobB = await job(clientB, 'mills', fx.otherManager.id);
     await assign(jobB, fx.busy);
     await assign(jobB, fx.outsider);
     await assign(jobsA[0]!, fx.light);
+    // "recruiter" has one open job of Manager A's and five of Manager B's: over capacity for the
+    // Owner, within it for Manager A, who sees one.
+    await assign(jobsA[0]!, fx.recruiter);
+    for (let i = 0; i < RECRUITER_JOB_CAPACITY; i += 1) {
+      await assign(
+        await job(clientB, `mills ${i}`, fx.otherManager.id),
+        fx.recruiter,
+      );
+    }
 
     await submit(fx.busy, jobsA[0]!);
     await submit(fx.busy, jobsA[0]!, 'SCREENING');
@@ -162,6 +176,11 @@ describe('Recruiter workload (e2e, T-844)', () => {
     await submit(fx.busy, jobB);
     await submit(fx.light, jobsA[0]!);
     await submit(fx.outsider, jobB);
+    // None of these is active: closed, on-hold and archived job, archived candidate.
+    await submit(fx.recruiter, closed);
+    await submit(fx.recruiter, onHold);
+    await submit(fx.recruiter, archived);
+    await submit(fx.recruiter, jobsA[2]!, 'INTERESTED', true);
   }
 
   beforeAll(async () => {
@@ -235,12 +254,14 @@ describe('Recruiter workload (e2e, T-844)', () => {
       level: 'AVAILABLE',
     });
     expect(rowOf(body, fx.recruiter)).toMatchObject({
-      openJobs: 0,
+      openJobs: RECRUITER_JOB_CAPACITY + 1,
       activeCandidates: 0,
-      level: 'AVAILABLE',
+      level: 'OVER',
     });
-    expect(body.overCapacity).toBe(1);
-    expect(body.openJobs).toBe(RECRUITER_JOB_CAPACITY + 2 + 1 + 1);
+    expect(body.overCapacity).toBe(2);
+    expect(body.openJobs).toBe(
+      RECRUITER_JOB_CAPACITY + 2 + 1 + 1 + RECRUITER_JOB_CAPACITY + 1,
+    );
     expect(body.activeCandidates).toBe(5);
     expect(body.unassignedJobs).toBeGreaterThanOrEqual(1);
   });
@@ -254,7 +275,14 @@ describe('Recruiter workload (e2e, T-844)', () => {
       activeCandidates: 2,
       level: 'OVER',
     });
-    expect(body.openJobs).toBe(RECRUITER_JOB_CAPACITY + 1 + 1);
+    // Manager B's five jobs are hidden, so "recruiter" is within capacity here.
+    expect(rowOf(body, fx.recruiter)).toMatchObject({
+      openJobs: 1,
+      level: 'AVAILABLE',
+    });
+    expect(body.overCapacity).toBe(1);
+    expect(body.openJobs).toBe(RECRUITER_JOB_CAPACITY + 1 + 1 + 1);
+    // The on-hold job counts as nobody's open job but it is not open, so only "nobody" is left.
     expect(body.unassignedJobs).toBe(1);
   });
 
@@ -263,6 +291,7 @@ describe('Recruiter workload (e2e, T-844)', () => {
     expect(body.total).toBe(3);
     expect(rowOf(body, fx.outsider)).toBeUndefined();
     expect(rowOf(body, fx.busy)?.level).toBe('OVER');
+    expect(body.unassignedJobs).toBeNull();
     const other = await workload(fx.otherTl);
     expect(other.items.map((r) => r.id)).toEqual([fx.outsider.id]);
     expect(other.items[0]).toMatchObject({ openJobs: 1, activeCandidates: 1 });
@@ -272,7 +301,12 @@ describe('Recruiter workload (e2e, T-844)', () => {
     const body = await workload(fx.boss, { page: '2', pageSize: '2' });
     expect(body.items).toHaveLength(2);
     expect([body.page, body.pageSize, body.total]).toEqual([2, 2, 4]);
-    expect(body.overCapacity).toBe(1);
+    expect(body.overCapacity).toBe(2);
+    const found = await workload(fx.boss, { q: `${run} light` });
+    expect(found.items.map((r) => r.id)).toEqual([fx.light.id]);
+    expect([found.total, found.openJobs, found.overCapacity]).toEqual([
+      1, 1, 0,
+    ]);
     const none = await workload(fx.boss, { q: `${run} nobody` });
     expect(none.items).toEqual([]);
     expect(none.total).toBe(0);

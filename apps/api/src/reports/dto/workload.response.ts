@@ -62,7 +62,7 @@ export class RecruiterWorkloadResponse {
   @ApiProperty()
   activeCandidates: number;
 
-  /** Open jobs in the caller's scope that nobody is assigned to. */
-  @ApiProperty()
-  unassignedJobs: number;
+  /** Open jobs in the caller's scope that nobody is assigned to; null for a Team Lead, whose scope is only jobs their team is on. */
+  @ApiProperty({ type: Number, nullable: true })
+  unassignedJobs: number | null;
 }
