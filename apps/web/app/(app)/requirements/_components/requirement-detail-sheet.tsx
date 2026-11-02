@@ -20,6 +20,7 @@ import { useArchiveRequirement, useRequirement, type Requirement } from "./queri
 import { RequirementAssignments } from "./requirement-assignments";
 import { RequirementChanges } from "./requirement-changes";
 import { RequirementHistory } from "./requirement-history";
+import { PrescreenQuestions } from "./prescreen-questions";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 
@@ -170,6 +171,7 @@ function RequirementDetail({
         </section>
         {/* The edit log carries the fee, so only the roles that see the fee get it (D-067, D-022). */}
         {canSeeRequirementFee(me.role) && <RequirementChanges requirementId={req.id} />}
+        <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         <RequirementAssignments requirement={req} canAssign={canAssign} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
         {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}

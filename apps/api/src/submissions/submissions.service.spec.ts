@@ -8,6 +8,7 @@ import type { Role, Stage } from '@fa/shared';
 import { submissionSearch } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import {
   ALREADY_SUBMITTED,
   CLIENT_ARCHIVED,
@@ -115,7 +116,10 @@ describe('SubmissionsService', () => {
           : (arg as (client: typeof tx) => Promise<unknown>)(tx),
       ),
     };
-    service = new SubmissionsService(prisma as unknown as PrismaService);
+    service = new SubmissionsService(
+      prisma as unknown as PrismaService,
+      {} as PrescreeningService,
+    );
   });
 
   describe('list', () => {

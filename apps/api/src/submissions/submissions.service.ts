@@ -24,6 +24,8 @@ import {
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { PrescreeningService } from '../prescreening/prescreening.service.js';
+import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertJoiningSet, changeStage } from './change-stage.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
@@ -98,7 +100,10 @@ function toResponse(row: SubmissionRow): SubmissionResponse {
  */
 @Injectable()
 export class SubmissionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly prescreening: PrescreeningService,
+  ) {}
 
   async list(
     caller: Caller,
@@ -131,6 +136,33 @@ export class SubmissionsService {
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
     return toResponse(await this.visible(caller, id));
+  }
+
+  /**
+   * `POST /submissions` (T-888, D-157): `create`, then the requirement's pre-screening answers,
+   * in one transaction. A missing mandatory answer or an unmet knockout is a 400 and no
+   * submission is left behind. Assigning a lead and the vendor portal call `create` directly
+   * and are not screened.
+   */
+  createScreened(
+    caller: Caller,
+    dto: CreateSubmissionDto,
+  ): Promise<SubmissionResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const submission = await this.create(caller, dto, tx);
+      await this.prescreening.recordAnswers(
+        tx,
+        dto.requirementId,
+        submission.id,
+        dto.answers ?? [],
+      );
+      return submission;
+    });
+  }
+
+  /** The pre-screening answers and score of one submission. */
+  prescreen(caller: Caller, id: string): Promise<SubmissionPrescreenResponse> {
+    return this.prescreening.ofSubmission(caller, id);
   }
 
   /**

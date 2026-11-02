@@ -19,6 +19,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
+import { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
 import { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import { ListSubmissionsQuery } from './dto/list-submissions.query.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
@@ -69,11 +70,22 @@ export class SubmissionsController {
     return this.submissions.stageChanges(user, id, query);
   }
 
+  /** The pre-screening answers and score (T-888, D-157). */
+  @Get(':id/prescreen')
+  @ApiOkResponse({ type: SubmissionPrescreenResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  prescreen(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<SubmissionPrescreenResponse> {
+    return this.submissions.prescreen(user, id);
+  }
+
   @Post()
   @ApiCreatedResponse({ type: SubmissionResponse })
   @ApiBadRequestResponse({
     description:
-      'Invalid input, or the candidate or requirement is not one of yours or not open.',
+      'Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met.',
   })
   @ApiConflictResponse({
     description:
@@ -83,7 +95,7 @@ export class SubmissionsController {
     @CurrentUser() user: SessionUser,
     @Body() body: CreateSubmissionDto,
   ): Promise<SubmissionResponse> {
-    return this.submissions.create(user, body);
+    return this.submissions.createScreened(user, body);
   }
 
   @Post(':id/move')

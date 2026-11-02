@@ -200,3 +200,34 @@ export function useDraftJobDescription() {
     mutationFn: (body: JobDescriptionBody) => unwrap(api.POST("/assistant/job-description", { body })),
   });
 }
+
+export type CreatePrescreenQuestionBody = components["schemas"]["CreatePrescreenQuestionDto"];
+export type UpdatePrescreenQuestionBody = components["schemas"]["UpdatePrescreenQuestionDto"];
+
+/** Adds a pre-screening question (`POST /requirements/:id/prescreen-questions`, T-888). Under the requirements slug, so the list refreshes. */
+export function useCreatePrescreenQuestion(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreatePrescreenQuestionBody) =>
+      unwrap(api.POST("/requirements/{requirementId}/prescreen-questions", { params: { path: { requirementId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+export function useUpdatePrescreenQuestion(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdatePrescreenQuestionBody }) =>
+      unwrap(api.PATCH("/requirements/{requirementId}/prescreen-questions/{id}", { params: { path: { requirementId, id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+export function useArchivePrescreenQuestion(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.POST("/requirements/{requirementId}/prescreen-questions/{id}/archive", { params: { path: { requirementId, id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}

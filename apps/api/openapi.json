@@ -3092,6 +3092,209 @@
         ]
       }
     },
+    "/requirements/{requirementId}/prescreen-questions": {
+      "get": {
+        "operationId": "PrescreeningController_list",
+        "parameters": [
+          {
+            "name": "requirementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescreenQuestionPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Prescreening"
+        ]
+      },
+      "post": {
+        "operationId": "PrescreeningController_create",
+        "parameters": [
+          {
+            "name": "requirementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePrescreenQuestionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescreenQuestionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or too many questions."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Prescreening"
+        ]
+      }
+    },
+    "/requirements/{requirementId}/prescreen-questions/{id}": {
+      "patch": {
+        "operationId": "PrescreeningController_update",
+        "parameters": [
+          {
+            "name": "requirementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePrescreenQuestionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescreenQuestionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Prescreening"
+        ]
+      }
+    },
+    "/requirements/{requirementId}/prescreen-questions/{id}/archive": {
+      "post": {
+        "operationId": "PrescreeningController_archive",
+        "parameters": [
+          {
+            "name": "requirementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrescreenQuestionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Prescreening"
+        ]
+      }
+    },
     "/candidates": {
       "get": {
         "operationId": "CandidatesController_list",
@@ -4189,7 +4392,7 @@
             }
           },
           "400": {
-            "description": "Invalid input, or the candidate or requirement is not one of yours or not open."
+            "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met."
           },
           "409": {
             "description": "The candidate is already in the pipeline for this requirement."
@@ -4284,6 +4487,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StageChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/prescreen": {
+      "get": {
+        "operationId": "SubmissionsController_prescreen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionPrescreenResponse"
                 }
               }
             }
@@ -17829,6 +18065,153 @@
           "userId"
         ]
       },
+      "PrescreenQuestionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "YES_NO",
+              "NUMBER",
+              "TEXT"
+            ]
+          },
+          "mandatory": {
+            "type": "boolean"
+          },
+          "knockout": {
+            "type": "boolean"
+          },
+          "expectedYes": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "minNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "score": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "type",
+          "mandatory"
+        ]
+      },
+      "PrescreenQuestionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescreenQuestionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreatePrescreenQuestionDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "example": "Can you work night shifts?"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "YES_NO",
+              "NUMBER",
+              "TEXT"
+            ]
+          },
+          "mandatory": {
+            "type": "boolean",
+            "default": false
+          },
+          "knockout": {
+            "type": "boolean",
+            "default": false
+          },
+          "expectedYes": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "minNumber": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+          }
+        },
+        "required": [
+          "text",
+          "type"
+        ]
+      },
+      "UpdatePrescreenQuestionDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "example": "Can you work night shifts?"
+          },
+          "mandatory": {
+            "type": "boolean",
+            "default": false
+          },
+          "knockout": {
+            "type": "boolean",
+            "default": false
+          },
+          "expectedYes": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "minNumber": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+          }
+        }
+      },
       "CandidateVendorSummary": {
         "type": "object",
         "properties": {
@@ -19151,6 +19534,79 @@
           "pageSize"
         ]
       },
+      "PrescreenAnswerResponse": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "met": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "maxScore": {
+            "type": "number"
+          },
+          "scoreAwarded": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "questionId",
+          "question",
+          "answer",
+          "met",
+          "maxScore",
+          "scoreAwarded"
+        ]
+      },
+      "SubmissionPrescreenResponse": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescreenAnswerResponse"
+            }
+          },
+          "score": {
+            "type": "number"
+          },
+          "maxScore": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "answers",
+          "score",
+          "maxScore"
+        ]
+      },
+      "PrescreenAnswerDto": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answer": {
+            "type": "string",
+            "example": "YES",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "questionId",
+          "answer"
+        ]
+      },
       "CreateSubmissionDto": {
         "type": "object",
         "properties": {
@@ -19161,6 +19617,12 @@
           "requirementId": {
             "type": "string",
             "format": "uuid"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescreenAnswerDto"
+            }
           }
         },
         "required": [

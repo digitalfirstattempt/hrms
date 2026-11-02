@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { PrescreenAnswers, firstUnanswered, usePrescreenQuestions } from "@/components/patterns/prescreen-answers";
 import { OptionPicker, useSettledSearch, type PickerOption, type PickerProps } from "@/components/patterns/option-picker";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,10 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
   const [candidate, setCandidate] = useState<PickerOption | null>(null);
   const [requirement, setRequirement] = useState<PickerOption | null>(null);
   const [errors, setErrors] = useState<{ candidate?: string; requirement?: string }>({});
+  // Answers to the chosen requirement's pre-screening questions (T-888), by question id.
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [tried, setTried] = useState(false);
+  const questions = usePrescreenQuestions(requirement?.id ?? null);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -45,9 +50,19 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
       candidate: candidate ? undefined : "Choose a candidate.",
       requirement: requirement ? undefined : "Choose a requirement.",
     });
+    setTried(true);
     if (!candidate || !requirement) return;
+    // The API enforces the same rules; this only saves a round trip. Wait for the questions before sending.
+    if (!questions.data || firstUnanswered(questions.data.items, answers)) return;
+    const ids = new Set(questions.data.items.map((q) => q.id));
     create.mutate(
-      { candidateId: candidate.id, requirementId: requirement.id },
+      {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+        answers: Object.entries(answers)
+          .filter(([questionId, answer]) => ids.has(questionId) && answer.trim())
+          .map(([questionId, answer]) => ({ questionId, answer })),
+      },
       {
         onSuccess: (saved) => {
           toast.success(`${saved.candidate.name} added to the pipeline for ${saved.requirement.title}.`);
@@ -61,12 +76,21 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
   return (
     <form onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
       <CandidatePicker selected={candidate} onSelect={setCandidate} error={errors.candidate} />
-      <RequirementPicker selected={requirement} onSelect={setRequirement} error={errors.requirement} />
+      <RequirementPicker
+        selected={requirement}
+        onSelect={(chosen) => {
+          setRequirement(chosen);
+          setAnswers({});
+          setTried(false);
+        }}
+        error={errors.requirement}
+      />
+      <PrescreenAnswers requirementId={requirement?.id ?? null} answers={answers} onChange={setAnswers} showErrors={tried} />
       <SheetFooter className="flex-row justify-end p-0">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={create.isPending}>
+        <Button type="submit" disabled={create.isPending || (requirement !== null && !questions.data)}>
           {create.isPending ? "Adding…" : "Add to pipeline"}
         </Button>
       </SheetFooter>
