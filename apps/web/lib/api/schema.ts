@@ -2900,6 +2900,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/receivables-aging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoicesController_receivablesAging"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoices/{id}": {
         parameters: {
             query?: never;
@@ -7130,6 +7146,31 @@ export interface components {
             pageSize: number;
             dueCount: number;
             upcomingCount: number;
+        };
+        AgingClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ReceivablesAgingRow: {
+            client: components["schemas"]["AgingClient"];
+            invoiceCount: number;
+            bucketPaise: number[];
+            outstandingPaise: number;
+        };
+        AgingBucketTotal: {
+            /** @enum {string} */
+            key: "D0_30" | "D31_60" | "D61_90" | "D90_PLUS";
+            invoiceCount: number;
+            outstandingPaise: number;
+        };
+        ReceivablesAgingPage: {
+            items: components["schemas"]["ReceivablesAgingRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            buckets: components["schemas"]["AgingBucketTotal"][];
+            outstandingPaise: number;
         };
         InvoiceStatutoryResponse: {
             companyName: string | null;
@@ -16121,6 +16162,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingDuePage"];
+                };
+            };
+        };
+    };
+    InvoicesController_receivablesAging: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivablesAgingPage"];
                 };
             };
         };

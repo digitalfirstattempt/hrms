@@ -43,9 +43,12 @@ import type {
 import type { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
 import type { ListBillingDueQuery } from './dto/list-billing-due.query.js';
 import type { ListInvoicesQuery } from './dto/list-invoices.query.js';
+import type { ListReceivablesAgingQuery } from './dto/list-receivables-aging.query.js';
+import type { ReceivablesAgingPage } from './dto/receivables-aging.response.js';
 import { financialYearOf, invoiceNumber } from './invoice-number.js';
 import { type BillableRef, billablePage } from './billable-page.js';
 import { billingDuePage } from './billing-due-page.js';
+import { receivablesAgingPage } from './receivables-aging.js';
 import { daysToMaturity, maturesOn, maturityStatus } from './maturity.js';
 import {
   owingWhere,
@@ -598,6 +601,38 @@ export class InvoicesService {
       pageSize: query.pageSize,
       dueCount: found.counts.DUE,
       upcomingCount: found.counts.UPCOMING,
+    };
+  }
+
+  /**
+   * Receivables aging (T-860, D-158): clients' unpaid issued invoices in 0-30, 31-60, 61-90 and 90+
+   * day buckets by invoice age, one page of clients plus the bucket totals. `receivablesAgingPage`
+   * is SQL under `invoiceClientSql`, the twin of the `invoiceScope` the list uses.
+   */
+  async receivablesAging(
+    caller: Caller,
+    query: ListReceivablesAgingQuery,
+    now: Date = new Date(),
+  ): Promise<ReceivablesAgingPage> {
+    const { skip, take } = pageArgs(query);
+    const found = await this.prisma.$transaction(
+      (tx) =>
+        receivablesAgingPage(tx, caller, {
+          clientId: query.clientId,
+          q: query.q,
+          skip,
+          take,
+          today: indiaDay(now),
+        }),
+      READ_TRANSACTION,
+    );
+    return {
+      items: found.rows,
+      total: found.total,
+      page: query.page,
+      pageSize: query.pageSize,
+      buckets: found.buckets,
+      outstandingPaise: found.outstandingPaise,
     };
   }
 
