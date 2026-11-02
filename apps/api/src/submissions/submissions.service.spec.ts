@@ -118,7 +118,7 @@ describe('SubmissionsService', () => {
     };
     service = new SubmissionsService(
       prisma as unknown as PrismaService,
-      {} as PrescreeningService,
+      { assertNoRequiredQuestions: vi.fn() } as unknown as PrescreeningService,
     );
   });
 

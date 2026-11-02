@@ -211,6 +211,9 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
     await prisma.vendorRequirement.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
+    await prisma.prescreenQuestion.deleteMany({
+      where: { requirement: { clientId: { in: clientIds } } },
+    });
     await prisma.requirement.deleteMany({
       where: { clientId: { in: clientIds } },
     });
@@ -229,6 +232,26 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
   });
 
   describe('submit against a requirement', () => {
+    it('is refused (400) on a requirement with required pre-screening questions, leaving no candidate (T-888, D-157)', async () => {
+      const v = await vendor('Screened');
+      const r = await job(clientMine, 'Screened job');
+      await share(v, r);
+      await prisma.prescreenQuestion.create({
+        data: {
+          requirementId: r,
+          text: 'Own laptop?',
+          type: 'YES_NO',
+          mandatory: true,
+        },
+      });
+      const cookie = await vendorCookie(v);
+      const input = body({ requirementId: r });
+      await submit(cookie, input).expect(400);
+      expect(
+        await prisma.candidate.count({ where: { phone: input.phone } }),
+      ).toBe(0);
+    });
+
     it('links the candidate to the chosen requirement for staff and tells the vendor nothing about the job', async () => {
       const v = await vendor('Link');
       const r = await job(clientMine, 'Sales executive');

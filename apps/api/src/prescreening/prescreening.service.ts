@@ -31,6 +31,8 @@ import {
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 export const NO_REQUIREMENT = 'This requirement was not found.';
+export const REQUIRES_SCREENING =
+  'This requirement has required pre-screening questions. Put the candidate forward from Add to pipeline.';
 export const NO_QUESTION = 'This question was not found.';
 
 /** Columns every role reads; the answer key is added per caller by `questionSelect`. */
@@ -99,7 +101,7 @@ export class PrescreeningService {
     if (problem) throw new BadRequestException(problem);
     return this.prisma.$transaction(async (tx) => {
       // Row lock: two adds at once would both pass the count below (the pattern of `RequirementsService.update`).
-      await tx.$queryRaw`SELECT "id" FROM "requirements" WHERE "id" = ${requirementId} FOR UPDATE`;
+      await this.lockRequirement(tx, requirementId);
       const live = await tx.prescreenQuestion.count({
         where: { requirementId, archivedAt: null },
       });
@@ -160,6 +162,22 @@ export class PrescreeningService {
   }
 
   /**
+   * For a submit path that cannot ask the questions (lead assignment, vendor portal): 400 when the
+   * requirement has live mandatory questions (a knockout is always mandatory), so the checks are
+   * never skipped. A requirement with only optional questions passes, and its answers stay blank.
+   */
+  async assertNoRequiredQuestions(
+    db: Prisma.TransactionClient,
+    requirementId: string,
+  ): Promise<void> {
+    await this.lockRequirement(db, requirementId);
+    const required = await db.prescreenQuestion.count({
+      where: { requirementId, archivedAt: null, mandatory: true },
+    });
+    if (required > 0) throw new BadRequestException(REQUIRES_SCREENING);
+  }
+
+  /**
    * Checks and saves the answers for a submission just created in `db`: one row per live
    * question, blank when a non-mandatory question was skipped. Throws a 400 (the caller's
    * transaction then rolls the submission back) for an answer to an unknown or repeated
@@ -172,6 +190,8 @@ export class PrescreeningService {
     submissionId: string,
     answers: PrescreenAnswerDto[],
   ): Promise<void> {
+    // The same lock as adding a question, so the questions read here are the ones in force.
+    await this.lockRequirement(db, requirementId);
     const questions = await db.prescreenQuestion.findMany({
       where: { requirementId, archivedAt: null },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -254,6 +274,16 @@ export class PrescreeningService {
       orderBy: [{ question: { createdAt: 'asc' } }, { questionId: 'asc' }],
       take: MAX_PRESCREEN_QUESTIONS,
     });
+    // The scoring shows the answer key, so it is for the roles that see the key (D-157).
+    if (!canSeePrescreenCriteria(caller.role)) {
+      return {
+        answers: rows.map((r) => ({
+          questionId: r.questionId,
+          question: r.questionText,
+          answer: r.answer,
+        })),
+      };
+    }
     return {
       answers: rows.map(({ questionText, ...r }) => ({
         ...r,
@@ -281,6 +311,13 @@ export class PrescreeningService {
       select: { id: true },
     });
     if (!row) throw new NotFoundException(NO_REQUIREMENT);
+  }
+
+  private async lockRequirement(
+    db: Prisma.TransactionClient,
+    id: string,
+  ): Promise<void> {
+    await db.$queryRaw`SELECT "id" FROM "requirements" WHERE "id" = ${id} FOR UPDATE`;
   }
 
   private async liveQuestion(requirementId: string, id: string) {

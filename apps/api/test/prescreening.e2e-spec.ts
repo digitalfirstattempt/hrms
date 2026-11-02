@@ -285,11 +285,27 @@ describe('Pre-screening questions (e2e)', () => {
       expect(res.status, JSON.stringify(res.body)).toBe(201);
 
       const sheet = await get(
-        recCookie,
+        tlCookie,
         `/submissions/${res.body.id}/prescreen`,
       ).expect(200);
       expect(sheet.body.score).toBe(40);
       expect(sheet.body.maxScore).toBe(50);
+      // A Recruiter sees what they answered, never how it was scored.
+      const asRec = await get(
+        recCookie,
+        `/submissions/${res.body.id}/prescreen`,
+      ).expect(200);
+      expect(asRec.body).toEqual({
+        answers: [
+          { questionId: shifts.id, question: 'Night shifts?', answer: 'NO' },
+          {
+            questionId: years.id,
+            question: 'Years of experience?',
+            answer: '3',
+          },
+          { questionId: note.id, question: 'Anything else?', answer: '' },
+        ],
+      });
       expect(sheet.body.answers).toEqual([
         expect.objectContaining({
           questionId: shifts.id,

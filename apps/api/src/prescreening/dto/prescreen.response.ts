@@ -46,7 +46,10 @@ export class PrescreenQuestionPage implements Page<PrescreenQuestionResponse> {
   pageSize: number;
 }
 
-/** One answer on a submission, with the question as it was asked. */
+/**
+ * One answer on a submission, with the question as it was asked. `met`, `maxScore` and
+ * `scoreAwarded` show the answer key, so they are absent for a Recruiter (`canSeePrescreenCriteria`).
+ */
 export class PrescreenAnswerResponse {
   @ApiProperty({ format: 'uuid' })
   questionId: string;
@@ -59,24 +62,24 @@ export class PrescreenAnswerResponse {
   answer: string;
 
   /** Null when the question had no criterion. */
-  @ApiProperty({ nullable: true, type: Boolean })
-  met: boolean | null;
+  @ApiPropertyOptional({ nullable: true, type: Boolean })
+  met?: boolean | null;
 
-  @ApiProperty()
-  maxScore: number;
+  @ApiPropertyOptional()
+  maxScore?: number;
 
-  @ApiProperty()
-  scoreAwarded: number;
+  @ApiPropertyOptional()
+  scoreAwarded?: number;
 }
 
-/** A submission's pre-screening: every answer, and the points earned of the points on offer. */
+/** A submission's pre-screening: every answer, and (not for a Recruiter) the points earned of the points on offer. */
 export class SubmissionPrescreenResponse {
   @ApiProperty({ type: [PrescreenAnswerResponse] })
   answers: PrescreenAnswerResponse[];
 
-  @ApiProperty()
-  score: number;
+  @ApiPropertyOptional()
+  score?: number;
 
-  @ApiProperty()
-  maxScore: number;
+  @ApiPropertyOptional()
+  maxScore?: number;
 }

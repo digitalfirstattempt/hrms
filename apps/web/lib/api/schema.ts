@@ -5348,14 +5348,14 @@ export interface components {
             questionId: string;
             question: string;
             answer: string;
-            met: boolean | null;
-            maxScore: number;
-            scoreAwarded: number;
+            met?: boolean | null;
+            maxScore?: number;
+            scoreAwarded?: number;
         };
         SubmissionPrescreenResponse: {
             answers: components["schemas"]["PrescreenAnswerResponse"][];
-            score: number;
-            maxScore: number;
+            score?: number;
+            maxScore?: number;
         };
         PrescreenAnswerDto: {
             /** Format: uuid */

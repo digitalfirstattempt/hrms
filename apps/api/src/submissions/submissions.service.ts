@@ -149,7 +149,7 @@ export class SubmissionsService {
     dto: CreateSubmissionDto,
   ): Promise<SubmissionResponse> {
     return this.prisma.$transaction(async (tx) => {
-      const submission = await this.create(caller, dto, tx);
+      const submission = await this.create(caller, dto, tx, null, true);
       await this.prescreening.recordAnswers(
         tx,
         dto.requirementId,
@@ -172,14 +172,20 @@ export class SubmissionsService {
    * 400). One submission per candidate per requirement, whoever owns the first (409). Pass a
    * transaction client as `db`
    * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-054),
-   * and a `note` to put on the first log row.
+   * and a `note` to put on the first log row. `screened` is for `createScreened` only: every other
+   * caller is refused (400) on a requirement with required pre-screening questions (D-157).
    */
   async create(
     caller: Caller,
     dto: CreateSubmissionDto,
     db: Prisma.TransactionClient = this.prisma,
     note: string | null = null,
+    screened = false,
   ): Promise<SubmissionResponse> {
+    // A path that did not ask the pre-screening questions cannot put a candidate on a job that requires them (D-157).
+    if (!screened) {
+      await this.prescreening.assertNoRequiredQuestions(db, dto.requirementId);
+    }
     const candidate = await db.candidate.findFirst({
       where: {
         AND: [

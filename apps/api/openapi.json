@@ -19561,10 +19561,7 @@
         "required": [
           "questionId",
           "question",
-          "answer",
-          "met",
-          "maxScore",
-          "scoreAwarded"
+          "answer"
         ]
       },
       "SubmissionPrescreenResponse": {
@@ -19584,9 +19581,7 @@
           }
         },
         "required": [
-          "answers",
-          "score",
-          "maxScore"
+          "answers"
         ]
       },
       "PrescreenAnswerDto": {
