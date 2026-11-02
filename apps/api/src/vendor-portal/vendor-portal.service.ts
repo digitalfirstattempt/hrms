@@ -71,7 +71,10 @@ const SUBMISSION_SELECT = {
   // Only the stage of the most recently changed submission, never its job or client.
   submissions: {
     where: { archivedAt: null },
-    select: { stage: true },
+    select: {
+      stage: true,
+      rejectionReason: { select: { label: true, vendorFeedback: true } },
+    },
     orderBy: { updatedAt: 'desc' },
     take: 1,
   },
@@ -115,6 +118,7 @@ function toResponse(row: SubmissionRow): VendorSubmissionResponse {
     ...fields,
     resume,
     stage: submissions[0]?.stage ?? null,
+    rejection: submissions[0]?.rejectionReason ?? null,
     remark: vendorRemark,
     submittedAt: createdAt.toISOString(),
   };

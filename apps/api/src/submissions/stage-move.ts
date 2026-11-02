@@ -11,6 +11,8 @@ type StageMove = {
   to: Stage;
   changedById: string;
   note?: string | null;
+  /** Why it is dropped (T-882); kept only when `to` is Dropped, cleared on every other move (CHECK). */
+  rejectionReasonId?: string | null;
 };
 
 /**
@@ -25,7 +27,11 @@ export async function moveStage(
 ): Promise<void> {
   const { count } = await tx.submission.updateMany({
     where: { id: move.submissionId, stage: move.from },
-    data: { stage: move.to },
+    data: {
+      stage: move.to,
+      rejectionReasonId:
+        move.to === 'DROPPED' ? (move.rejectionReasonId ?? null) : null,
+    },
   });
   if (count === 0) throw new ConflictException(MOVED_MEANWHILE);
   await tx.submissionStageChange.create({

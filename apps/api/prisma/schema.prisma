@@ -886,6 +886,8 @@ model Submission {
   /// Recruiter working this submission. Recruiter data scope filters on it.
   ownerId       String
   stage         Stage     @default(INTERESTED)
+  /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
+  rejectionReasonId String?
   archivedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -893,6 +895,7 @@ model Submission {
   candidate     Candidate               @relation(fields: [candidateId], references: [id])
   requirement   Requirement             @relation(fields: [requirementId], references: [id])
   owner         User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
+  rejectionReason RejectionReason?      @relation(fields: [rejectionReasonId], references: [id])
   stageChanges  SubmissionStageChange[]
   /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
   stageRequests StageChangeRequest[]
@@ -907,6 +910,7 @@ model Submission {
   @@index([requirementId])
   @@index([ownerId])
   @@index([stage])
+  @@index([rejectionReasonId])
   /// Pipeline board (T-304): one column per stage, most recently changed first.
   @@index([stage, updatedAt])
   @@map("submissions")
@@ -952,6 +956,8 @@ model StageChangeRequest {
   /// The stage the submission was at when asked; approving is refused when it has moved since.
   fromStage     Stage
   toStage       Stage
+  /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
+  rejectionReasonId String?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
   status        StageRequestStatus @default(PENDING)
   createdAt     DateTime           @default(now())
@@ -959,6 +965,7 @@ model StageChangeRequest {
 
   submission    Submission                 @relation(fields: [submissionId], references: [id])
   requestedBy   User                       @relation("StageRequester", fields: [requestedById], references: [id])
+  rejectionReason RejectionReason?         @relation(fields: [rejectionReasonId], references: [id])
   statusChanges StageRequestStatusChange[]
 
   @@unique([submissionId], where: raw("\"status\" = 'PENDING'"))
@@ -3341,4 +3348,20 @@ model ScheduledReportRun {
   @@unique([scheduleId, dueAt])
   @@index([status, createdAt])
   @@map("scheduled_report_runs")
+}
+
+/// The agency's list of reasons a submission is dropped (T-882, F-149). `vendorFeedback` is the sentence a vendor reads
+/// about its candidate; staff never put anything else in front of a vendor. Archived, not deleted, so old drops keep their reason.
+model RejectionReason {
+  id             String    @id @default(uuid())
+  label          String    @unique
+  vendorFeedback String
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  submissions Submission[]
+  requests    StageChangeRequest[]
+
+  @@map("rejection_reasons")
 }

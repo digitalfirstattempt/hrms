@@ -4,7 +4,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { lapseIncentives } from '../incentives/incentive-sync.js';
 import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
 import { moveStage } from './stage-move.js';
-import { NO_JOINING_DATE } from './submission-messages.js';
+import { NO_JOINING_DATE, NO_REJECTION_REASON } from './submission-messages.js';
 
 type StageChange = Parameters<typeof moveStage>[1];
 
@@ -20,6 +20,23 @@ export async function assertJoiningSet(
     select: { id: true },
   });
   if (!joining) throw new BadRequestException(NO_JOINING_DATE);
+}
+
+/** A rejection reason goes only with a move to Dropped and must be one of the active catalog (T-882, F-149). */
+export async function assertRejectionReason(
+  db: Prisma.TransactionClient,
+  to: Stage,
+  reasonId: string | null | undefined,
+): Promise<void> {
+  if (!reasonId) return;
+  const reason =
+    to === 'DROPPED'
+      ? await db.rejectionReason.findFirst({
+          where: { id: reasonId, archivedAt: null },
+          select: { id: true },
+        })
+      : null;
+  if (!reason) throw new BadRequestException(NO_REJECTION_REASON);
 }
 
 /**

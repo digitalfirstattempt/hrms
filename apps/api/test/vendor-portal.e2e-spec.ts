@@ -41,6 +41,7 @@ const SUBMISSION_KEYS = [
   'name',
   'noticePeriodDays',
   'phone',
+  'rejection',
   'remark',
   'resume',
   'stage',

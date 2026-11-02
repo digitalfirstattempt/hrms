@@ -134,7 +134,10 @@ describe('VendorPortalService', () => {
     // Only the stage of the latest live submission is read.
     expect(select.submissions).toEqual({
       where: { archivedAt: null },
-      select: { stage: true },
+      select: {
+        stage: true,
+        rejectionReason: { select: { label: true, vendorFeedback: true } },
+      },
       orderBy: { updatedAt: 'desc' },
       take: 1,
     });

@@ -346,7 +346,7 @@ describe('InterviewsService.create', () => {
     await service(prisma).create(caller(), createDto());
     expect(tx.submission.updateMany).toHaveBeenCalledWith({
       where: { id: SUBMISSION, stage: 'SCREENING' },
-      data: { stage: 'INTERVIEW_SCHEDULED' },
+      data: { stage: 'INTERVIEW_SCHEDULED', rejectionReasonId: null },
     });
     expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
       data: {

@@ -9,6 +9,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 import {
   SubmissionCandidateSummary,
+  SubmissionRejectionReason,
   SubmissionRequirementSummary,
 } from '../../submissions/dto/submission.response.js';
 
@@ -32,6 +33,10 @@ export class StageRequestSubmission {
 export class StageRequestResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
+
+  /** The reason asked for a move to Dropped, or null (T-882). */
+  @ApiProperty({ type: SubmissionRejectionReason, nullable: true })
+  rejectionReason: SubmissionRejectionReason | null;
 
   @ApiProperty({ type: StageRequestSubmission })
   submission: StageRequestSubmission;

@@ -1,0 +1,149 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { REJECTION_REASONS_MAX } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { submissionScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateRejectionReasonDto } from './dto/create-rejection-reason.dto.js';
+import type { RejectionReasonAnalyticsQuery } from './dto/list-rejection-reason-analytics.query.js';
+import type {
+  RejectionReasonAnalytics,
+  RejectionReasonPage,
+  RejectionReasonResponse,
+} from './dto/rejection-reason.response.js';
+import type { UpdateRejectionReasonDto } from './dto/update-rejection-reason.dto.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+
+const SELECT = {
+  id: true,
+  label: true,
+  vendorFeedback: true,
+} satisfies Prisma.RejectionReasonSelect;
+
+export const NOT_FOUND = 'This rejection reason was not found.';
+export const DUPLICATE = 'A rejection reason with this name already exists.';
+
+/**
+ * The catalog of reasons a submission is dropped for (T-882, F-149). Anyone who moves candidates
+ * reads it; the Owner changes it (the controller's roles). One list for the agency, so the catalog
+ * itself is not row-scoped; the analytics are, through `submissionScope`.
+ */
+@Injectable()
+export class RejectionReasonsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Reasons not archived, by name. */
+  async list(query: PaginationQuery): Promise<RejectionReasonPage> {
+    const where = { archivedAt: null };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.rejectionReason.findMany({
+        where,
+        select: SELECT,
+        orderBy: [{ label: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.rejectionReason.count({ where }),
+    ]);
+    return { items, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  async create(
+    dto: CreateRejectionReasonDto,
+  ): Promise<RejectionReasonResponse> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const count = await tx.rejectionReason.count({
+          where: { archivedAt: null },
+        });
+        if (count >= REJECTION_REASONS_MAX) {
+          throw new UnprocessableEntityException(
+            `You can have at most ${REJECTION_REASONS_MAX} rejection reasons. Archive one you no longer use first.`,
+          );
+        }
+        return tx.rejectionReason.create({
+          data: { label: dto.label, vendorFeedback: dto.vendorFeedback },
+          select: SELECT,
+        });
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException(DUPLICATE);
+      throw error;
+    }
+  }
+
+  async update(
+    id: string,
+    dto: UpdateRejectionReasonDto,
+  ): Promise<RejectionReasonResponse> {
+    try {
+      const { count } = await this.prisma.rejectionReason.updateMany({
+        where: { id, archivedAt: null },
+        data: { label: dto.label, vendorFeedback: dto.vendorFeedback },
+      });
+      if (count === 0) throw new NotFoundException(NOT_FOUND);
+      return await this.prisma.rejectionReason.findUniqueOrThrow({
+        where: { id },
+        select: SELECT,
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException(DUPLICATE);
+      throw error;
+    }
+  }
+
+  /** Archives a reason: it leaves the pick list, dropped candidates keep it. 404 when gone or already archived. */
+  async archive(id: string): Promise<RejectionReasonResponse> {
+    const { count } = await this.prisma.rejectionReason.updateMany({
+      where: { id, archivedAt: null },
+      data: { archivedAt: new Date() },
+    });
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    return this.prisma.rejectionReason.findUniqueOrThrow({
+      where: { id },
+      select: SELECT,
+    });
+  }
+
+  /** Dropped live submissions in the caller's scope grouped by reason (archived reasons included), most common first. */
+  async analytics(
+    caller: Caller,
+    query: RejectionReasonAnalyticsQuery,
+  ): Promise<RejectionReasonAnalytics> {
+    const filters: Prisma.SubmissionWhereInput[] = [
+      submissionScope(caller),
+      LIVE_SUBMISSION,
+      { stage: 'DROPPED' },
+    ];
+    if (query.vendorId)
+      filters.push({ candidate: { vendorId: query.vendorId } });
+    const groups = await this.prisma.submission.groupBy({
+      by: ['rejectionReasonId'],
+      where: { AND: filters },
+      _count: { _all: true },
+    });
+    const reasons = await this.prisma.rejectionReason.findMany({
+      where: { id: { in: groups.flatMap((g) => g.rejectionReasonId ?? []) } },
+      select: { id: true, label: true },
+    });
+    const labels = new Map(reasons.map((r) => [r.id, r.label]));
+    const items = groups
+      .map((g) => ({
+        reasonId: g.rejectionReasonId,
+        label: g.rejectionReasonId
+          ? (labels.get(g.rejectionReasonId) ?? null)
+          : null,
+        count: g._count._all,
+      }))
+      .sort((a, b) => b.count - a.count);
+    return { items, total: items.reduce((sum, i) => sum + i.count, 0) };
+  }
+}
