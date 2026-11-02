@@ -71,7 +71,14 @@ describe('SubmissionsService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
-    submission: { updateMany: ReturnType<typeof vi.fn> };
+    submission: {
+      updateMany: ReturnType<typeof vi.fn>;
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
+    };
+    user: {
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
+      findMany: ReturnType<typeof vi.fn>;
+    };
     submissionStageChange: { create: ReturnType<typeof vi.fn> };
     stageChangeRequest: { findFirst: ReturnType<typeof vi.fn> };
     joining: { findFirst: ReturnType<typeof vi.fn> };
@@ -80,7 +87,25 @@ describe('SubmissionsService', () => {
 
   beforeEach(() => {
     tx = {
-      submission: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      submission: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        // The Joined notice (T-911) reads who to tell; nobody here.
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          owner: { id: 'o', role: 'RECRUITER', reportsTo: null },
+          candidate: { name: 'Deepa' },
+          requirement: {
+            client: {
+              name: 'Acme',
+              managerId: 'm',
+              manager: { reportsTo: null },
+            },
+          },
+        }),
+      },
+      user: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({ name: 'Deepa' }),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
       submissionStageChange: { create: vi.fn() },
       // A move closes a pending stage-change request asked from the old stage (T-816).
       stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },

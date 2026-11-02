@@ -1,0 +1,111 @@
+import type { Stage } from '@fa/shared';
+import { createNotifications } from '../common/create-notifications.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+type StageMove = {
+  submissionId: string;
+  from: Stage;
+  to: Stage;
+  /** The person who moved the candidate; never told about their own move. */
+  changedById: string;
+};
+
+export function joinedMessage(
+  name: string,
+  candidate: string,
+  client: string,
+): string {
+  return `${name} marked ${candidate} as joined at ${client}.`;
+}
+
+type Above = { id: string; role: string; reportsTo?: Above | null };
+
+/** The owner's reporting line, up to the three levels Recruiter, Team Lead, Manager, Owner can span. */
+function chainIds(person: Above | null | undefined, role: string): string[] {
+  const ids: string[] = [];
+  for (let up = person; up; up = up.reportsTo) {
+    if (up.role === role) ids.push(up.id);
+  }
+  return ids;
+}
+
+/**
+ * The notice a move to Joined sends (T-911, F-178), in the move's own transaction. It goes only to
+ * people whose data scope already reaches the submission (`submissionScope`) and who sit on its
+ * reporting line: the recruiter who owns it, that recruiter's Team Lead, the client's Manager and the
+ * Owner above them. Accounts have no submission scope, so they are not told here. The caller is left
+ * out and archived people are skipped. Every other move does nothing.
+ */
+export async function notifyJoined(
+  tx: Prisma.TransactionClient,
+  move: StageMove,
+): Promise<void> {
+  if (move.to !== 'JOINED') return;
+  const above = { select: { id: true, role: true } };
+  const submission = await tx.submission.findUniqueOrThrow({
+    where: { id: move.submissionId },
+    select: {
+      owner: {
+        select: {
+          id: true,
+          role: true,
+          reportsTo: {
+            select: {
+              ...above.select,
+              reportsTo: {
+                select: {
+                  ...above.select,
+                  reportsTo: { select: above.select },
+                },
+              },
+            },
+          },
+        },
+      },
+      candidate: { select: { name: true } },
+      requirement: {
+        select: {
+          client: {
+            select: {
+              name: true,
+              managerId: true,
+              manager: { select: { reportsTo: { select: above.select } } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const { client } = submission.requirement;
+  const ids = new Set([
+    submission.owner.id,
+    client.managerId,
+    ...chainIds(submission.owner.reportsTo, 'TL').slice(0, 1),
+    ...chainIds(submission.owner.reportsTo, 'BOSS'),
+    ...chainIds(client.manager.reportsTo, 'BOSS'),
+  ]);
+  ids.delete(move.changedById);
+  const [mover, recipients] = await Promise.all([
+    tx.user.findUniqueOrThrow({
+      where: { id: move.changedById },
+      select: { name: true },
+    }),
+    tx.user.findMany({
+      where: { archivedAt: null, id: { in: [...ids] } },
+      select: { id: true },
+    }),
+  ]);
+  const message = joinedMessage(
+    mover.name,
+    submission.candidate.name,
+    client.name,
+  );
+  await createNotifications(
+    tx,
+    recipients.map((r) => ({
+      userId: r.id,
+      kind: 'CANDIDATE_JOINED',
+      message,
+    })),
+  );
+}

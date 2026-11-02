@@ -344,7 +344,16 @@ describe('Stage-change requests (e2e)', () => {
     });
 
     it('an approved Joined request needs the joining row, then moves to Joined', async () => {
-      const { recruiter, tl, requirement } = await org();
+      const {
+        recruiter,
+        tl,
+        requirement,
+        boss,
+        manager,
+        accounts,
+        otherManager,
+        otherRecruiter,
+      } = await org();
       const id = await submit(recruiter, requirement.id);
       const joiningDate = new Date('2030-01-15');
       await prisma.joining.create({
@@ -367,6 +376,31 @@ describe('Stage-change requests (e2e)', () => {
         `/stage-change-requests/${asked.body.id}/approve`,
       ).expect(200);
       expect(await stageOf(id)).toBe('JOINED');
+      const named = await prisma.submission.findUniqueOrThrow({
+        where: { id },
+        select: {
+          candidate: { select: { name: true } },
+          requirement: { select: { client: { select: { name: true } } } },
+        },
+      });
+      const candidateName = named.candidate.name;
+      const clientName = named.requirement.client.name;
+      // T-911: the Owner, the client's Manager and the Recruiter hear of it; the approver and anyone outside the scope do not.
+      const joinedNotices = async (user: TestUser) =>
+        (await bell(user)).filter(
+          (n) =>
+            n.kind === 'CANDIDATE_JOINED' && n.message.includes(candidateName),
+        );
+      for (const user of [boss, manager, recruiter]) {
+        const [notice, ...rest] = await joinedNotices(user);
+        expect(rest).toHaveLength(0);
+        expect(notice?.message).toBe(
+          `${tl.name} marked ${candidateName} as joined at ${clientName}.`,
+        );
+      }
+      for (const user of [tl, accounts, otherManager, otherRecruiter]) {
+        expect(await joinedNotices(user)).toHaveLength(0);
+      }
     });
 
     it('the direct Manager approves for a Recruiter with no Team Lead, and the Owner approves for anyone', async () => {

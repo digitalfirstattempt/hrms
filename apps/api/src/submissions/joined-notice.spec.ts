@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Prisma } from '../generated/prisma/client.js';
+import { joinedMessage, notifyJoined } from './joined-notice.js';
+
+const move = {
+  submissionId: 's1',
+  from: 'SELECTED' as const,
+  to: 'JOINED' as const,
+  changedById: 'mover',
+};
+
+/** Recruiter rec, under Team Lead tl1, under Manager mgr0, under Owner boss; client Manager mgr under boss. */
+function fakeTx(reportsTo: object | null) {
+  const findMany = vi.fn().mockResolvedValue([{ id: 'boss' }, { id: 'rec' }]);
+  const tx = {
+    submission: {
+      findUniqueOrThrow: vi.fn().mockResolvedValue({
+        owner: { id: 'rec', role: 'RECRUITER', reportsTo },
+        candidate: { name: 'Deepa' },
+        requirement: {
+          client: {
+            name: 'Acme',
+            managerId: 'mgr',
+            manager: { reportsTo: { id: 'boss2', role: 'BOSS' } },
+          },
+        },
+      }),
+    },
+    user: {
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ name: 'Tina' }),
+      findMany,
+    },
+    notification: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+  };
+  return { tx: tx as unknown as Prisma.TransactionClient, raw: tx, findMany };
+}
+
+const line = {
+  id: 'tl1',
+  role: 'TL',
+  reportsTo: {
+    id: 'mgr0',
+    role: 'MANAGER',
+    reportsTo: { id: 'boss', role: 'BOSS' },
+  },
+};
+
+describe('notifyJoined', () => {
+  it('does nothing for a move to any other stage', async () => {
+    const { tx, raw } = fakeTx(line);
+    await notifyJoined(tx, { ...move, to: 'SELECTED' });
+    expect(raw.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(raw.notification.createMany).not.toHaveBeenCalled();
+  });
+
+  it('asks for the owner, the Team Lead, the client Manager and the Owners above, active only', async () => {
+    const { tx, findMany } = fakeTx(line);
+    await notifyJoined(tx, move);
+    const where = findMany.mock.calls[0]?.[0].where;
+    expect(where.archivedAt).toBeNull();
+    expect([...where.id.in].sort()).toEqual([
+      'boss',
+      'boss2',
+      'mgr',
+      'rec',
+      'tl1',
+    ]);
+  });
+
+  it('never asks for the caller', async () => {
+    const { tx, findMany } = fakeTx(line);
+    await notifyJoined(tx, { ...move, changedById: 'tl1' });
+    expect(findMany.mock.calls[0]?.[0].where.id.in).not.toContain('tl1');
+  });
+
+  it('skips the Team Lead when the owner reports to a Manager, and copes with no line', async () => {
+    const { tx, findMany } = fakeTx({
+      id: 'mgr0',
+      role: 'MANAGER',
+      reportsTo: null,
+    });
+    await notifyJoined(tx, move);
+    expect([...findMany.mock.calls[0]?.[0].where.id.in].sort()).toEqual([
+      'boss2',
+      'mgr',
+      'rec',
+    ]);
+    const none = fakeTx(null);
+    await notifyJoined(none.tx, move);
+    expect([...none.findMany.mock.calls[0]?.[0].where.id.in].sort()).toEqual([
+      'boss2',
+      'mgr',
+      'rec',
+    ]);
+  });
+
+  it('writes one CANDIDATE_JOINED row per person', async () => {
+    const { tx, raw } = fakeTx(line);
+    raw.user.findMany
+      .mockResolvedValueOnce([{ id: 'boss' }, { id: 'rec' }])
+      .mockResolvedValueOnce([
+        { id: 'boss', mutedNotificationKinds: [] },
+        { id: 'rec', mutedNotificationKinds: [] },
+      ]);
+    await notifyJoined(tx, move);
+    const message = joinedMessage('Tina', 'Deepa', 'Acme');
+    expect(raw.notification.createMany).toHaveBeenCalledWith({
+      data: [
+        { userId: 'boss', kind: 'CANDIDATE_JOINED', message },
+        { userId: 'rec', kind: 'CANDIDATE_JOINED', message },
+      ],
+      skipDuplicates: undefined,
+    });
+  });
+});
