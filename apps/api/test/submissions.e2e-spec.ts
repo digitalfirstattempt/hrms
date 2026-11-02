@@ -354,7 +354,7 @@ describe('Submissions (e2e)', () => {
         );
       }
       expect(await notices(manager)).toHaveLength(0);
-      // Leaving Joined and joining again is a new fact: everyone is told a second time (D-157).
+      // Leaving Joined and joining again is a new fact: everyone is told a second time (D-160).
       await post(managerCookie, path, { stage: 'SELECTED' }).expect(200);
       await post(managerCookie, path, { stage: 'JOINED' }).expect(200);
       for (const user of [rec, tl, boss]) {
