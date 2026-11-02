@@ -13,6 +13,7 @@ export type CompanySettings = components["schemas"]["CompanySettingsResponse"];
 export type InvoiceEmail = components["schemas"]["InvoiceEmailResponse"];
 export type InvoiceListParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
 export type BillableParams = NonNullable<operations["InvoicesController_billable"]["parameters"]["query"]>;
+export type ReceivablesAgingParams = NonNullable<operations["InvoicesController_receivablesAging"]["parameters"]["query"]>;
 export type BillingDueParams = NonNullable<operations["InvoicesController_billingDue"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list, the open invoice and the billable list. */
@@ -73,6 +74,15 @@ export function useBillingDue(params: BillingDueParams) {
   return useQuery({
     queryKey: [INVOICES, "billing-due", params],
     queryFn: () => unwrap(api.GET("/invoices/billing-due", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Unpaid invoices by age, per client (`GET /invoices/receivables-aging`, T-860). */
+export function useReceivablesAging(params: ReceivablesAgingParams) {
+  return useQuery({
+    queryKey: [INVOICES, "receivables-aging", params],
+    queryFn: () => unwrap(api.GET("/invoices/receivables-aging", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

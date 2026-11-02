@@ -29,6 +29,8 @@ import { InvoicePage, InvoiceResponse } from './dto/invoice.response.js';
 import { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
 import { ListBillingDueQuery } from './dto/list-billing-due.query.js';
 import { ListInvoicesQuery } from './dto/list-invoices.query.js';
+import { ListReceivablesAgingQuery } from './dto/list-receivables-aging.query.js';
+import { ReceivablesAgingPage } from './dto/receivables-aging.response.js';
 import { VoidInvoiceDto } from './dto/void-invoice.dto.js';
 import { invoiceFileName, invoicePdf } from './invoice-pdf.js';
 import { InvoicesService } from './invoices.service.js';
@@ -70,6 +72,16 @@ export class InvoicesController {
     @Query() query: ListBillingDueQuery,
   ): Promise<BillingDuePage> {
     return this.invoices.billingDue(user, query);
+  }
+
+  /** Unpaid invoices by age, per client (T-860, D-158). Declared before `:id`. */
+  @Get('receivables-aging')
+  @ApiOkResponse({ type: ReceivablesAgingPage })
+  receivablesAging(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListReceivablesAgingQuery,
+  ): Promise<ReceivablesAgingPage> {
+    return this.invoices.receivablesAging(user, query);
   }
 
   @Get(':id')

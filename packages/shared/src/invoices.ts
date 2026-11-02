@@ -37,6 +37,19 @@ export const MATURITY_STATUS_LABEL: Record<MaturityStatus, string> = {
   UPCOMING: "Upcoming",
 };
 
+/**
+ * The receivables aging buckets (T-860, D-158): an invoice's age is the days from its invoice date to
+ * today (India), counted while it is issued and not settled in full. `to` null = no upper limit. The
+ * API groups by these and the web prints them; nothing else lists the bounds.
+ */
+export const AGING_BUCKETS = [
+  { key: "D0_30", label: "0–30 days", from: 0, to: 30 },
+  { key: "D31_60", label: "31–60 days", from: 31, to: 60 },
+  { key: "D61_90", label: "61–90 days", from: 61, to: 90 },
+  { key: "D90_PLUS", label: "90+ days", from: 91, to: null },
+] as const;
+export type AgingBucketKey = (typeof AGING_BUCKETS)[number]["key"];
+
 /** GST charged on every invoice, in percent. Half is CGST and half SGST within a state; all of it is IGST between states. */
 export const GST_RATE_PERCENT = 18;
 
