@@ -122,6 +122,19 @@ function build<R>(columns: readonly Column<R>[], rows: R[]): string {
   return BOM + lines.map((line) => line.join(',')).join('\r\n') + '\r\n';
 }
 
+/** A void invoice is a cancelled voucher: its money is written as 0.00, so an importer that ignores the status column books nothing. */
+const cancelled = (row: SalesRow): SalesRow =>
+  row.void
+    ? {
+        ...row,
+        subtotalPaise: 0,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
+        totalPaise: 0,
+      }
+    : row;
+
 /** The CSV for the books: the package's column names and dates, money in rupees by integer maths, CRLF, UTF-8 with a BOM. */
 export function accountingCsv(
   kind: AccountingExportKind,
@@ -129,6 +142,6 @@ export function accountingCsv(
   rows: SalesRow[] | ReceiptRow[],
 ): string {
   return kind === 'SALES'
-    ? build(SALES[target], rows as SalesRow[])
+    ? build(SALES[target], (rows as SalesRow[]).map(cancelled))
     : build(RECEIPTS[target], rows as ReceiptRow[]);
 }

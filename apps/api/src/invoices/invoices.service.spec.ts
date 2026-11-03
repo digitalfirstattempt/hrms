@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ACCOUNTING_EXPORT_MAX_ROWS,
   APP_SETTINGS,
   type AppSettingKey,
   MAX_INVOICE_PAISE,
@@ -1867,5 +1868,83 @@ describe('InvoicesService.raise: statutory details (T-518, D-098)', () => {
       bankIfsc: 'TEST0000001',
       totalInWords: 'Rupees Eleven Thousand Eight Hundred Only',
     });
+  });
+});
+
+describe('InvoicesService.accountingExport', () => {
+  const query = {
+    kind: 'SALES' as const,
+    target: 'TALLY' as const,
+    from: '2026-04-01',
+    to: '2026-04-30',
+  };
+  const row = {
+    number: 'FA/26-27/0001',
+    code: 1,
+    invoiceDate: new Date('2026-04-05T00:00:00Z'),
+    dueDate: new Date('2026-05-05T00:00:00Z'),
+    clientName: 'Deepa Textiles',
+    clientGstin: '27BBBBB1111B1Z5',
+    placeOfSupply: null,
+    sacCode: null,
+    subtotalPaise: 100_000,
+    cgstPaise: 9_000,
+    sgstPaise: 9_000,
+    igstPaise: 0,
+    totalPaise: 118_000,
+    status: 'ISSUED',
+  };
+  const accounts = { id: ME, role: 'ACCOUNTS' as const };
+  const run = (
+    found: unknown[],
+    q: Partial<typeof query> = {},
+    caller: { id: string; role: 'ACCOUNTS' | 'MANAGER' } = accounts,
+  ) => {
+    const findMany = vi.fn().mockResolvedValue(found);
+    const svc = new InvoicesService(
+      { invoice: { findMany } } as unknown as PrismaService,
+      settings,
+    );
+    return {
+      findMany,
+      result: () => svc.accountingExport(caller, { ...query, ...q }),
+    };
+  };
+
+  it('refuses more than the row cap with a sentence, never a cut-short file', async () => {
+    const { result } = run(Array(ACCOUNTING_EXPORT_MAX_ROWS + 1).fill(row));
+    await expect(result()).rejects.toThrow(/more than 5000 rows/);
+  });
+
+  it('accepts exactly the row cap', async () => {
+    const { result } = run(Array(ACCOUNTING_EXPORT_MAX_ROWS).fill(row));
+    expect((await result()).rowCount).toBe(ACCOUNTING_EXPORT_MAX_ROWS);
+  });
+
+  it('accepts 366 days and refuses 367', async () => {
+    const ok = run([], { from: '2026-01-01', to: '2026-12-31' });
+    await expect(ok.result()).resolves.toMatchObject({ rowCount: 0 });
+    const long = run([], { from: '2026-01-01', to: '2027-01-02' });
+    await expect(long.result()).rejects.toThrow(/at most 366 days/);
+  });
+
+  it('refuses a reversed range', async () => {
+    await expect(
+      run([], { from: '2026-05-01', to: '2026-04-01' }).result(),
+    ).rejects.toThrow(/cannot be before/);
+  });
+
+  it('writes a void invoice with every amount 0.00', async () => {
+    const { result } = run([{ ...row, status: 'VOID' }]);
+    const [, line] = (await result()).csv.split('\r\n');
+    expect(line).toContain(',0.00,0.00,0.00,0.00,0.00,');
+    expect(line.endsWith(',Cancelled')).toBe(true);
+  });
+
+  it('reads under the invoice scope of the caller', async () => {
+    const { findMany, result } = run([], {}, { id: ME, role: 'MANAGER' });
+    await result();
+    const where = JSON.stringify(findMany.mock.calls[0][0].where);
+    expect(where).toContain(ME);
   });
 });

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -406,6 +407,8 @@ type RaiseLine = {
 
 @Injectable()
 export class InvoicesService {
+  private readonly logger = new Logger(InvoicesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
@@ -670,6 +673,9 @@ export class InvoicesService {
       new BadRequestException(
         `This range has more than ${ACCOUNTING_EXPORT_MAX_ROWS} rows and an export holds at most that many. Choose a shorter range, then export again.`,
       );
+    this.logger.log(
+      `Accounting export ${query.kind} ${query.target} ${from} to ${to} by ${caller.id}`,
+    );
     const range = { gte: toDbDate(from), lte: toDbDate(to) };
     const take = ACCOUNTING_EXPORT_MAX_ROWS + 1;
     const day = (value: Date) => fromDbDate(value) as string;

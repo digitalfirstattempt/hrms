@@ -67,7 +67,7 @@ function ExportForm() {
         actions={<InvoicesViewSwitch current="export" />}
       />
       <div className="grid max-w-xl gap-4 rounded-xl border bg-card p-4">
-        <Field id="export-kind" label="What to export" hint={kind === "SALES" ? "One row per invoice, void ones marked cancelled. Dated by invoice date." : "One row per payment that still counts, with TDS. Dated by date received."}>
+        <Field id="export-kind" label="What to export" hint={kind === "SALES" ? "One row per invoice, dated by invoice date. Void invoices are marked cancelled with every amount 0.00." : "One row per payment that still counts, with TDS. Dated by date received."}>
           <Select value={kind} onValueChange={(v) => setKind(v as AccountingExportKind)}>
             <SelectTrigger id="export-kind" className="w-full">
               <SelectValue />
