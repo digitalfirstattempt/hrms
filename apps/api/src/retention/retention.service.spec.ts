@@ -77,7 +77,11 @@ describe('RetentionService', () => {
 
   describe('purge', () => {
     it('AUTO writes a run row only for a class that deleted something', async () => {
-      executeRaw.mockResolvedValueOnce(4).mockResolvedValue(0);
+      // First call is the class's lock, second its delete.
+      executeRaw
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(4)
+        .mockResolvedValue(0);
       const out = await service.purge('AUTO');
       expect(out).toEqual(
         RETENTION_CLASSES.map((dataClass, i) => ({
@@ -100,13 +104,30 @@ describe('RetentionService', () => {
     });
 
     it('uses the Owner’s keep time over the default', async () => {
-      policyFindMany.mockResolvedValue([
-        { dataClass: 'LOGIN_RECORDS', days: 365 },
-      ]);
+      policyFindUnique.mockImplementation(
+        ({ where }: { where: { dataClass: string } }) =>
+          Promise.resolve(
+            where.dataClass === 'LOGIN_RECORDS' ? { days: 365 } : null,
+          ),
+      );
       await service.purge('MANUAL', OWNER);
       expect(runCreate.mock.calls[0]?.[0]).toMatchObject({
         data: { dataClass: 'LOGIN_RECORDS', days: 365 },
       });
+    });
+
+    it('reads the keep time after taking the per-class lock', async () => {
+      const order: string[] = [];
+      executeRaw.mockImplementation(() => {
+        order.push('exec');
+        return Promise.resolve(0);
+      });
+      policyFindUnique.mockImplementation(() => {
+        order.push('read');
+        return Promise.resolve(null);
+      });
+      await service.purge('AUTO');
+      expect(order.slice(0, 3)).toEqual(['exec', 'read', 'exec']);
     });
 
     it('AUTO logs a failed class and still runs the others; MANUAL throws', async () => {

@@ -174,15 +174,10 @@ export class RetentionService {
     trigger: RetentionTrigger,
     caller?: Caller,
   ): Promise<RetentionPurgedResponse[]> {
-    const policies = await this.prisma.retentionPolicy.findMany({
-      select: { dataClass: true, days: true },
-    });
-    const byClass = new Map(policies.map((p) => [p.dataClass, p.days]));
     const out: RetentionPurgedResponse[] = [];
     for (const dataClass of RETENTION_CLASSES) {
-      const days = byClass.get(dataClass) ?? RETENTION_DEFAULT_DAYS[dataClass];
       try {
-        const deleted = await this.purgeClass(dataClass, days, trigger, caller);
+        const deleted = await this.purgeClass(dataClass, trigger, caller);
         out.push({ dataClass, deleted });
       } catch (error) {
         this.logger.error(
@@ -196,12 +191,18 @@ export class RetentionService {
 
   private async purgeClass(
     dataClass: RetentionClass,
-    days: number,
     trigger: RetentionTrigger,
     caller: Caller | undefined,
   ): Promise<number> {
-    const { table, where } = expiredWhere(dataClass, days);
     return this.prisma.$transaction(async (tx) => {
+      // The same per-class lock as `setPolicy`: the keep time is read after it, so a raised value is never overrun by a stale shorter one.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${dataClass}`}))`;
+      const policy = await tx.retentionPolicy.findUnique({
+        where: { dataClass },
+        select: { days: true },
+      });
+      const days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
+      const { table, where } = expiredWhere(dataClass, days);
       const deleted = await tx.$executeRaw(
         Prisma.sql`DELETE FROM ${table} WHERE ${where}`,
       );
