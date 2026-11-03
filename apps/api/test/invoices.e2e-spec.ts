@@ -645,6 +645,13 @@ describe('Invoices (e2e)', () => {
         (await placement(client)).joiningId,
       ]);
       expect(first.dueDate).toBe(addDays(TODAY, 15));
+      // A typed due date wins over the credit days and is stored as given.
+      const typed = await raised(
+        client.id,
+        [(await placement(client)).joiningId],
+        { dueDate: addDays(TODAY, 3) },
+      );
+      expect(typed.dueDate).toBe(addDays(TODAY, 3));
       // Zero credit days is a real term: due on the invoice date.
       await put(0).expect(200);
       const cash = await raised(client.id, [

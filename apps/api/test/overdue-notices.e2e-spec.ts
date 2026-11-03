@@ -32,6 +32,8 @@ describe('Overdue invoice notices (e2e)', () => {
     string
   >;
   let overdueNumber: string;
+  let otherNumber: string;
+  let quietNumbers: string[];
 
   const bell = async (cookie: string) => {
     const res = await request(app.getHttpServer())
@@ -102,10 +104,12 @@ describe('Overdue invoice notices (e2e)', () => {
     const own = await make(manager.id);
     const other = await make(otherManager.id);
     overdueNumber = (await invoice(own, -3)).number;
-    await invoice(other, -3);
+    otherNumber = (await invoice(other, -3)).number;
     // Never noticed: due today, paid in full.
-    await invoice(own, 0);
-    await invoice(own, -9, 118_000);
+    quietNumbers = [
+      (await invoice(own, 0)).number,
+      (await invoice(own, -9, 118_000)).number,
+    ];
   });
 
   afterAll(async () => {
@@ -147,8 +151,15 @@ describe('Overdue invoice notices (e2e)', () => {
   });
 
   it('tells Accounts, who see every client, and nobody else', async () => {
-    const seen = await bell(cookies.accounts);
-    expect(seen.length).toBeGreaterThanOrEqual(2);
+    const messages = (await bell(cookies.accounts)).map((n) => n.message);
+    const mine = [overdueNumber, otherNumber, ...quietNumbers];
+    // The database is shared with other specs: look only at this file's invoices.
+    const about = (number: string) =>
+      messages.filter((m) => m.includes(`Invoice ${number} `));
+    expect(about(overdueNumber)).toHaveLength(1);
+    expect(about(otherNumber)).toHaveLength(1);
+    for (const number of quietNumbers) expect(about(number)).toEqual([]);
+    expect(mine.flatMap(about)).toHaveLength(2);
     expect(await bell(cookies.recruiter)).toEqual([]);
     expect(await bell(cookies.boss)).toEqual([]);
   });
