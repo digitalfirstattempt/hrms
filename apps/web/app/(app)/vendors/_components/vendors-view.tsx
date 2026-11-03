@@ -21,6 +21,7 @@ import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { useCurrentUser } from "@/lib/session";
 import { VendorDetailSheet } from "./vendor-detail-sheet";
 import { VendorFormSheet } from "./vendor-form-sheet";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorsViewSwitch } from "./view-switch";
 import { useManagerOptions, useVendors, type Vendor } from "./queries";
@@ -52,6 +53,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
   const specialty = VENDOR_SPECIALTIES.find((s) => s === searchParams.get("specialty"));
+  const reviewDue = searchParams.get("reviewDue") === "true" ? true : undefined;
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
   // `"new"` = the add form; a vendor = its edit form.
@@ -61,11 +63,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   useOpenCreateFromUrl(canWrite, () => setEditing("new"));
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, reviewDue, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || specialty || ownerId);
+  const filtered = Boolean(q || status || specialty || reviewDue || ownerId);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add vendor
@@ -111,6 +113,15 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                   {VENDOR_SPECIALTY_LABEL[s]}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+          <Select value={reviewDue ? "DUE" : ALL} onValueChange={(v) => setParams({ reviewDue: v === ALL ? null : "true", page: null })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by document review">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All documents</SelectItem>
+              <SelectItem value="DUE">Review due or expired</SelectItem>
             </SelectContent>
           </Select>
           {meIsOwner && (
@@ -204,6 +215,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                     </TableCell>
                     <TableCell>
                       <VendorStatusBadge status={vendor.status} />
+                      {vendor.documentsDueCount > 0 && (
+                        <span className="mt-1 block">
+                          <StatusBadge tone="warning">{vendor.documentsDueCount === 1 ? "1 document due" : `${vendor.documentsDueCount} documents due`}</StatusBadge>
+                        </span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

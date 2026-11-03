@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { InterviewRemindersService } from './interview-reminders.service.js';
 import type { SlaEscalationService } from './sla-escalation.service.js';
+import type { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
 import type { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import { NotificationsService } from './notifications.service.js';
 
@@ -63,6 +64,7 @@ describe('NotificationsService', () => {
       { raiseFor } as unknown as InterviewRemindersService,
       { raiseFor } as unknown as SlaEscalationService,
       { raiseFor } as unknown as OverdueInvoiceNoticesService,
+      { raiseFor } as unknown as VendorDocumentNoticesService,
     );
   });
 

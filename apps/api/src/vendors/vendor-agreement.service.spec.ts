@@ -2,6 +2,7 @@ import type { ReadStream } from 'node:fs';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { FileStorageService } from '../common/file-storage.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { VendorDocumentsService } from './vendor-documents.service.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
 
 const VENDOR = '00000000-0000-4000-8000-0000000000a1';
@@ -35,18 +36,33 @@ function setup() {
     read: vi.fn(),
     remove: vi.fn().mockResolvedValue(undefined),
   };
+  const documents = { flagChanged: vi.fn().mockResolvedValue(undefined) };
   return {
     tx,
     prisma,
     storage,
+    documents,
     service: new VendorAgreementService(
       prisma as unknown as PrismaService,
       storage as unknown as FileStorageService,
+      documents as unknown as VendorDocumentsService,
     ),
   };
 }
 
 describe('VendorAgreementService.upload', () => {
+  it('makes the agreement document due for review in the same transaction (D-250)', async () => {
+    const { tx, documents, service } = setup();
+    await service.upload(owner, VENDOR, pdf());
+    expect(documents.flagChanged).toHaveBeenCalledWith(
+      tx,
+      VENDOR,
+      'AGREEMENT',
+      owner.id,
+      expect.stringContaining('Signed Agreement.pdf'),
+    );
+  });
+
   it('writes the file, switches the row and returns the metadata', async () => {
     const { tx, storage, service } = setup();
     const res = await service.upload(owner, VENDOR, pdf());

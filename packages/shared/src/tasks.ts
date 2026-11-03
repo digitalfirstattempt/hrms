@@ -55,6 +55,7 @@ const NOTIFICATION_KIND_DEFS = {
   INVOICE_OVERDUE: { label: "Invoice overdue", href: "/invoices/collections" },
   WRITE_OFF_ASKED: { label: "Write-off asked", href: "/invoices/write-offs?status=PENDING", required: "A write-off is waiting for your approval." },
   WRITE_OFF_DECIDED: { label: "Write-off decided", href: "/invoices/write-offs", required: "It tells you the decision on your write-off request." },
+  VENDOR_DOCUMENT_DUE: { label: "Vendor document due", href: "/vendors?reviewDue=true" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

@@ -12,6 +12,7 @@ import {
   isStaffEmail,
 } from '../auth/login-identity.js';
 import { hashPassword } from '../auth/password.js';
+import { indiaDay, toDbDate } from '../common/date-only.js';
 import { vendorScope, vendorScopeSql } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -19,6 +20,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import { normalizePhone } from '../candidates/phone.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VendorDocumentsService } from './vendor-documents.service.js';
 import {
   assertPayoutTerms,
   mergePayoutTerms,
@@ -109,6 +111,25 @@ type VendorRow = Prisma.VendorGetPayload<{ select: typeof VENDOR_SELECT }>;
 
 /** What is owed to and paid to each vendor (`payoutTotalsByVendor`); a vendor with no payout has no entry. */
 type PayoutTotals = Awaited<ReturnType<typeof payoutTotalsByVendor>>;
+
+/** The documents due for review or expired on `today` (`dueOn` is never later than an expiry day). */
+function dueDocuments(today: string): Prisma.VendorDocumentWhereInput {
+  return { dueOn: { lte: toDbDate(today) } };
+}
+
+/** How many documents are due for each vendor; a vendor with none has no entry. */
+async function dueCountsByVendor(
+  prisma: PrismaService,
+  vendorIds: string[],
+  today: string,
+): Promise<Map<string, number>> {
+  const rows = await prisma.vendorDocument.groupBy({
+    by: ['vendorId'],
+    where: { vendorId: { in: vendorIds }, ...dueDocuments(today) },
+    _count: { _all: true },
+  });
+  return new Map(rows.map((row) => [row.vendorId, row._count._all]));
+}
 
 const ORDER_BY: Record<VendorSort, Prisma.VendorOrderByWithRelationInput> = {
   name: { name: 'asc' },
@@ -229,7 +250,11 @@ export function ownerIdFor(
   return caller.id;
 }
 
-function toResponse(row: VendorRow, payouts: PayoutTotals): VendorResponse {
+function toResponse(
+  row: VendorRow,
+  payouts: PayoutTotals,
+  due: Map<string, number>,
+): VendorResponse {
   const {
     _count,
     login,
@@ -272,6 +297,7 @@ function toResponse(row: VendorRow, payouts: PayoutTotals): VendorResponse {
       at: suspended.createdAt.toISOString(),
     },
     agreement,
+    documentsDueCount: due.get(row.id) ?? 0,
     payoutDuePaise: totals?.duePaise ?? 0,
     payoutDueCount: totals?.dueCount ?? 0,
     payoutPaidPaise: totals?.paidPaise ?? 0,
@@ -291,15 +317,23 @@ function toResponse(row: VendorRow, payouts: PayoutTotals): VendorResponse {
  */
 @Injectable()
 export class VendorsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly documents: VendorDocumentsService,
+  ) {}
 
   /** Active vendors in the caller's scope. */
   async list(caller: Caller, query: ListVendorsQuery): Promise<VendorPage> {
     const base = vendorListWhere(caller, query);
     // The specialty filter is the list's own (T-876); the performance page does not take it.
-    const where: Prisma.VendorWhereInput = query.specialty
-      ? { AND: [base, { specialties: { has: query.specialty } }] }
-      : base;
+    const today = indiaDay(new Date());
+    const extra: Prisma.VendorWhereInput[] = [];
+    if (query.specialty) extra.push({ specialties: { has: query.specialty } });
+    if (query.reviewDue) {
+      extra.push({ documents: { some: dueDocuments(today) } });
+    }
+    const where: Prisma.VendorWhereInput =
+      extra.length > 0 ? { AND: [base, ...extra] } : base;
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.vendor.findMany({
         where,
@@ -309,12 +343,11 @@ export class VendorsService {
       }),
       this.prisma.vendor.count({ where }),
     ]);
-    const payouts = await payoutTotalsByVendor(
-      this.prisma,
-      rows.map((row) => row.id),
-    );
+    const ids = rows.map((row) => row.id);
+    const payouts = await payoutTotalsByVendor(this.prisma, ids);
+    const due = await dueCountsByVendor(this.prisma, ids, today);
     return {
-      items: rows.map((row) => toResponse(row, payouts)),
+      items: rows.map((row) => toResponse(row, payouts, due)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -335,9 +368,13 @@ export class VendorsService {
     const ownerId = ownerIdFor(caller, dto.ownerId);
     await this.assertActiveManager(ownerId);
     assertPayoutTerms(mergePayoutTerms(NO_PAYOUT_TERMS, dto));
-    const row = await this.prisma.vendor.create({
-      data: { ...dto, ownerId, createdById: caller.id },
-      select: VENDOR_SELECT,
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.vendor.create({
+        data: { ...dto, ownerId, createdById: caller.id },
+        select: VENDOR_SELECT,
+      });
+      await this.documents.ensure(tx, created.id);
+      return created;
     });
     return this.respond(row);
   }
@@ -355,9 +392,9 @@ export class VendorsService {
       // so an Owner reassignment that landed in between is caught here (the pattern of
       // `ClientsService.update`; a vendor has no change log).
       const [before] = await tx.$queryRaw<
-        { ownerId: string; status: VendorStatus }[]
+        { ownerId: string; status: VendorStatus; gstin: string | null }[]
       >`
-        SELECT "ownerId", "status" FROM "vendors"
+        SELECT "ownerId", "status", "gstin" FROM "vendors"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
@@ -382,7 +419,7 @@ export class VendorsService {
         });
         assertPayoutTerms(mergePayoutTerms(stored, dto));
       }
-      return tx.vendor.update({
+      const updated = await tx.vendor.update({
         where: { id },
         data: {
           ...dto,
@@ -392,6 +429,19 @@ export class VendorsService {
         },
         select: VENDOR_SELECT,
       });
+      // A new GSTIN makes the GST document due for review at once (T-885, D-250).
+      if (dto.gstin !== undefined && dto.gstin !== before.gstin) {
+        await this.documents.flagChanged(
+          tx,
+          id,
+          'GST',
+          caller.id,
+          dto.gstin === null
+            ? 'GSTIN removed.'
+            : `GSTIN changed to ${dto.gstin}.`,
+        );
+      }
+      return updated;
     });
     return this.respond(row);
   }
@@ -606,7 +656,12 @@ export class VendorsService {
 
   /** The response of one vendor row, with what is owed and paid to it. */
   private async respond(row: VendorRow): Promise<VendorResponse> {
-    return toResponse(row, await payoutTotalsByVendor(this.prisma, [row.id]));
+    const today = indiaDay(new Date());
+    return toResponse(
+      row,
+      await payoutTotalsByVendor(this.prisma, [row.id]),
+      await dueCountsByVendor(this.prisma, [row.id], today),
+    );
   }
 
   /** An active vendor in the caller's scope, or 404. Writes start here. */

@@ -4,6 +4,7 @@ import { NotificationsController } from './notifications.controller.js';
 import { InterviewRemindersService } from './interview-reminders.service.js';
 import { SlaEscalationService } from './sla-escalation.service.js';
 import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
+import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 @Module({
@@ -14,6 +15,7 @@ import { NotificationsService } from './notifications.service.js';
     InterviewRemindersService,
     SlaEscalationService,
     OverdueInvoiceNoticesService,
+    VendorDocumentNoticesService,
   ],
 })
 export class NotificationsModule {}

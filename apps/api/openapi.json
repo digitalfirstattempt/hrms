@@ -8534,7 +8534,8 @@
                 "SLA_BREACHED",
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
-                "WRITE_OFF_DECIDED"
+                "WRITE_OFF_DECIDED",
+                "VENDOR_DOCUMENT_DUE"
               ]
             }
           }
@@ -13217,6 +13218,14 @@
             }
           },
           {
+            "name": "reviewDue",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "ownerId",
             "required": false,
             "in": "query",
@@ -13356,6 +13365,14 @@
                 "IT",
                 "SALES"
               ]
+            }
+          },
+          {
+            "name": "reviewDue",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -13697,6 +13714,241 @@
           },
           "404": {
             "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/documents": {
+      "get": {
+        "operationId": "VendorsController_listDocuments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VendorDocumentResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/documents/events": {
+      "get": {
+        "operationId": "VendorsController_documentEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDocumentEventPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/documents/{kind}/verify": {
+      "post": {
+        "operationId": "VendorsController_verifyDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorDocumentNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, archived, or outside your vendors."
+          },
+          "409": {
+            "description": "The document has expired."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/documents/{kind}/change": {
+      "post": {
+        "operationId": "VendorsController_reportDocumentChange",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorDocumentNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, archived, or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/documents/{kind}/schedule": {
+      "put": {
+        "operationId": "VendorsController_setDocumentSchedule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVendorDocumentScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neither field was given."
+          },
+          "404": {
+            "description": "Not found, archived, or outside your vendors."
           }
         },
         "tags": [
@@ -26519,7 +26771,8 @@
               "SLA_BREACHED",
               "INVOICE_OVERDUE",
               "WRITE_OFF_ASKED",
-              "WRITE_OFF_DECIDED"
+              "WRITE_OFF_DECIDED",
+              "VENDOR_DOCUMENT_DUE"
             ]
           },
           "message": {
@@ -26643,7 +26896,8 @@
                 "SLA_BREACHED",
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
-                "WRITE_OFF_DECIDED"
+                "WRITE_OFF_DECIDED",
+                "VENDOR_DOCUMENT_DUE"
               ]
             }
           }
@@ -26686,7 +26940,8 @@
                 "SLA_BREACHED",
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
-                "WRITE_OFF_DECIDED"
+                "WRITE_OFF_DECIDED",
+                "VENDOR_DOCUMENT_DUE"
               ]
             }
           }
@@ -32282,6 +32537,9 @@
             "type": "integer",
             "nullable": true
           },
+          "documentsDueCount": {
+            "type": "integer"
+          },
           "agreement": {
             "nullable": true,
             "type": "object",
@@ -32355,6 +32613,7 @@
           "specialties",
           "preferredCities",
           "sourcingCapacity",
+          "documentsDueCount",
           "agreement",
           "status",
           "suspension",
@@ -32839,6 +33098,178 @@
           "page",
           "pageSize"
         ]
+      },
+      "VendorDocumentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BANK",
+              "GST",
+              "PAN",
+              "AGREEMENT"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "CURRENT",
+              "DUE",
+              "EXPIRED"
+            ]
+          },
+          "reviewIntervalDays": {
+            "type": "integer"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "changeReportedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "lastVerifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "verifiedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "reviewIntervalDays",
+          "expiresOn",
+          "dueOn",
+          "changeReportedOn",
+          "lastVerifiedAt",
+          "verifiedBy"
+        ]
+      },
+      "VendorDocumentEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentKind": {
+            "type": "string",
+            "enum": [
+              "BANK",
+              "GST",
+              "PAN",
+              "AGREEMENT"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "VERIFIED",
+              "CHANGED",
+              "SCHEDULED"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "documentKind",
+          "kind",
+          "dueOn",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "VendorDocumentEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorDocumentEventResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "VendorDocumentNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "example": "Checked the cancelled cheque."
+          }
+        }
+      },
+      "SetVendorDocumentScheduleDto": {
+        "type": "object",
+        "properties": {
+          "reviewIntervalDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1095,
+            "example": 365
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-03-31"
+          }
+        }
       },
       "VendorRequirementClient": {
         "type": "object",

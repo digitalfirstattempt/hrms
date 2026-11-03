@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { FileStorageService } from '../common/file-storage.service.js';
+import { VendorDocumentsService } from './vendor-documents.service.js';
 import { VendorRequirementsService } from './vendor-requirements.service.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
@@ -12,6 +13,7 @@ import { VendorsService } from './vendors.service.js';
     VendorsService,
     VendorPerformanceService,
     VendorAgreementService,
+    VendorDocumentsService,
     VendorRequirementsService,
     FileStorageService,
   ],

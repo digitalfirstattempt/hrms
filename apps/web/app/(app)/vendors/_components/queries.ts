@@ -272,3 +272,60 @@ export function useDownloadVendorTicketEvidence() {
       unwrap(api.GET("/vendor-tickets/{id}/evidence/{evidenceId}", { params: { path: { id, evidenceId } }, parseAs: "blob" })),
   });
 }
+
+export type VendorDocument = components["schemas"]["VendorDocumentResponse"];
+export type VendorDocumentKind = VendorDocument["kind"];
+
+/** Shown at once in the document history. */
+const DOCUMENT_EVENTS_PAGE_SIZE = 5;
+
+/** The vendor's four documents with their review state (`GET /vendors/:id/documents`, T-885). */
+export function useVendorDocuments(id: string) {
+  return useQuery({
+    queryKey: [VENDORS, "documents", id],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/documents", { params: { path: { id } } })),
+  });
+}
+
+/** The latest re-verifications, reported changes and schedule changes of the vendor's documents. */
+export function useVendorDocumentEvents(id: string) {
+  return useQuery({
+    queryKey: [VENDORS, "documents", id, "events"],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/documents/events", { params: { path: { id }, query: { page: 1, pageSize: DOCUMENT_EVENTS_PAGE_SIZE } } })),
+  });
+}
+
+/** Marks a document re-verified (`POST /vendors/:id/documents/:kind/verify`). */
+export function useVerifyVendorDocument(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { kind: VendorDocumentKind; note?: string | null }) =>
+      unwrap(api.POST("/vendors/{id}/documents/{kind}/verify", { params: { path: { id, kind: v.kind } }, body: { note: v.note } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/** Records a changed detail, which makes the document due today (`POST /vendors/:id/documents/:kind/change`). */
+export function useReportVendorDocumentChange(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { kind: VendorDocumentKind; note?: string | null }) =>
+      unwrap(api.POST("/vendors/{id}/documents/{kind}/change", { params: { path: { id, kind: v.kind } }, body: { note: v.note } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/** Sets a document's review interval and expiry day (`PUT /vendors/:id/documents/:kind/schedule`). */
+export function useSetVendorDocumentSchedule(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { kind: VendorDocumentKind; reviewIntervalDays?: number; expiresOn?: string | null }) =>
+      unwrap(
+        api.PUT("/vendors/{id}/documents/{kind}/schedule", {
+          params: { path: { id, kind: v.kind } },
+          body: { reviewIntervalDays: v.reviewIntervalDays, expiresOn: v.expiresOn },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}

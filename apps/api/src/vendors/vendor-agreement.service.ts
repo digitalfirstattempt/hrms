@@ -19,6 +19,7 @@ import {
   isAgreementMimeType,
   type AgreementMimeType,
 } from './agreement-file.js';
+import { VendorDocumentsService } from './vendor-documents.service.js';
 import { AGREEMENT_TOO_LARGE } from './agreement-upload.interceptor.js';
 import type { VendorAgreementResponse } from './dto/vendor.response.js';
 
@@ -50,6 +51,7 @@ export class VendorAgreementService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly documents: VendorDocumentsService,
   ) {}
 
   /**
@@ -100,6 +102,14 @@ export class VendorAgreementService {
           FOR UPDATE`;
         if (!locked) throw new NotFoundException(NOT_FOUND);
         await tx.vendor.update({ where: { id }, data: agreement });
+        // A new file is a change the agreement document must be re-verified for (T-885, D-250).
+        await this.documents.flagChanged(
+          tx,
+          id,
+          'AGREEMENT',
+          caller.id,
+          `New file ${agreement.agreementFileName} uploaded.`,
+        );
         return locked.agreementKey;
       });
     } catch (error) {

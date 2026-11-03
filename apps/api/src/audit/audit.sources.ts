@@ -322,6 +322,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'vendor-document',
+    table: 'vendor_document_events',
+    area: 'VENDORS',
+    actor: ACTOR,
+    action: `'Vendor document ' || lower("kind"::text) || ': ' || (SELECT lower(d."kind"::text) FROM "vendor_documents" d WHERE d."id" = t."documentId")`,
+    subject: through('vendor_documents', 'documentId', 'vendorId', 'vendors'),
+    detail: '"note"',
+  },
+  {
     key: 'contact-reversal',
     table: 'candidate_contact_reversals',
     area: 'PIPELINE',
