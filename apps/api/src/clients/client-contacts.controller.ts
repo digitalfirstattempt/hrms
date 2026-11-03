@@ -17,13 +17,13 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientContactsService } from './client-contacts.service.js';
 import {
   ClientContactPage,
   ClientContactResponse,
 } from './dto/client-contact.response.js';
 import { CreateClientContactDto } from './dto/create-client-contact.dto.js';
+import { ListClientContactsQuery } from './dto/list-client-contacts.query.js';
 import { UpdateClientContactDto } from './dto/update-client-contact.dto.js';
 
 /** A client's contacts (T-202). Same roles and scope as the client itself. */
@@ -38,7 +38,7 @@ export class ClientContactsController {
   list(
     @CurrentUser() user: SessionUser,
     @Param('clientId', ParseUUIDPipe) clientId: string,
-    @Query() query: PaginationQuery,
+    @Query() query: ListClientContactsQuery,
   ): Promise<ClientContactPage> {
     return this.contacts.list(user, clientId, query);
   }

@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientContactScope, clientScope } from '../common/data-scope.js';
-import type { PaginationQuery } from '../common/pagination.query.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -10,6 +9,7 @@ import type {
   ClientContactPage,
   ClientContactResponse,
 } from './dto/client-contact.response.js';
+import type { ListClientContactsQuery } from './dto/list-client-contacts.query.js';
 import type { CreateClientContactDto } from './dto/create-client-contact.dto.js';
 import type { UpdateClientContactDto } from './dto/update-client-contact.dto.js';
 
@@ -23,6 +23,8 @@ const CONTACT_SELECT = {
   email: true,
   phone: true,
   isPrimary: true,
+  function: true,
+  escalationLevel: true,
   archivedAt: true,
   archivedBy: { select: { id: true, name: true } },
 } satisfies Prisma.ClientContactSelect;
@@ -55,11 +57,11 @@ function toResponse(row: ContactRow): ClientContactResponse {
 export class ClientContactsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Active contacts of a client in scope, primary first. */
+  /** Active contacts of a client in scope: primary first, or by function and escalation level (the matrix). */
   async list(
     caller: Caller,
     clientId: string,
-    query: PaginationQuery,
+    query: ListClientContactsQuery,
   ): Promise<ClientContactPage> {
     await this.visibleClient(caller, clientId, false);
     const filters: Prisma.ClientContactWhereInput[] = [
@@ -82,7 +84,15 @@ export class ClientContactsService {
       this.prisma.clientContact.findMany({
         where,
         select: CONTACT_SELECT,
-        orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }, { id: 'asc' }],
+        orderBy:
+          query.order === 'escalation'
+            ? [
+                { function: 'asc' },
+                { escalationLevel: 'asc' },
+                { name: 'asc' },
+                { id: 'asc' },
+              ]
+            : [{ isPrimary: 'desc' }, { name: 'asc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.clientContact.count({ where }),

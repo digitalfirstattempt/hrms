@@ -85,10 +85,16 @@ export function useArchiveClient() {
 }
 
 /** One page of a client's active contacts (`GET /clients/:clientId/contacts`). */
-export function useClientContacts(clientId: string, page: number) {
+export function useClientContacts(clientId: string, page: number, order: "primary" | "escalation" = "primary") {
   return useQuery({
-    queryKey: [CLIENTS, "contacts", clientId, page],
-    queryFn: () => unwrap(api.GET("/clients/{clientId}/contacts", { params: { path: { clientId }, query: { page } } })),
+    queryKey: [CLIENTS, "contacts", clientId, page, order],
+    // The matrix (T-834) shows the whole client at once: one page of the largest size, by function and level.
+    queryFn: () =>
+      unwrap(
+        api.GET("/clients/{clientId}/contacts", {
+          params: { path: { clientId }, query: order === "escalation" ? { page, pageSize: MAX_PAGE_SIZE, order } : { page } },
+        }),
+      ),
     placeholderData: keepPreviousData,
   });
 }

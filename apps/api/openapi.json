@@ -6072,6 +6072,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "description": "primary: primary contact first, then name. escalation: by function, then escalation level, then name (the matrix, T-834).",
+            "schema": {
+              "default": "primary",
+              "type": "string",
+              "enum": [
+                "primary",
+                "escalation"
+              ]
+            }
           }
         ],
         "responses": {
@@ -24291,6 +24305,21 @@
           "isPrimary": {
             "type": "boolean"
           },
+          "function": {
+            "type": "string",
+            "enum": [
+              "HR",
+              "FINANCE",
+              "OPERATIONS",
+              "OTHER"
+            ]
+          },
+          "escalationLevel": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "1 first call, 3 last resort (T-834)."
+          },
           "archivedAt": {
             "type": "string",
             "format": "date-time",
@@ -24315,6 +24344,8 @@
           "email",
           "phone",
           "isPrimary",
+          "function",
+          "escalationLevel",
           "archivedAt",
           "archivedBy"
         ]
@@ -24370,6 +24401,20 @@
           "isPrimary": {
             "type": "boolean",
             "default": false
+          },
+          "function": {
+            "type": "string",
+            "enum": [
+              "HR",
+              "FINANCE",
+              "OPERATIONS",
+              "OTHER"
+            ]
+          },
+          "escalationLevel": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3
           }
         },
         "required": [
@@ -24401,6 +24446,20 @@
           "isPrimary": {
             "type": "boolean",
             "default": false
+          },
+          "function": {
+            "type": "string",
+            "enum": [
+              "HR",
+              "FINANCE",
+              "OPERATIONS",
+              "OTHER"
+            ]
+          },
+          "escalationLevel": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3
           }
         }
       },

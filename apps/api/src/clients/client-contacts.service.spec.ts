@@ -15,6 +15,8 @@ const contactRow = {
   email: 'anita@acme.com',
   phone: '9876543210',
   isPrimary: true,
+  function: 'HR' as const,
+  escalationLevel: 1,
   archivedAt: null,
   archivedBy: null,
 };
@@ -79,6 +81,7 @@ describe('ClientContactsService', () => {
       const result = await service.list(BOSS, id(10), {
         page: 1,
         pageSize: 20,
+        order: 'primary',
       });
 
       expect(result.items).toHaveLength(1);
@@ -97,6 +100,7 @@ describe('ClientContactsService', () => {
         page: 1,
         pageSize: 10,
         q: 'anita@acme.com',
+        order: 'primary',
       });
 
       expect(contactFindMany).toHaveBeenCalledWith(
@@ -129,11 +133,34 @@ describe('ClientContactsService', () => {
       );
     });
 
+    it('orders the matrix by function, escalation level, then name', async () => {
+      await service.list(BOSS, id(10), {
+        page: 1,
+        pageSize: 100,
+        order: 'escalation',
+      });
+
+      expect(contactFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: [
+            { function: 'asc' },
+            { escalationLevel: 'asc' },
+            { name: 'asc' },
+            { id: 'asc' },
+          ],
+        }),
+      );
+    });
+
     it('throws 404 when client is not found or outside caller scope', async () => {
       clientFindFirst.mockResolvedValueOnce(null);
 
       await expect(
-        service.list(MANAGER, id(999), { page: 1, pageSize: 10 }),
+        service.list(MANAGER, id(999), {
+          page: 1,
+          pageSize: 10,
+          order: 'primary',
+        }),
       ).rejects.toThrow(NotFoundException);
     });
   });

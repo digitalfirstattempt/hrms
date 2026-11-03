@@ -1,5 +1,6 @@
 "use client";
 
+import { CLIENT_CONTACT_FUNCTION_LABEL } from "@fa/shared";
 import { Archive, Mail, Pencil, Phone, Plus, Star } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { useClampPage } from "@/lib/pagination";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { ContactForm } from "./contact-form";
+import { EscalationMatrix } from "./escalation-matrix";
 import { useArchiveContact, useClientContacts, useUpdateContact, type ClientContact } from "./queries";
 
 /** A client's active contacts, server-paginated. Add, edit, make primary and archive when `canWrite`. */
@@ -59,6 +61,7 @@ export function ClientContacts({ clientId, canWrite }: { clientId: string; canWr
         )}
       </div>
       {editing === "new" && <ContactForm clientId={clientId} contact={null} onDone={() => setEditing(null)} />}
+      <EscalationMatrix clientId={clientId} />
       {error ? (
         <LoadError error={error} compact />
       ) : isPending ? (
@@ -81,6 +84,7 @@ export function ClientContacts({ clientId, canWrite }: { clientId: string; canWr
                     <p className="flex flex-wrap items-center gap-2 font-medium">
                       {contact.name}
                       {contact.isPrimary && <StatusBadge tone="primary">Primary</StatusBadge>}
+                      <StatusBadge>{`${CLIENT_CONTACT_FUNCTION_LABEL[contact.function]} · L${contact.escalationLevel}`}</StatusBadge>
                     </p>
                     {contact.designation && <p className="text-xs text-muted-foreground">{contact.designation}</p>}
                     <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">

@@ -228,11 +228,11 @@ model User {
   presence UserPresence? @relation("PresenceUser")
 
   // Session and login security (T-867, D-174).
-  sessions     UserSession[] @relation("SessionUser")
-  loginRecords LoginRecord[] @relation("LoginRecordUser")
-  retentionPoliciesSet       RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
-  retentionPolicyChanges     RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
-  retentionRuns              RetentionRun[]          @relation("RetentionRunBy")
+  sessions               UserSession[]           @relation("SessionUser")
+  loginRecords           LoginRecord[]           @relation("LoginRecordUser")
+  retentionPoliciesSet   RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
+  retentionPolicyChanges RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
+  retentionRuns          RetentionRun[]          @relation("RetentionRunBy")
 
   // Tasks, meetings and notifications (T-403).
   assignedTasks     Task[]            @relation("TaskAssignee")
@@ -241,31 +241,31 @@ model User {
   meetingInvites    MeetingAttendee[] @relation("MeetingAttendeeUser")
   notifications     Notification[]    @relation("NotificationRecipient")
 
-  managedClients                        Client[]                              @relation("ClientManager")
-  createdClients                        Client[]                              @relation("ClientCreatedBy")
-  createdRequirements                   Requirement[]                         @relation("RequirementCreatedBy")
-  requirementAssignments                RequirementAssignment[]               @relation("AssignmentUser")
-  assignmentsMade                       RequirementAssignment[]               @relation("AssignmentAssignedBy")
-  clientChangesMade                     ClientChange[]                        @relation("ClientChangeBy")
-  clientsHandedOver                     ClientChange[]                        @relation("ClientChangeFromManager")
-  clientsTakenOver                      ClientChange[]                        @relation("ClientChangeToManager")
-  assignmentChanges                     RequirementAssignmentChange[]         @relation("AssignmentChangeUser")
-  assignmentChangesMade                 RequirementAssignmentChange[]         @relation("AssignmentChangeBy")
-  requirementChangesMade                RequirementChange[]                   @relation("RequirementChangeBy")
-  vendorPublicationChangesMade          RequirementVendorPublicationChange[]  @relation("VendorPublicationChangeBy")
-  clientsArchived                       Client[]                              @relation("ClientArchivedBy")
-  clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
-  clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
-  clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
-  paymentCommitmentsMade                PaymentCommitment[]                   @relation("PaymentCommitmentCreatedBy")
-  paymentCommitmentsClosed              PaymentCommitment[]                   @relation("PaymentCommitmentClosedBy")
-  paymentCommitmentChangesMade          PaymentCommitmentChange[]             @relation("PaymentCommitmentChangeBy")
-  collectionEscalationsRaised           CollectionEscalation[]                @relation("CollectionEscalationRaisedBy")
-  collectionEscalationsResolved         CollectionEscalation[]                @relation("CollectionEscalationResolvedBy")
-  collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
-  vendorTicketsResolved                 VendorTicket[]                        @relation("VendorTicketResolvedBy")
-  vendorTicketChangesMade               VendorTicketChange[]                  @relation("VendorTicketChangeBy")
-  vendorTicketEvidenceAdded             VendorTicketEvidence[]                @relation("VendorTicketEvidenceBy")
+  managedClients                  Client[]                             @relation("ClientManager")
+  createdClients                  Client[]                             @relation("ClientCreatedBy")
+  createdRequirements             Requirement[]                        @relation("RequirementCreatedBy")
+  requirementAssignments          RequirementAssignment[]              @relation("AssignmentUser")
+  assignmentsMade                 RequirementAssignment[]              @relation("AssignmentAssignedBy")
+  clientChangesMade               ClientChange[]                       @relation("ClientChangeBy")
+  clientsHandedOver               ClientChange[]                       @relation("ClientChangeFromManager")
+  clientsTakenOver                ClientChange[]                       @relation("ClientChangeToManager")
+  assignmentChanges               RequirementAssignmentChange[]        @relation("AssignmentChangeUser")
+  assignmentChangesMade           RequirementAssignmentChange[]        @relation("AssignmentChangeBy")
+  requirementChangesMade          RequirementChange[]                  @relation("RequirementChangeBy")
+  vendorPublicationChangesMade    RequirementVendorPublicationChange[] @relation("VendorPublicationChangeBy")
+  clientsArchived                 Client[]                             @relation("ClientArchivedBy")
+  clientEscalationsRaised         ClientEscalation[]                   @relation("ClientEscalationRaisedBy")
+  clientEscalationsResolved       ClientEscalation[]                   @relation("ClientEscalationResolvedBy")
+  clientEscalationChangesMade     ClientEscalationChange[]             @relation("ClientEscalationChangeBy")
+  paymentCommitmentsMade          PaymentCommitment[]                  @relation("PaymentCommitmentCreatedBy")
+  paymentCommitmentsClosed        PaymentCommitment[]                  @relation("PaymentCommitmentClosedBy")
+  paymentCommitmentChangesMade    PaymentCommitmentChange[]            @relation("PaymentCommitmentChangeBy")
+  collectionEscalationsRaised     CollectionEscalation[]               @relation("CollectionEscalationRaisedBy")
+  collectionEscalationsResolved   CollectionEscalation[]               @relation("CollectionEscalationResolvedBy")
+  collectionEscalationChangesMade CollectionEscalationChange[]         @relation("CollectionEscalationChangeBy")
+  vendorTicketsResolved           VendorTicket[]                       @relation("VendorTicketResolvedBy")
+  vendorTicketChangesMade         VendorTicketChange[]                 @relation("VendorTicketChangeBy")
+  vendorTicketEvidenceAdded       VendorTicketEvidence[]               @relation("VendorTicketEvidenceBy")
 
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
@@ -735,22 +735,34 @@ model ClientEscalationChange {
   @@map("client_escalation_changes")
 }
 
+/// What a client contact handles (T-834, D-228). Mirrors `CLIENT_CONTACT_FUNCTIONS` in @fa/shared; the order is the matrix order.
+enum ClientContactFunction {
+  HR
+  FINANCE
+  OPERATIONS
+  OTHER
+}
+
 /// A person at a client that First Attempt deals with. Follows its client's data scope.
 model ClientContact {
-  id           String    @id @default(uuid())
-  clientId     String
-  name         String
-  designation  String?
+  id              String                @id @default(uuid())
+  clientId        String
+  name            String
+  designation     String?
   /// Stored as given: a contact is not a login, so it is not lower-cased like users.email.
-  email        String?
-  phone        String?
+  email           String?
+  phone           String?
   /// The client's main contact. At most one per client not archived: the API clears the others under a lock on the client row, and the partial unique index below backs it up (T-202, D-012, T-714).
-  isPrimary    Boolean   @default(false)
-  archivedAt   DateTime?
+  isPrimary       Boolean               @default(false)
+  /// What the person handles at the client (T-834, D-228). Existing rows are OTHER.
+  function        ClientContactFunction @default(OTHER)
+  /// Escalation level, 1 first call to 3 last resort (T-834, D-228). Several contacts may share a level (D-229). Existing rows are 1.
+  escalationLevel Int                   @default(1)
+  archivedAt      DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068).
-  archivedById String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  archivedById    String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
 
   client     Client @relation(fields: [clientId], references: [id])
   archivedBy User?  @relation("ClientContactArchivedBy", fields: [archivedById], references: [id])
@@ -763,49 +775,49 @@ model ClientContact {
 
 /// A job opening for a client.
 model Requirement {
-  id           String                @id @default(uuid())
+  id                 String                @id @default(uuid())
   /// Human code, shown as REQ-0001.
-  code         Int                   @unique @default(autoincrement())
-  clientId     String
-  title        String
-  openings     Int                   @default(1)
-  status       RequirementStatus     @default(OPEN)
-  priority     RequirementPriority   @default(MEDIUM)
+  code               Int                   @unique @default(autoincrement())
+  clientId           String
+  title              String
+  openings           Int                   @default(1)
+  status             RequirementStatus     @default(OPEN)
+  priority           RequirementPriority   @default(MEDIUM)
   /// Free text, like clients.city.
-  location     String?
-  description  String?
+  location           String?
+  description        String?
   /// This opening's fee in paise when it differs from the client's (D-012); null = the client's fee applies. CHECK >= 0 in the migration.
-  feePaise     Int?
+  feePaise           Int?
   /// What to do when as many candidates have Joined as there are openings (T-887, D-162).
-  filledRule   RequirementFilledRule @default(OFF)
+  filledRule         RequirementFilledRule @default(OFF)
   /// Open it again by itself when a Joined candidate leaves or openings go up, if the rule put it on hold or closed it.
-  autoReopen   Boolean               @default(true)
+  autoReopen         Boolean               @default(true)
   /// Set while the current status was put there by the rule, never by a person; null otherwise. Only then may it reopen.
-  autoStatusAt DateTime?
+  autoStatusAt       DateTime?
   /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
-  publishedToVendors Boolean @default(false)
-  createdById  String
-  archivedAt   DateTime?
+  publishedToVendors Boolean               @default(false)
+  createdById        String
+  archivedAt         DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068).
-  archivedById String?
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  archivedById       String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
 
-  client             Client                        @relation(fields: [clientId], references: [id])
-  createdBy          User                          @relation("RequirementCreatedBy", fields: [createdById], references: [id])
-  archivedBy         User?                         @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
-  assignments        RequirementAssignment[]
-  submissions        Submission[]
+  client                   Client                               @relation(fields: [clientId], references: [id])
+  createdBy                User                                 @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  archivedBy               User?                                @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
+  assignments              RequirementAssignment[]
+  submissions              Submission[]
   /// Vendors this requirement is shared with (T-705, D-051).
-  vendorAssignments  VendorRequirement[]
+  vendorAssignments        VendorRequirement[]
   /// Who was put on and taken off this requirement (T-208, D-062).
-  assignmentChanges  RequirementAssignmentChange[]
+  assignmentChanges        RequirementAssignmentChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
   vendorPublicationChanges RequirementVendorPublicationChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
-  changes            RequirementChange[]
+  changes                  RequirementChange[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
-  prescreenQuestions PrescreenQuestion[]
+  prescreenQuestions       PrescreenQuestion[]
 
   @@index([clientId])
   @@index([createdById])
@@ -3908,7 +3920,6 @@ model VendorTicketChange {
   @@map("vendor_ticket_changes")
 }
 
-
 /// The operational data that is deleted by age (T-869, D-207). Mirrors `RETENTION_CLASSES` in `@fa/shared`.
 enum RetentionClass {
   LOGIN_RECORDS
@@ -3979,7 +3990,6 @@ model RetentionRun {
   @@index([createdAt])
   @@map("retention_runs")
 }
-
 
 /// A request to write off part or all of what an issued invoice still owes (T-862, F-129, D-204). PENDING until
 /// one decision (APPROVED, REJECTED) or the requester's CANCELLED; the decision columns are all set when not

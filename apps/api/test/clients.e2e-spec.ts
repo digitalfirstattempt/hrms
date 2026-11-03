@@ -164,7 +164,7 @@ describe('Clients (e2e)', () => {
       });
     });
 
-    it('filters by service type, inside the caller\'s scope (T-892)', async () => {
+    it("filters by service type, inside the caller's scope (T-892)", async () => {
       const { boss, manager, otherManager } = await org();
       const tag = randomUUID().slice(0, 8);
       const rec = await seedClient(manager, `Deepa R ${tag}`);
@@ -1361,6 +1361,74 @@ describe('Clients (e2e)', () => {
       ).toEqual({ archivedById: manager.id });
       const left = await get(manager, path).then((r) => r.expect(200));
       expect(left.body.total).toBe(1);
+    });
+
+    it('keeps a function and escalation level per contact and orders the matrix (T-834)', async () => {
+      const { manager, accounts } = await org();
+      const client = await seedClient(manager);
+      const path = `/clients/${client.id}/contacts`;
+      const plain = await send(manager, 'post', path, { name: 'Deepa' }).then(
+        (r) => r.expect(201),
+      );
+      expect(plain.body).toMatchObject({
+        function: 'OTHER',
+        escalationLevel: 1,
+      });
+      const fin2 = await send(manager, 'post', path, {
+        name: 'Deepa B',
+        function: 'FINANCE',
+        escalationLevel: 2,
+      }).then((r) => r.expect(201));
+      const hr3 = await send(manager, 'post', path, {
+        name: 'Deepa C',
+        function: 'HR',
+        escalationLevel: 3,
+      }).then((r) => r.expect(201));
+      const hr1 = await send(manager, 'post', path, {
+        name: 'Deepa D',
+        function: 'HR',
+        escalationLevel: 1,
+      }).then((r) => r.expect(201));
+      // Two contacts may share a function and level (D-229).
+      await send(manager, 'post', path, {
+        name: 'Deepa A',
+        function: 'HR',
+        escalationLevel: 1,
+      }).then((r) => r.expect(201));
+
+      const matrix = await get(accounts, `${path}?order=escalation`).then((r) =>
+        r.expect(200),
+      );
+      expect(matrix.body.items.map((c: { name: string }) => c.name)).toEqual([
+        'Deepa A',
+        'Deepa D',
+        'Deepa C',
+        'Deepa B',
+        'Deepa',
+      ]);
+      expect(matrix.body.items[2].id).toBe(hr3.body.id);
+      expect(matrix.body.items[1].id).toBe(hr1.body.id);
+
+      const moved = await send(manager, 'patch', `${path}/${fin2.body.id}`, {
+        escalationLevel: 1,
+      }).then((r) => r.expect(200));
+      expect(moved.body).toMatchObject({
+        function: 'FINANCE',
+        escalationLevel: 1,
+      });
+      for (const bad of [
+        { escalationLevel: 0 },
+        { escalationLevel: 4 },
+        { escalationLevel: 1.5 },
+        { escalationLevel: null },
+        { function: 'BOSS' },
+        { function: null },
+      ]) {
+        await send(manager, 'patch', `${path}/${fin2.body.id}`, bad).then((r) =>
+          r.expect(400),
+        );
+      }
+      await get(manager, `${path}?order=nope`).then((r) => r.expect(400));
     });
 
     it('rejects invalid input (400)', async () => {

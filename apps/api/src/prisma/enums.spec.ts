@@ -1,5 +1,6 @@
 import {
   ASSET_TYPES,
+  CLIENT_CONTACT_FUNCTIONS,
   CLIENT_FEE_MODELS,
   COLLECTION_ESCALATION_STATUSES,
   VENDOR_TICKET_KINDS,
@@ -66,6 +67,7 @@ import {
 } from '@fa/shared';
 import {
   AssetType,
+  ClientContactFunction,
   ClientFeeModel,
   CollectionEscalationStatus,
   VendorTicketKind,
@@ -141,6 +143,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['AssetType', AssetType, ASSET_TYPES],
     ['ClientStatus', ClientStatus, CLIENT_STATUSES],
     ['DataLogStatus', DataLogStatus, DATA_LOG_STATUSES],
+    ['ClientContactFunction', ClientContactFunction, CLIENT_CONTACT_FUNCTIONS],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
     ['PaymentCommitmentStatus', PaymentCommitmentStatus, COMMITMENT_STATUSES],
     [

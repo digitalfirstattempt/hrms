@@ -1,4 +1,5 @@
-import type { Page } from '@fa/shared';
+import { CLIENT_CONTACT_FUNCTIONS } from '@fa/shared';
+import type { ClientContactFunction, Page } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientManager } from './client.response.js';
 
@@ -24,6 +25,16 @@ export class ClientContactResponse {
 
   @ApiProperty()
   isPrimary: boolean;
+
+  @ApiProperty({ enum: CLIENT_CONTACT_FUNCTIONS })
+  function: ClientContactFunction;
+
+  @ApiProperty({
+    minimum: 1,
+    maximum: 3,
+    description: '1 first call, 3 last resort (T-834).',
+  })
+  escalationLevel: number;
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   archivedAt: string | null;
