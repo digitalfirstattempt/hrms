@@ -66,6 +66,10 @@ export class ClientResponse {
   @ApiProperty({ type: Number, nullable: true })
   billingDays: number | null;
 
+  /** Days after the invoice date an invoice falls due; null = the Owner's default `invoices.defaultDueDays`. */
+  @ApiProperty({ type: Number, nullable: true })
+  creditDays: number | null;
+
   @ApiProperty({ enum: CLIENT_FEE_MODELS })
   feeModel: ClientFeeModel;
 

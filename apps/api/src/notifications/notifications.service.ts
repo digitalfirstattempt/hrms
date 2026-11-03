@@ -15,6 +15,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InterviewRemindersService } from './interview-reminders.service.js';
 import { SlaEscalationService } from './sla-escalation.service.js';
+import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import type { ListNotificationsQuery } from './dto/list-notifications.query.js';
 import type {
   NotificationPreferences,
@@ -67,6 +68,7 @@ export class NotificationsService {
     private readonly prisma: PrismaService,
     private readonly reminders: InterviewRemindersService,
     private readonly slaEscalation: SlaEscalationService,
+    private readonly overdue: OverdueInvoiceNoticesService,
   ) {}
 
   async list(
@@ -75,6 +77,7 @@ export class NotificationsService {
   ): Promise<NotificationPage> {
     await this.reminders.raiseFor(caller);
     await this.slaEscalation.raiseFor(caller);
+    await this.overdue.raiseFor(caller);
     const where: Prisma.NotificationWhereInput = {
       userId: caller.id,
       ...(query.kind ? { kind: query.kind } : {}),
@@ -102,6 +105,7 @@ export class NotificationsService {
   async unreadCount(caller: Caller): Promise<NotificationCount> {
     await this.reminders.raiseFor(caller);
     await this.slaEscalation.raiseFor(caller);
+    await this.overdue.raiseFor(caller);
     const count = await this.prisma.notification.count({
       where: { userId: caller.id, readAt: null },
     });

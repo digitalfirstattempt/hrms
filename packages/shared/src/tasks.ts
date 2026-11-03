@@ -50,6 +50,7 @@ const NOTIFICATION_KIND_DEFS = {
   REQUIREMENT_AUTO_STATUS: { label: "Job closed or reopened", href: "/requirements" },
   COLLECTION_ESCALATED: { label: "Invoice escalated", href: "/invoices/collections?focus=ESCALATED", required: "An overdue invoice was handed to you to follow up." },
   SLA_BREACHED: { label: "SLA breached", href: "/sla?state=BREACHED" },
+  INVOICE_OVERDUE: { label: "Invoice overdue", href: "/invoices/collections" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

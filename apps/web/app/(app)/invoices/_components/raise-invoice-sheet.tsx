@@ -205,7 +205,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
           </Field>
         </div>
         <p className="-mt-2 text-xs text-muted-foreground">
-          Leave the due date empty for {data ? `${data.defaultDueDays} days` : "the default number of days"} after the invoice date.
+          Leave the due date empty for {client?.creditDays ?? data?.defaultDueDays ?? "the default number of"} days after the invoice date{client?.creditDays != null ? ` (${client.name}'s credit days)` : ""}.
         </p>
         <Field id="notes" label="Notes on the invoice">
           <Textarea id="notes" name="notes" maxLength={1000} placeholder="Payment details, purchase order number" />

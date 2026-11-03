@@ -123,6 +123,19 @@ export class CreateClientDto {
   @Max(3650, { message: 'Billing days can be at most 3650.' })
   billingDays?: number | null;
 
+  /** Days after the invoice date an invoice to this client falls due; null = the Owner's default (T-833, D-192). */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: 180,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Credit days must be a whole number.' })
+  @Min(0, { message: 'Credit days cannot be negative.' })
+  @Max(180, { message: 'Credit days can be at most 180.' })
+  creditDays?: number | null;
+
   @ApiPropertyOptional({ enum: CLIENT_FEE_MODELS, default: 'PER_JOINING' })
   @unlessUndefined
   @IsIn(CLIENT_FEE_MODELS, { message: 'Choose per joining or per selection.' })
