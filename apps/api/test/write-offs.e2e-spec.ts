@@ -268,6 +268,24 @@ describe('Write-off approval (e2e)', () => {
       expect((await ask(cookies.accounts, id, 1)).status).toBe(409);
     });
 
+    it('two approvals at once: exactly one wins and the invoice is settled once', async () => {
+      const id = await invoice(own, 100_000);
+      const asked = (await ask(cookies.accounts, id, 40_000)).body as WriteOff;
+      const results = await Promise.all([
+        api(cookies.boss).post(`/${asked.id}/approve`),
+        api(cookies.manager).post(`/${asked.id}/approve`),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await settledOf(id)).toBe(40_000);
+      const log = await prisma.invoiceWriteOffChange.findMany({
+        where: { writeOffId: asked.id },
+      });
+      expect(log.map((l) => l.toStatus).sort()).toEqual([
+        'APPROVED',
+        'PENDING',
+      ]);
+    });
+
     it('rejecting needs a reason and leaves the invoice as it was', async () => {
       const id = await invoice(own, 100_000);
       const asked = (await ask(cookies.accounts, id, 10_000)).body as WriteOff;
