@@ -2,8 +2,8 @@ import {
   ASSET_TYPES,
   CLIENT_FEE_MODELS,
   COLLECTION_ESCALATION_STATUSES,
+  WRITE_OFF_STATUSES,
   COMMITMENT_STATUSES,
-
   CLIENT_SERVICE_TYPES,
   IDENTITY_EVENT_KINDS,
   IDENTITY_FIELDS,
@@ -63,8 +63,8 @@ import {
   AssetType,
   ClientFeeModel,
   CollectionEscalationStatus,
+  WriteOffStatus,
   PaymentCommitmentStatus,
-
   ClientServiceType,
   ClientStatus,
   DataLogStatus,
@@ -138,7 +138,7 @@ describe('Prisma enums match @fa/shared', () => {
       CollectionEscalationStatus,
       COLLECTION_ESCALATION_STATUSES,
     ],
-
+    ['WriteOffStatus', WriteOffStatus, WRITE_OFF_STATUSES],
     ['ClientServiceType', ClientServiceType, CLIENT_SERVICE_TYPES],
     ['EmployeeIdentityField', EmployeeIdentityField, IDENTITY_FIELDS],
     [
