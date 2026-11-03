@@ -7,10 +7,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * `GET /audit-events` (T-873, D-189, D-190). `from` and `to` are India days, both inclusive; the
- * service defaults them and refuses a window over `AUDIT_MAX_DAYS`. `q` searches the action and detail text.
+ * service defaults them and refuses a window over `AUDIT_MAX_DAYS`. `q` searches the action, subject and detail text.
  */
 export class ListAuditQuery extends PaginationQuery {
-  @ApiPropertyOptional({ enum: AUDIT_AREAS })
+  @ApiPropertyOptional({
+    enum: AUDIT_AREAS,
+    description: 'One area. Left out: every area except ACCESS (sign-ins).',
+  })
   @IsOptional()
   @IsIn(AUDIT_AREAS, { message: 'Choose a valid area.' })
   area?: AuditArea;

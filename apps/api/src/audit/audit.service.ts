@@ -25,6 +25,7 @@ type Row = {
   area: AuditArea;
   action: string;
   actorId: string | null;
+  subject: string | null;
   detail: string | null;
 };
 
@@ -69,14 +70,19 @@ export class AuditService {
       Prisma.sql`"at" >= ${indiaDayStart(from)}`,
       Prisma.sql`"at" < ${indiaDayStart(addDays(to, 1))}`,
     ];
-    if (query.area) conditions.push(Prisma.sql`"area" = ${query.area}`);
+    // Sign-ins are most of the rows, so the default view leaves them out; `area=ACCESS` shows them.
+    conditions.push(
+      query.area
+        ? Prisma.sql`"area" = ${query.area}`
+        : Prisma.sql`"area" <> 'ACCESS'`,
+    );
     if (query.actorId) {
       conditions.push(Prisma.sql`"actorId" = ${query.actorId}`);
     }
     if (query.q) {
       // position() reads the text literally, so `%` and `_` in the search need no escaping.
       conditions.push(
-        Prisma.sql`(position(lower(${query.q}) in lower("action")) > 0 OR position(lower(${query.q}) in lower(coalesce("detail", ''))) > 0)`,
+        Prisma.sql`position(lower(${query.q}) in lower(concat_ws(' ', "action", "subject", "detail"))) > 0`,
       );
     }
     const base = Prisma.sql`FROM (${AUDIT_UNION}) AS "e" WHERE ${Prisma.join(conditions, ' AND ')}`;
@@ -85,11 +91,19 @@ export class AuditService {
     const { rows, total, people } = await this.prisma.$transaction(
       async (db) => {
         const rows = await db.$queryRaw<Row[]>`
-          SELECT "id", "at", "area", "action", "actorId", "detail" ${base}
+          SELECT "id", "at", "area", "action", "actorId", "subject", "detail" ${base}
           ORDER BY "at" DESC, "id" DESC
           LIMIT ${take} OFFSET ${skip}`;
-        const [{ total }] = await db.$queryRaw<{ total: number }[]>`
-          SELECT COUNT(*)::int AS "total" ${base}`;
+        // A short page after the first one already tells the total; only a full or empty page counts.
+        const total =
+          rows.length > 0 && rows.length < take
+            ? skip + rows.length
+            : rows.length === 0 && skip === 0
+              ? 0
+              : (
+                  await db.$queryRaw<{ total: number }[]>`
+                    SELECT COUNT(*)::int AS "total" ${base}`
+                )[0].total;
         const actorIds = [
           ...new Set(rows.flatMap((r) => (r.actorId ? [r.actorId] : []))),
         ];
@@ -108,6 +122,7 @@ export class AuditService {
       at: r.at.toISOString(),
       area: r.area,
       action: r.action,
+      subject: r.subject,
       detail: r.detail,
       actor: (r.actorId && byId.get(r.actorId)) || null,
     }));

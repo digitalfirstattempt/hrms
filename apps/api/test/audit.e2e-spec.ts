@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
+import { AUDIT_SOURCES } from './../src/audit/audit.sources.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -68,7 +69,6 @@ describe('Audit Center (e2e)', () => {
     const res = await get(`/audit-events?actorId=${owner.id}`, cookie);
     expect(res.status).toBe(200);
     const actions = res.body.items.map((i: { action: string }) => i.action);
-    // The sign-in of `sessionFor` is the owner's too (ACCESS).
     expect(actions).toEqual(
       expect.arrayContaining(['Role changed', 'Setting changed']),
     );
@@ -84,9 +84,20 @@ describe('Audit Center (e2e)', () => {
       detail: 'Recruiter → Tl',
       actor: { id: owner.id, name: 'Deepa', role: 'BOSS' },
     });
-    expect(res.body.items.map((i: { area: string }) => i.area)).toContain(
+    expect(role.subject).toBe('Deepa');
+    // Sign-ins stay out of the default view and show with area=ACCESS.
+    expect(res.body.items.map((i: { area: string }) => i.area)).not.toContain(
       'ACCESS',
     );
+    const access = await get(
+      `/audit-events?actorId=${owner.id}&area=ACCESS`,
+      cookie,
+    );
+    expect(access.body.items.length).toBeGreaterThan(0);
+    expect(access.body.items[0]).toMatchObject({
+      action: 'Sign-in: Success',
+      area: 'ACCESS',
+    });
   });
 
   it('filters by area, by search text and by date window', async () => {
@@ -113,13 +124,75 @@ describe('Audit Center (e2e)', () => {
     expect(old.body).toMatchObject({ from, to });
   });
 
+  it('reads a day by India time: 18:30 UTC is the next day midnight in India', async () => {
+    const { owner, cookie } = await seeded();
+    const at = (iso: string) =>
+      prisma.appSettingChange.create({
+        data: {
+          settingKey: `audit.edge.${iso}`,
+          fromValue: 1,
+          toValue: 2,
+          changedById: owner.id,
+          createdAt: new Date(iso),
+        },
+      });
+    await at('2026-10-09T18:29:59.000Z'); // 9 Oct 23:59:59 IST
+    await at('2026-10-09T18:30:00.000Z'); // 10 Oct 00:00:00 IST
+    await at('2026-10-10T18:29:59.000Z'); // 10 Oct 23:59:59 IST
+    await at('2026-10-10T18:30:00.000Z'); // 11 Oct 00:00:00 IST
+    const day = await get(
+      `/audit-events?actorId=${owner.id}&area=SETTINGS&from=2026-10-10&to=2026-10-10`,
+      cookie,
+    );
+    expect(
+      day.body.items.map((i: { detail: string }) => i.detail).sort(),
+    ).toEqual([
+      'audit.edge.2026-10-09T18:30:00.000Z',
+      'audit.edge.2026-10-10T18:29:59.000Z',
+    ]);
+  });
+
+  it('shows no typed email for a sign-in by an unknown person', async () => {
+    const { cookie } = await seeded();
+    const typed = `secret-${Date.now()}@example.test`;
+    await prisma.loginRecord.create({
+      data: {
+        userId: null,
+        email: typed,
+        result: 'WRONG_PASSWORD',
+        ip: '203.0.113.9',
+        userAgent: 'x',
+      },
+    });
+    const res = await get('/audit-events?area=ACCESS&q=203.0.113.9', cookie);
+    expect(res.body.items[0].detail).toBe('Unknown email, from 203.0.113.9');
+    expect(JSON.stringify(res.body)).not.toContain(typed);
+    await prisma.loginRecord.deleteMany({ where: { email: typed } });
+  });
+
+  it('reads every log table: each one that ends in changes, events, voids or reversals is a source', async () => {
+    const rows = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND (
+        table_name LIKE '%\_changes' OR table_name LIKE '%\_events'
+        OR table_name LIKE '%\_voids' OR table_name LIKE '%\_reversals'
+        OR table_name = 'login_records')`;
+    // Log tables that are not audit rows. Empty: add a table here only with the reason.
+    const NOT_AUDIT: string[] = [];
+    const sources = new Set(AUDIT_SOURCES.map((s) => s.table));
+    const missing = rows
+      .map((r) => r.table_name)
+      .filter((t) => !sources.has(t) && !NOT_AUDIT.includes(t));
+    expect(missing).toEqual([]);
+  });
+
   it('pages on the server and bounds the page and the window (400)', async () => {
     const { owner, cookie } = await seeded();
     const by = `actorId=${owner.id}`;
     const first = await get(`/audit-events?${by}&pageSize=1&page=1`, cookie);
     const second = await get(`/audit-events?${by}&pageSize=1&page=2`, cookie);
     expect(first.body.items).toHaveLength(1);
-    expect(first.body.total).toBeGreaterThanOrEqual(3);
+    expect(first.body.total).toBe(2);
     expect(second.body.items[0].id).not.toBe(first.body.items[0].id);
 
     for (const bad of [

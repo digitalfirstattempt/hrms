@@ -14896,6 +14896,7 @@
             "name": "area",
             "required": false,
             "in": "query",
+            "description": "One area. Left out: every area except ACCESS (sign-ins).",
             "schema": {
               "type": "string",
               "enum": [
@@ -31577,6 +31578,11 @@
           "action": {
             "type": "string"
           },
+          "subject": {
+            "type": "string",
+            "nullable": true,
+            "description": "Whose record it touched: a name or a candidate code."
+          },
           "detail": {
             "type": "string",
             "nullable": true
@@ -31597,6 +31603,7 @@
           "at",
           "area",
           "action",
+          "subject",
           "detail",
           "actor"
         ]

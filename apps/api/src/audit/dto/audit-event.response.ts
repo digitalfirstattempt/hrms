@@ -15,6 +15,13 @@ export class AuditEventResponse {
   @ApiProperty()
   action: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Whose record it touched: a name or a candidate code.',
+  })
+  subject: string | null;
+
   @ApiProperty({ type: String, nullable: true })
   detail: string | null;
 

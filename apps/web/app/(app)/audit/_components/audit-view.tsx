@@ -23,7 +23,7 @@ const ALL = "all";
 /**
  * The Audit Center (T-873, F-140): a read-only record of changes, approvals and sign-ins, read by the
  * API from the logs the other modules already write (D-189). Owner only. Who, area, search and the
- * dates live in the URL; with no dates the API reads the last 30 days and says which days it read
+ * dates live in the URL; with no area it shows changes and approvals, and the sign-in area is a choice (D-190); with no dates the API reads the last 30 days and says which days it read
  * (D-190), so the page prints the API's window and never works one out.
  */
 export function AuditView() {
@@ -63,14 +63,14 @@ function AuditList({ description }: { description: string }) {
       <PageHeader title="Audit Center" description={description} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
-          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search action or detail" label="Search audit events" />
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search action, record or detail" label="Search audit events" />
           <ActorFilter value={actorId} onChange={(v) => setParams({ actor: v ?? null, page: null })} />
           <Select value={area ?? ALL} onValueChange={(v) => setParams({ area: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-52" aria-label="Filter by area">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All areas</SelectItem>
+              <SelectItem value={ALL}>Changes and approvals</SelectItem>
               {AUDIT_AREAS.map((a) => (
                 <SelectItem key={a} value={a}>
                   {AUDIT_AREA_LABEL[a]}
@@ -117,6 +117,7 @@ function AuditList({ description }: { description: string }) {
                   <TableHead className="text-overline uppercase">Who</TableHead>
                   <TableHead className="text-overline uppercase">Area</TableHead>
                   <TableHead className="text-overline uppercase">What</TableHead>
+                  <TableHead className="text-overline uppercase">Record</TableHead>
                   <TableHead className="text-overline uppercase">Detail</TableHead>
                 </TableRow>
               </TableHeader>
@@ -136,6 +137,7 @@ function AuditList({ description }: { description: string }) {
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{AUDIT_AREA_LABEL[event.area]}</TableCell>
                     <TableCell className="font-medium">{event.action}</TableCell>
+                    <TableCell className="whitespace-nowrap">{event.subject ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="max-w-72 min-w-40 whitespace-pre-line break-words">
                       {event.detail ?? <span className="text-muted-foreground">—</span>}
                     </TableCell>

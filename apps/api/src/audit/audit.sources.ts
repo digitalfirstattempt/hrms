@@ -3,8 +3,9 @@ import { Prisma } from '../generated/prisma/client.js';
 
 /**
  * One existing change or event table, read as audit rows (T-873, D-189). `key` prefixes the row id,
- * `actor` is the column naming who did it, `action` and `detail` are SQL text expressions. Nothing
- * here is user input: every string is a literal in this file, so `Prisma.raw` is safe.
+ * `actor` is the column naming who did it, `action`, `subject` and `detail` are SQL text expressions
+ * over the row aliased `t`. Nothing here is user input: every string is a literal in this file, so
+ * `Prisma.raw` is safe.
  */
 type AuditSource = {
   key: string;
@@ -12,6 +13,8 @@ type AuditSource = {
   area: AuditArea;
   actor: string;
   action: string;
+  /** Whose record it touched, as a name or code. Never a pay, tax or identity value. */
+  subject: string | null;
   detail: string | null;
 };
 
@@ -23,10 +26,36 @@ const move = (from: string, to: string) =>
 const verb = (prefix: string, column: string) =>
   `'${prefix} ' || lower(replace(${column}::text, '_', ' '))`;
 
+/** A person's name, by a user id column of the row. */
+const person = (col: string) =>
+  `(SELECT "name" FROM "users" WHERE "id" = t."${col}")`;
+/** A column of another table, by an id column of the row. */
+const lookup = (table: string, col: string, field = 'name') =>
+  `(SELECT "${field}" FROM "${table}" WHERE "id" = t."${col}")`;
+const CANDIDATE_CODE = `'CAND-' || lpad(c."code"::text, 4, '0')`;
+/** The candidate code of a submission, by a submission id column of the row. */
+const candidateOf = (col: string) =>
+  `(SELECT ${CANDIDATE_CODE} FROM "submissions" s JOIN "candidates" c ON c."id" = s."candidateId" WHERE s."id" = t."${col}")`;
+/** The candidate code of a row of `via` (a table with a `submissionId`), by an id column of the row. */
+const candidateVia = (via: string, col: string) =>
+  `(SELECT ${CANDIDATE_CODE} FROM "${via}" x JOIN "submissions" s ON s."id" = x."submissionId" JOIN "candidates" c ON c."id" = s."candidateId" WHERE x."id" = t."${col}")`;
+/** A field of a table reached through `via`: the `via` row (by `col`) points at `target` by `viaCol`. */
+const through = (
+  via: string,
+  col: string,
+  viaCol: string,
+  target: string,
+  field = 'name',
+) =>
+  `(SELECT g."${field}" FROM "${via}" x JOIN "${target}" g ON g."id" = x."${viaCol}" WHERE x."id" = t."${col}")`;
+
+const ACTOR = '"changedById"';
+
 /**
  * Every table that records who changed, approved or accessed what. A new log table adds one entry
- * here. Salary, tax and setting values are left out of `detail` on purpose: the row says who and
- * when, the owning screen shows the figures.
+ * here (`audit.sources.spec.ts` and the e2e spec fail until it does). Salary, tax and setting values
+ * are left out of `detail` and `subject` on purpose: the row says who, whose and when, the owning
+ * screen shows the figures.
  */
 export const AUDIT_SOURCES: readonly AuditSource[] = [
   {
@@ -35,7 +64,8 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'ACCESS',
     actor: '"userId"',
     action: `'Sign-in: ' || ${words('"result"')}`,
-    detail: `"email" || ' from ' || "ip"`,
+    subject: null,
+    detail: `CASE WHEN "userId" IS NULL THEN 'Unknown email, from ' || "ip" ELSE "email" || ' from ' || "ip" END`,
   },
   {
     key: 'identity',
@@ -43,118 +73,156 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'ACCESS',
     actor: '"actorId"',
     action: `CASE "kind" WHEN 'REVEALED' THEN 'Identity detail revealed' ELSE 'Identity detail changed' END`,
+    subject: person('employeeId'),
     detail: words('"field"'),
   },
   {
     key: 'user',
     table: 'user_changes',
     area: 'PEOPLE',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `CASE "kind" WHEN 'ROLE' THEN 'Role changed' WHEN 'REPORTING_LINE' THEN 'Reporting line changed' ELSE 'Person archived' END`,
+    subject: person('userId'),
     detail: move('"fromRole"', '"toRole"'),
   },
   {
     key: 'salary',
     table: 'salary_changes',
     area: 'PEOPLE',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Salary changed'`,
+    subject: person('userId'),
     detail: null,
   },
   {
     key: 'shift',
     table: 'shift_changes',
     area: 'PEOPLE',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: verb('Shift', '"action"'),
+    subject: `coalesce(${person('userId')}, ${lookup('shifts', 'shiftId')})`,
+    detail: null,
+  },
+  {
+    key: 'daily-count',
+    table: 'daily_count_changes',
+    area: 'PEOPLE',
+    actor: ACTOR,
+    action: `'Daily count changed'`,
+    subject: through('daily_counts', 'dailyCountId', 'userId', 'users'),
     detail: null,
   },
   {
     key: 'client',
     table: 'client_changes',
     area: 'CLIENTS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Client updated'`,
+    subject: lookup('clients', 'clientId'),
     detail: move('"fromStatus"', '"toStatus"'),
   },
   {
     key: 'escalation',
     table: 'client_escalation_changes',
     area: 'CLIENTS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Escalation ' || lower(replace("toStatus"::text, '_', ' '))`,
+    subject: through(
+      'client_escalations',
+      'escalationId',
+      'clientId',
+      'clients',
+    ),
     detail: '"note"',
   },
   {
     key: 'requirement',
     table: 'requirement_changes',
     area: 'REQUIREMENTS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Requirement updated'`,
+    subject: lookup('requirements', 'requirementId', 'title'),
     detail: move('"fromStatus"', '"toStatus"'),
   },
   {
     key: 'assignment',
     table: 'requirement_assignment_changes',
     area: 'REQUIREMENTS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: verb('Requirement assignee', '"action"'),
-    detail: null,
+    subject: lookup('requirements', 'requirementId', 'title'),
+    detail: `(SELECT "name" FROM "users" WHERE "id" = t."userId")`,
   },
   {
     key: 'stage',
     table: 'submission_stage_changes',
     area: 'PIPELINE',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Stage moved'`,
+    subject: candidateOf('submissionId'),
     detail: move('"fromStage"', '"toStage"'),
   },
   {
     key: 'stage-request',
+    table: 'stage_change_requests',
+    area: 'PIPELINE',
+    actor: '"requestedById"',
+    action: `'Stage change requested'`,
+    subject: candidateOf('submissionId'),
+    detail: move('"fromStage"', '"toStage"'),
+  },
+  {
+    key: 'stage-request-status',
     table: 'stage_request_status_changes',
     area: 'PIPELINE',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Stage change request ' || lower(replace("toStatus"::text, '_', ' '))`,
+    subject: candidateVia('stage_change_requests', 'requestId'),
     detail: '"note"',
   },
   {
     key: 'interview',
     table: 'interview_changes',
     area: 'INTERVIEWS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Interview ' || lower(replace("toStatus"::text, '_', ' '))`,
+    subject: candidateVia('interviews', 'interviewId'),
     detail: '"note"',
   },
   {
     key: 'joining',
     table: 'joining_changes',
     area: 'JOININGS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Joining date set'`,
+    subject: candidateVia('joinings', 'joiningId'),
     detail: '"note"',
   },
   {
     key: 'joining-billing',
     table: 'joining_billing_changes',
     area: 'JOININGS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Billing days changed'`,
+    subject: candidateVia('joinings', 'joiningId'),
     detail: `"fromDays" || ' → ' || "toDays" || ' days'`,
   },
   {
     key: 'vendor',
     table: 'vendor_status_changes',
     area: 'VENDORS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Vendor ' || lower("toStatus"::text)`,
+    subject: lookup('vendors', 'vendorId'),
     detail: '"reason"',
   },
   {
     key: 'expense',
     table: 'expense_status_changes',
     area: 'FINANCE',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Expense ' || lower("toStatus"::text)`,
+    subject: lookup('expenses', 'expenseId', 'title'),
     detail: '"note"',
   },
   {
@@ -163,6 +231,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'FINANCE',
     actor: '"byId"',
     action: `'Vendor payout ' || lower("toStatus"::text)`,
+    subject: through('vendor_payouts', 'payoutId', 'vendorId', 'vendors'),
     detail: '"note"',
   },
   {
@@ -171,6 +240,13 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'FINANCE',
     actor: '"reversedById"',
     action: `'Payment reversed'`,
+    subject: through(
+      'payments',
+      'paymentId',
+      'invoiceId',
+      'invoices',
+      'number',
+    ),
     detail: '"reason"',
   },
   {
@@ -179,15 +255,71 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'FINANCE',
     actor: '"voidedById"',
     action: `'Payslip voided'`,
+    subject: through('payslips', 'payslipId', 'userId', 'users'),
     detail: '"reason"',
+  },
+  {
+    key: 'invoice-void',
+    table: 'invoice_voids',
+    area: 'FINANCE',
+    actor: '"voidedById"',
+    action: `'Invoice voided'`,
+    subject: lookup('invoices', 'invoiceId', 'number'),
+    detail: '"reason"',
+  },
+  {
+    key: 'deduction-component',
+    table: 'deduction_component_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: verb('Deduction component', '"action"'),
+    subject: lookup('deduction_components', 'componentId'),
+    detail: null,
+  },
+  {
+    key: 'deduction-override',
+    table: 'deduction_override_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: verb('Deduction exception', '"action"'),
+    subject: through('deduction_overrides', 'overrideId', 'userId', 'users'),
+    detail: null,
+  },
+  {
+    key: 'earning-component',
+    table: 'earning_component_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: verb('Earning component', '"action"'),
+    subject: lookup('earning_components', 'componentId'),
+    detail: null,
+  },
+  {
+    key: 'employer-component',
+    table: 'employer_contribution_component_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: verb('Employer contribution', '"action"'),
+    subject: lookup('employer_contribution_components', 'componentId'),
+    detail: null,
   },
   {
     key: 'leave',
     table: 'leave_status_changes',
     area: 'LEAVE',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Leave ' || lower("toStatus"::text)`,
+    subject: through('leave_requests', 'leaveRequestId', 'userId', 'users'),
     detail: '"note"',
+  },
+  {
+    key: 'leave-policy',
+    table: 'leave_policy_changes',
+    area: 'LEAVE',
+    actor: ACTOR,
+    action: `'Leave policy changed'`,
+    subject: null,
+    detail: words('"subject"'),
   },
   {
     key: 'incentive',
@@ -195,49 +327,63 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'INCENTIVES',
     actor: '"byId"',
     action: `'Incentive ' || lower("toStatus"::text)`,
+    subject: through('incentives', 'incentiveId', 'recipientId', 'users'),
     detail: '"note"',
+  },
+  {
+    key: 'incentive-rule',
+    table: 'incentive_rule_changes',
+    area: 'INCENTIVES',
+    actor: ACTOR,
+    action: verb('Incentive rule', '"action"'),
+    subject: lookup('incentive_rules', 'ruleId'),
+    detail: null,
   },
   {
     key: 'reward',
     table: 'performance_reward_status_changes',
     area: 'INCENTIVES',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Reward ' || lower("toStatus"::text)`,
+    subject: through('performance_rewards', 'rewardId', 'recipientId', 'users'),
     detail: null,
   },
   {
     key: 'setting',
     table: 'app_setting_changes',
     area: 'SETTINGS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Setting changed'`,
+    subject: null,
     detail: '"settingKey"',
   },
   {
     key: 'policy',
     table: 'policy_changes',
     area: 'SETTINGS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `'Policy edited'`,
-    detail: `"title" || ' (version ' || "toVersion" || ')'`,
+    subject: lookup('policies', 'policyId', 'title'),
+    detail: `'Version ' || "toVersion"`,
   },
   {
     key: 'tax',
     table: 'tax_changes',
     area: 'SETTINGS',
-    actor: '"changedById"',
+    actor: ACTOR,
     action: `CASE "kind" WHEN 'CONFIG' THEN 'Tax rules changed' ELSE 'Tax regime changed' END`,
+    subject: person('userId'),
     detail: null,
   },
 ];
 
 /**
- * All sources as one `UNION ALL` of (`id`, `at`, `area`, `action`, `actorId`, `detail`). `area`
- * is a literal per branch, so an area filter lets Postgres skip the other tables.
+ * All sources as one `UNION ALL` of (`id`, `at`, `area`, `action`, `actorId`, `subject`, `detail`).
+ * `area` is a literal per branch, so an area filter lets Postgres skip the other tables.
  */
 export const AUDIT_UNION = Prisma.raw(
   AUDIT_SOURCES.map(
     (s) =>
-      `SELECT '${s.key}:' || "id" AS "id", "createdAt" AS "at", '${s.area}' AS "area", ${s.action} AS "action", ${s.actor} AS "actorId", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}"`,
+      `SELECT '${s.key}:' || t."id" AS "id", t."createdAt" AS "at", '${s.area}' AS "area", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t`,
   ).join('\nUNION ALL\n'),
 );

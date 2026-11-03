@@ -90,6 +90,7 @@ describe('AuditService.list', () => {
           area: 'PIPELINE',
           action: 'Stage moved',
           actorId: 'u1',
+          subject: 'CAND-0001',
           detail: 'Submitted → Shortlisted',
         },
         {
@@ -98,6 +99,7 @@ describe('AuditService.list', () => {
           area: 'ACCESS',
           action: 'Sign-in: Wrong Password',
           actorId: null,
+          subject: null,
           detail: 'x@example.com from 1.1.1.1',
         },
       ],
@@ -106,7 +108,7 @@ describe('AuditService.list', () => {
     );
     const page = await service.list(query as never, now);
     expect(page).toMatchObject({
-      total: 25,
+      total: 12,
       page: 2,
       pageSize: 10,
       from: '2026-10-05',
@@ -144,5 +146,52 @@ describe('AuditService.list', () => {
     for (const value of ['FINANCE', 'u9', "50%'; DROP TABLE users;--"]) {
       expect(bound).toContain(JSON.stringify(value).slice(1, -1));
     }
+  });
+});
+
+describe('AuditService.list totals', () => {
+  function run(rows: object[], counted: number, query: object) {
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce([{ total: counted }]);
+    const db = {
+      $queryRaw: queryRaw,
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    const prisma = {
+      $transaction: (fn: (d: typeof db) => unknown) => fn(db),
+    } as unknown as PrismaService;
+    return new AuditService(prisma)
+      .list(query as never, now)
+      .then((page) => ({ page, calls: queryRaw.mock.calls.length }));
+  }
+  const row = {
+    id: 'a:1',
+    at: new Date(),
+    area: 'PEOPLE',
+    action: 'x',
+    actorId: null,
+    subject: null,
+    detail: null,
+  };
+
+  it('does not count when a page is short or the first page is empty', async () => {
+    const short = await run([row, row], 99, { page: 2, pageSize: 10 });
+    expect(short.page.total).toBe(12);
+    expect(short.calls).toBe(1);
+    const empty = await run([], 99, { page: 1, pageSize: 10 });
+    expect(empty.page.total).toBe(0);
+    expect(empty.calls).toBe(1);
+  });
+
+  it('counts when a page is full or a later page is empty', async () => {
+    const rows = Array.from({ length: 10 }, () => row);
+    const full = await run(rows, 57, { page: 1, pageSize: 10 });
+    expect(full.page.total).toBe(57);
+    expect(full.calls).toBe(2);
+    const past = await run([], 30, { page: 5, pageSize: 10 });
+    expect(past.page.total).toBe(30);
+    expect(past.calls).toBe(2);
   });
 });

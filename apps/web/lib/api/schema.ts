@@ -8597,6 +8597,8 @@ export interface components {
             /** @enum {string} */
             area: "ACCESS" | "PEOPLE" | "CLIENTS" | "REQUIREMENTS" | "PIPELINE" | "INTERVIEWS" | "JOININGS" | "VENDORS" | "FINANCE" | "LEAVE" | "INCENTIVES" | "SETTINGS";
             action: string;
+            /** @description Whose record it touched: a name or a candidate code. */
+            subject: string | null;
             detail: string | null;
             /** @description Null for a failed sign-in by an unknown email. */
             actor: components["schemas"]["PersonSummary"] | null;
@@ -19747,6 +19749,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                /** @description One area. Left out: every area except ACCESS (sign-ins). */
                 area?: "ACCESS" | "PEOPLE" | "CLIENTS" | "REQUIREMENTS" | "PIPELINE" | "INTERVIEWS" | "JOININGS" | "VENDORS" | "FINANCE" | "LEAVE" | "INCENTIVES" | "SETTINGS";
                 /** @description Who did it. */
                 actorId?: string;
