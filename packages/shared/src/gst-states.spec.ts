@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GST_STATES, gstStateName, panOfGstin, placeOfSupplyOf } from "./gst-states.js";
+import { GST_STATES, gstinCheckChar, gstStateName, isGstinChecksumValid, panOfGstin, placeOfSupplyOf } from "./gst-states.js";
 
 describe("GST_STATES", () => {
   it("has unique two-digit codes in ascending order", () => {
@@ -68,5 +68,26 @@ describe("panOfGstin", () => {
     expect(panOfGstin("27AAPFU0939F1Z")).toBeNull();
     expect(panOfGstin("27AAPFU0939F1ZVX")).toBeNull();
     expect(panOfGstin("")).toBeNull();
+  });
+});
+
+describe("GSTIN check character (T-857, D-203)", () => {
+  it("accepts GSTINs whose last character is the check character", () => {
+    for (const gstin of ["27AAPFU0939F1ZV", "29AABCT1332L1ZA", "07AAACI1195H1ZO"]) {
+      expect(isGstinChecksumValid(gstin), gstin).toBe(true);
+    }
+  });
+
+  it("refuses a mistyped character, a wrong length and lower case", () => {
+    expect(isGstinChecksumValid("27AAPFU0939F1ZA")).toBe(false);
+    expect(isGstinChecksumValid("27AAPFU0938F1ZV")).toBe(false);
+    expect(isGstinChecksumValid("27AAPFU0939F1Z")).toBe(false);
+    expect(isGstinChecksumValid("27aapfu0939f1zv")).toBe(false);
+  });
+
+  it("works the check character out from the first 14 only", () => {
+    expect(gstinCheckChar("27AAPFU0939F1Z")).toBe("V");
+    expect(gstinCheckChar("27AAPFU0939F1")).toBeNull();
+    expect(gstinCheckChar("27aapfu0939f1z")).toBeNull();
   });
 });

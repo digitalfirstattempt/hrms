@@ -1,8 +1,5 @@
 import { indiaDay } from '../common/date-only.js';
 
-/** The prefix of every statutory invoice number: First Attempt (D-097). */
-const PREFIX = 'FA';
-
 /** GST Rule 46: a serial number is at most 16 characters (also a CHECK on `invoices.number`). */
 export const MAX_INVOICE_NUMBER_LENGTH = 16;
 
@@ -23,11 +20,16 @@ export function financialYearAt(instant: Date): string {
 }
 
 /**
- * The statutory number, `FA/26-27/0001` (D-097): the short year, then the sequence zero-padded to
- * four digits (it keeps growing past 9999). 13 characters for a normal year, 16 at most.
+ * The statutory number, `FA/26-27/0001` (D-097): the Owner's prefix (`invoices.numberPrefix`, at most 4
+ * characters, D-202), the short year, then the sequence zero-padded to four digits (it keeps growing
+ * past 9999). 13 characters with the shipped prefix, 16 at most.
  */
-export function invoiceNumber(financialYear: string, seq: number): string {
-  return `${PREFIX}/${financialYear.slice(2)}/${String(seq).padStart(4, '0')}`;
+export function invoiceNumber(
+  financialYear: string,
+  seq: number,
+  prefix: string,
+): string {
+  return `${prefix}/${financialYear.slice(2)}/${String(seq).padStart(4, '0')}`;
 }
 
 /** The number as a file name part: `FA/26-27/0001` → `FA-26-27-0001` (a `/` cannot be in a file name). */

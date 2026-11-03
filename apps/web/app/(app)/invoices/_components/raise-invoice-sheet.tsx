@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_INVOICE_LINES, GST_RATE_PERCENT } from "@fa/shared";
+import { MAX_INVOICE_LINES } from "@fa/shared";
 import { FileText } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
@@ -219,7 +219,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
             <span className="tabular font-semibold">{formatPaise(subtotal)}</span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {GST_RATE_PERCENT}% GST is added when you raise it: CGST + SGST in the same state as First Attempt, IGST otherwise.
+            {data ? `${data.gstRatePercent}% GST` : "GST"} is added when you raise it: CGST + SGST in the same state as First Attempt, IGST otherwise.
           </p>
         </div>
         <FormErrorNote />

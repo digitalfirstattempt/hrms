@@ -8,7 +8,6 @@ import {
 import {
   ACCOUNTING_EXPORT_MAX_DAYS,
   ACCOUNTING_EXPORT_MAX_ROWS,
-  GST_RATE_PERCENT,
   MAX_INVOICE_PAISE,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -569,6 +568,9 @@ export class InvoicesService {
       page: query.page,
       pageSize: query.pageSize,
       defaultDueDays: await this.settings.get('invoices.defaultDueDays'),
+      gstRatePercent: Number(
+        await this.settings.get('invoices.gstRatePercent'),
+      ),
     };
   }
 
@@ -984,7 +986,11 @@ export class InvoicesService {
 
     const subtotalPaise = lines.reduce((sum, line) => sum + line.feePaise, 0);
     const interState = isInterState(company.gstin, client.gstin);
-    const gst = gstSplit(subtotalPaise, GST_RATE_PERCENT, interState);
+    const gstRatePercent = Number(
+      await this.settings.get('invoices.gstRatePercent'),
+    );
+    const numberPrefix = await this.settings.get('invoices.numberPrefix');
+    const gst = gstSplit(subtotalPaise, gstRatePercent, interState);
     if (gst.totalPaise > MAX_INVOICE_PAISE) {
       throw new BadRequestException(
         'This invoice would be over ₹2.14 crore. Split the candidates over two invoices.',
@@ -1008,7 +1014,7 @@ export class InvoicesService {
             ...statutory,
             financialYear,
             seq,
-            number: invoiceNumber(financialYear, seq),
+            number: invoiceNumber(financialYear, seq, numberPrefix),
             clientId: client.id,
             clientName: client.name,
             clientGstin,
@@ -1017,7 +1023,7 @@ export class InvoicesService {
             invoiceDate: toDbDate(invoiceDate),
             dueDate: toDbDate(dueDate),
             subtotalPaise,
-            gstRatePercent: GST_RATE_PERCENT,
+            gstRatePercent,
             cgstPaise: gst.cgstPaise,
             sgstPaise: gst.sgstPaise,
             igstPaise: gst.igstPaise,

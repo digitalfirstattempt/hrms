@@ -7269,6 +7269,17 @@ export interface components {
             terms: string | null;
             signatoryName: string | null;
             signatoryTitle: string | null;
+            /** @example 27 */
+            stateCode: string | null;
+            /** @example AAPFU0939F */
+            pan: string | null;
+            /** @example 18 */
+            gstRatePercent: number;
+            /** @example FA */
+            numberPrefix: string;
+            /** @example FA/26-27/0001 */
+            nextInvoiceNumber: string;
+            missing: string[];
             /** Format: date-time */
             updatedAt: string | null;
         };
@@ -7838,6 +7849,8 @@ export interface components {
             page: number;
             pageSize: number;
             defaultDueDays: number;
+            /** @example 18 */
+            gstRatePercent: number;
         };
         BillingDueResponse: {
             /** Format: uuid */

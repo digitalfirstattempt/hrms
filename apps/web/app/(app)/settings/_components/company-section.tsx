@@ -1,6 +1,7 @@
 "use client";
 
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
@@ -33,9 +34,50 @@ export function CompanySection() {
         <Skeleton className="h-64 rounded-xl" />
       ) : (
         // The API's `updatedAt` changes on every save, so the form starts again from what was saved.
-        <CompanyForm key={data.updatedAt ?? "new"} settings={data} />
+        <>
+          <GstSetup settings={data} />
+          <CompanyForm key={data.updatedAt ?? "new"} settings={data} />
+        </>
       )}
     </section>
+  );
+}
+
+/**
+ * What the API works out from the GSTIN and the Owner's invoice settings (T-857, D-201 to D-203): the state
+ * code and PAN every invoice prints, the GST rate, the number prefix and the number the next invoice gets, and
+ * what still blocks a raise. Printed as sent; the rate and prefix are changed in Configuration.
+ */
+function GstSetup({ settings }: { settings: CompanySettings }) {
+  const rows: [string, string][] = [
+    ["State code", settings.stateCode ?? "Not set"],
+    ["PAN (from the GSTIN)", settings.pan ?? "Not set"],
+    ["GST rate", `${settings.gstRatePercent}%`],
+    ["Number prefix", settings.numberPrefix],
+    ["Next invoice number", settings.nextInvoiceNumber],
+  ];
+  return (
+    <div className="grid gap-3 rounded-xl border bg-card p-4" aria-labelledby="gst-setup-heading" role="group">
+      <h3 id="gst-setup-heading" className="text-base font-semibold">
+        GST invoice setup
+      </h3>
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="font-mono tabular">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        The GST rate and number prefix are changed under Configuration, further down this page. A change applies to invoices raised after it. The next number is for an invoice dated today.
+      </p>
+      {settings.missing.length > 0 ? (
+        <ErrorNote tone="warning">Invoices cannot be raised yet. Still missing: {settings.missing.join(", ")}.</ErrorNote>
+      ) : (
+        <p className="text-sm text-success">Ready: invoices can be raised.</p>
+      )}
+    </div>
   );
 }
 
@@ -72,10 +114,10 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
       <fieldset className="grid gap-4">
         <legend className="mb-3 text-base font-semibold">GST registration</legend>
         <div className="grid items-start gap-4 sm:grid-cols-2">
-          <Field id="gstin" label="GSTIN" required hint="The PAN is taken from it.">
+          <Field id="gstin" label="GSTIN" required hint="The PAN and state code are taken from it, and its last character is checked.">
             <Input id="gstin" name="gstin" required maxLength={15} defaultValue={settings.gstin ?? ""} placeholder="27AAPFU0939F1ZV" autoComplete="off" className="font-mono uppercase" />
           </Field>
-          <Field id="state" label="State" required>
+          <Field id="state" label="State" required hint="Must be the state the GSTIN starts with.">
             <Input id="state" name="state" required maxLength={80} defaultValue={settings.state ?? ""} placeholder="Maharashtra" autoComplete="off" />
           </Field>
           <Field id="legalName" label="Legal name" hint="As on the GST certificate.">

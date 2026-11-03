@@ -66,3 +66,25 @@ export function placeOfSupplyOf(gstin: string): string | null {
 export function panOfGstin(gstin: string): string | null {
   return gstin.length === 15 ? gstin.slice(2, 12) : null;
 }
+
+const GSTIN_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/**
+ * The check character a GSTIN ends with (T-857, D-203): each of the first 14 characters is valued 0 to 35,
+ * doubled at every second place, split in base 36 and summed; the check is what brings the sum to a
+ * multiple of 36. `null` when `first14` is not 14 digits or capital letters.
+ */
+export function gstinCheckChar(first14: string): string | null {
+  if (!/^[0-9A-Z]{14}$/.test(first14)) return null;
+  let sum = 0;
+  for (let i = 0; i < 14; i += 1) {
+    const value = GSTIN_CHARS.indexOf(first14[i] ?? "") * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(value / 36) + (value % 36);
+  }
+  return GSTIN_CHARS[(36 - (sum % 36)) % 36] ?? null;
+}
+
+/** Whether a 15-character GSTIN's last character is the right check character. */
+export function isGstinChecksumValid(gstin: string): boolean {
+  return gstin.length === 15 && gstinCheckChar(gstin.slice(0, 14)) === gstin[14];
+}

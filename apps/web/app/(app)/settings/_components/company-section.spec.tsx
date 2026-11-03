@@ -24,6 +24,12 @@ const settings = (over: Record<string, unknown> = {}) => ({
   terms: "Payment within 30 days.",
   signatoryName: "Deepa",
   signatoryTitle: "Director",
+  stateCode: "27",
+  pan: "AAPFU0939F",
+  gstRatePercent: 18,
+  numberPrefix: "FA",
+  nextInvoiceNumber: "FA/26-27/0005",
+  missing: [] as string[],
   updatedAt: "2026-10-29T06:00:00.000Z",
   ...over,
 });
@@ -52,6 +58,21 @@ describe("CompanySection", () => {
     expect((screen.getByLabelText("Legal name") as HTMLInputElement).value).toBe("Deepa Staffing Private Limited");
     expect((screen.getByLabelText("IFSC") as HTMLInputElement).value).toBe("TEST0000001");
     expect((screen.getByLabelText("Declaration and terms") as HTMLTextAreaElement).value).toBe("Payment within 30 days.");
+  });
+
+  it("prints what the API worked out and says invoices can be raised (T-857)", () => {
+    setup();
+    const group = screen.getByRole("group", { name: "GST invoice setup" });
+    for (const text of ["27", "AAPFU0939F", "18%", "FA", "FA/26-27/0005", "Ready: invoices can be raised."]) {
+      expect(group.textContent).toContain(text);
+    }
+  });
+
+  it("names what still blocks a raise (T-857)", () => {
+    setup(settings({ gstin: null, state: null, stateCode: null, pan: null, missing: ["GSTIN", "state", "IFSC"], updatedAt: null }));
+    const group = screen.getByRole("group", { name: "GST invoice setup" });
+    expect(group.textContent).toContain("Still missing: GSTIN, state, IFSC.");
+    expect(group.textContent).toContain("Not set");
   });
 
   it("starts empty when nothing is set yet", () => {

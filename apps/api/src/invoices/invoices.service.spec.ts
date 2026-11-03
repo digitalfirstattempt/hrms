@@ -456,6 +456,34 @@ describe('InvoicesService.raise: the invoice it writes', () => {
     });
   });
 
+  it("charges the Owner's GST rate and numbers with the Owner's prefix, both kept on the invoice (D-201, D-202)", async () => {
+    const prisma = raiseMock({ joinings });
+    const custom = {
+      get: vi.fn((key: AppSettingKey) =>
+        Promise.resolve(
+          key === 'invoices.gstRatePercent'
+            ? '5'
+            : key === 'invoices.numberPrefix'
+              ? 'AB1'
+              : APP_SETTINGS[key].default,
+        ),
+      ),
+    } as unknown as AppSettingsService;
+    await new InvoicesService(prisma as unknown as PrismaService, custom).raise(
+      ACCOUNTS,
+      dto,
+      NOW,
+    );
+    expect(written(prisma)).toMatchObject({
+      gstRatePercent: 5,
+      cgstPaise: 87_500,
+      sgstPaise: 87_500,
+      igstPaise: 0,
+      totalPaise: 3_675_000,
+      number: expect.stringMatching(/^AB1\/26-27\/\d{4}$/),
+    });
+  });
+
   it('charges all of the GST as IGST when the two GSTINs start with different state codes', async () => {
     const prisma = raiseMock({
       joinings,

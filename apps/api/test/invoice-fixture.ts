@@ -15,7 +15,11 @@ export function invoiceNumbering(invoiceDate: string | Date) {
     typeof invoiceDate === 'string' ? invoiceDate : fromDbDate(invoiceDate);
   const financialYear = financialYearOf(day);
   const seq = randomInt(1_000_000, 9_999_999);
-  return { financialYear, seq, number: invoiceNumber(financialYear, seq) };
+  return {
+    financialYear,
+    seq,
+    number: invoiceNumber(financialYear, seq, 'FA'),
+  };
 }
 
 /**
