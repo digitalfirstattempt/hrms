@@ -5,6 +5,7 @@ import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
 import { assignableMatches } from "./format";
 
+export type VacancyInventory = components["schemas"]["VacancyInventoryPage"];
 export type Requirement = components["schemas"]["RequirementResponse"];
 export type CreateRequirementBody = components["schemas"]["CreateRequirementDto"];
 export type UpdateRequirementBody = components["schemas"]["UpdateRequirementDto"];
@@ -23,6 +24,16 @@ export function useRequirements(params: RequirementListParams) {
   return useQuery({
     queryKey: [REQUIREMENTS, "list", params],
     queryFn: () => unwrap(api.GET("/requirements", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Vacancies by state, in total and one page of clients (`GET /requirements/inventory`, T-838, D-195). */
+export function useVacancyInventory(page: number) {
+  return useQuery({
+    // Starts with the slug, so any requirement or stage change refreshes the counts.
+    queryKey: [REQUIREMENTS, "inventory", page],
+    queryFn: () => unwrap(api.GET("/requirements/inventory", { params: { query: { page, pageSize: DEFAULT_PAGE_SIZE } } })),
     placeholderData: keepPreviousData,
   });
 }

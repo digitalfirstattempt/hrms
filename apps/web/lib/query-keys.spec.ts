@@ -31,6 +31,7 @@ describe("invalidateStageDependents", () => {
       { queryKey: ["reports"] },
       { queryKey: ["leads", "channels"] },
       { queryKey: ["requirements", "pipeline"] },
+      { queryKey: ["requirements", "inventory"] },
     ]);
   });
 });
