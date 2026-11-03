@@ -146,23 +146,36 @@ export class SubmissionsService {
   /**
    * `POST /submissions` (T-888, D-161): `create`, then the requirement's pre-screening answers,
    * in one transaction. A missing mandatory answer or an unmet knockout is a 400 and no
-   * submission is left behind. Assigning a lead and the vendor portal call `create` directly
-   * and are not screened.
+   * submission is left behind. The vendor portal passes its own transaction and `hideKnockout`
+   * (T-881, D-181). Assigning a lead calls `create` directly and is not screened.
    */
   createScreened(
     caller: Caller,
     dto: CreateSubmissionDto,
+    options: {
+      db?: Prisma.TransactionClient;
+      note?: string;
+      hideKnockout?: boolean;
+    } = {},
   ): Promise<SubmissionResponse> {
-    return this.prisma.$transaction(async (tx) => {
-      const submission = await this.create(caller, dto, tx, null, true);
+    const run = async (tx: Prisma.TransactionClient) => {
+      const submission = await this.create(
+        caller,
+        dto,
+        tx,
+        options.note ?? null,
+        true,
+      );
       await this.prescreening.recordAnswers(
         tx,
         dto.requirementId,
         submission.id,
         dto.answers ?? [],
+        options.hideKnockout,
       );
       return submission;
-    });
+    };
+    return options.db ? run(options.db) : this.prisma.$transaction(run);
   }
 
   /** The pre-screening answers and score of one submission. */

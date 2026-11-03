@@ -3508,6 +3508,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/submissions/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPortalController_submitToRequirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/submissions/{id}/resume": {
         parameters: {
             query?: never;
@@ -8085,8 +8101,19 @@ export interface components {
             noticePeriodDays: number;
             /** @example true */
             consent: boolean;
+        };
+        SubmitToRequirementDto: {
             /** Format: uuid */
-            requirementId?: string;
+            requirementId: string;
+            answers?: components["schemas"]["PrescreenAnswerDto"][];
+        };
+        PortalQuestion: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            /** @enum {string} */
+            type: "YES_NO" | "NUMBER" | "TEXT";
+            mandatory: boolean;
         };
         PortalRequirementResponse: {
             /** Format: uuid */
@@ -8094,6 +8121,7 @@ export interface components {
             title: string;
             location: string | null;
             description: string | null;
+            prescreenQuestions: components["schemas"]["PortalQuestion"][];
         };
         PortalRequirementPage: {
             items: components["schemas"]["PortalRequirementResponse"][];
@@ -18334,6 +18362,59 @@ export interface operations {
                 content?: never;
             };
             /** @description We already have a candidate with this phone number or email, or submissions are not available right now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_submitToRequirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitToRequirementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubmissionResponse"];
+                };
+            };
+            /** @description A quality gate failed, a pre-screening answer is missing or does not pass, or the requirement is not one of yours. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not your submission. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already in the pipeline for this requirement, or submissions are not available right now. */
             409: {
                 headers: {
                     [name: string]: unknown;

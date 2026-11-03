@@ -28,6 +28,7 @@ import type { UploadedResume } from '../candidates/resume-file.js';
 import { ResumeUploadInterceptor } from '../candidates/resume-upload.interceptor.js';
 import { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
+import { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import {
   VendorSubmissionPage,
   VendorSubmissionResponse,
@@ -55,7 +56,7 @@ export class VendorPortalController {
     return this.portal.list(vendor, query);
   }
 
-  /** Submits a candidate. Upload the resume next with `PUT /:id/resume`. */
+  /** Adds a candidate. Upload the resume with `PUT /:id/resume`, then `POST /:id/submit`. */
   @Post()
   @ApiCreatedResponse({ type: VendorSubmissionResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
@@ -69,6 +70,30 @@ export class VendorPortalController {
     @Body() body: SubmitCandidateDto,
   ): Promise<VendorSubmissionResponse> {
     return this.portal.submit(vendor, body);
+  }
+
+  /**
+   * Puts the candidate forward for an assigned requirement. 400 names the failed gate: missing
+   * resume, experience, location, CTC or notice period, or a pre-screening answer (T-881, D-180).
+   */
+  @Post(':id/submit')
+  @ApiCreatedResponse({ type: VendorSubmissionResponse })
+  @ApiBadRequestResponse({
+    description:
+      'A quality gate failed, a pre-screening answer is missing or does not pass, or the requirement is not one of yours.',
+  })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({ description: 'Not found or not your submission.' })
+  @ApiConflictResponse({
+    description:
+      'Already in the pipeline for this requirement, or submissions are not available right now.',
+  })
+  submitToRequirement(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SubmitToRequirementDto,
+  ): Promise<VendorSubmissionResponse> {
+    return this.portal.submitToRequirement(vendor, id, body);
   }
 
   @Put(':id/resume')

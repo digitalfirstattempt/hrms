@@ -383,6 +383,7 @@ describe('Vendor requirements (e2e)', () => {
             title: `Sales executive ${run}`,
             location: 'Surat',
             description: 'Field work.\nWeekly reports.',
+            prescreenQuestions: [],
           },
         ],
         total: 1,
@@ -410,6 +411,7 @@ describe('Vendor requirements (e2e)', () => {
         'description',
         'id',
         'location',
+        'prescreenQuestions',
         'title',
       ]);
     });

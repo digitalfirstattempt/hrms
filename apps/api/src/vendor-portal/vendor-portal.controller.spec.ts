@@ -10,6 +10,7 @@ function setup() {
   const portal = {
     list: vi.fn().mockResolvedValue('page'),
     submit: vi.fn().mockResolvedValue('saved'),
+    submitToRequirement: vi.fn().mockResolvedValue('forward'),
     uploadResume: vi.fn().mockResolvedValue('resume'),
   };
   return {
@@ -34,13 +35,22 @@ describe('VendorPortalController', () => {
     expect(portal.list).toHaveBeenCalledWith(vendor, query);
   });
 
-  it('submits the body, requirementId included, for the signed-in vendor', async () => {
+  it('submits the body for the signed-in vendor', async () => {
     const { controller, portal } = setup();
-    const body = { name: 'Deepa', requirementId: ID };
+    const body = { name: 'Deepa' };
     await expect(controller.submit(vendor, body as never)).resolves.toBe(
       'saved',
     );
     expect(portal.submit).toHaveBeenCalledWith(vendor, body);
+  });
+
+  it('puts one of the vendor’s own candidates forward for a requirement', async () => {
+    const { controller, portal } = setup();
+    const body = { requirementId: ID };
+    await expect(
+      controller.submitToRequirement(vendor, ID, body as never),
+    ).resolves.toBe('forward');
+    expect(portal.submitToRequirement).toHaveBeenCalledWith(vendor, ID, body);
   });
 
   it('uploads a resume for one of the vendor’s own submissions', async () => {

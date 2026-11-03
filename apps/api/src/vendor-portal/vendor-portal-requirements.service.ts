@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { vendorRequirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -25,12 +26,24 @@ const NOT_FOUND = 'This requirement was not found.';
 const NONE_SHARED = 'No requirements have been shared with you yet.';
 export const TOO_MANY_FOR_ZIP = `You have more than ${JD_ZIP_MAX} assigned requirements. Download them one at a time.`;
 
-/** The fields of `PortalRequirementResponse`: nothing about the client, fee, staff or other vendors. */
-const REQUIREMENT_SELECT = {
+/** The job fields of `PortalRequirementResponse`: nothing about the client, fee, staff or other vendors. */
+const JD_SELECT = {
   id: true,
   title: true,
   location: true,
   description: true,
+} satisfies Prisma.RequirementSelect;
+
+/** `JD_SELECT` and the questions: the fields of `PortalRequirementResponse`. */
+const REQUIREMENT_SELECT = {
+  ...JD_SELECT,
+  // Live questions only, without the answer key (`knockout`, `expectedYes`, `minNumber`, `score`, D-181).
+  prescreenQuestions: {
+    where: { archivedAt: null },
+    select: { id: true, text: true, type: true, mandatory: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: MAX_PRESCREEN_QUESTIONS,
+  },
 } satisfies Prisma.RequirementSelect;
 
 /** A requirement the vendor may see: shared with it, open, not archived, client not archived (D-051, D-016). */
@@ -107,7 +120,7 @@ export class VendorPortalRequirementsService {
   async jdZip(vendor: VendorSession): Promise<JdDownload> {
     const rows = await this.prisma.requirement.findMany({
       where: visibleTo(vendor.id),
-      select: REQUIREMENT_SELECT,
+      select: JD_SELECT,
       orderBy: [{ title: 'asc' }, { id: 'asc' }],
       take: JD_ZIP_MAX + 1,
     });

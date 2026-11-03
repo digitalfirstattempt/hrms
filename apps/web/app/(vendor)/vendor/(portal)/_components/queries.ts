@@ -104,22 +104,55 @@ export class ResumeNotUploaded extends Error {
   }
 }
 
+/** The candidate and resume were saved, but a quality gate or a pre-screening answer refused the requirement (T-881, D-180). */
+export class NotPutForward extends Error {
+  constructor(
+    readonly submission: VendorSubmission,
+    reason: unknown,
+  ) {
+    super(errorMessage(reason));
+    this.name = "NotPutForward";
+  }
+}
+
+export type PrescreenAnswerBody = { questionId: string; answer: string };
+
 /**
- * Submits a candidate (`POST /vendor-portal/submissions`), then uploads the resume
- * (`PUT /vendor-portal/submissions/:id/resume`). Two requests, like the staff candidate form: if
- * the second fails the candidate exists without a resume and the error is `ResumeNotUploaded`.
+ * Submits a candidate (`POST /vendor-portal/submissions`), uploads the resume
+ * (`PUT /vendor-portal/submissions/:id/resume`) and, when a requirement was chosen, puts the candidate forward
+ * (`POST /vendor-portal/submissions/:id/submit`, T-881). Separate requests, like the staff candidate form: if the
+ * second fails the candidate exists without a resume (`ResumeNotUploaded`); if the third fails the API's gate
+ * sentence is the error (`NotPutForward`).
  */
 export function useSubmitCandidate() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ body, resume }: { body: SubmitCandidateBody; resume: File }) => {
+    mutationFn: async ({
+      body,
+      resume,
+      requirement,
+    }: {
+      body: SubmitCandidateBody;
+      resume: File;
+      requirement?: { id: string; answers: PrescreenAnswerBody[] };
+    }) => {
       const submission = await unwrap(api.POST("/vendor-portal/submissions", { body }));
       try {
         await putResume(submission.id, resume);
       } catch (error) {
         throw new ResumeNotUploaded(submission, error);
       }
-      return submission;
+      if (!requirement) return submission;
+      try {
+        return await unwrap(
+          api.POST("/vendor-portal/submissions/{id}/submit", {
+            params: { path: { id: submission.id } },
+            body: { requirementId: requirement.id, answers: requirement.answers },
+          }),
+        );
+      } catch (error) {
+        throw new NotPutForward(submission, error);
+      }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: [...SUBMISSIONS] }),
   });

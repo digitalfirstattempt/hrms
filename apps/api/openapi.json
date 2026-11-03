@@ -12952,6 +12952,58 @@
         ]
       }
     },
+    "/vendor-portal/submissions/{id}/submit": {
+      "post": {
+        "operationId": "VendorPortalController_submitToRequirement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitToRequirementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A quality gate failed, a pre-screening answer is missing or does not pass, or the requirement is not one of yours."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not found or not your submission."
+          },
+          "409": {
+            "description": "Already in the pipeline for this requirement, or submissions are not available right now."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
     "/vendor-portal/submissions/{id}/resume": {
       "put": {
         "operationId": "VendorPortalController_uploadResume",
@@ -29516,10 +29568,6 @@
           "consent": {
             "type": "boolean",
             "example": true
-          },
-          "requirementId": {
-            "type": "string",
-            "format": "uuid"
           }
         },
         "required": [
@@ -29530,6 +29578,53 @@
           "currentCtcPaise",
           "noticePeriodDays",
           "consent"
+        ]
+      },
+      "SubmitToRequirementDto": {
+        "type": "object",
+        "properties": {
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescreenAnswerDto"
+            }
+          }
+        },
+        "required": [
+          "requirementId"
+        ]
+      },
+      "PortalQuestion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "YES_NO",
+              "NUMBER",
+              "TEXT"
+            ]
+          },
+          "mandatory": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "type",
+          "mandatory"
         ]
       },
       "PortalRequirementResponse": {
@@ -29549,13 +29644,20 @@
           "description": {
             "type": "string",
             "nullable": true
+          },
+          "prescreenQuestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalQuestion"
+            }
           }
         },
         "required": [
           "id",
           "title",
           "location",
-          "description"
+          "description",
+          "prescreenQuestions"
         ]
       },
       "PortalRequirementPage": {

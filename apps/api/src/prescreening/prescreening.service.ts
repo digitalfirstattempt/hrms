@@ -33,6 +33,8 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 export const NO_REQUIREMENT = 'This requirement was not found.';
 export const REQUIRES_SCREENING =
   'This requirement has required pre-screening questions. Put the candidate forward from Add to pipeline.';
+export const CANNOT_PUT_FORWARD =
+  'This candidate cannot be put forward for this requirement.';
 export const NO_QUESTION = 'This question was not found.';
 
 /** Columns every role reads; the answer key is added per caller by `questionSelect`. */
@@ -189,6 +191,7 @@ export class PrescreeningService {
     requirementId: string,
     submissionId: string,
     answers: PrescreenAnswerDto[],
+    hideKnockout = false,
   ): Promise<void> {
     // The same lock as adding a question, so the questions read here are the ones in force.
     await this.lockRequirement(db, requirementId);
@@ -231,6 +234,10 @@ export class PrescreeningService {
       );
     }
     const knocked = rows.find((r) => r.question.knockout && r.met === false);
+    if (knocked && hideKnockout) {
+      // A vendor is outside the agency: it never learns which question is a must-have (D-181).
+      throw new BadRequestException(CANNOT_PUT_FORWARD);
+    }
     if (knocked) {
       throw new BadRequestException(
         `This candidate does not meet a must-have: “${knocked.question.text}”. They cannot be put forward for this requirement.`,

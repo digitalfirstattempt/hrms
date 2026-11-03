@@ -12,9 +12,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { experienceToMonths, noticeLabel, NOTICE_CHOICES, requirementLabel, withSelected } from "./format";
-import { PICKER_SIZE, ResumeNotUploaded, useRequirementChoices, useSubmitCandidate } from "./queries";
+import { type AssignedRequirement, PICKER_SIZE, NotPutForward, ResumeNotUploaded, useRequirementChoices, useSubmitCandidate } from "./queries";
 
-type Errors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent", string>>;
+type Question = AssignedRequirement["prescreenQuestions"][number];
+
+type Errors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions", string>>;
 
 /** The picker's value for "none": a Select item cannot have an empty value. */
 const NO_REQUIREMENT = "none";
@@ -30,9 +32,10 @@ export function SubmitCandidateForm() {
   // search box once there are more than a page of them, so none is out of reach (T-719).
   const search = useSettledSearch();
   const requirements = useRequirementChoices(search.q);
-  const [requirement, setRequirement] = useState<{ id: string; label: string } | null>(null);
+  const [requirement, setRequirement] = useState<{ id: string; label: string; questions: Question[] } | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const choices = withSelected(
-    (requirements.data?.items ?? []).map((item) => ({ id: item.id, label: requirementLabel(item) })),
+    (requirements.data?.items ?? []).map((item) => ({ id: item.id, label: requirementLabel(item), questions: item.prescreenQuestions })),
     requirement,
   );
   const showPicker = requirements.data !== undefined && (requirements.data.total > 0 || search.typed !== "");
@@ -48,6 +51,7 @@ export function SubmitCandidateForm() {
     setFormKey((k) => k + 1);
     setNotice("");
     setRequirement(null);
+    setAnswers({});
     search.setTyped("");
     setResume(null);
     setErrors({});
@@ -73,6 +77,9 @@ export function SubmitCandidateForm() {
     if (notice === "") next.notice = "Choose the notice period.";
     if (!resume) next.resume = "Choose the resume.";
     else next.resume = resumeProblem(resume) ?? undefined;
+    // The API checks the answers; the form only holds back a required question left blank, so the vendor sees which.
+    const blank = requirement?.questions.find((q) => q.mandatory && (answers[q.id] ?? "").trim() === "");
+    if (blank) next.questions = `Answer “${blank.text}”.`;
     if (form.get("consent") !== "on") next.consent = "Confirm that the candidate agreed to be represented by your agency.";
     setErrors(next);
     setServerError(null);
@@ -82,6 +89,12 @@ export function SubmitCandidateForm() {
     submit.mutate(
       {
         resume,
+        requirement: requirement
+          ? {
+              id: requirement.id,
+              answers: requirement.questions.map((q) => ({ questionId: q.id, answer: (answers[q.id] ?? "").trim() })).filter((a) => a.answer !== ""),
+            }
+          : undefined,
         body: {
           name: text("name"),
           phone: text("phone"),
@@ -91,7 +104,6 @@ export function SubmitCandidateForm() {
           currentCtcPaise,
           expectedCtcPaise,
           noticePeriodDays: Number(notice),
-          requirementId: requirement?.id,
           consent: true,
         },
       },
@@ -103,6 +115,11 @@ export function SubmitCandidateForm() {
         onError: (error) => {
           if (error instanceof ResumeNotUploaded) {
             toast.warning(`${error.submission.name} was submitted, but the resume did not upload: ${error.message} Add it from My submissions.`);
+            reset();
+            return;
+          }
+          if (error instanceof NotPutForward) {
+            toast.warning(`${error.submission.name} was saved, but not put forward: ${error.message} The candidate is in My submissions.`);
             reset();
             return;
           }
@@ -203,7 +220,7 @@ export function SubmitCandidateForm() {
             </Field>
           </div>
           {showPicker && (
-            <Field id="requirement" name="requirementId" label="Requirement" hint="Pick the job this candidate is for, or leave it open for First Attempt to place them.">
+            <Field id="requirement" name="requirementId" label="Requirement" hint="Pick the job this candidate is for, or leave it open for First Attempt to place them. The resume and every field above are required to put them forward.">
               {showSearch && (
                 <Input
                   type="search"
@@ -217,7 +234,10 @@ export function SubmitCandidateForm() {
               )}
               <Select
                 value={requirement?.id ?? NO_REQUIREMENT}
-                onValueChange={(value) => setRequirement(choices.find((choice) => choice.id === value) ?? null)}
+                onValueChange={(value) => {
+                  setRequirement(choices.find((choice) => choice.id === value) ?? null);
+                  setAnswers({});
+                }}
               >
                 <SelectTrigger id="requirement" className="w-full">
                   <SelectValue placeholder="Choose" />
@@ -232,6 +252,36 @@ export function SubmitCandidateForm() {
                 </SelectContent>
               </Select>
             </Field>
+          )}
+          {requirement && requirement.questions.length > 0 && (
+            <fieldset className="grid min-w-0 gap-3 rounded-md border p-3">
+              <legend className="px-1 text-sm font-medium">Questions for this requirement</legend>
+              {requirement.questions.map((q) => (
+                <Field key={q.id} id={`q-${q.id}`} label={q.text} required={q.mandatory}>
+                  {q.type === "YES_NO" ? (
+                    <Select value={answers[q.id] ?? ""} onValueChange={(value) => setAnswers((a) => ({ ...a, [q.id]: value }))}>
+                      <SelectTrigger id={`q-${q.id}`} className="w-full">
+                        <SelectValue placeholder="Choose" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="YES">Yes</SelectItem>
+                        <SelectItem value="NO">No</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      id={`q-${q.id}`}
+                      inputMode={q.type === "NUMBER" ? "numeric" : undefined}
+                      autoComplete="off"
+                      maxLength={500}
+                      value={answers[q.id] ?? ""}
+                      onChange={(event) => setAnswers((a) => ({ ...a, [q.id]: event.target.value }))}
+                    />
+                  )}
+                </Field>
+              ))}
+              {errors.questions && <p className="text-xs text-danger">{errors.questions}</p>}
+            </fieldset>
           )}
           <Field id="resume" label="Resume" required error={errors.resume}>
             <Input
