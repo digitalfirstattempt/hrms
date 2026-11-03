@@ -21,6 +21,9 @@ export type CollectionEscalation = components["schemas"]["CollectionEscalationRe
 export type CollectionsParams = NonNullable<operations["CollectionsController_list"]["parameters"]["query"]>;
 export type RecordCommitmentBody = components["schemas"]["RecordCommitmentDto"];
 export type CloseCommitmentBody = components["schemas"]["CloseCommitmentDto"];
+export type WriteOff = components["schemas"]["WriteOffResponse"];
+export type WriteOffsParams = NonNullable<operations["WriteOffsController_list"]["parameters"]["query"]>;
+export type RequestWriteOffBody = components["schemas"]["CreateWriteOffDto"];
 export type BillingDueParams = NonNullable<operations["InvoicesController_billingDue"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list, the open invoice and the billable list. */
@@ -164,6 +167,57 @@ export function useResolveCollectionEscalation(invoiceId: string) {
   return useMutation({
     mutationFn: ({ id, note }: { id: string; note: string }) =>
       unwrap(api.POST("/collections/{invoiceId}/escalations/{id}/resolve", { params: { path: { invoiceId, id } }, body: { note } })),
+    onSettled: refresh,
+  });
+}
+
+/** Write-off requests with the totals over the search (`GET /write-offs`, T-862). */
+export function useWriteOffs(params: WriteOffsParams) {
+  return useQuery({
+    queryKey: [INVOICES, "write-offs", params],
+    queryFn: () => unwrap(api.GET("/write-offs", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A decision changes what an invoice owes, so the whole module refreshes with the list. */
+function useRefreshAfterWriteOff() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: [INVOICES] });
+}
+
+/** Asks for a write-off on an invoice (`POST /write-offs`). */
+export function useRequestWriteOff() {
+  const refresh = useRefreshAfterWriteOff();
+  return useMutation({
+    mutationFn: (body: RequestWriteOffBody) => unwrap(api.POST("/write-offs", { body })),
+    onSettled: refresh,
+  });
+}
+
+/** Approves a write-off (`POST /write-offs/:id/approve`): the amount is settled on the invoice. */
+export function useApproveWriteOff() {
+  const refresh = useRefreshAfterWriteOff();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string | null }) => unwrap(api.POST("/write-offs/{id}/approve", { params: { path: { id } }, body: { note } })),
+    onSettled: refresh,
+  });
+}
+
+/** Rejects a write-off with a reason (`POST /write-offs/:id/reject`). */
+export function useRejectWriteOff() {
+  const refresh = useRefreshAfterWriteOff();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) => unwrap(api.POST("/write-offs/{id}/reject", { params: { path: { id } }, body: { note } })),
+    onSettled: refresh,
+  });
+}
+
+/** Withdraws a write-off that is still waiting (`POST /write-offs/:id/cancel`). */
+export function useCancelWriteOff() {
+  const refresh = useRefreshAfterWriteOff();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/write-offs/{id}/cancel", { params: { path: { id } } })),
     onSettled: refresh,
   });
 }
