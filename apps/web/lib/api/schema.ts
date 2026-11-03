@@ -8460,6 +8460,9 @@ export interface components {
             payoutDueCount: number;
             payoutPaidPaise: number;
             replacementDays: number | null;
+            specialties: ("BFSI" | "BPO" | "IT" | "SALES")[];
+            preferredCities: string[];
+            sourcingCapacity: number | null;
             agreement: components["schemas"]["VendorAgreementResponse"] | null;
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
@@ -8535,6 +8538,22 @@ export interface components {
             payoutDays?: number | null;
             /** @example 90 */
             replacementDays?: number | null;
+            /**
+             * @example [
+             *       "BFSI",
+             *       "IT"
+             *     ]
+             */
+            specialties?: ("BFSI" | "BPO" | "IT" | "SALES")[];
+            /**
+             * @example [
+             *       "Pune",
+             *       "Mumbai"
+             *     ]
+             */
+            preferredCities?: string[];
+            /** @example 40 */
+            sourcingCapacity?: number | null;
             /** @enum {string} */
             status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
@@ -8567,6 +8586,22 @@ export interface components {
             payoutDays?: number | null;
             /** @example 90 */
             replacementDays?: number | null;
+            /**
+             * @example [
+             *       "BFSI",
+             *       "IT"
+             *     ]
+             */
+            specialties?: ("BFSI" | "BPO" | "IT" | "SALES")[];
+            /**
+             * @example [
+             *       "Pune",
+             *       "Mumbai"
+             *     ]
+             */
+            preferredCities?: string[];
+            /** @example 40 */
+            sourcingCapacity?: number | null;
             /** @enum {string} */
             status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
@@ -18915,6 +18950,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+                specialty?: "BFSI" | "BPO" | "IT" | "SALES";
                 ownerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };
@@ -18979,6 +19015,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+                specialty?: "BFSI" | "BPO" | "IT" | "SALES";
                 ownerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt" | "supplied" | "-supplied" | "placed" | "-placed" | "successPercent" | "-successPercent";
                 from?: string;

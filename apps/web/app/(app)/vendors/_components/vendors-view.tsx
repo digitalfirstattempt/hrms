@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
 import { Handshake, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -51,6 +51,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
+  const specialty = VENDOR_SPECIALTIES.find((s) => s === searchParams.get("specialty"));
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
   // `"new"` = the add form; a vendor = its edit form.
@@ -60,11 +61,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   useOpenCreateFromUrl(canWrite, () => setEditing("new"));
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || ownerId);
+  const filtered = Boolean(q || status || specialty || ownerId);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add vendor
@@ -95,6 +96,19 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
               {VENDOR_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
                   {VENDOR_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={specialty ?? ALL} onValueChange={(v) => setParams({ specialty: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by specialty">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All specialties</SelectItem>
+              {VENDOR_SPECIALTIES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {VENDOR_SPECIALTY_LABEL[s]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -131,7 +145,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
             title={filtered ? "No vendors match these filters" : "No vendors yet"}
             hint={
               filtered
-                ? "Try another status, manager or search."
+                ? "Try another status, specialty, manager or search."
                 : canWrite
                   ? "Add the partner agencies that share candidates with you."
                   : "Vendors show here once the Owner or a manager adds them."
@@ -146,6 +160,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Vendor</TableHead>
                   <TableHead className="text-overline uppercase">Contact</TableHead>
                   <TableHead className="text-overline uppercase">City</TableHead>
+                  <TableHead className="text-overline uppercase">Specialties</TableHead>
                   <TableHead className="text-overline uppercase">Manager</TableHead>
                   <TableHead className="text-overline text-right uppercase">Candidates</TableHead>
                   <TableHead className="text-overline uppercase">Payout terms</TableHead>
@@ -171,6 +186,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                       <span className="tabular block text-xs text-muted-foreground">{vendor.contactPhone}</span>
                     </TableCell>
                     <TableCell>{vendor.city}</TableCell>
+                    <TableCell>{vendor.specialties.length > 0 ? vendor.specialties.map((s) => VENDOR_SPECIALTY_LABEL[s]).join(", ") : NONE}</TableCell>
                     <TableCell>{vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name}</TableCell>
                     <TableCell className="tabular text-right">{vendor.candidatesCount}</TableCell>
                     <TableCell className="max-w-56 truncate">

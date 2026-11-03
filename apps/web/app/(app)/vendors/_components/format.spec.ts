@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementProblem, formatDays, formatPercent, formatReplacementDays, generatePassword, nextPerformanceSort, parsePerformanceSort } from "./format";
+import { agreementProblem, formatDays, formatPercent, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, parseCities, parsePerformanceSort } from "./format";
 
 describe("agreementProblem", () => {
   it("accepts a PDF up to 2 MB and says why anything else is refused", () => {
@@ -68,5 +68,18 @@ describe("nextPerformanceSort", () => {
     expect(nextPerformanceSort("-supplied", "name")).toBe("name");
     expect(nextPerformanceSort("name", "name")).toBe("-name");
     expect(nextPerformanceSort("-name", "name")).toBe("name");
+  });
+});
+
+describe("formatSourcingCapacity and parseCities", () => {
+  it("says candidates a month and keeps null for not stated", () => {
+    expect(formatSourcingCapacity(null)).toBeNull();
+    expect(formatSourcingCapacity(1)).toBe("1 candidate a month");
+    expect(formatSourcingCapacity(40)).toBe("40 candidates a month");
+  });
+
+  it("turns typed cities into a clean list", () => {
+    expect(parseCities(" Pune, mumbai ,, PUNE ,Navi  Mumbai")).toEqual(["Pune", "mumbai", "Navi Mumbai"]);
+    expect(parseCities("")).toEqual([]);
   });
 });

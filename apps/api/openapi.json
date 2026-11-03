@@ -12951,6 +12951,20 @@
             }
           },
           {
+            "name": "specialty",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BFSI",
+                "BPO",
+                "IT",
+                "SALES"
+              ]
+            }
+          },
+          {
             "name": "ownerId",
             "required": false,
             "in": "query",
@@ -13075,6 +13089,20 @@
                 "ON_HOLD",
                 "INACTIVE",
                 "SUSPENDED"
+              ]
+            }
+          },
+          {
+            "name": "specialty",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BFSI",
+                "BPO",
+                "IT",
+                "SALES"
               ]
             }
           },
@@ -31170,6 +31198,28 @@
             "type": "integer",
             "nullable": true
           },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BFSI",
+                "BPO",
+                "IT",
+                "SALES"
+              ]
+            }
+          },
+          "preferredCities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourcingCapacity": {
+            "type": "integer",
+            "nullable": true
+          },
           "agreement": {
             "nullable": true,
             "type": "object",
@@ -31240,6 +31290,9 @@
           "payoutDueCount",
           "payoutPaidPaise",
           "replacementDays",
+          "specialties",
+          "preferredCities",
+          "sourcingCapacity",
           "agreement",
           "status",
           "suspension",
@@ -31469,6 +31522,40 @@
             "maximum": 3650,
             "example": 90
           },
+          "specialties": {
+            "type": "array",
+            "example": [
+              "BFSI",
+              "IT"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "BFSI",
+                "BPO",
+                "IT",
+                "SALES"
+              ]
+            }
+          },
+          "preferredCities": {
+            "maxItems": 10,
+            "example": [
+              "Pune",
+              "Mumbai"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourcingCapacity": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 40
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -31558,6 +31645,40 @@
             "minimum": 0,
             "maximum": 3650,
             "example": 90
+          },
+          "specialties": {
+            "type": "array",
+            "example": [
+              "BFSI",
+              "IT"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "BFSI",
+                "BPO",
+                "IT",
+                "SALES"
+              ]
+            }
+          },
+          "preferredCities": {
+            "maxItems": 10,
+            "example": [
+              "Pune",
+              "Mumbai"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourcingCapacity": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 40
           },
           "status": {
             "type": "string",

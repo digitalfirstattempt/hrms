@@ -1,4 +1,9 @@
-import { VENDOR_STATUSES, type VendorStatus } from '@fa/shared';
+import {
+  VENDOR_SPECIALTIES,
+  VENDOR_STATUSES,
+  type VendorSpecialty,
+  type VendorStatus,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
@@ -23,6 +28,12 @@ export class ListVendorsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(VENDOR_STATUSES, { message: 'Choose a valid status.' })
   status?: VendorStatus;
+
+  /** Only vendors that list this specialty (T-876, D-213). */
+  @ApiPropertyOptional({ enum: VENDOR_SPECIALTIES })
+  @IsOptional()
+  @IsIn(VENDOR_SPECIALTIES, { message: 'Choose a valid specialty.' })
+  specialty?: VendorSpecialty;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

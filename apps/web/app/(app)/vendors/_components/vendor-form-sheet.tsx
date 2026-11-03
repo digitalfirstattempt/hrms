@@ -1,8 +1,9 @@
 "use client";
 
-import { MAX_PAYOUT_DAYS, ROLE_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind } from "@fa/shared";
+import { MAX_PAYOUT_DAYS, MAX_VENDOR_PREFERRED_CITIES, MAX_VENDOR_SOURCING_CAPACITY, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ChoiceGroup } from "@/components/patterns/choice-group";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deduct
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
+import { parseCities } from "./format";
 import { useCreateVendor, useManagerOptions, useUpdateVendor, type Vendor } from "./queries";
 
 /** The select's value for "no terms" (`null` cannot be a Select value). */
@@ -56,6 +58,8 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   const [status, setStatus] = useState<VendorEditStatus>(vendor && vendor.status !== "SUSPENDED" ? vendor.status : "ACTIVE");
   // How the vendor is paid per placement; `null` = no terms, so no payout is raised (T-702, D-100).
   const [payoutKind, setPayoutKind] = useState<VendorPayoutKind | null>(vendor?.payoutKind ?? null);
+  // What the vendor sources best (T-876, D-213); none ticked = not stated.
+  const [specialties, setSpecialties] = useState<VendorSpecialty[]>(vendor?.specialties ?? []);
   // The Owner manages a vendor they leave unassigned, so "Me" is the default.
   const [ownerId, setOwnerId] = useState(vendor?.owner.id ?? me.id);
 
@@ -84,6 +88,10 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
       payoutDays: payoutKind === null ? null : wholeOrNull(text("payoutDays")),
       // Empty clears it; a number the API refuses (negative, fractional) shows next to the field.
       replacementDays: text("replacementDays") === "" ? null : Number(text("replacementDays")),
+      specialties,
+      preferredCities: parseCities(text("preferredCities")),
+      // Empty clears it; a number the API refuses (zero, fractional) shows next to the field.
+      sourcingCapacity: text("sourcingCapacity") === "" ? null : Number(text("sourcingCapacity")),
       // Only the Owner picks the manager; a Manager's vendors are always their own.
       ...(meIsOwner ? { ownerId } : {}),
     };
@@ -157,6 +165,32 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             />
           </Field>
         </div>
+        <p className="text-overline text-muted-foreground uppercase">Specialization and geography</p>
+        <ChoiceGroup
+          legend="Specialties"
+          hint="Tick what the vendor sources best. None ticked means not stated."
+          options={VENDOR_SPECIALTIES}
+          labels={VENDOR_SPECIALTY_LABEL}
+          chosen={specialties}
+          onChange={setSpecialties}
+        />
+        <Field id="preferredCities" name="preferredCities" label="Preferred hiring cities" hint={`Separate cities with commas, at most ${MAX_VENDOR_PREFERRED_CITIES}.`}>
+          <Input id="preferredCities" name="preferredCities" defaultValue={vendor?.preferredCities.join(", ") ?? ""} placeholder="Pune, Mumbai, Bengaluru" autoComplete="off" />
+        </Field>
+        <Field id="sourcingCapacity" name="sourcingCapacity" label="Sourcing capacity (candidates a month)" hint="How many candidates the vendor says it can supply a month. Leave empty if not stated.">
+          <Input
+            id="sourcingCapacity"
+            name="sourcingCapacity"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_VENDOR_SOURCING_CAPACITY}
+            step={1}
+            defaultValue={vendor?.sourcingCapacity ?? ""}
+            placeholder="40"
+            className="tabular sm:max-w-40"
+          />
+        </Field>
         <p className="text-overline text-muted-foreground uppercase">Payout per placement</p>
         <Field id="payoutKind" label="How the vendor is paid" hint="A payout is raised when a candidate this vendor sent is marked Joined. With no terms, none is raised.">
           <Select value={payoutKind ?? NO_TERMS} onValueChange={(v) => setPayoutKind(VENDOR_PAYOUT_KINDS.find((k) => k === v) ?? null)}>
