@@ -5762,6 +5762,19 @@
             }
           },
           {
+            "name": "approvalStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
             "name": "serviceType",
             "required": false,
             "in": "query",
@@ -5990,6 +6003,119 @@
           },
           "404": {
             "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "Clients"
+        ]
+      }
+    },
+    "/clients/{id}/approval-changes": {
+      "get": {
+        "operationId": "ClientsController_approvalChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientApprovalChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "Clients"
+        ]
+      }
+    },
+    "/clients/{id}/approval": {
+      "post": {
+        "operationId": "ClientsController_decideApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideClientApprovalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A rejection without a reason."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "Already in that state."
           }
         },
         "tags": [
@@ -23860,6 +23986,33 @@
             "nullable": true,
             "description": "Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set."
           },
+          "approvalStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "description": "Onboarding approval (T-831). Clients that existed before it are APPROVED."
+          },
+          "approvalDecidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          },
+          "approvalDecidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approvalReason": {
+            "type": "string",
+            "nullable": true
+          },
           "manager": {
             "$ref": "#/components/schemas/ClientManager"
           },
@@ -23912,6 +24065,10 @@
           "contractStartsOn",
           "contractEndsOn",
           "contractEndsInDays",
+          "approvalStatus",
+          "approvalDecidedBy",
+          "approvalDecidedAt",
+          "approvalReason",
           "manager",
           "primaryContact",
           "archivedAt",
@@ -24047,6 +24204,96 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "ClientApprovalChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "reason",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "ClientApprovalChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientApprovalChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "DecideClientApprovalDto": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Required when rejecting.",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "decision"
         ]
       },
       "CreateClientDto": {

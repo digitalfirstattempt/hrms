@@ -1,6 +1,8 @@
 import {
+  CLIENT_APPROVAL_STATUSES,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
+  type ClientApprovalStatus,
   type ClientServiceType,
   type ClientStatus,
 } from '@fa/shared';
@@ -28,6 +30,13 @@ export class ListClientsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(CLIENT_STATUSES, { message: 'Choose a valid status.' })
   status?: ClientStatus;
+
+  @ApiPropertyOptional({ enum: CLIENT_APPROVAL_STATUSES })
+  @IsOptional()
+  @IsIn(CLIENT_APPROVAL_STATUSES, {
+    message: 'Choose a valid approval status.',
+  })
+  approvalStatus?: ClientApprovalStatus;
 
   @ApiPropertyOptional({ enum: CLIENT_SERVICE_TYPES })
   @IsOptional()

@@ -14,6 +14,8 @@ import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
+import { ClientApproval } from "./client-approval";
+import { ClientApprovalBadge } from "./client-approval-badge";
 import { ClientContacts } from "./client-contacts";
 import { ClientEscalations } from "./client-escalations";
 import { ClientHistory } from "./client-history";
@@ -117,6 +119,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{client.name}</SheetTitle>
           <ClientStatusBadge status={client.status} />
+          <ClientApprovalBadge status={client.approvalStatus} />
           <ContractChip days={client.contractEndsInDays} />
         </div>
         <SheetDescription>{[client.industry, client.city].filter(Boolean).join(" · ") || "Client details and contacts."}</SheetDescription>
@@ -147,6 +150,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
             </div>
           ))}
         </dl>
+        <ClientApproval client={client} canDecide={canWrite} />
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />
         <ClientHistory clientId={client.id} />

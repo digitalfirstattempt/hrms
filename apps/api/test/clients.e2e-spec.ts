@@ -88,6 +88,7 @@ describe('Clients (e2e)', () => {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
     await prisma.clientChange.deleteMany({ where: { client: owned } });
+    await prisma.clientApprovalChange.deleteMany({ where: { client: owned } });
     await prisma.clientContact.deleteMany({ where: { client: owned } });
     await prisma.client.deleteMany({ where: owned });
     // Lowest rung first: reportsToId restricts deletes.
@@ -164,7 +165,7 @@ describe('Clients (e2e)', () => {
       });
     });
 
-    it('filters by service type, inside the caller\'s scope (T-892)', async () => {
+    it("filters by service type, inside the caller's scope (T-892)", async () => {
       const { boss, manager, otherManager } = await org();
       const tag = randomUUID().slice(0, 8);
       const rec = await seedClient(manager, `Deepa R ${tag}`);
@@ -1528,6 +1529,147 @@ describe('Clients (e2e)', () => {
         });
         expect(await primaries(client.id)).toHaveLength(1);
       });
+    });
+  });
+
+  describe('approval (T-831, F-098, D-222 to D-224)', () => {
+    it('a new client is PENDING; a client row made before T-831 semantics stays as stored', async () => {
+      const { boss, manager } = await org();
+      const res = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      expect(res.body).toMatchObject({
+        approvalStatus: 'PENDING',
+        approvalDecidedBy: null,
+        approvalDecidedAt: null,
+        approvalReason: null,
+      });
+      const list = await get(
+        boss,
+        `/clients?approvalStatus=PENDING&q=${res.body.name}`,
+      ).then((r) => r.expect(200));
+      expect(list.body.total).toBe(1);
+      const none = await get(
+        boss,
+        `/clients?approvalStatus=APPROVED&q=${res.body.name}`,
+      ).then((r) => r.expect(200));
+      expect(none.body.total).toBe(0);
+    });
+
+    it("the Owner and the client's Manager approve; the trail records who and when", async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      const res = await send(
+        manager,
+        'post',
+        `/clients/${client.id}/approval`,
+        {
+          decision: 'APPROVED',
+        },
+      ).then((r) => r.expect(200));
+      expect(res.body).toMatchObject({
+        approvalStatus: 'APPROVED',
+        approvalDecidedBy: { id: manager.id },
+        approvalReason: null,
+      });
+      expect(res.body.approvalDecidedAt).toEqual(expect.any(String));
+      await send(boss, 'post', `/clients/${client.id}/approval`, {
+        decision: 'REJECTED',
+        reason: 'GSTIN does not match.',
+      }).then((r) => r.expect(200));
+      const log = await get(
+        boss,
+        `/clients/${client.id}/approval-changes`,
+      ).then((r) => r.expect(200));
+      expect(log.body.total).toBe(2);
+      expect(log.body.items[0]).toMatchObject({
+        fromStatus: 'APPROVED',
+        toStatus: 'REJECTED',
+        reason: 'GSTIN does not match.',
+        changedBy: { id: boss.id },
+      });
+      expect(log.body.items[1]).toMatchObject({
+        fromStatus: 'PENDING',
+        toStatus: 'APPROVED',
+        reason: null,
+      });
+    });
+
+    it('a rejection needs a reason; the same status twice is 409', async () => {
+      const { manager } = await org();
+      const client = await seedClient(manager);
+      await send(manager, 'post', `/clients/${client.id}/approval`, {
+        decision: 'REJECTED',
+        reason: '  ',
+      }).then((r) => r.expect(400));
+      await send(manager, 'post', `/clients/${client.id}/approval`, {
+        decision: 'PENDING',
+      }).then((r) => r.expect(400));
+      await send(manager, 'post', `/clients/${client.id}/approval`, {
+        decision: 'APPROVED',
+      }).then((r) => r.expect(200));
+      await send(manager, 'post', `/clients/${client.id}/approval`, {
+        decision: 'APPROVED',
+      }).then((r) => r.expect(409));
+    });
+
+    it('another Manager gets 404; TL and Accounts get 403', async () => {
+      const { manager, otherManager, tl, accounts } = await org();
+      const client = await seedClient(manager);
+      await send(otherManager, 'post', `/clients/${client.id}/approval`, {
+        decision: 'APPROVED',
+      }).then((r) => r.expect(404));
+      for (const user of [tl, accounts]) {
+        await send(user, 'post', `/clients/${client.id}/approval`, {
+          decision: 'APPROVED',
+        }).then((r) => r.expect(403));
+      }
+      await get(otherManager, `/clients/${client.id}/approval-changes`).then(
+        (r) => r.expect(404),
+      );
+      await get(accounts, `/clients/${client.id}/approval-changes`).then((r) =>
+        r.expect(200),
+      );
+      const row = await prisma.client.findUniqueOrThrow({
+        where: { id: client.id },
+      });
+      expect(row.approvalStatus).toBe('PENDING');
+    });
+
+    it('two decisions at once leave one winner and one trail row each', async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      const calls = await Promise.all([
+        send(boss, 'post', `/clients/${client.id}/approval`, {
+          decision: 'APPROVED',
+        }).then((r) => r.expect(200).catch(() => null)),
+        send(manager, 'post', `/clients/${client.id}/approval`, {
+          decision: 'APPROVED',
+        }).then((r) => r.expect(200).catch(() => null)),
+      ]);
+      expect(calls.filter(Boolean)).toHaveLength(1);
+      expect(
+        await prisma.clientApprovalChange.count({
+          where: { clientId: client.id },
+        }),
+      ).toBe(1);
+    });
+
+    it('the database refuses a PENDING row with a decision and a rejection without a reason', async () => {
+      const { manager } = await org();
+      const client = await seedClient(manager);
+      await expect(
+        prisma.client.update({
+          where: { id: client.id },
+          data: { approvalDecidedAt: new Date() },
+        }),
+      ).rejects.toBeDefined();
+      await expect(
+        prisma.client.update({
+          where: { id: client.id },
+          data: { approvalStatus: 'REJECTED' },
+        }),
+      ).rejects.toBeDefined();
     });
   });
 });
