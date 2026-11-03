@@ -218,6 +218,7 @@ describe('Payments (e2e)', () => {
     const mine = { invoice: { clientId: { in: clientIds } } };
     await prisma.paymentReversal.deleteMany({ where: { payment: mine } });
     await prisma.payment.deleteMany({ where: mine });
+    await prisma.receipt.deleteMany({ where: { clientId: { in: clientIds } } });
     await prisma.invoiceVoid.deleteMany({ where: mine });
     await prisma.invoiceLine.deleteMany({ where: mine });
     await prisma.invoice.deleteMany({ where: { clientId: { in: clientIds } } });

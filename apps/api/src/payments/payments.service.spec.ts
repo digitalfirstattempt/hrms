@@ -9,6 +9,8 @@ import { PaymentsService } from './payments.service.js';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const INVOICE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const PAYMENT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const RECEIPT = '9d8c7b6a-5e4f-4d3c-8b2a-1f0e9d8c7b6a';
+const CLIENT = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
 const NOW = new Date('2026-10-13T06:00:00Z');
 const ACCOUNTS = { id: ME, role: 'ACCOUNTS' as const };
 
@@ -19,21 +21,46 @@ const dto = {
   method: 'UPI' as const,
 };
 
-/** A prisma whose transaction runs its callback on a tx with the given invoice row locked. */
+/**
+ * A prisma whose transaction runs its callback on a tx with the given invoice row locked. The tx
+ * answers the receipt lock first, then the invoice lock, in the order `allocateReceipt` asks.
+ */
 function prismaWith(locked: object | undefined, extra: object = {}) {
   const tx = {
-    $queryRaw: vi.fn().mockResolvedValue(locked ? [locked] : []),
+    $queryRaw: vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          code: 7,
+          amountPaise: 9_000_000,
+          allocatedPaise: 0,
+          archivedAt: null,
+        },
+      ])
+      .mockResolvedValueOnce(
+        locked
+          ? [
+              {
+                id: INVOICE,
+                number: 'FA/26-27/0012',
+                clientId: CLIENT,
+                invoiceDate: new Date('2026-10-01T00:00:00.000Z'),
+                ...locked,
+              },
+            ]
+          : [],
+      ),
+    receipt: {
+      create: vi.fn().mockResolvedValue({ id: RECEIPT }),
+      update: vi.fn(),
+    },
     payment: { create: vi.fn().mockResolvedValue({ id: PAYMENT }) },
-    invoice: { update: vi.fn() },
+    invoice: { update: vi.fn(), count: vi.fn().mockResolvedValue(1) },
     ...extra,
   };
   const prisma = {
     invoice: {
-      findFirst: vi.fn().mockResolvedValue({
-        id: INVOICE,
-        number: 'FA/26-27/0012',
-        invoiceDate: new Date('2026-10-01T00:00:00.000Z'),
-      }),
+      findFirst: vi.fn().mockResolvedValue({ id: INVOICE, clientId: CLIENT }),
     },
     payment: {
       findMany: vi.fn(),
@@ -67,7 +94,7 @@ describe('PaymentsService.record', () => {
     expect(prisma.invoice.findFirst).not.toHaveBeenCalled();
   });
 
-  it('asks for the invoice date and refuses a date received before it', async () => {
+  it('refuses a date received before the invoice date', async () => {
     const { prisma, tx } = prismaWith({
       status: 'ISSUED',
       totalPaise: 4_248_000,
@@ -84,9 +111,6 @@ describe('PaymentsService.record', () => {
         "The date received can't be before the invoice date (1 Oct 2026).",
       ),
     );
-    expect(prisma.invoice.findFirst.mock.calls[0]?.[0].select).toMatchObject({
-      invoiceDate: true,
-    });
     expect(tx.payment.create).not.toHaveBeenCalled();
     expect(tx.invoice.update).not.toHaveBeenCalled();
   });
@@ -188,8 +212,15 @@ describe('PaymentsService.record', () => {
       { ...dto, amountPaise: 3_000_000, tdsPaise: 248_000, reference: 'UTR 1' },
       NOW,
     );
+    expect(tx.receipt.create.mock.calls[0]?.[0].data).toMatchObject({
+      clientId: CLIENT,
+      amountPaise: 3_000_000,
+      reference: 'UTR 1',
+      recordedById: ME,
+    });
     expect(tx.payment.create.mock.calls[0]?.[0].data).toMatchObject({
       invoiceId: INVOICE,
+      receiptId: RECEIPT,
       amountPaise: 3_000_000,
       tdsPaise: 248_000,
       reference: 'UTR 1',
@@ -198,6 +229,9 @@ describe('PaymentsService.record', () => {
     });
     expect(tx.invoice.update.mock.calls[0]?.[0].data).toEqual({
       settledPaise: { increment: 3_248_000 },
+    });
+    expect(tx.receipt.update.mock.calls[0]?.[0].data).toEqual({
+      allocatedPaise: { increment: 3_000_000 },
     });
   });
 
@@ -249,6 +283,7 @@ describe('PaymentsService.reverse', () => {
         findFirst: vi.fn().mockResolvedValue({
           archivedAt: NOW,
           invoiceId: INVOICE,
+          receiptId: RECEIPT,
           amountPaise: 1,
           tdsPaise: 0,
         }),
@@ -263,9 +298,10 @@ describe('PaymentsService.reverse', () => {
 
   it('takes cash and TDS back off the invoice and writes the audit row', async () => {
     const tx = {
-      $queryRaw: vi.fn(),
+      $queryRaw: vi.fn().mockResolvedValue([]),
       payment: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       invoice: { update: vi.fn() },
+      receipt: { update: vi.fn() },
       paymentReversal: { create: vi.fn() },
     };
     const prisma = {
@@ -273,6 +309,7 @@ describe('PaymentsService.reverse', () => {
         findFirst: vi.fn().mockResolvedValue({
           archivedAt: null,
           invoiceId: INVOICE,
+          receiptId: RECEIPT,
           amountPaise: 2_000_000,
           tdsPaise: 100_000,
         }),
@@ -285,6 +322,9 @@ describe('PaymentsService.reverse', () => {
     expect(tx.invoice.update.mock.calls[0]?.[0].data).toEqual({
       settledPaise: { decrement: 2_100_000 },
     });
+    expect(tx.receipt.update.mock.calls[0]?.[0].data).toEqual({
+      allocatedPaise: { decrement: 2_000_000 },
+    });
     expect(tx.paymentReversal.create.mock.calls[0]?.[0].data).toMatchObject({
       paymentId: PAYMENT,
       reason: 'Cheque bounced.',
@@ -294,9 +334,10 @@ describe('PaymentsService.reverse', () => {
 
   it('handles partial allocation reversal, balance recalculation, and audit trail', async () => {
     const tx = {
-      $queryRaw: vi.fn(),
+      $queryRaw: vi.fn().mockResolvedValue([]),
       payment: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       invoice: { update: vi.fn() },
+      receipt: { update: vi.fn() },
       paymentReversal: { create: vi.fn() },
     };
     const prisma = {
@@ -304,6 +345,7 @@ describe('PaymentsService.reverse', () => {
         findFirst: vi.fn().mockResolvedValue({
           archivedAt: null,
           invoiceId: INVOICE,
+          receiptId: RECEIPT,
           amountPaise: 500_000, // partial payment of ₹5,000
           tdsPaise: 50_000, // partial TDS of ₹500
         }),
@@ -340,9 +382,10 @@ describe('PaymentsService.reverse', () => {
 
   it('is 409 and writes nothing when another reversal got there first', async () => {
     const tx = {
-      $queryRaw: vi.fn(),
+      $queryRaw: vi.fn().mockResolvedValue([]),
       payment: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       invoice: { update: vi.fn() },
+      receipt: { update: vi.fn() },
       paymentReversal: { create: vi.fn() },
     };
     const prisma = {
@@ -350,6 +393,7 @@ describe('PaymentsService.reverse', () => {
         findFirst: vi.fn().mockResolvedValue({
           archivedAt: null,
           invoiceId: INVOICE,
+          receiptId: RECEIPT,
           amountPaise: 5,
           tdsPaise: 0,
         }),

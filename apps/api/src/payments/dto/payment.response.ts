@@ -48,7 +48,17 @@ export class PaymentReversalResponse {
   reversedAt: string;
 }
 
-/** A payment in the list, and the body of every payment route. */
+/** The receipt an allocation takes its cash from (T-859, D-243). */
+export class PaymentReceipt {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Shown as RCT-0001. */
+  @ApiProperty()
+  code: number;
+}
+
+/** A payment (an allocation of a receipt to one invoice) in the list, and the body of every payment route. */
 export class PaymentResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -60,7 +70,10 @@ export class PaymentResponse {
   @ApiProperty({ type: PaymentInvoice })
   invoice: PaymentInvoice;
 
-  /** Cash received, integer paise. */
+  @ApiProperty({ type: PaymentReceipt })
+  receipt: PaymentReceipt;
+
+  /** Cash allocated to the invoice, integer paise. */
   @ApiProperty()
   amountPaise: number;
 

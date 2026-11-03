@@ -29,6 +29,12 @@ export class ListPaymentsQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a valid client.' })
   clientId?: string;
 
+  /** A receipt's allocations (T-859, D-243). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid receipt.' })
+  receiptId?: string;
+
   @ApiPropertyOptional({ enum: PAYMENT_METHODS })
   @IsOptional()
   @IsIn(PAYMENT_METHODS, { message: 'Choose a valid method.' })

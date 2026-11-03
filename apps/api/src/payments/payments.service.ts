@@ -10,12 +10,7 @@ import {
   paymentScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
-import {
-  fromDbDate,
-  indiaDay,
-  sentenceDay,
-  toDbDate,
-} from '../common/date-only.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -28,7 +23,7 @@ import type { PaymentOverviewResponse } from './dto/payment-overview.response.js
 import type { ListPaymentsQuery } from './dto/list-payments.query.js';
 import type { PaymentPage, PaymentResponse } from './dto/payment.response.js';
 import type { RecordPaymentDto } from './dto/record-payment.dto.js';
-import { formatRupees } from './rupees.js';
+import { allocateReceipt, lockReceipt } from './receipt-allocation.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
@@ -62,6 +57,7 @@ const PAYMENT_SELECT = {
   notes: true,
   createdAt: true,
   recordedBy: { select: PERSON_SELECT },
+  receipt: { select: { id: true, code: true } },
   invoice: {
     select: {
       id: true,
@@ -109,18 +105,12 @@ function toResponse(row: PaymentRow): PaymentResponse {
   };
 }
 
-/** The row `FOR UPDATE` returns for the invoice a payment is written against. */
-type LockedInvoice = {
-  status: 'ISSUED' | 'VOID';
-  totalPaise: number;
-  settledPaise: number;
-};
-
 /**
- * Payments received against invoices (T-502, D-039). The Owner and Accounts record and reverse;
- * a Manager reads their own clients' (`paymentScope`). Every write locks the invoice row first
- * and moves `invoices.settledPaise` in the same transaction, so two payments at once can never
- * settle more than the invoice total.
+ * Payments: the allocations of receipts to invoices (T-502, D-039; T-859, D-243). The Owner and
+ * Accounts record and reverse; a Manager reads their own clients' (`paymentScope`). Every write
+ * locks the receipt, then the invoice rows, and moves `invoices.settledPaise` and
+ * `receipts.allocatedPaise` in the same transaction, so two allocations at once can never settle
+ * more than an invoice's total or allocate more than a receipt holds.
  */
 @Injectable()
 export class PaymentsService {
@@ -154,6 +144,7 @@ export class PaymentsService {
     const filters: Prisma.PaymentWhereInput[] = [paymentScope(caller)];
     if (!query.includeReversed) filters.push({ archivedAt: null });
     if (query.invoiceId) filters.push({ invoiceId: query.invoiceId });
+    if (query.receiptId) filters.push({ receiptId: query.receiptId });
     if (query.clientId) filters.push({ invoice: { clientId: query.clientId } });
     if (query.method) filters.push({ method: query.method });
     if (query.from) filters.push({ receivedOn: { gte: toDbDate(query.from) } });
@@ -212,10 +203,10 @@ export class PaymentsService {
   }
 
   /**
-   * Records a payment (and TDS) against an issued invoice. 404 outside the caller's scope, 400
-   * for a date in the future or before the invoice date or an amount over what is still due, 409
-   * for a void invoice. The invoice row is locked, its due amount read, the payment written and
-   * `settledPaise` raised in one transaction.
+   * Records a payment (and TDS) against an issued invoice: a receipt for the cash and one full
+   * allocation of it to the invoice (T-859, D-243), so the quick form keeps working. 404 outside the
+   * caller's scope, 400 for a date in the future or before the invoice date or an amount over what
+   * is still due, 409 for a void invoice. All in one transaction under the allocation locks.
    */
   async record(
     caller: Caller,
@@ -227,48 +218,17 @@ export class PaymentsService {
         "The date received can't be in the future.",
       );
     }
-    const tdsPaise = dto.tdsPaise ?? 0;
     const invoice = await this.prisma.invoice.findFirst({
       where: { AND: [{ id: dto.invoiceId }, invoiceScope(caller)] },
-      select: { id: true, number: true, invoiceDate: true },
+      select: { id: true, clientId: true },
     });
     if (!invoice) throw new NotFoundException('This invoice was not found.');
-    const { number } = invoice;
 
     const id = await this.prisma.$transaction(async (tx) => {
-      // Row lock: Prisma can't express FOR UPDATE. Voiding and reversing lock the same row.
-      const [locked] = await tx.$queryRaw<LockedInvoice[]>`
-        SELECT "status", "totalPaise", "settledPaise" FROM "invoices"
-        WHERE "id" = ${invoice.id} FOR UPDATE`;
-      if (!locked) throw new NotFoundException('This invoice was not found.');
-      if (locked.status === 'VOID') {
-        throw new ConflictException(
-          `${number} is void. A payment can't be recorded against it.`,
-        );
-      }
-      // After the void check, so a void invoice stays a 409 whatever the date. The invoice date
-      // never changes, so it is read before the lock.
-      const invoiceDay = fromDbDate(invoice.invoiceDate);
-      if (dto.receivedOn < invoiceDay) {
-        throw new BadRequestException(
-          `The date received can't be before the invoice date (${sentenceDay(invoiceDay)}).`,
-        );
-      }
-      const due = locked.totalPaise - locked.settledPaise;
-      if (due === 0) {
-        throw new BadRequestException(`${number} is already paid in full.`);
-      }
-      const settling = dto.amountPaise + tdsPaise;
-      if (settling > due) {
-        throw new BadRequestException(
-          `This is more than the ${formatRupees(due)} still due on ${number}. The payment and TDS together can be at most that.`,
-        );
-      }
-      const payment = await tx.payment.create({
+      const receipt = await tx.receipt.create({
         data: {
-          invoiceId: invoice.id,
+          clientId: invoice.clientId,
           amountPaise: dto.amountPaise,
-          tdsPaise,
           receivedOn: toDbDate(dto.receivedOn),
           method: dto.method,
           reference: dto.reference ?? null,
@@ -277,19 +237,34 @@ export class PaymentsService {
         },
         select: { id: true },
       });
-      await tx.invoice.update({
-        where: { id: invoice.id },
-        data: { settledPaise: { increment: settling } },
-        select: { id: true },
-      });
-      return payment.id;
+      const [paymentId] = await allocateReceipt(
+        tx,
+        caller,
+        {
+          id: receipt.id,
+          clientId: invoice.clientId,
+          receivedOn: dto.receivedOn,
+          method: dto.method,
+          reference: dto.reference ?? null,
+          notes: dto.notes ?? null,
+        },
+        [
+          {
+            invoiceId: invoice.id,
+            amountPaise: dto.amountPaise,
+            tdsPaise: dto.tdsPaise ?? 0,
+          },
+        ],
+      );
+      return paymentId as string;
     });
     return this.findOne(caller, id);
   }
 
   /**
-   * Reverses a payment (D-039): archives it, takes its cash and TDS back off the invoice and writes
-   * the audit row, in one transaction under the invoice's row lock. 404 outside the caller's scope,
+   * Reverses a payment, an allocation (D-039, D-243): archives it, takes its cash and TDS back off the
+   * invoice, returns the cash to its receipt's unallocated balance and writes the audit row, in one
+   * transaction under the receipt's then the invoice's row lock. 404 outside the caller's scope,
    * 409 when it is already reversed (also when two people reverse it at once).
    */
   async reverse(
@@ -302,6 +277,7 @@ export class PaymentsService {
       select: {
         archivedAt: true,
         invoiceId: true,
+        receiptId: true,
         amountPaise: true,
         tdsPaise: true,
       },
@@ -311,6 +287,7 @@ export class PaymentsService {
       throw new ConflictException('This payment is already reversed.');
     }
     await this.prisma.$transaction(async (tx) => {
+      await lockReceipt(tx, payment.receiptId);
       await tx.$queryRaw`
         SELECT "id" FROM "invoices" WHERE "id" = ${payment.invoiceId} FOR UPDATE`;
       const at = new Date();
@@ -329,6 +306,11 @@ export class PaymentsService {
         data: {
           settledPaise: { decrement: payment.amountPaise + payment.tdsPaise },
         },
+        select: { id: true },
+      });
+      await tx.receipt.update({
+        where: { id: payment.receiptId },
+        data: { allocatedPaise: { decrement: payment.amountPaise } },
         select: { id: true },
       });
       await tx.paymentReversal.create({

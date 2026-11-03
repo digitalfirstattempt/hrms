@@ -213,3 +213,32 @@ export async function leaveFields(
     ) + 1;
   return { leaveTypeId: type.id, halfDays: days * 2 };
 }
+
+/**
+ * Writes a payment straight to the database the way the API would: a receipt of the invoice's
+ * client for the same cash and one allocation of it (T-859, D-243). A reversed one (`archivedAt`
+ * set) leaves the receipt unallocated, as a reversal does. A spec that uses it deletes its receipts
+ * (`receipt.deleteMany` by client) after its payments and before its clients.
+ */
+export async function createPaymentRow(
+  prisma: PrismaService,
+  { data }: { data: Omit<Prisma.PaymentUncheckedCreateInput, 'receiptId'> },
+) {
+  const invoice = await prisma.invoice.findUniqueOrThrow({
+    where: { id: data.invoiceId },
+    select: { clientId: true },
+  });
+  const receipt = await prisma.receipt.create({
+    data: {
+      clientId: invoice.clientId,
+      amountPaise: data.amountPaise,
+      allocatedPaise: data.archivedAt ? 0 : data.amountPaise,
+      receivedOn: data.receivedOn as Date,
+      method: data.method,
+      reference: data.reference ?? null,
+      recordedById: data.recordedById,
+    },
+    select: { id: true },
+  });
+  return prisma.payment.create({ data: { ...data, receiptId: receipt.id } });
+}
