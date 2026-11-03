@@ -140,3 +140,12 @@ export function workloadLevel(openJobs: number): WorkloadLevel {
 
 /** The name of the Workload tab on the Reports page, next to Compare recruiters, for the roles that open the Recruiter report. */
 export const WORKLOAD_TAB_LABEL = "Workload";
+
+/** The name of the Dropouts tab on the Reports page, for the roles that open the Recruiter report (T-842, F-109, D-171). */
+export const DROPOUTS_TAB_LABEL = "No-shows & dropouts";
+
+/** The longest window the dropout analytics reads, in days: it reads the window's rows once, so a window is bounded (D-172). */
+export const DROPOUT_MAX_DAYS = 366;
+
+/** What the dropout reasons list calls a drop with no catalog reason: the reason is never required (T-882). */
+export const DROPOUT_NO_REASON_LABEL = "No reason given";

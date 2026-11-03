@@ -26,6 +26,8 @@ import {
   CompareRecruiterPage,
   RecruiterComparisonResponse,
 } from './dto/compare.response.js';
+import { DropoutsQuery } from './dto/dropouts.query.js';
+import { DropoutsResponse } from './dto/dropouts.response.js';
 import { RecruiterWorkloadResponse } from './dto/workload.response.js';
 import { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportResponse } from './dto/report.response.js';
@@ -50,7 +52,7 @@ const KIND = {
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
-  // `compare` and `workload` routes come before `:kind`, which would otherwise answer 404 "no such report".
+  // `compare`, `workload` and `dropouts` routes come before `:kind`, which would otherwise answer 404 "no such report".
   @Get('compare/people')
   @ApiOkResponse({ type: CompareRecruiterPage })
   @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
@@ -69,6 +71,17 @@ export class ReportsController {
     @Query() query: PaginationQuery,
   ): Promise<RecruiterWorkloadResponse> {
     return this.reports.workload(user, query);
+  }
+
+  @Get('dropouts')
+  @ApiOkResponse({ type: DropoutsResponse })
+  @ApiBadRequestResponse({ description: 'The window is not a valid range.' })
+  @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
+  dropouts(
+    @CurrentUser() user: SessionUser,
+    @Query() query: DropoutsQuery,
+  ): Promise<DropoutsResponse> {
+    return this.reports.dropouts(user, query);
   }
 
   @Get('compare')

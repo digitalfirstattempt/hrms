@@ -3716,6 +3716,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/dropouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_dropouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/compare": {
         parameters: {
             query?: never;
@@ -8146,6 +8162,49 @@ export interface components {
             openJobs: number;
             activeCandidates: number;
             unassignedJobs: number | null;
+        };
+        NoShowRound: {
+            round: number;
+            decided: number;
+            noShows: number;
+            noShowPercent: number | null;
+        };
+        NoShowSummary: {
+            decided: number;
+            noShows: number;
+            noShowPercent: number | null;
+            cancelled: number;
+            rescheduledDecided: number;
+            rescheduledNoShows: number;
+            rescheduledNoShowPercent: number | null;
+            notRescheduledNoShowPercent: number | null;
+            movesPerRescheduled: number | null;
+            rounds: components["schemas"]["NoShowRound"][];
+        };
+        DropoutReason: {
+            /** Format: uuid */
+            reasonId: string | null;
+            label: string | null;
+            count: number;
+            percent: number;
+        };
+        DropoutStage: {
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            count: number;
+            percent: number;
+        };
+        DropoutsResponse: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** Format: date-time */
+            generatedAt: string;
+            noShows: components["schemas"]["NoShowSummary"];
+            dropped: number;
+            reasons: components["schemas"]["DropoutReason"][];
+            leakage: components["schemas"]["DropoutStage"][];
         };
         RecruiterComparisonRow: {
             /** Format: uuid */
@@ -18633,6 +18692,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecruiterWorkloadResponse"];
                 };
+            };
+            /** @description Your role cannot open this report. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_dropouts: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DropoutsResponse"];
+                };
+            };
+            /** @description The window is not a valid range. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Your role cannot open this report. */
             403: {

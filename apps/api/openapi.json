@@ -13619,6 +13619,52 @@
         ]
       }
     },
+    "/reports/dropouts": {
+      "get": {
+        "operationId": "ReportsController_dropouts",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropoutsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The window is not a valid range."
+          },
+          "403": {
+            "description": "Your role cannot open this report."
+          }
+        },
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
     "/reports/compare": {
       "get": {
         "operationId": "ReportsController_compare",
@@ -29904,6 +29950,183 @@
           "openJobs",
           "activeCandidates",
           "unassignedJobs"
+        ]
+      },
+      "NoShowRound": {
+        "type": "object",
+        "properties": {
+          "round": {
+            "type": "number"
+          },
+          "decided": {
+            "type": "number"
+          },
+          "noShows": {
+            "type": "number"
+          },
+          "noShowPercent": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "round",
+          "decided",
+          "noShows",
+          "noShowPercent"
+        ]
+      },
+      "NoShowSummary": {
+        "type": "object",
+        "properties": {
+          "decided": {
+            "type": "number"
+          },
+          "noShows": {
+            "type": "number"
+          },
+          "noShowPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "cancelled": {
+            "type": "number"
+          },
+          "rescheduledDecided": {
+            "type": "number"
+          },
+          "rescheduledNoShows": {
+            "type": "number"
+          },
+          "rescheduledNoShowPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "notRescheduledNoShowPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "movesPerRescheduled": {
+            "type": "number",
+            "nullable": true
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoShowRound"
+            }
+          }
+        },
+        "required": [
+          "decided",
+          "noShows",
+          "noShowPercent",
+          "cancelled",
+          "rescheduledDecided",
+          "rescheduledNoShows",
+          "rescheduledNoShowPercent",
+          "notRescheduledNoShowPercent",
+          "movesPerRescheduled",
+          "rounds"
+        ]
+      },
+      "DropoutReason": {
+        "type": "object",
+        "properties": {
+          "reasonId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "count": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "reasonId",
+          "label",
+          "count",
+          "percent"
+        ]
+      },
+      "DropoutStage": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "count": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "stage",
+          "count",
+          "percent"
+        ]
+      },
+      "DropoutsResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "noShows": {
+            "$ref": "#/components/schemas/NoShowSummary"
+          },
+          "dropped": {
+            "type": "number"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DropoutReason"
+            }
+          },
+          "leakage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DropoutStage"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "generatedAt",
+          "noShows",
+          "dropped",
+          "reasons",
+          "leakage"
         ]
       },
       "RecruiterComparisonRow": {
