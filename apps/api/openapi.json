@@ -3292,6 +3292,52 @@
         ]
       }
     },
+    "/requirements/{id}/vendor-publication": {
+      "post": {
+        "operationId": "RequirementsController_setVendorPublication",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVendorPublicationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already in that state."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/assignments": {
       "post": {
         "operationId": "RequirementsController_assign",
@@ -19695,6 +19741,9 @@
           "autoStatus": {
             "type": "boolean"
           },
+          "publishedToVendors": {
+            "type": "boolean"
+          },
           "joinedCount": {
             "type": "number"
           },
@@ -19750,6 +19799,7 @@
           "filledRule",
           "autoReopen",
           "autoStatus",
+          "publishedToVendors",
           "joinedCount",
           "location",
           "description",
@@ -20410,6 +20460,17 @@
             "maximum": 2147483647
           }
         }
+      },
+      "SetVendorPublicationDto": {
+        "type": "object",
+        "properties": {
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "published"
+        ]
       },
       "AssignRequirementDto": {
         "type": "object",

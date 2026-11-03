@@ -244,6 +244,7 @@ model User {
   assignmentChanges                     RequirementAssignmentChange[]         @relation("AssignmentChangeUser")
   assignmentChangesMade                 RequirementAssignmentChange[]         @relation("AssignmentChangeBy")
   requirementChangesMade                RequirementChange[]                   @relation("RequirementChangeBy")
+  vendorPublicationChangesMade          RequirementVendorPublicationChange[]  @relation("VendorPublicationChangeBy")
   clientsArchived                       Client[]                              @relation("ClientArchivedBy")
   clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
@@ -769,6 +770,8 @@ model Requirement {
   autoReopen   Boolean               @default(true)
   /// Set while the current status was put there by the rule, never by a person; null otherwise. Only then may it reopen.
   autoStatusAt DateTime?
+  /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
+  publishedToVendors Boolean @default(false)
   createdById  String
   archivedAt   DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068).
@@ -785,6 +788,8 @@ model Requirement {
   vendorAssignments  VendorRequirement[]
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges  RequirementAssignmentChange[]
+  /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
+  vendorPublicationChanges RequirementVendorPublicationChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
   changes            RequirementChange[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
@@ -866,6 +871,24 @@ model RequirementAssignmentChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("requirement_assignment_changes")
+}
+
+/// Audit log: one row each time a requirement is published to all vendors or that is withdrawn (T-848, D-210). `published` is the new value.
+model RequirementVendorPublicationChange {
+  id            String   @id @default(uuid())
+  requirementId String
+  published     Boolean
+  changedById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  changedBy   User        @relation("VendorPublicationChangeBy", fields: [changedById], references: [id])
+
+  @@index([requirementId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("requirement_vendor_publication_changes")
 }
 
 /// One record per person. Phone and email are unique so duplicates are rejected.

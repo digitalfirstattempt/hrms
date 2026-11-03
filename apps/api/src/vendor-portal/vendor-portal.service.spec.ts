@@ -445,8 +445,11 @@ describe('VendorPortalService', () => {
       noticePeriodDays: 15,
     };
 
-    function ready(gate: object = complete) {
-      requirement.findFirst.mockResolvedValue({ id: 'req-1' });
+    function ready(gate: object = complete, publishedToVendors = false) {
+      requirement.findFirst.mockResolvedValue({
+        id: 'req-1',
+        publishedToVendors,
+      });
       // First read is the ownership check (`findOwn`), then the gate read in the transaction.
       candidate.findFirst
         .mockResolvedValueOnce(row)
@@ -466,19 +469,46 @@ describe('VendorPortalService', () => {
           db: tx,
           note: `Submitted by vendor ${vendor.name}.`,
           hideKnockout: true,
+          requirementChecked: false,
         },
       );
     });
 
-    it('checks the requirement against what is shared with this vendor and the manager’s scope', async () => {
+    it('checks the requirement against what is visible to this vendor, then an assigned one against the manager’s scope', async () => {
       ready();
       await service.submitToRequirement(vendor, 'cand-1', body);
-      const where = JSON.stringify(
+      const visible = JSON.stringify(
         requirement.findFirst.mock.calls[0][0].where,
       );
-      expect(where).toContain('vendorId');
-      expect(where).toContain('"status":"OPEN"');
-      expect(where).toContain(`"managerId":"${vendor.ownerId}"`);
+      expect(visible).toContain('vendorId');
+      expect(visible).toContain('"status":"OPEN"');
+      const scoped = JSON.stringify(
+        requirement.findFirst.mock.calls[1][0].where,
+      );
+      expect(scoped).toContain(`"managerId":"${vendor.ownerId}"`);
+    });
+
+    it('lets a published job through without the manager’s scope, and says so to createScreened', async () => {
+      ready(complete, true);
+      await service.submitToRequirement(vendor, 'cand-1', body);
+      expect(requirement.findFirst).toHaveBeenCalledTimes(1);
+      expect(createScreened).toHaveBeenCalledWith(
+        OWNER,
+        expect.anything(),
+        expect.objectContaining({ requirementChecked: true }),
+      );
+    });
+
+    it('refuses an assigned job outside the manager’s scope with the same sentence', async () => {
+      ready();
+      requirement.findFirst
+        .mockReset()
+        .mockResolvedValueOnce({ id: 'req-1', publishedToVendors: false })
+        .mockResolvedValueOnce(null);
+      await expect(
+        service.submitToRequirement(vendor, 'cand-1', body),
+      ).rejects.toThrow(REQUIREMENT_UNAVAILABLE);
+      expect(createScreened).not.toHaveBeenCalled();
     });
 
     it('is a 404 for a candidate that is not the vendor’s own, before anything else', async () => {

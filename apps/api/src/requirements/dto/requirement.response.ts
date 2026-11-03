@@ -77,6 +77,10 @@ export class RequirementResponse {
   @ApiProperty()
   autoStatus: boolean;
 
+  /** True when every active vendor sees this job in the portal; false = only the vendors it is shared with (D-210). */
+  @ApiProperty()
+  publishedToVendors: boolean;
+
   /** Candidates at Joined on this requirement; the job counts as filled at `openings`. */
   @ApiProperty()
   joinedCount: number;

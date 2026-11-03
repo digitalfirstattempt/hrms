@@ -964,6 +964,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/vendor-publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RequirementsController_setVendorPublication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/assignments": {
         parameters: {
             query?: never;
@@ -5371,6 +5387,7 @@ export interface components {
             filledRule: "OFF" | "HOLD" | "CLOSE";
             autoReopen: boolean;
             autoStatus: boolean;
+            publishedToVendors: boolean;
             joinedCount: number;
             location: string | null;
             description: string | null;
@@ -5567,6 +5584,9 @@ export interface components {
             location?: string | null;
             description?: string | null;
             feePaise?: number | null;
+        };
+        SetVendorPublicationDto: {
+            published: boolean;
         };
         AssignRequirementDto: {
             /** Format: uuid */
@@ -12085,6 +12105,45 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_setVendorPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetVendorPublicationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already in that state. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

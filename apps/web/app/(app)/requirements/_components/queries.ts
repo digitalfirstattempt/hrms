@@ -176,6 +176,16 @@ export function useArchiveRequirement() {
   });
 }
 
+/** Publishes a requirement to every active vendor, or withdraws it (`POST /requirements/:id/vendor-publication`, D-210). */
+export function useSetVendorPublication(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (published: boolean) =>
+      unwrap(api.POST("/requirements/{id}/vendor-publication", { params: { path: { id: requirementId } }, body: { published } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
 /** Puts a team lead or recruiter on a requirement (`POST /requirements/:id/assignments`). */
 export function useAssign(requirementId: string) {
   const queryClient = useQueryClient();

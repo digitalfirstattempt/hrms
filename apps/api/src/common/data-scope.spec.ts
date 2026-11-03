@@ -595,9 +595,12 @@ describe('data scope', () => {
       expect(vendorCandidateScope(VENDOR)).toEqual({ vendorId: VENDOR });
     });
 
-    it('vendorRequirementScope is the requirements shared with that vendor', () => {
+    it('vendorRequirementScope is the requirements shared with that vendor or published to all', () => {
       expect(vendorRequirementScope(VENDOR)).toEqual({
-        vendorAssignments: { some: { vendorId: VENDOR } },
+        OR: [
+          { vendorAssignments: { some: { vendorId: VENDOR } } },
+          { publishedToVendors: true },
+        ],
       });
     });
 

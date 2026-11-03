@@ -396,7 +396,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
         sentences.add(res.body.message);
       }
       expect([...sentences]).toEqual([
-        'Choose one of your assigned requirements.',
+        'Choose one of your available requirements.',
       ]);
       const notUuid = await forward(cookie, id, { requirementId: 'abc' });
       expect(notUuid.status).toBe(400);
@@ -421,7 +421,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
         const res = await forward(cookie, id, { requirementId: r });
         expect(res.status).toBe(400);
         expect(res.body.message).toBe(
-          'Choose one of your assigned requirements.',
+          'Choose one of your available requirements.',
         );
       } finally {
         await prisma.client.update({
@@ -473,7 +473,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       const res = await forward(cookie, id, { requirementId: r });
       expect(res.status).toBe(400);
       expect(res.body.message).toBe(
-        'Choose one of your assigned requirements.',
+        'Choose one of your available requirements.',
       );
       const list = await get(cookie, '/vendor-portal/requirements').expect(200);
       expect((list.body.items as { id: string }[]).map((i) => i.id)).toEqual([

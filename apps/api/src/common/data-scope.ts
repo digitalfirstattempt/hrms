@@ -722,15 +722,21 @@ export function vendorCandidateScope(
 }
 
 /**
- * The requirements shared with one vendor (T-705, D-051). Like `vendorCandidateScope`, the caller
- * is the signed-in vendor, not a staff user: the vendor id comes from the vendor session
- * (`@CurrentVendor()`), never from the request. A vendor sees a requirement only through this
- * builder; compose it with `{ archivedAt: null, status: 'OPEN' }` as the portal service does.
+ * The requirements one vendor may see (T-705, D-051; T-848, D-210): those shared with it and those
+ * the agency published to every vendor. Like `vendorCandidateScope`, the caller is the signed-in
+ * vendor, not a staff user: the vendor id comes from the vendor session (`@CurrentVendor()`),
+ * never from the request. A vendor sees a requirement only through this builder; compose it with
+ * `{ archivedAt: null, status: 'OPEN' }` as the portal service does.
  */
 export function vendorRequirementScope(
   vendorId: string,
 ): Prisma.RequirementWhereInput {
-  return { vendorAssignments: { some: { vendorId } } };
+  return {
+    OR: [
+      { vendorAssignments: { some: { vendorId } } },
+      { publishedToVendors: true },
+    ],
+  };
 }
 
 /**

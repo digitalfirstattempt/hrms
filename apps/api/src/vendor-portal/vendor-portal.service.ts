@@ -65,7 +65,7 @@ export const SUBMISSIONS_UNAVAILABLE =
  * all of them, so an id never reveals another vendor's job or a job's state (D-051).
  */
 export const REQUIREMENT_UNAVAILABLE =
-  'Choose one of your assigned requirements.';
+  'Choose one of your available requirements.';
 
 /** The fields of `VendorSubmissionResponse`: nothing about staff, clients, requirements or other vendors. */
 const SUBMISSION_SELECT = {
@@ -238,19 +238,22 @@ export class VendorPortalService {
     await this.findOwn(vendor, id);
     const owner = await this.activeOwner(vendor);
     await this.prisma.$transaction(async (tx) => {
-      // Visible to this vendor and still inside its manager's scope; one sentence for every
-      // other case, so an id never reveals another vendor's job or a job's state (D-051).
+      // Visible to this vendor (assigned or published, D-210). An assigned job must also be inside
+      // its manager's scope; a published one is open to every vendor whichever Manager owns it.
+      // One sentence for every other case, so an id never reveals another vendor's job or a job's
+      // state (D-051).
       const shared = await tx.requirement.findFirst({
-        where: {
-          AND: [
-            { id: dto.requirementId },
-            visibleTo(vendor.id),
-            requirementScope(owner),
-          ],
-        },
-        select: { id: true },
+        where: { AND: [{ id: dto.requirementId }, visibleTo(vendor.id)] },
+        select: { id: true, publishedToVendors: true },
       });
       if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
+      if (!shared.publishedToVendors) {
+        const inScope = await tx.requirement.findFirst({
+          where: { AND: [{ id: shared.id }, requirementScope(owner)] },
+          select: { id: true },
+        });
+        if (!inScope) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
+      }
       const row = await tx.candidate.findFirst({
         where: { id, archivedAt: null },
         select: GATE_SELECT,
@@ -264,6 +267,7 @@ export class VendorPortalService {
           db: tx,
           note: `Submitted by vendor ${vendor.name}.`,
           hideKnockout: true,
+          requirementChecked: shared.publishedToVendors,
         },
       );
     });

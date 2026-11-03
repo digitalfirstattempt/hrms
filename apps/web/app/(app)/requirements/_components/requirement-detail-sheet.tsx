@@ -23,6 +23,7 @@ import { RequirementHistory } from "./requirement-history";
 import { PrescreenQuestions } from "./prescreen-questions";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
+import { RequirementVendorVisibility } from "./requirement-vendor-visibility";
 
 /** One requirement in a right-hand sheet: every field and who is assigned. Edit and archive for the Owner and Managers. */
 export function RequirementDetailSheet({
@@ -172,6 +173,7 @@ function RequirementDetail({
         </section>
         {/* The edit log carries the fee, so only the roles that see the fee get it (D-067, D-022). */}
         {canSeeRequirementFee(me.role) && <RequirementChanges requirementId={req.id} />}
+        <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         <RequirementAssignments requirement={req} canAssign={canAssign} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
