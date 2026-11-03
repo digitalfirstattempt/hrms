@@ -14857,6 +14857,112 @@
         ]
       }
     },
+    "/audit-events": {
+      "get": {
+        "operationId": "AuditController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "area",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACCESS",
+                "PEOPLE",
+                "CLIENTS",
+                "REQUIREMENTS",
+                "PIPELINE",
+                "INTERVIEWS",
+                "JOININGS",
+                "VENDORS",
+                "FINANCE",
+                "LEAVE",
+                "INCENTIVES",
+                "SETTINGS"
+              ]
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "description": "Who did it.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid dates or window too wide."
+          }
+        },
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
     "/performance/leaderboard": {
       "get": {
         "operationId": "PerformanceController_leaderboard",
@@ -31438,6 +31544,99 @@
           "frequency",
           "time",
           "recipientIds"
+        ]
+      },
+      "AuditEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Source and record id, stable for the row."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "area": {
+            "type": "string",
+            "enum": [
+              "ACCESS",
+              "PEOPLE",
+              "CLIENTS",
+              "REQUIREMENTS",
+              "PIPELINE",
+              "INTERVIEWS",
+              "JOININGS",
+              "VENDORS",
+              "FINANCE",
+              "LEAVE",
+              "INCENTIVES",
+              "SETTINGS"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "actor": {
+            "nullable": true,
+            "description": "Null for a failed sign-in by an unknown email.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "area",
+          "action",
+          "detail",
+          "actor"
+        ]
+      },
+      "AuditEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEventResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First day read."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day read."
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "from",
+          "to"
         ]
       },
       "PerformancePerson": {
