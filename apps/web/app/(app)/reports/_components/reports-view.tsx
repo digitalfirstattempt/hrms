@@ -9,6 +9,7 @@ import {
   REPORT_SEARCH_HINT,
   RECRUITER_COMPARE_LABEL,
   WORKLOAD_TAB_LABEL,
+  DROPOUTS_TAB_LABEL,
   BUILDER_TAB_LABEL,
   REPORT_STATUS_FILTER,
   ROLE_LABEL,
@@ -42,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { exportFileName, formatCell, isNumeric } from "./format";
 import { useExportReport, useReport } from "./queries";
 import { RecruiterComparisonTab } from "./recruiter-comparison";
+import { DropoutsTab } from "./dropouts";
 import { RecruiterWorkloadTab } from "./recruiter-workload";
 import { ReportBuilder } from "./report-builder";
 import { SchedulesTab } from "./schedules-tab";
@@ -52,6 +54,8 @@ const ALL = "all";
 const COMPARE = "compare";
 /** The `?report=` value of the Workload tab (T-844): open jobs and live candidates per recruiter, not a report kind. */
 const WORKLOAD = "workload";
+/** The `?report=` value of the No-shows & dropouts tab (T-842): interview no-shows, dropout reasons and leakage, not a report kind. */
+const DROPOUTS = "dropouts";
 /** The `?report=` value of the Custom report tab (T-797), which builds a report from a dataset, not one of the kinds. */
 const CUSTOM = "custom";
 /** The `?report=` value of the Schedules tab (T-811): saved emails of a report, not a report kind. */
@@ -83,11 +87,12 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const mayCompare = canOpenReport(me.role, "RECRUITER");
   const comparing = mayCompare && searchParams.get("report") === COMPARE;
   const workloading = mayCompare && searchParams.get("report") === WORKLOAD;
+  const dropping = mayCompare && searchParams.get("report") === DROPOUTS;
   const mayBuild = canUseReportBuilder(me.role);
   const building = mayBuild && searchParams.get("report") === CUSTOM;
   const maySchedule = canManageSchedules(me.role);
   const scheduling = maySchedule && searchParams.get("report") === SCHEDULES;
-  const notAReport = comparing || workloading || building || scheduling;
+  const notAReport = comparing || workloading || dropping || building || scheduling;
   const q = searchParams.get("q") ?? "";
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
@@ -150,7 +155,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Tabs value={scheduling ? SCHEDULES : building ? CUSTOM : comparing ? COMPARE : workloading ? WORKLOAD : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null, dataset: null, cols: null, filter: null })}>
+          <Tabs value={scheduling ? SCHEDULES : building ? CUSTOM : comparing ? COMPARE : workloading ? WORKLOAD : dropping ? DROPOUTS : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null, dataset: null, cols: null, filter: null })}>
             <TabsList>
               {kinds.map((k) => (
                 <TabsTrigger key={k} value={k}>
@@ -159,6 +164,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
               ))}
               {mayCompare && <TabsTrigger value={COMPARE}>{RECRUITER_COMPARE_LABEL}</TabsTrigger>}
               {mayCompare && <TabsTrigger value={WORKLOAD}>{WORKLOAD_TAB_LABEL}</TabsTrigger>}
+              {mayCompare && <TabsTrigger value={DROPOUTS}>{DROPOUTS_TAB_LABEL}</TabsTrigger>}
               {mayBuild && <TabsTrigger value={CUSTOM}>{BUILDER_TAB_LABEL}</TabsTrigger>}
               {maySchedule && <TabsTrigger value={SCHEDULES}>{SCHEDULES_TAB_LABEL}</TabsTrigger>}
             </TabsList>
@@ -168,6 +174,11 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
           <SchedulesTab />
         ) : building ? (
           <ReportBuilder />
+        ) : dropping ? (
+          <>
+            <p className="text-sm text-muted-foreground">See why interviews are missed and candidates drop out: no-show rates with the effect of rescheduling, the reasons given and the stages candidates leave from.</p>
+            <DropoutsTab />
+          </>
         ) : workloading ? (
           <>
             <p className="text-sm text-muted-foreground">See who has room for another job: each recruiter&rsquo;s open jobs against their capacity and the candidates they are working now.</p>

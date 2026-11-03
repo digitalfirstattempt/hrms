@@ -80,3 +80,14 @@ export function useRecruiterWorkload(params: { q?: string; page: number; pageSiz
     placeholderData: keepPreviousData,
   });
 }
+
+export type Dropouts = components["schemas"]["DropoutsResponse"];
+
+/** No-shows, dropout reasons and leakage over a window (`GET /reports/dropouts`). */
+export function useDropouts(params: { from?: string; to?: string }) {
+  return useQuery({
+    queryKey: ["reports", "dropouts", params],
+    queryFn: () => unwrap(api.GET("/reports/dropouts", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}

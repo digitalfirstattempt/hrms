@@ -19,6 +19,8 @@ import type {
   CompareRecruiterPage,
   RecruiterComparisonResponse,
 } from './dto/compare.response.js';
+import type { DropoutsQuery } from './dto/dropouts.query.js';
+import type { DropoutsResponse } from './dto/dropouts.response.js';
 import type { RecruiterWorkloadResponse } from './dto/workload.response.js';
 import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import type { ReportResponse } from './dto/report.response.js';
@@ -27,6 +29,7 @@ import {
   compareRecruiters,
   monthWindow,
 } from './recruiter-comparison.js';
+import { dropoutAnalytics } from './dropout-analytics.js';
 import { recruiterWorkload } from './recruiter-workload.js';
 import { reportCsv } from './report-csv.js';
 import { REPORTS, type ReportFilters } from './report-defs.js';
@@ -199,6 +202,24 @@ export class ReportsService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * No-shows, dropout reasons and funnel leakage (T-842, F-109, D-171) over the report window, for
+   * the roles that open the Recruiter report (403 for the rest), inside the caller's data scope.
+   */
+  async dropouts(
+    user: Caller,
+    query: DropoutsQuery,
+    now = new Date(),
+  ): Promise<DropoutsResponse> {
+    this.assertMayCompare(user);
+    const range = reportWindow(query, now);
+    const body = await this.prisma.$transaction(
+      (db) => dropoutAnalytics(db, user, range),
+      READ_TRANSACTION,
+    );
+    return { ...range, generatedAt: now.toISOString(), ...body };
   }
 
   private assertMayCompare(user: Caller): void {
