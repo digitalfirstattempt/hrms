@@ -11192,6 +11192,77 @@
         ]
       }
     },
+    "/invoices/accounting-export": {
+      "get": {
+        "operationId": "InvoicesController_accountingExport",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SALES",
+                "RECEIPTS"
+              ]
+            }
+          },
+          {
+            "name": "target",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TALLY",
+                "ZOHO"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoices (SALES) or payments (RECEIPTS) of the date range as a CSV attachment.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date is not valid, the range is too long, or it has too many rows to export."
+          },
+          "403": {
+            "description": "Your role cannot export for the books."
+          }
+        },
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
     "/invoices/{id}": {
       "get": {
         "operationId": "InvoicesController_findOne",

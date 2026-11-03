@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { GST_RATE_PERCENT, MAX_INVOICE_PAISE } from '@fa/shared';
+import {
+  ACCOUNTING_EXPORT_MAX_DAYS,
+  ACCOUNTING_EXPORT_MAX_ROWS,
+  GST_RATE_PERCENT,
+  MAX_INVOICE_PAISE,
+} from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
@@ -12,9 +17,11 @@ import {
   billableSubmissionScope,
   invoiceClientScope,
   invoiceScope,
+  paymentScope,
 } from '../common/data-scope.js';
 import {
   addDays,
+  daysBetween,
   fromDbDate,
   indiaDay,
   sentenceDay,
@@ -49,6 +56,8 @@ import { financialYearOf, invoiceNumber } from './invoice-number.js';
 import { type BillableRef, billablePage } from './billable-page.js';
 import { billingDuePage } from './billing-due-page.js';
 import { receivablesAgingPage } from './receivables-aging.js';
+import type { AccountingExportQuery } from './dto/accounting-export.query.js';
+import { accountingCsv } from './accounting-export.js';
 import { daysToMaturity, maturesOn, maturityStatus } from './maturity.js';
 import {
   owingWhere,
@@ -633,6 +642,115 @@ export class InvoicesService {
       pageSize: query.pageSize,
       buckets: found.buckets,
       outstandingPaise: found.outstandingPaise,
+    };
+  }
+
+  /**
+   * Accounting export (T-863, D-165): the invoices (SALES) or live payments (RECEIPTS) of a date
+   * range as a CSV laid out for Tally or Zoho Books. At most `ACCOUNTING_EXPORT_MAX_DAYS` days and
+   * `ACCOUNTING_EXPORT_MAX_ROWS` rows: a bigger range is refused with a sentence, never cut short.
+   * Reads under `invoiceScope` / `paymentScope` like the lists.
+   */
+  async accountingExport(
+    caller: Caller,
+    query: AccountingExportQuery,
+  ): Promise<{ fileName: string; csv: string; rowCount: number }> {
+    const { from, to } = query;
+    if (to < from) {
+      throw new BadRequestException(
+        'The to date cannot be before the from date.',
+      );
+    }
+    if (daysBetween(from, to) + 1 > ACCOUNTING_EXPORT_MAX_DAYS) {
+      throw new BadRequestException(
+        `Choose at most ${ACCOUNTING_EXPORT_MAX_DAYS} days for one export.`,
+      );
+    }
+    const tooMany = () =>
+      new BadRequestException(
+        `This range has more than ${ACCOUNTING_EXPORT_MAX_ROWS} rows and an export holds at most that many. Choose a shorter range, then export again.`,
+      );
+    const range = { gte: toDbDate(from), lte: toDbDate(to) };
+    const take = ACCOUNTING_EXPORT_MAX_ROWS + 1;
+    const day = (value: Date) => fromDbDate(value) as string;
+    let csv: string;
+    let rowCount: number;
+    if (query.kind === 'SALES') {
+      const found = await this.prisma.invoice.findMany({
+        where: { AND: [{ invoiceDate: range }, invoiceScope(caller)] },
+        select: {
+          number: true,
+          code: true,
+          invoiceDate: true,
+          dueDate: true,
+          clientName: true,
+          clientGstin: true,
+          placeOfSupply: true,
+          sacCode: true,
+          subtotalPaise: true,
+          cgstPaise: true,
+          sgstPaise: true,
+          igstPaise: true,
+          totalPaise: true,
+          status: true,
+        },
+        orderBy: [
+          { invoiceDate: 'asc' },
+          { financialYear: 'asc' },
+          { seq: 'asc' },
+        ],
+        take,
+      });
+      if (found.length > ACCOUNTING_EXPORT_MAX_ROWS) throw tooMany();
+      rowCount = found.length;
+      csv = accountingCsv(
+        'SALES',
+        query.target,
+        found.map(({ status, ...row }) => ({
+          ...row,
+          invoiceDate: day(row.invoiceDate),
+          dueDate: day(row.dueDate),
+          void: status === 'VOID',
+        })),
+      );
+    } else {
+      const found = await this.prisma.payment.findMany({
+        where: {
+          AND: [
+            { receivedOn: range },
+            { archivedAt: null },
+            paymentScope(caller),
+          ],
+        },
+        select: {
+          code: true,
+          receivedOn: true,
+          reference: true,
+          method: true,
+          amountPaise: true,
+          tdsPaise: true,
+          invoice: { select: { number: true, clientName: true } },
+        },
+        orderBy: [{ receivedOn: 'asc' }, { code: 'asc' }],
+        take,
+      });
+      if (found.length > ACCOUNTING_EXPORT_MAX_ROWS) throw tooMany();
+      rowCount = found.length;
+      csv = accountingCsv(
+        'RECEIPTS',
+        query.target,
+        found.map(({ invoice, ...row }) => ({
+          ...row,
+          receivedOn: day(row.receivedOn),
+          invoiceNumber: invoice.number,
+          clientName: invoice.clientName,
+        })),
+      );
+    }
+    return {
+      fileName: `${query.kind === 'SALES' ? 'sales' : 'receipts'}-${query.target.toLowerCase()}-${from}-to-${to}.csv`,
+      csv,
+      rowCount,
     };
   }
 

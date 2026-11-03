@@ -15,13 +15,15 @@ import {
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiForbiddenResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import { INVOICE_WRITE_ROLES } from '@fa/shared';
+import { ACCOUNTING_EXPORT_ROLES, INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
+import { AccountingExportQuery } from './dto/accounting-export.query.js';
 import { BillableJoiningPage } from './dto/billable-joining.response.js';
 import { BillingDuePage } from './dto/billing-due.response.js';
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
@@ -82,6 +84,35 @@ export class InvoicesController {
     @Query() query: ListReceivablesAgingQuery,
   ): Promise<ReceivablesAgingPage> {
     return this.invoices.receivablesAging(user, query);
+  }
+
+  /** The books' CSV, Tally or Zoho Books layout (T-863, D-165). Owner and Accounts. Declared before `:id`. */
+  @Get('accounting-export')
+  @Roles(...ACCOUNTING_EXPORT_ROLES)
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description:
+      'Invoices (SALES) or payments (RECEIPTS) of the date range as a CSV attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({
+    description:
+      'A date is not valid, the range is too long, or it has too many rows to export.',
+  })
+  @ApiForbiddenResponse({
+    description: 'Your role cannot export for the books.',
+  })
+  async accountingExport(
+    @CurrentUser() user: SessionUser,
+    @Query() query: AccountingExportQuery,
+  ): Promise<StreamableFile> {
+    const file = await this.invoices.accountingExport(user, query);
+    const bytes = Buffer.from(file.csv, 'utf8');
+    return new StreamableFile(bytes, {
+      type: 'text/csv; charset=utf-8',
+      length: bytes.length,
+      disposition: attachmentDisposition(file.fileName),
+    });
   }
 
   @Get(':id')

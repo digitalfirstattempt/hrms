@@ -13,6 +13,7 @@ export * from "./employees.js";
 export * from "./employee-documents.js";
 export * from "./employee-identity.js";
 export * from "./expenses.js";
+export * from "./accounting-export.js";
 export * from "./invoices.js";
 export * from "./gst-states.js";
 export * from "./invoice-emails.js";
