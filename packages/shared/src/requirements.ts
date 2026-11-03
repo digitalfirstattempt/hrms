@@ -44,6 +44,27 @@ export const REQUIREMENT_FILLED_RULE_LABEL: Record<RequirementFilledRule, string
   CLOSE: "Close it",
 };
 
+/**
+ * Where a requirement stands in the approval before release (T-837, F-104, D-234). Only an `APPROVED` requirement
+ * can be published to every vendor or take a submission. The API's Prisma enum `RequirementApprovalStatus` uses this list.
+ */
+export const REQUIREMENT_APPROVAL_STATUSES = ["NOT_SUBMITTED", "PENDING", "APPROVED", "REJECTED"] as const;
+export type RequirementApprovalStatus = (typeof REQUIREMENT_APPROVAL_STATUSES)[number];
+
+export const REQUIREMENT_APPROVAL_LABEL: Record<RequirementApprovalStatus, string> = {
+  NOT_SUBMITTED: "Not submitted",
+  PENDING: "Waiting for approval",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+};
+
+/** Who may approve or reject a requirement (D-235); the API narrows it to the client's Manager and to someone other than the submitter. */
+export const REQUIREMENT_APPROVE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+export function canApproveRequirement(role: Role): boolean {
+  return REQUIREMENT_APPROVE_ROLES.some((r) => r === role);
+}
+
 /** How urgent a requirement is (T-206). The API's Prisma enum `RequirementPriority` uses this list. */
 export const REQUIREMENT_PRIORITIES = ["LOW", "MEDIUM", "HIGH"] as const;
 export type RequirementPriority = (typeof REQUIREMENT_PRIORITIES)[number];

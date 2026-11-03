@@ -77,6 +77,8 @@ describe('RequirementsService rules', () => {
     autoReopen: true,
     autoStatusAt: null,
     publishedToVendors: false,
+    approvalStatus: 'APPROVED',
+    approvalNote: null,
     _count: { submissions: 0 },
     location: 'Pune',
     description: null,
@@ -180,7 +182,7 @@ describe('RequirementsService rules', () => {
     prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
     await service.create(caller('MANAGER'), dto);
     expect(prisma.requirement.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { ...dto, createdById: id(1) } }),
+      expect.objectContaining({ data: { ...dto, approvalStatus: 'NOT_SUBMITTED', createdById: id(1) } }),
     );
   });
 
@@ -210,6 +212,7 @@ describe('RequirementsService rules', () => {
       location: 'Pune',
       description: 'Night shift.',
       feePaise: 1_500_000,
+      approvalStatus: 'NOT_SUBMITTED',
       createdById: id(1),
     });
   });
@@ -372,7 +375,12 @@ describe('RequirementsService rules', () => {
         published: true,
       });
       expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
-        where: { id: id(20), archivedAt: null, publishedToVendors: false },
+        where: {
+          id: id(20),
+          archivedAt: null,
+          publishedToVendors: false,
+          approvalStatus: 'APPROVED',
+        },
         data: { publishedToVendors: true },
       });
       expect(

@@ -1,9 +1,11 @@
 import {
+  REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_FILLED_RULES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
   ROLES,
   type Page,
+  type RequirementApprovalStatus,
   type RequirementFilledRule,
   type RequirementPriority,
   type RequirementStatus,
@@ -80,6 +82,14 @@ export class RequirementResponse {
   /** True when every active vendor sees this job in the portal; false = only the vendors it is shared with (D-210). */
   @ApiProperty()
   publishedToVendors: boolean;
+
+  /** Approval before release (D-234): only an approved requirement can be published to vendors or take submissions. */
+  @ApiProperty({ enum: REQUIREMENT_APPROVAL_STATUSES })
+  approvalStatus: RequirementApprovalStatus;
+
+  /** The reason of the latest rejection; null in every other state. */
+  @ApiProperty({ type: String, nullable: true })
+  approvalNote: string | null;
 
   /** Candidates at Joined on this requirement; the job counts as filled at `openings`. */
   @ApiProperty()

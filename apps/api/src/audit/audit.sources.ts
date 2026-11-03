@@ -163,6 +163,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'requirement-approval',
+    table: 'requirement_approval_changes',
+    area: 'REQUIREMENTS',
+    actor: ACTOR,
+    action: `CASE "toStatus" WHEN 'PENDING' THEN 'Requirement submitted for approval' WHEN 'APPROVED' THEN 'Requirement approved' ELSE 'Requirement rejected' END`,
+    subject: lookup('requirements', 'requirementId', 'title'),
+    detail: '"note"',
+  },
+  {
     key: 'stage',
     table: 'submission_stage_changes',
     area: 'PIPELINE',

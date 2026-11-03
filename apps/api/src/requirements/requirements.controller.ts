@@ -26,6 +26,7 @@ import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import { ListRequirementsQuery } from './dto/list-requirements.query.js';
 import { RequirementChangePage } from './dto/requirement-change.response.js';
+import { RejectRequirementDto } from './dto/reject-requirement.dto.js';
 import { RequirementPipelineQuery } from './dto/requirement-pipeline.query.js';
 import { RequirementPipelinePage } from './dto/requirement-pipeline.response.js';
 import {
@@ -182,6 +183,50 @@ export class RequirementsController {
     @Body() body: SetVendorPublicationDto,
   ): Promise<RequirementResponse> {
     return this.requirements.setVendorPublication(user, id, body);
+  }
+
+  /** Ask for approval before release (T-837, D-234). Owner and Manager, like editing. */
+  @Post(':id/submit-for-approval')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not in a state that can be submitted.' })
+  submitForApproval(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementResponse> {
+    return this.requirements.submitForApproval(user, id);
+  }
+
+  /** Approve a requirement waiting for it: the Owner or the client's Manager, not the submitter (D-235). */
+  @Post(':id/approve')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not waiting for approval.' })
+  approve(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementResponse> {
+    return this.requirements.approve(user, id);
+  }
+
+  /** Reject it with a reason (D-235). */
+  @Post(':id/reject')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiBadRequestResponse({ description: 'A reason is required.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not waiting for approval.' })
+  reject(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RejectRequirementDto,
+  ): Promise<RequirementResponse> {
+    return this.requirements.reject(user, id, body);
   }
 
   @Post(':id/assignments')

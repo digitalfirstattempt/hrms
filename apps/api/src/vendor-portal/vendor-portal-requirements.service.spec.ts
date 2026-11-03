@@ -44,7 +44,7 @@ function setup() {
   };
 }
 
-/** The four rules every portal read applies, in the order the service builds them. */
+/** The five rules every portal read applies, in the order the service builds them. */
 const visible = [
   {
     OR: [
@@ -54,6 +54,7 @@ const visible = [
   },
   { archivedAt: null },
   { status: 'OPEN' },
+  { approvalStatus: 'APPROVED' },
   { client: { archivedAt: null } },
 ];
 
@@ -202,7 +203,7 @@ describe('VendorPortalRequirementsService.jdZip', () => {
 });
 
 describe('visibleTo (the requirement-assignment guard)', () => {
-  it('needs all four: shared with this vendor or published, not archived, open, client not archived', () => {
+  it('needs all five: shared with this vendor or published, not archived, open, approved, client not archived', () => {
     expect(visibleTo(VENDOR_ID)).toEqual({ AND: visible });
   });
 

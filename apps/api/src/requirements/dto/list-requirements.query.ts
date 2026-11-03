@@ -1,6 +1,8 @@
 import {
+  REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
+  type RequirementApprovalStatus,
   type RequirementPriority,
   type RequirementStatus,
 } from '@fa/shared';
@@ -29,6 +31,11 @@ export class ListRequirementsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(REQUIREMENT_PRIORITIES, { message: 'Choose a valid priority.' })
   priority?: RequirementPriority;
+
+  @ApiPropertyOptional({ enum: REQUIREMENT_APPROVAL_STATUSES })
+  @IsOptional()
+  @IsIn(REQUIREMENT_APPROVAL_STATUSES, { message: 'Choose a valid approval status.' })
+  approval?: RequirementApprovalStatus;
 
   /** Requirements whose location contains this text, ignoring case. Empty is no filter. */
   @ApiPropertyOptional({ example: 'Pune' })

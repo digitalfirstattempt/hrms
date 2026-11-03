@@ -1,5 +1,6 @@
 import {
   canSeeRequirementFee,
+  type RequirementApprovalStatus,
   isOwner,
   MANAGER_ASSIGNABLE_ROLES,
   type RequirementPriority,
@@ -8,6 +9,7 @@ import {
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -17,6 +19,7 @@ import {
   requirementScope,
   userEditScope,
 } from '../common/data-scope.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -31,6 +34,7 @@ import type {
   RequirementPage,
   RequirementResponse,
 } from './dto/requirement.response.js';
+import type { RejectRequirementDto } from './dto/reject-requirement.dto.js';
 import type { SetVendorPublicationDto } from './dto/set-vendor-publication.dto.js';
 import type { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 
@@ -47,6 +51,12 @@ export const NOT_FOUND = 'This requirement was not found.';
 const ALREADY_ASSIGNED = 'This person is already assigned to this requirement.';
 const ALREADY_PUBLISHED =
   'This requirement is already published to all vendors.';
+const NOT_APPROVED =
+  'Get this requirement approved before you publish it to vendors.';
+const NOT_SUBMITTABLE =
+  'Only a requirement that is not submitted or was rejected can be submitted for approval.';
+const NOT_PENDING = 'This requirement is not waiting for approval.';
+const OWN_REQUEST = 'Someone else must decide a requirement you submitted.';
 const NOT_PUBLISHED = 'This requirement is not published to all vendors.';
 
 const STAFF_SELECT = {
@@ -68,6 +78,8 @@ const REQUIREMENT_SELECT = {
   autoReopen: true,
   autoStatusAt: true,
   publishedToVendors: true,
+  approvalStatus: true,
+  approvalNote: true,
   _count: { select: { submissions: { where: JOINED_LIVE } } },
   location: true,
   description: true,
@@ -173,6 +185,7 @@ export class RequirementsService {
     if (query.clientId) filters.push({ clientId: query.clientId });
     if (query.status) filters.push({ status: query.status });
     if (query.priority) filters.push({ priority: query.priority });
+    if (query.approval) filters.push({ approvalStatus: query.approval });
     if (query.location) {
       filters.push({
         location: { contains: query.location, mode: 'insensitive' },
@@ -248,6 +261,7 @@ export class RequirementsService {
         location: dto.location,
         description: dto.description,
         feePaise: dto.feePaise,
+        approvalStatus: 'NOT_SUBMITTED',
         createdById: caller.id,
       },
       select: requirementSelect(caller),
@@ -355,11 +369,24 @@ export class RequirementsService {
   ): Promise<RequirementResponse> {
     await this.editable(caller, id);
     await this.prisma.$transaction(async (tx) => {
+      // Only a released requirement goes out to every vendor; withdrawing is always allowed (D-234).
       const { count } = await tx.requirement.updateMany({
-        where: { id, archivedAt: null, publishedToVendors: !dto.published },
+        where: {
+          id,
+          archivedAt: null,
+          publishedToVendors: !dto.published,
+          ...(dto.published ? { approvalStatus: 'APPROVED' as const } : {}),
+        },
         data: { publishedToVendors: dto.published },
       });
       if (count === 0) {
+        const now = await tx.requirement.findFirst({
+          where: { id },
+          select: { approvalStatus: true },
+        });
+        if (dto.published && now && now.approvalStatus !== 'APPROVED') {
+          throw new ConflictException(NOT_APPROVED);
+        }
         throw new ConflictException(
           dto.published ? ALREADY_PUBLISHED : NOT_PUBLISHED,
         );
@@ -373,6 +400,158 @@ export class RequirementsService {
       });
     });
     return this.read(caller, id);
+  }
+
+  /**
+   * Asks for approval before release (T-837, D-234 to D-236). Allowed while the requirement is not
+   * submitted or was rejected. The Owners and the client's Manager, never the caller, get a notice.
+   */
+  async submitForApproval(
+    caller: Caller & { name: string },
+    id: string,
+  ): Promise<RequirementResponse> {
+    await this.editable(caller, id);
+    await this.prisma.$transaction(async (tx) => {
+      const row = await this.stepApproval(
+        tx,
+        caller,
+        id,
+        ['NOT_SUBMITTED', 'REJECTED'],
+        'PENDING',
+        null,
+        NOT_SUBMITTABLE,
+      );
+      const people = await tx.user.findMany({
+        where: {
+          archivedAt: null,
+          OR: [{ role: 'BOSS' }, { id: row.managerId }],
+        },
+        select: { id: true },
+      });
+      await createNotifications(
+        tx,
+        people
+          .filter((p) => p.id !== caller.id)
+          .map((p) => ({
+            userId: p.id,
+            kind: 'REQUIREMENT_APPROVAL_ASKED' as const,
+            message: `${caller.name} asked you to approve ${row.title} (${row.clientName}).`,
+          })),
+      );
+    });
+    return this.read(caller, id);
+  }
+
+  /** Approves a requirement waiting for it; the person who submitted it cannot, unless they are the Owner (D-235). */
+  async approve(
+    caller: Caller & { name: string },
+    id: string,
+  ): Promise<RequirementResponse> {
+    return this.decide(caller, id, 'APPROVED', null);
+  }
+
+  /** Rejects it with a reason the submitter reads; they may fix and submit again (D-235). */
+  async reject(
+    caller: Caller & { name: string },
+    id: string,
+    dto: RejectRequirementDto,
+  ): Promise<RequirementResponse> {
+    return this.decide(caller, id, 'REJECTED', dto.reason);
+  }
+
+  private async decide(
+    caller: Caller & { name: string },
+    id: string,
+    to: 'APPROVED' | 'REJECTED',
+    reason: string | null,
+  ): Promise<RequirementResponse> {
+    await this.editable(caller, id);
+    await this.prisma.$transaction(async (tx) => {
+      const submitter = await tx.requirementApprovalChange.findFirst({
+        where: { requirementId: id, toStatus: 'PENDING' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { changedById: true },
+      });
+      if (!isOwner(caller.role) && submitter?.changedById === caller.id) {
+        throw new ForbiddenException(OWN_REQUEST);
+      }
+      const row = await this.stepApproval(
+        tx,
+        caller,
+        id,
+        ['PENDING'],
+        to,
+        reason,
+        NOT_PENDING,
+      );
+      if (submitter && submitter.changedById !== caller.id) {
+        const submitterUser = await tx.user.findFirst({
+          where: { id: submitter.changedById, archivedAt: null },
+          select: { id: true },
+        });
+        if (submitterUser) {
+          await createNotifications(tx, [
+            {
+              userId: submitterUser.id,
+              kind: 'REQUIREMENT_APPROVAL_DECIDED',
+              message:
+                to === 'APPROVED'
+                  ? `${caller.name} approved ${row.title} (${row.clientName}).`
+                  : `${caller.name} rejected ${row.title} (${row.clientName}): ${reason}`,
+            },
+          ]);
+        }
+      }
+    });
+    return this.read(caller, id);
+  }
+
+  /**
+   * One approval step: a guarded `updateMany` on the statuses allowed to move, plus the log row,
+   * in the caller's transaction (409 when the status moved meanwhile). Returns the names the notices use.
+   */
+  private async stepApproval(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    from: RequirementApprovalStatus[],
+    to: RequirementApprovalStatus,
+    note: string | null,
+    refusal: string,
+  ) {
+    const before = await tx.requirement.findFirst({
+      where: { id, archivedAt: null },
+      select: {
+        approvalStatus: true,
+        title: true,
+        client: { select: { name: true, managerId: true } },
+      },
+    });
+    if (!before) throw new NotFoundException(NOT_FOUND);
+    if (!from.includes(before.approvalStatus)) {
+      throw new ConflictException(refusal);
+    }
+    const { count } = await tx.requirement.updateMany({
+      where: { id, archivedAt: null, approvalStatus: before.approvalStatus },
+      data: { approvalStatus: to, approvalNote: to === 'REJECTED' ? note : null },
+    });
+    if (count === 0) {
+      throw new ConflictException(refusal);
+    }
+    await tx.requirementApprovalChange.create({
+      data: {
+        requirementId: id,
+        fromStatus: before.approvalStatus,
+        toStatus: to,
+        note,
+        changedById: caller.id,
+      },
+    });
+    return {
+      title: before.title,
+      clientName: before.client.name,
+      managerId: before.client.managerId,
+    };
   }
 
   /** Puts a team lead or recruiter on a requirement. `assignedById` is the caller. */
