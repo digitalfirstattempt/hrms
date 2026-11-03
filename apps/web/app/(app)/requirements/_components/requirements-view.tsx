@@ -37,6 +37,7 @@ import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { RequirementFormSheet } from "./requirement-form-sheet";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
+import { VacancyInventory } from "./vacancy-inventory";
 
 const ALL = "all";
 
@@ -103,6 +104,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
     <>
       <PageHeader title={title} description={purpose} actions={addButton} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <VacancyInventory />
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search title, client or location" label="Search requirements" />
           {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}

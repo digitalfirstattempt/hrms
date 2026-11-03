@@ -40,6 +40,7 @@ export function invalidateStaffOptions(queryClient: Invalidator) {
  * - `useReport` (reports): ["reports", kind, params]
  * - `useLeadChannels` (leads): ["leads", "channels", params] (submissions and joinings per channel)
  * - `useRequirementPipeline` (requirements): ["requirements", "pipeline", id, ...] (a requirement's candidates by stage, T-794)
+ * - `useVacancyInventory` (requirements): ["requirements", "inventory", page] (filled vacancies follow Joined, T-838)
  */
 export const STAGE_DEPENDENT_KEYS = [
   ["invoices", "billable"],
@@ -51,6 +52,7 @@ export const STAGE_DEPENDENT_KEYS = [
   ["reports"],
   ["leads", "channels"],
   ["requirements", "pipeline"],
+  ["requirements", "inventory"],
 ] as const;
 
 /** Marks every list that shows or counts a submission's stage stale. Fire and forget: the caller does not wait for refetches. */

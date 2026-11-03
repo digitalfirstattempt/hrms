@@ -868,6 +868,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_vacancyInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}": {
         parameters: {
             query?: never;
@@ -5278,6 +5294,30 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        VacancyClientRow: {
+            jobs: number;
+            openings: number;
+            open: number;
+            filled: number;
+            onHold: number;
+            cancelled: number;
+            client: components["schemas"]["RequirementClientSummary"];
+        };
+        VacancyCountsResponse: {
+            jobs: number;
+            openings: number;
+            open: number;
+            filled: number;
+            onHold: number;
+            cancelled: number;
+        };
+        VacancyInventoryPage: {
+            items: components["schemas"]["VacancyClientRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totals: components["schemas"]["VacancyCountsResponse"];
         };
         SubmissionCandidateSummary: {
             /** Format: uuid */
@@ -11575,6 +11615,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    RequirementsController_vacancyInventory: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacancyInventoryPage"];
+                };
             };
         };
     };
