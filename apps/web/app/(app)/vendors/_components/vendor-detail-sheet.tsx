@@ -21,6 +21,7 @@ import { VendorLogin } from "./vendor-login";
 import { VendorPayouts } from "./vendor-payouts";
 import { VendorRequirements } from "./vendor-requirements";
 import { VendorStatusBadge } from "./vendor-status-badge";
+import { VendorSuspension } from "./vendor-suspension";
 
 /** One vendor in a right-hand sheet: every field. Edit and archive for the Owner and Managers. */
 export function VendorDetailSheet({
@@ -148,6 +149,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         {/* Shared jobs name their clients, and Accounts has no requirements to see: Owner and Managers only. */}
         {canWriteVendors(me.role) && <VendorRequirements vendor={vendor} canWrite={canWrite} />}
         <VendorLogin vendor={vendor} canWrite={canWrite} />
+        <VendorSuspension vendor={vendor} canWrite={canWrite} />
       </div>
       <ArchiveDialog
         open={confirming}

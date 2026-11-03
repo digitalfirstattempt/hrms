@@ -11744,7 +11744,8 @@
               "enum": [
                 "ACTIVE",
                 "ON_HOLD",
-                "INACTIVE"
+                "INACTIVE",
+                "SUSPENDED"
               ]
             }
           },
@@ -11871,7 +11872,8 @@
               "enum": [
                 "ACTIVE",
                 "ON_HOLD",
-                "INACTIVE"
+                "INACTIVE",
+                "SUSPENDED"
               ]
             }
           },
@@ -12046,6 +12048,168 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/suspend": {
+      "post": {
+        "operationId": "VendorsController_suspend",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorStatusChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason, or a reason that is too long."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          },
+          "409": {
+            "description": "The vendor is already suspended."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/reinstate": {
+      "post": {
+        "operationId": "VendorsController_reinstate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorStatusChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason, or a reason that is too long."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          },
+          "409": {
+            "description": "The vendor is not suspended."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/status-changes": {
+      "get": {
+        "operationId": "VendorsController_statusChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorStatusChangePage"
                 }
               }
             }
@@ -27912,6 +28076,26 @@
           "uploadedAt"
         ]
       },
+      "VendorSuspensionSummary": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "reason",
+          "by",
+          "at"
+        ]
+      },
       "VendorLoginSummary": {
         "type": "object",
         "properties": {
@@ -28010,7 +28194,17 @@
             "enum": [
               "ACTIVE",
               "ON_HOLD",
-              "INACTIVE"
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "suspension": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorSuspensionSummary"
+              }
             ]
           },
           "owner": {
@@ -28058,6 +28252,7 @@
           "replacementDays",
           "agreement",
           "status",
+          "suspension",
           "owner",
           "candidatesCount",
           "login",
@@ -28129,7 +28324,8 @@
             "enum": [
               "ACTIVE",
               "ON_HOLD",
-              "INACTIVE"
+              "INACTIVE",
+              "SUSPENDED"
             ]
           },
           "owner": {
@@ -28289,8 +28485,7 @@
               "ACTIVE",
               "ON_HOLD",
               "INACTIVE"
-            ],
-            "default": "ACTIVE"
+            ]
           },
           "ownerId": {
             "type": "string",
@@ -28380,14 +28575,97 @@
               "ACTIVE",
               "ON_HOLD",
               "INACTIVE"
-            ],
-            "default": "ACTIVE"
+            ]
           },
           "ownerId": {
             "type": "string",
             "format": "uuid"
           }
         }
+      },
+      "VendorStatusChangeDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Submitted the same candidate twice."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "VendorStatusChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "reason",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "VendorStatusChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorStatusChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
       },
       "VendorRequirementClient": {
         "type": "object",

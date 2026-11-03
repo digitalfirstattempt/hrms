@@ -9,6 +9,7 @@ import {
   VENDOR_PAYOUT_STATUS_LABEL,
   VENDOR_PAYOUT_STATUSES,
   VENDOR_PAYOUT_WRITE_ROLES,
+  VENDOR_EDIT_STATUSES,
   VENDOR_STATUS_LABEL,
   VENDOR_STATUSES,
   VENDOR_WRITE_ROLES,
@@ -16,7 +17,9 @@ import {
 
 describe("vendors shared logic", () => {
   it("defines expected vendor statuses and labels", () => {
-    expect(VENDOR_STATUSES).toEqual(["ACTIVE", "ON_HOLD", "INACTIVE"]);
+    expect(VENDOR_STATUSES).toEqual(["ACTIVE", "ON_HOLD", "INACTIVE", "SUSPENDED"]);
+    expect(VENDOR_EDIT_STATUSES).toEqual(["ACTIVE", "ON_HOLD", "INACTIVE"]);
+    expect(VENDOR_STATUS_LABEL.SUSPENDED).toBe("Suspended");
     expect(VENDOR_STATUS_LABEL.ACTIVE).toBe("Active");
   });
 

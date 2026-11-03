@@ -5,6 +5,7 @@ const TONE: Record<VendorStatus, Tone> = {
   ACTIVE: "success",
   ON_HOLD: "warning",
   INACTIVE: "neutral",
+  SUSPENDED: "danger",
 };
 
 export function VendorStatusBadge({ status }: { status: VendorStatus }) {

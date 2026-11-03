@@ -175,3 +175,32 @@ export function useResetVendorLogin(id: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
   });
 }
+
+/** Suspends a vendor (`POST /vendors/:id/suspend`, T-854): its portal access stops at once. */
+export function useSuspendVendor(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) => unwrap(api.POST("/vendors/{id}/suspend", { params: { path: { id } }, body: { reason } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/** Lifts a suspension (`POST /vendors/:id/reinstate`, T-854). */
+export function useReinstateVendor(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) => unwrap(api.POST("/vendors/{id}/reinstate", { params: { path: { id } }, body: { reason } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/** Shown at once in the vendor sheet's History. */
+const STATUS_CHANGES_PAGE_SIZE = 10;
+
+/** The vendor's suspend and reinstate log, newest first (`GET /vendors/:id/status-changes`, T-854). */
+export function useVendorStatusChanges(id: string) {
+  return useQuery({
+    queryKey: [VENDORS, "status-changes", id],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/status-changes", { params: { path: { id }, query: { page: 1, pageSize: STATUS_CHANGES_PAGE_SIZE } } })),
+  });
+}

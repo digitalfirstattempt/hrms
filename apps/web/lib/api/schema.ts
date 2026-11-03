@@ -3268,6 +3268,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/reinstate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_reinstate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/status-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_statusChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{id}/agreement": {
         parameters: {
             query?: never;
@@ -7616,6 +7664,12 @@ export interface components {
             /** Format: date-time */
             uploadedAt: string;
         };
+        VendorSuspensionSummary: {
+            reason: string;
+            by: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            at: string;
+        };
         VendorLoginSummary: {
             email: string;
             /** Format: date-time */
@@ -7644,7 +7698,8 @@ export interface components {
             replacementDays: number | null;
             agreement: components["schemas"]["VendorAgreementResponse"] | null;
             /** @enum {string} */
-            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+            suspension: components["schemas"]["VendorSuspensionSummary"] | null;
             owner: components["schemas"]["PersonSummary"];
             candidatesCount: number;
             login: components["schemas"]["VendorLoginSummary"] | null;
@@ -7671,7 +7726,7 @@ export interface components {
             code: number;
             name: string;
             /** @enum {string} */
-            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
             owner: components["schemas"]["PersonSummary"];
         };
         VendorPerformanceTotals: {
@@ -7716,11 +7771,8 @@ export interface components {
             payoutDays?: number | null;
             /** @example 90 */
             replacementDays?: number | null;
-            /**
-             * @default ACTIVE
-             * @enum {string}
-             */
-            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** @enum {string} */
+            status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
             ownerId?: string;
         };
@@ -7751,13 +7803,32 @@ export interface components {
             payoutDays?: number | null;
             /** @example 90 */
             replacementDays?: number | null;
-            /**
-             * @default ACTIVE
-             * @enum {string}
-             */
-            status: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** @enum {string} */
+            status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
             ownerId?: string;
+        };
+        VendorStatusChangeDto: {
+            /** @example Submitted the same candidate twice. */
+            reason: string;
+        };
+        VendorStatusChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            fromStatus: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+            /** @enum {string} */
+            toStatus: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+            reason: string;
+            changedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VendorStatusChangePage: {
+            items: components["schemas"]["VendorStatusChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         VendorRequirementClient: {
             /** Format: uuid */
@@ -17230,7 +17301,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+                status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
                 ownerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };
@@ -17294,7 +17365,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+                status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
                 ownerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt" | "supplied" | "-supplied" | "placed" | "-placed" | "successPercent" | "-successPercent";
                 from?: string;
@@ -17414,6 +17485,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorStatusChangeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description No reason, or a reason that is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The vendor is already suspended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_reinstate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorStatusChangeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description No reason, or a reason that is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The vendor is not suspended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_statusChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorStatusChangePage"];
                 };
             };
             /** @description Not found or outside your vendors. */
