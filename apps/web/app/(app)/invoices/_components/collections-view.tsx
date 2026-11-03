@@ -10,7 +10,6 @@ import {
   canResolveCollectionEscalation,
   canWriteCollections,
   findNavItem,
-  type CollectionFocus,
 } from "@fa/shared";
 import { Lock, PhoneCall } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -19,6 +18,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { StatCard } from "@/components/patterns/stat-card";
+import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -149,21 +149,22 @@ function CollectionsList() {
 
 function FollowUpRow({ row, onOpen }: { row: CollectionRow; onOpen: () => void }) {
   const { commitment, escalation, reminders } = row;
-  const days = `${row.daysOverdue} ${row.daysOverdue === 1 ? "day" : "days"}`;
+  const overdue = row.standing === "OVERDUE";
+  const days = overdue ? `${row.daysOverdue} ${row.daysOverdue === 1 ? "day" : "days"}` : "—";
   return (
     <TableRow>
       <TableCell className="min-w-44 max-w-72">
         <span className="block font-medium whitespace-normal">{row.clientName}</span>
         <span className="block font-mono text-xs text-muted-foreground">{row.number}</span>
         <span className="block text-xs text-muted-foreground sm:hidden">
-          {formatPaise(row.outstandingPaise)} · {days} overdue
+          {overdue ? `${formatPaise(row.outstandingPaise)} · ${days} overdue` : <InvoiceStandingBadge standing={row.standing} />}
         </span>
         <Button type="button" variant="outline" size="sm" className="mt-2 sm:hidden" onClick={onOpen} aria-label={`Follow up ${row.number}`}>
           Follow up
         </Button>
       </TableCell>
       <TableCell className="hidden whitespace-nowrap md:table-cell">
-        <span className="block font-medium text-danger tabular">{days}</span>
+        {overdue ? <span className="block font-medium text-danger tabular">{days}</span> : <InvoiceStandingBadge standing={row.standing} />}
         <span className="block text-xs text-muted-foreground">due {formatBusinessDate(row.dueDate)}</span>
       </TableCell>
       <TableCell className="hidden text-right font-medium whitespace-nowrap tabular sm:table-cell">{formatPaise(row.outstandingPaise)}</TableCell>

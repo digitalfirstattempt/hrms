@@ -4,7 +4,9 @@ import { useState } from "react";
 import {
   COLLECTION_NOTE_MAX,
   COMMITMENT_OUTCOMES,
+  COMMITMENT_MAX_DAYS_AHEAD,
   COMMITMENT_STATUS_LABEL,
+  INVOICE_STANDING_LABEL,
   type CommitmentOutcome,
   type CommitmentStatus,
 } from "@fa/shared";
@@ -22,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { formatBusinessDate, formatDateTime, formatDateTimeWithYear, todayInIndia } from "@/lib/datetime";
+import { formatBusinessDate, formatDateTime, formatDateTimeWithYear, shiftDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import {
@@ -73,7 +75,8 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
         <p className="font-mono text-xs text-muted-foreground">{row.number}</p>
         <SheetTitle>{row.clientName}</SheetTitle>
         <SheetDescription>
-          Due {formatBusinessDate(row.dueDate)} · {row.daysOverdue} {row.daysOverdue === 1 ? "day" : "days"} overdue
+          Due {formatBusinessDate(row.dueDate)}
+          {row.standing === "OVERDUE" ? ` · ${row.daysOverdue} ${row.daysOverdue === 1 ? "day" : "days"} overdue` : ` · ${INVOICE_STANDING_LABEL[row.standing].toLowerCase()}, close what is still open`}
         </SheetDescription>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
@@ -89,7 +92,7 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
             <h3 id="follow-up-reminders" className="text-overline text-muted-foreground uppercase">
               Reminders
             </h3>
-            {canWrite && (
+            {canWrite && row.standing === "OVERDUE" && (
               <Button type="button" variant="outline" size="sm" onClick={() => setReminding(true)}>
                 <BellRing /> Send reminder
               </Button>
@@ -127,7 +130,7 @@ function Commitments({ row, canWrite }: { row: CollectionRow; canWrite: boolean 
         <h3 id="follow-up-commitments" className="text-overline text-muted-foreground uppercase">
           Payment commitments
         </h3>
-        {canWrite && !row.commitment && editing !== "new" && (
+        {canWrite && row.standing === "OVERDUE" && !row.commitment && editing !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
             Record commitment
           </Button>
@@ -220,7 +223,7 @@ function CommitmentForm({ row, onDone }: { row: CollectionRow; onDone: () => voi
           <Input id="amount" name="amount" inputMode="decimal" required autoFocus defaultValue={paiseToRupeeInput(row.outstandingPaise)} />
         </Field>
         <Field id="promisedOn" label="Promised by" required>
-          <Input id="promisedOn" name="promisedOn" type="date" required min={todayInIndia()} defaultValue={todayInIndia()} />
+          <Input id="promisedOn" name="promisedOn" type="date" required min={todayInIndia()} max={shiftDay(todayInIndia(), COMMITMENT_MAX_DAYS_AHEAD)} defaultValue={todayInIndia()} />
         </Field>
       </div>
       <Field id="note" label="Note">
@@ -304,7 +307,7 @@ function Escalations({ row, canWrite, canResolve }: { row: CollectionRow; canWri
         <h3 id="follow-up-escalations" className="text-overline text-muted-foreground uppercase">
           Escalations
         </h3>
-        {canWrite && !row.escalation && editing !== "new" && (
+        {canWrite && row.standing === "OVERDUE" && !row.escalation && editing !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
             <Siren /> Escalate
           </Button>

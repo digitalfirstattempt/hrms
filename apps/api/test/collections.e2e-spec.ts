@@ -613,6 +613,158 @@ describe('Collections follow-up (e2e)', () => {
     });
   });
 
+  describe('invoices that stop being overdue', () => {
+    it('keeps a paid invoice with an open commitment listed, closable, and out of the overdue tiles', async () => {
+      const id = await invoice(own, -6, 20_000);
+      const made = await api(cookies.accounts).post(`/${id}/commitments`, {
+        amountPaise: 20_000,
+        promisedOn: tomorrow,
+      });
+      expect(made.status).toBe(201);
+      const before = (await api(cookies.boss).get(`?clientId=${own.id}`))
+        .body as List;
+      await prisma.invoice.update({
+        where: { id },
+        data: { settledPaise: 20_000 },
+      });
+      const after = (
+        await api(cookies.boss).get(`?clientId=${own.id}&pageSize=100`)
+      ).body as List & { items: { standing: string }[] };
+      const row = after.items.find((r) => r.invoiceId === id);
+      expect(row).toMatchObject({
+        standing: 'PAID',
+        outstandingPaise: 0,
+        commitment: { amountPaise: 20_000 },
+      });
+      expect(after.overdueCount).toBe(before.overdueCount - 1);
+      expect(after.overduePaise).toBe(before.overduePaise - 20_000);
+      // New follow-up on it is refused, closing is not.
+      expect(
+        (
+          await api(cookies.accounts).post(`/${id}/escalations`, {
+            note: 'late',
+          })
+        ).status,
+      ).toBe(409);
+      const closed = await api(cookies.accounts).post(
+        `/${id}/commitments/${(made.body as { id: string }).id}/close`,
+        { outcome: 'KEPT' },
+      );
+      expect(closed.status).toBe(200);
+      const gone = (
+        await api(cookies.boss).get(`?clientId=${own.id}&pageSize=100`)
+      ).body as List;
+      expect(gone.items.map((r) => r.invoiceId)).not.toContain(id);
+    });
+
+    it('keeps a void invoice with an open escalation listed (not yet due: 0 days), counted as escalated, resolvable', async () => {
+      const id = await invoice(other, -4);
+      const raised = await api(cookies.accounts).post(`/${id}/escalations`, {
+        note: 'Chase',
+      });
+      expect(raised.status).toBe(201);
+      await prisma.invoice.update({
+        where: { id },
+        data: { status: 'VOID', dueDate: toDbDate(addDays(today, 5)) },
+      });
+      const list = (
+        await api(cookies.otherManager).get(
+          `?clientId=${other.id}&pageSize=100`,
+        )
+      ).body as List & { items: { standing: string; daysOverdue: number }[] };
+      const row = list.items.find((r) => r.invoiceId === id);
+      expect(row).toMatchObject({
+        standing: 'VOID',
+        daysOverdue: 0,
+        outstandingPaise: 0,
+      });
+      expect(list.escalatedCount).toBeGreaterThanOrEqual(1);
+      const done = await api(cookies.otherManager).post(
+        `/${id}/escalations/${(raised.body as { id: string }).id}/resolve`,
+        { note: 'Voided' },
+      );
+      expect(done.status).toBe(200);
+      const gone = (
+        await api(cookies.otherManager).get(
+          `?clientId=${other.id}&pageSize=100`,
+        )
+      ).body as List;
+      expect(gone.items.map((r) => r.invoiceId)).not.toContain(id);
+    });
+
+    it('shows the Owner and Accounts the same set', async () => {
+      const ids = async (cookie: string) =>
+        (
+          (await api(cookie).get(`?clientId=${own.id}&pageSize=100`))
+            .body as List
+        ).items.map((r) => r.invoiceId);
+      expect(await ids(cookies.accounts)).toEqual(await ids(cookies.boss));
+    });
+  });
+
+  describe('promised day horizon', () => {
+    it('accepts a day 365 ahead and refuses 366', async () => {
+      const id = await invoice(own, -2, 100_000);
+      const far = await api(cookies.accounts).post(`/${id}/commitments`, {
+        amountPaise: 1_000,
+        promisedOn: addDays(today, 366),
+      });
+      expect(far.status).toBe(400);
+      const last = await api(cookies.accounts).post(`/${id}/commitments`, {
+        amountPaise: 1_000,
+        promisedOn: addDays(today, 365),
+      });
+      expect(last.status, JSON.stringify(last.body)).toBe(201);
+    });
+  });
+
+  describe('escalation notices', () => {
+    it("tells the Owner and the client's Manager, never the person who raised it", async () => {
+      const id = await invoice(own, -12);
+      const before = await prisma.notification.count({
+        where: { kind: 'COLLECTION_ESCALATED' },
+      });
+      const res = await api(cookies.accounts).post(`/${id}/escalations`, {
+        note: 'Hand over',
+      });
+      expect(res.status).toBe(201);
+      const rows = await prisma.notification.findMany({
+        where: {
+          kind: 'COLLECTION_ESCALATED',
+          message: { contains: own.name },
+          createdAt: { gte: new Date(Date.now() - 60_000) },
+        },
+        select: { userId: true },
+      });
+      const to = rows.map((r) => r.userId);
+      expect(to).toContain(boss.id);
+      expect(to).toContain(manager.id);
+      expect(to).not.toContain(accounts.id);
+      expect(to).not.toContain(otherManager.id);
+      expect(
+        await prisma.notification.count({
+          where: { kind: 'COLLECTION_ESCALATED' },
+        }),
+      ).toBeGreaterThan(before);
+    });
+
+    it('writes none when the raise is refused', async () => {
+      const id = await invoice(own, 4);
+      const before = await prisma.notification.count({
+        where: { kind: 'COLLECTION_ESCALATED', userId: manager.id },
+      });
+      expect(
+        (await api(cookies.accounts).post(`/${id}/escalations`, { note: 'x' }))
+          .status,
+      ).toBe(409);
+      expect(
+        await prisma.notification.count({
+          where: { kind: 'COLLECTION_ESCALATED', userId: manager.id },
+        }),
+      ).toBe(before);
+    });
+  });
+
   it('keeps the CHECKs: an open row has no close columns and a closed one has them', async () => {
     const id = await invoice(own, -2);
     await expect(

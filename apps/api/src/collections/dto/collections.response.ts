@@ -1,6 +1,8 @@
 import {
   COLLECTION_ESCALATION_STATUSES,
   COMMITMENT_STATUSES,
+  INVOICE_STANDINGS,
+  type InvoiceStanding,
   type CollectionEscalationStatus,
   type CommitmentStatus,
   type Page,
@@ -167,15 +169,19 @@ export class CollectionRow {
   @ApiProperty()
   dueDate: string;
 
-  /** Whole India days since the due date, at least 1. */
-  @ApiProperty({ type: 'integer', minimum: 1 })
+  /** The invoice's standing now. Not OVERDUE only for an invoice paid or voided with a follow-up still open (D-177). */
+  @ApiProperty({ enum: INVOICE_STANDINGS })
+  standing: InvoiceStanding;
+
+  /** Whole India days since the due date; 0 when the invoice is not overdue. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
   daysOverdue: number;
 
   @ApiProperty({ type: 'integer' })
   totalPaise: number;
 
-  /** What the invoice still owes: total less cash and TDS settled. */
-  @ApiProperty({ type: 'integer', minimum: 1 })
+  /** What the invoice still owes: total less cash and TDS settled; 0 when paid or void. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
   outstandingPaise: number;
 
   @ApiProperty({ type: ReminderSummary })
@@ -192,7 +198,7 @@ export class CollectionPage implements Page<CollectionRow> {
   @ApiProperty({ type: [CollectionRow] })
   items: CollectionRow[];
 
-  /** Overdue invoices matching the filters, the focus included. */
+  /** Invoices on the list matching the filters, the focus included: the overdue ones plus any paid or void one with an open commitment or escalation. */
   @ApiProperty()
   total: number;
 
@@ -202,18 +208,18 @@ export class CollectionPage implements Page<CollectionRow> {
   @ApiProperty()
   pageSize: number;
 
-  /** Over every overdue invoice matching client and search (the focus is ignored): how many, and what they owe. */
+  /** Over every overdue invoice matching client and search (the focus is ignored): how many, and what they owe. A paid or void invoice with an open follow-up is not counted here. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   overdueCount: number;
 
   @ApiProperty({ type: 'integer', minimum: 0 })
   overduePaise: number;
 
-  /** Overdue invoices with an open commitment whose day has passed. */
+  /** Listed invoices (overdue or not) with an open commitment whose day has passed. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   missedCount: number;
 
-  /** Overdue invoices with an open escalation. */
+  /** Listed invoices (overdue or not) with an open escalation. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   escalatedCount: number;
 }

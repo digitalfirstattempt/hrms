@@ -4,10 +4,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { INVOICE_STANDING_LABEL, type CollectionFocus } from '@fa/shared';
+import {
+  COMMITMENT_MAX_DAYS_AHEAD,
+  INVOICE_STANDING_LABEL,
+  type CollectionFocus,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { invoiceScope } from '../common/data-scope.js';
 import {
+  addDays,
   daysBetween,
   fromDbDate,
   indiaDay,
@@ -18,7 +24,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { standingOf } from '../invoices/gst.js';
+import { outstandingOf, standingOf } from '../invoices/gst.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -39,7 +45,7 @@ import type {
 } from './dto/collections.response.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
 
 const INVOICE_NOT_FOUND = 'This invoice was not found.';
 const COMMITMENT_NOT_FOUND = 'This commitment was not found.';
@@ -87,6 +93,7 @@ const LIST_SELECT = {
   clientId: true,
   clientName: true,
   dueDate: true,
+  status: true,
   totalPaise: true,
   settledPaise: true,
   commitments: {
@@ -173,9 +180,17 @@ export class CollectionsService {
     now: Date = new Date(),
   ): Promise<CollectionPage> {
     const today = indiaDay(now);
+    const overdue = standingWhere('OVERDUE', today, this.prisma.invoice.fields);
+    // An invoice paid or voided with a follow-up still open stays listed so it can be closed (D-177).
     const filters: Prisma.InvoiceWhereInput[] = [
       invoiceScope(caller),
-      standingWhere('OVERDUE', today, this.prisma.invoice.fields),
+      {
+        OR: [
+          overdue,
+          { commitments: { some: { status: 'OPEN' } } },
+          { collectionEscalations: { some: { status: 'OPEN' } } },
+        ],
+      },
     ];
     if (query.clientId) filters.push({ clientId: query.clientId });
     if (query.q) {
@@ -200,7 +215,7 @@ export class CollectionsService {
           }),
           tx.invoice.count({ where }),
           tx.invoice.aggregate({
-            where: base,
+            where: { AND: [base, overdue] },
             _count: { _all: true },
             _sum: { totalPaise: true, settledPaise: true },
           }),
@@ -238,9 +253,10 @@ export class CollectionsService {
         clientId: row.clientId,
         clientName: row.clientName,
         dueDate,
-        daysOverdue: daysBetween(dueDate, today),
+        standing: standingOf({ ...row, dueDate }, today),
+        daysOverdue: Math.max(0, daysBetween(dueDate, today)),
         totalPaise: row.totalPaise,
-        outstandingPaise: row.totalPaise - row.settledPaise,
+        outstandingPaise: outstandingOf(row),
         reminders: {
           count: reminder?._count._all ?? 0,
           lastAt: reminder?._max.createdAt?.toISOString() ?? null,
@@ -314,6 +330,11 @@ export class CollectionsService {
     if (dto.promisedOn < today) {
       throw new BadRequestException(
         'The promised date can not be in the past.',
+      );
+    }
+    if (dto.promisedOn > addDays(today, COMMITMENT_MAX_DAYS_AHEAD)) {
+      throw new BadRequestException(
+        `The promised date can be at most ${COMMITMENT_MAX_DAYS_AHEAD} days ahead.`,
       );
     }
     await this.visibleInvoice(caller, invoiceId);
@@ -452,7 +473,7 @@ export class CollectionsService {
         if (open) {
           throw new ConflictException(`${locked.number} is already escalated.`);
         }
-        return tx.collectionEscalation.create({
+        const created = await tx.collectionEscalation.create({
           data: {
             invoiceId,
             note: dto.note,
@@ -468,6 +489,8 @@ export class CollectionsService {
           },
           select: ESCALATION_SELECT,
         });
+        await this.notifyEscalated(tx, caller, invoiceId, locked.number);
+        return created;
       });
       return escalationResponse(row);
     } catch (error) {
@@ -519,6 +542,36 @@ export class CollectionsService {
       });
     });
     return escalationResponse(row);
+  }
+
+  /** Tells the Owner and the client's Manager (never the caller) that an invoice was escalated, in the raise's transaction (D-178). */
+  private async notifyEscalated(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    invoiceId: string,
+    number: string,
+  ) {
+    const invoice = await tx.invoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      select: { clientName: true, client: { select: { managerId: true } } },
+    });
+    const people = await tx.user.findMany({
+      where: {
+        archivedAt: null,
+        OR: [{ role: 'BOSS' }, { id: invoice.client.managerId }],
+      },
+      select: { id: true },
+    });
+    await createNotifications(
+      tx,
+      people
+        .filter((p) => p.id !== caller.id)
+        .map((p) => ({
+          userId: p.id,
+          kind: 'COLLECTION_ESCALATED' as const,
+          message: `${caller.name} escalated overdue invoice ${number} of ${invoice.clientName}.`,
+        })),
+    );
   }
 
   /** 404 unless the invoice is in the caller's scope (void and paid ones included: their history stays readable). */

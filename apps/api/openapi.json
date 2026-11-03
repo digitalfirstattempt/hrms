@@ -8116,7 +8116,8 @@
                 "STAGE_CHANGE_DECIDED",
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
-                "REQUIREMENT_AUTO_STATUS"
+                "REQUIREMENT_AUTO_STATUS",
+                "COLLECTION_ESCALATED"
               ]
             }
           }
@@ -24288,7 +24289,8 @@
               "STAGE_CHANGE_DECIDED",
               "REWARD_CLAIMED",
               "CANDIDATE_JOINED",
-              "REQUIREMENT_AUTO_STATUS"
+              "REQUIREMENT_AUTO_STATUS",
+              "COLLECTION_ESCALATED"
             ]
           },
           "message": {
@@ -24395,7 +24397,8 @@
                 "STAGE_CHANGE_DECIDED",
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
-                "REQUIREMENT_AUTO_STATUS"
+                "REQUIREMENT_AUTO_STATUS",
+                "COLLECTION_ESCALATED"
               ]
             }
           }
@@ -24432,7 +24435,8 @@
                 "STAGE_CHANGE_DECIDED",
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
-                "REQUIREMENT_AUTO_STATUS"
+                "REQUIREMENT_AUTO_STATUS",
+                "COLLECTION_ESCALATED"
               ]
             }
           }
@@ -28804,16 +28808,26 @@
           "dueDate": {
             "type": "string"
           },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "PART_PAID",
+              "PAID",
+              "OVERDUE",
+              "VOID"
+            ]
+          },
           "daysOverdue": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0
           },
           "totalPaise": {
             "type": "integer"
           },
           "outstandingPaise": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0
           },
           "reminders": {
             "$ref": "#/components/schemas/ReminderSummary"
@@ -28843,6 +28857,7 @@
           "clientId",
           "clientName",
           "dueDate",
+          "standing",
           "daysOverdue",
           "totalPaise",
           "outstandingPaise",

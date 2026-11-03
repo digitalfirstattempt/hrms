@@ -44,6 +44,9 @@ export const COLLECTION_FOCUS_LABEL: Record<CollectionFocus, string> = {
   ESCALATED: "Escalated",
 };
 
+/** How far ahead a promised day may be: today plus this many days (D-177). */
+export const COMMITMENT_MAX_DAYS_AHEAD = 365;
+
 /** Longest note on a commitment, an escalation and the close of either. The API and the forms read this one number. */
 export const COLLECTION_NOTE_MAX = 1000;
 
