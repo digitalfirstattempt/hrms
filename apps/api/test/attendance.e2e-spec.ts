@@ -514,9 +514,12 @@ describe('Attendance and leave (e2e, T-402)', () => {
   });
 
   describe('leave notifications (T-418, D-019)', () => {
+    // Leave notices only: other specs raise Owner-wide notices (write-offs, vendor tickets) at the same time.
     const notifications = async (user: TestUser) =>
-      (await get(await sessionFor(user), '/notifications').expect(200)).body
-        .items as { kind: string; message: string; readAt: string | null }[];
+      (
+        (await get(await sessionFor(user), '/notifications').expect(200)).body
+          .items as { kind: string; message: string; readAt: string | null }[]
+      ).filter((n) => n.kind.startsWith('LEAVE_'));
 
     it("a recruiter's leave request notifies their TL; the TL's approval notifies the recruiter (acceptance)", async () => {
       const { tl, recruiter, manager, otherTl } = await org();
