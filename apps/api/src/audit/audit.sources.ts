@@ -268,7 +268,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
-    key: 'escalation',
+    key: 'collections-escalation',
     table: 'collection_escalation_changes',
     area: 'FINANCE',
     actor: ACTOR,
