@@ -9,6 +9,7 @@ export type PaymentListParams = NonNullable<operations["PaymentsController_list"
 export type OwingInvoice = components["schemas"]["InvoiceSummary"];
 export type OwingParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
 export type VendorPayout = components["schemas"]["VendorPayoutResponse"];
+export type PayoutForecastParams = NonNullable<operations["VendorPayoutsController_forecast"]["parameters"]["query"]>;
 export type VendorPayoutParams = NonNullable<operations["VendorPayoutsController_list"]["parameters"]["query"]>;
 export type PaymentOverview = components["schemas"]["PaymentOverviewResponse"];
 export type MarkPayoutPaidBody = components["schemas"]["MarkPayoutPaidDto"];
@@ -84,6 +85,15 @@ export function useVendorPayoutList(params: VendorPayoutParams) {
   return useQuery({
     queryKey: [PAYMENTS, "vendor-payouts", params],
     queryFn: () => unwrap(api.GET("/vendor-payouts", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the vendor payout forecast (`GET /vendor-payouts/forecast`, T-891): estimates, never payable. */
+export function usePayoutForecast(params: PayoutForecastParams) {
+  return useQuery({
+    queryKey: [PAYMENTS, "payout-forecast", params],
+    queryFn: () => unwrap(api.GET("/vendor-payouts/forecast", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

@@ -42,19 +42,20 @@ import { CancelPayoutDialog } from "./cancel-payout-dialog";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
 import { ReversePayoutDialog } from "./reverse-payout-dialog";
 import { PaymentOverviewStrip } from "./payment-overview-strip";
+import { PayoutForecastTab } from "./payout-forecast-tab";
 import { VendorPaymentsTab } from "./vendor-payments-tab";
 
 const ALL = "all";
 /** Standings that can still owe money. */
 const OWING_STANDINGS = ["OPEN", "PART_PAID", "OVERDUE"] as const;
 /** The tabs after the default one (`payments`), as they appear in `?tab=`. */
-const OTHER_TABS = ["outstanding", "vendors"] as const;
+const OTHER_TABS = ["outstanding", "vendors", "forecast"] as const;
 
 /**
- * Payments (T-502, D-039): what clients paid, and what they still owe. Three tabs: Payments (every
+ * Payments (T-502, D-039): what clients paid, and what they still owe. Four tabs: Payments (every
  * payment received, with its cash and TDS totals), Outstanding (invoices that still owe money, with
  * a Record button, and Remind on an overdue one, T-517) and Vendor payments (what vendors are owed
- * and were paid per placement, with Mark paid, Reverse and Cancel, T-514, T-765, D-100). The Owner
+ * and were paid per placement, with Mark paid, Reverse and Cancel, T-514, T-765, D-100) and Payout forecast (estimates for selected candidates who have not joined, never payable, T-891, D-216). The Owner
  * and Accounts record, reverse, remind and cancel; a Manager reads their own clients' and vendors'. Search, filters, tab and page live in
  * the URL; `?record=<invoice id>` opens the form for that invoice.
  */
@@ -99,7 +100,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
         title={title}
         description={purpose}
         actions={
-          canWrite && tab !== "vendors" && (
+          canWrite && tab !== "vendors" && tab !== "forecast" && (
             <Button onClick={() => setRecording("pick")}>
               <Plus /> Record payment
             </Button>
@@ -112,12 +113,15 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
           <TabsTrigger value="payments">Payments</TabsTrigger>
           <TabsTrigger value="outstanding">Outstanding</TabsTrigger>
           <TabsTrigger value="vendors">Vendor payments</TabsTrigger>
+          <TabsTrigger value="forecast">Payout forecast</TabsTrigger>
         </TabsList>
       </Tabs>
       {tab === "payments" ? (
         <PaymentsTab canWrite={canWrite} setParams={setParams} onReverse={setReversing} />
       ) : tab === "outstanding" ? (
         <OutstandingTab canWrite={canWrite} setParams={setParams} onRecord={(invoice) => setRecording(invoice)} onRemind={setReminding} />
+      ) : tab === "forecast" ? (
+        <PayoutForecastTab setParams={setParams} />
       ) : (
         <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} setParams={setParams} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} />
       )}

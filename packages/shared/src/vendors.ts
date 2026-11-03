@@ -73,6 +73,13 @@ export const VENDOR_PAYOUT_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const
 /** Roles that record, reverse and cancel vendor payouts (T-514, D-100): Owner and Accounts. */
 export const VENDOR_PAYOUT_WRITE_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
 
+/**
+ * The line the payout forecast prints (T-891, F-158, D-216): a forecast is an estimate over placements that
+ * have not joined, so none of it is owed or payable yet. API and web both state it, from here.
+ */
+export const VENDOR_PAYOUT_FORECAST_NOTE =
+  "Not yet payable. This is an estimate for candidates who are selected but have not joined. A payout is raised only when the candidate is marked Joined.";
+
 export function canWriteVendorPayouts(role: Role): boolean {
   return VENDOR_PAYOUT_WRITE_ROLES.some((r) => r === role);
 }
