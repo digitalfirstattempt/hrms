@@ -3236,6 +3236,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CollectionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{invoiceId}/commitments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CollectionsController_commitments"];
+        put?: never;
+        post: operations["CollectionsController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{invoiceId}/commitments/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CollectionsController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{invoiceId}/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CollectionsController_escalations"];
+        put?: never;
+        post: operations["CollectionsController_raise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{invoiceId}/escalations/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CollectionsController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments": {
         parameters: {
             query?: never;
@@ -7756,6 +7836,119 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        ReminderSummary: {
+            count: number;
+            /** Format: date-time */
+            lastAt: string | null;
+        };
+        OpenCommitment: {
+            /** Format: uuid */
+            id: string;
+            amountPaise: number;
+            promisedOn: string;
+            missed: boolean;
+        };
+        OpenEscalation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CollectionRow: {
+            /** Format: uuid */
+            invoiceId: string;
+            number: string;
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            dueDate: string;
+            daysOverdue: number;
+            totalPaise: number;
+            outstandingPaise: number;
+            reminders: components["schemas"]["ReminderSummary"];
+            commitment: components["schemas"]["OpenCommitment"] | null;
+            escalation: components["schemas"]["OpenEscalation"] | null;
+        };
+        CollectionPage: {
+            items: components["schemas"]["CollectionRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            overdueCount: number;
+            overduePaise: number;
+            missedCount: number;
+            escalatedCount: number;
+        };
+        CollectionPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CommitmentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            invoiceId: string;
+            amountPaise: number;
+            promisedOn: string;
+            note: string | null;
+            /** @enum {string} */
+            status: "OPEN" | "KEPT" | "BROKEN" | "CANCELLED";
+            missed: boolean;
+            createdBy: components["schemas"]["CollectionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+            closeNote: string | null;
+            closedBy: components["schemas"]["CollectionPerson"] | null;
+            /** Format: date-time */
+            closedAt: string | null;
+        };
+        CommitmentPage: {
+            items: components["schemas"]["CommitmentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RecordCommitmentDto: {
+            amountPaise: number;
+            /** @example 2026-12-01 */
+            promisedOn: string;
+            note?: string | null;
+        };
+        CloseCommitmentDto: {
+            /** @enum {string} */
+            outcome: "KEPT" | "BROKEN" | "CANCELLED";
+            note?: string | null;
+        };
+        CollectionEscalationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            invoiceId: string;
+            /** @enum {string} */
+            status: "OPEN" | "RESOLVED";
+            note: string;
+            raisedBy: components["schemas"]["CollectionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+            resolutionNote: string | null;
+            resolvedBy: components["schemas"]["CollectionPerson"] | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+        };
+        CollectionEscalationPage: {
+            items: components["schemas"]["CollectionEscalationResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RaiseCollectionEscalationDto: {
+            /** @example Client has missed two promises; needs a call from the Owner. */
+            note: string;
+        };
+        ResolveCollectionEscalationDto: {
+            note: string;
         };
         PaymentClient: {
             /** Format: uuid */
@@ -17501,6 +17694,256 @@ export interface operations {
             };
             /** @description The mail server did not accept the mail. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+                focus?: "NO_COMMITMENT" | "COMMITTED" | "MISSED" | "ESCALATED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionPage"];
+                };
+            };
+        };
+    };
+    CollectionsController_commitments: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitmentPage"];
+                };
+            };
+            /** @description Invoice not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCommitmentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitmentResponse"];
+                };
+            };
+            /** @description Invoice not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not overdue, or it already has an open commitment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoiceId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseCommitmentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitmentResponse"];
+                };
+            };
+            /** @description Commitment not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_escalations: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionEscalationPage"];
+                };
+            };
+            /** @description Invoice not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_raise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseCollectionEscalationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionEscalationResponse"];
+                };
+            };
+            /** @description Invoice not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not overdue, or it is already escalated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CollectionsController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoiceId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveCollectionEscalationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionEscalationResponse"];
+                };
+            };
+            /** @description Escalation not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already resolved. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

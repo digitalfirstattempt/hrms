@@ -44,6 +44,20 @@ enum ClientEscalationStatus {
   RESOLVED
 }
 
+/// Matches `COMMITMENT_STATUSES` in @fa/shared (T-861, D-177).
+enum PaymentCommitmentStatus {
+  OPEN
+  KEPT
+  BROKEN
+  CANCELLED
+}
+
+/// Matches `COLLECTION_ESCALATION_STATUSES` in @fa/shared (T-861, D-178).
+enum CollectionEscalationStatus {
+  OPEN
+  RESOLVED
+}
+
 enum ClientFeeModel {
   PER_JOINING
   PER_SELECTION
@@ -216,6 +230,12 @@ model User {
   clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
   clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
+  paymentCommitmentsMade                PaymentCommitment[]                   @relation("PaymentCommitmentCreatedBy")
+  paymentCommitmentsClosed              PaymentCommitment[]                   @relation("PaymentCommitmentClosedBy")
+  paymentCommitmentChangesMade          PaymentCommitmentChange[]             @relation("PaymentCommitmentChangeBy")
+  collectionEscalationsRaised           CollectionEscalation[]                @relation("CollectionEscalationRaisedBy")
+  collectionEscalationsResolved         CollectionEscalation[]                @relation("CollectionEscalationResolvedBy")
+  collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
   candidateNotesWritten                 CandidateNote[]                       @relation("CandidateNoteAuthor")
   candidateNotesArchived                CandidateNote[]                       @relation("CandidateNoteArchivedBy")
   requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
@@ -909,23 +929,23 @@ model CandidateNote {
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.
 model Submission {
-  id            String    @id @default(uuid())
-  candidateId   String
-  requirementId String
+  id                String    @id @default(uuid())
+  candidateId       String
+  requirementId     String
   /// Recruiter working this submission. Recruiter data scope filters on it.
-  ownerId       String
-  stage         Stage     @default(INTERESTED)
+  ownerId           String
+  stage             Stage     @default(INTERESTED)
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
-  archivedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  archivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  candidate     Candidate               @relation(fields: [candidateId], references: [id])
-  requirement   Requirement             @relation(fields: [requirementId], references: [id])
-  owner         User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
-  rejectionReason RejectionReason?      @relation(fields: [rejectionReasonId], references: [id])
-  stageChanges  SubmissionStageChange[]
+  candidate        Candidate               @relation(fields: [candidateId], references: [id])
+  requirement      Requirement             @relation(fields: [requirementId], references: [id])
+  owner            User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
+  rejectionReason  RejectionReason?        @relation(fields: [rejectionReasonId], references: [id])
+  stageChanges     SubmissionStageChange[]
   /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
   stageRequests    StageChangeRequest[]
   interviews       Interview[]
@@ -980,24 +1000,24 @@ enum StageRequestStatus {
 /// A Recruiter's request to move a submission to Selected, Joined or Dropped (T-800, D-133). Nothing moves until
 /// the requester's direct line (or the Owner) approves; approving writes the normal `submission_stage_changes` row.
 model StageChangeRequest {
-  id            String             @id @default(uuid())
-  submissionId  String
+  id                String             @id @default(uuid())
+  submissionId      String
   /// The Recruiter who asked. The approver is their `reportsToId`, or the Owner.
-  requestedById String
+  requestedById     String
   /// The stage the submission was at when asked; approving is refused when it has moved since.
-  fromStage     Stage
-  toStage       Stage
+  fromStage         Stage
+  toStage           Stage
   /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
   rejectionReasonId String?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
-  status        StageRequestStatus @default(PENDING)
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  status            StageRequestStatus @default(PENDING)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
-  submission    Submission                 @relation(fields: [submissionId], references: [id])
-  requestedBy   User                       @relation("StageRequester", fields: [requestedById], references: [id])
-  rejectionReason RejectionReason?         @relation(fields: [rejectionReasonId], references: [id])
-  statusChanges StageRequestStatusChange[]
+  submission      Submission                 @relation(fields: [submissionId], references: [id])
+  requestedBy     User                       @relation("StageRequester", fields: [requestedById], references: [id])
+  rejectionReason RejectionReason?           @relation(fields: [rejectionReasonId], references: [id])
+  statusChanges   StageRequestStatusChange[]
 
   @@unique([submissionId], where: raw("\"status\" = 'PENDING'"))
   @@index([requestedById])
@@ -2505,13 +2525,16 @@ model Invoice {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  client    Client         @relation(fields: [clientId], references: [id])
-  createdBy User           @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
-  lines     InvoiceLine[]
+  client                Client                 @relation(fields: [clientId], references: [id])
+  createdBy             User                   @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  lines                 InvoiceLine[]
   /// The void of this invoice, when it was voided.
-  voided    InvoiceVoid?
-  payments  Payment[]
-  emails    InvoiceEmail[]
+  voided                InvoiceVoid?
+  payments              Payment[]
+  emails                InvoiceEmail[]
+  /// Collections follow-up (T-861, D-177, D-178).
+  commitments           PaymentCommitment[]
+  collectionEscalations CollectionEscalation[]
 
   @@unique([financialYear, seq])
   @@index([clientId])
@@ -2727,14 +2750,14 @@ model Vendor {
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
-  owner        User                @relation("VendorOwner", fields: [ownerId], references: [id])
-  createdBy    User                @relation("VendorCreatedBy", fields: [createdById], references: [id])
-  login        VendorUser?
-  candidates   Candidate[]
+  owner         User                 @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy     User                 @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login         VendorUser?
+  candidates    Candidate[]
   /// Requirements shared with this vendor (T-705, D-051).
-  requirements VendorRequirement[]
+  requirements  VendorRequirement[]
   /// What this vendor is owed and has been paid, one row per placement (T-702, D-100).
-  payouts      VendorPayout[]
+  payouts       VendorPayout[]
   /// Suspend and reinstate log (T-854, D-168).
   statusChanges VendorStatusChange[]
 
@@ -3513,4 +3536,103 @@ model PrescreenAnswer {
   @@unique([submissionId, questionId])
   @@index([questionId])
   @@map("prescreen_answers")
+}
+
+/// A client's promise to pay part or all of an overdue invoice by a day (T-861, F-128, D-177). OPEN until
+/// closed once as KEPT, BROKEN or CANCELLED with who and when (CHECK); at most one OPEN per invoice (partial
+/// unique index). Never deleted. Every step also writes `payment_commitment_changes`.
+model PaymentCommitment {
+  id          String                  @id @default(uuid())
+  invoiceId   String
+  /// What the client promised, integer paise; at most what the invoice owed when it was recorded (CHECK > 0).
+  amountPaise Int
+  promisedOn  DateTime                @db.Date
+  note        String?
+  status      PaymentCommitmentStatus @default(OPEN)
+  createdById String
+  closeNote   String?
+  closedById  String?
+  closedAt    DateTime?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+
+  invoice   Invoice                   @relation(fields: [invoiceId], references: [id])
+  createdBy User                      @relation("PaymentCommitmentCreatedBy", fields: [createdById], references: [id])
+  closedBy  User?                     @relation("PaymentCommitmentClosedBy", fields: [closedById], references: [id])
+  changes   PaymentCommitmentChange[]
+
+  @@unique([invoiceId], where: raw("\"status\" = 'OPEN'"))
+  @@index([invoiceId, createdAt])
+  @@index([status, promisedOn])
+  @@index([createdById])
+  @@index([closedById])
+  @@map("payment_commitments")
+}
+
+/// Audit log: one row per commitment step, recorded (`fromStatus` null) and closed: who, when, from, to (T-861, D-177).
+model PaymentCommitmentChange {
+  id           String                   @id @default(uuid())
+  commitmentId String
+  /// Null on the first row, when the commitment is recorded.
+  fromStatus   PaymentCommitmentStatus?
+  toStatus     PaymentCommitmentStatus
+  note         String?
+  changedById  String
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  commitment PaymentCommitment @relation(fields: [commitmentId], references: [id])
+  changedBy  User              @relation("PaymentCommitmentChangeBy", fields: [changedById], references: [id])
+
+  @@index([commitmentId])
+  @@index([changedById])
+  @@map("payment_commitment_changes")
+}
+
+/// An overdue invoice handed to the Owner and the client's Manager for action (T-861, F-128, D-178). Raised OPEN
+/// with a note, resolved once with a note; at most one OPEN per invoice; never reopened or deleted. The resolved
+/// columns are all set when RESOLVED and all null otherwise (CHECK). Every step also writes `collection_escalation_changes`.
+model CollectionEscalation {
+  id             String                     @id @default(uuid())
+  invoiceId      String
+  note           String
+  status         CollectionEscalationStatus @default(OPEN)
+  raisedById     String
+  resolutionNote String?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  invoice    Invoice                      @relation(fields: [invoiceId], references: [id])
+  raisedBy   User                         @relation("CollectionEscalationRaisedBy", fields: [raisedById], references: [id])
+  resolvedBy User?                        @relation("CollectionEscalationResolvedBy", fields: [resolvedById], references: [id])
+  changes    CollectionEscalationChange[]
+
+  @@unique([invoiceId], where: raw("\"status\" = 'OPEN'"))
+  @@index([invoiceId, createdAt])
+  @@index([status, createdAt])
+  @@index([raisedById])
+  @@index([resolvedById])
+  @@map("collection_escalations")
+}
+
+/// Audit log: one row per escalation step, raised (`fromStatus` null) and resolved (T-861, D-178).
+model CollectionEscalationChange {
+  id           String                      @id @default(uuid())
+  escalationId String
+  /// Null on the first row, when the escalation is raised.
+  fromStatus   CollectionEscalationStatus?
+  toStatus     CollectionEscalationStatus
+  note         String
+  changedById  String
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
+
+  escalation CollectionEscalation @relation(fields: [escalationId], references: [id])
+  changedBy  User                 @relation("CollectionEscalationChangeBy", fields: [changedById], references: [id])
+
+  @@index([escalationId])
+  @@index([changedById])
+  @@map("collection_escalation_changes")
 }
