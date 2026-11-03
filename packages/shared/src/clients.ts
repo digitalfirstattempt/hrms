@@ -19,3 +19,17 @@ export const CLIENT_FEE_MODEL_LABEL: Record<ClientFeeModel, string> = {
   PER_JOINING: "Per joining",
   PER_SELECTION: "Per selection",
 };
+
+/**
+ * What a client buys from First Attempt (T-892, D-186, F-159). The API's Prisma enum
+ * `ClientServiceType` uses this list. `BOTH` is one client with both services; contracts,
+ * billing and reports stay separate per service.
+ */
+export const CLIENT_SERVICE_TYPES = ["RECRUITMENT", "PAYROLL_STAFFING", "BOTH"] as const;
+export type ClientServiceType = (typeof CLIENT_SERVICE_TYPES)[number];
+
+export const CLIENT_SERVICE_TYPE_LABEL: Record<ClientServiceType, string> = {
+  RECRUITMENT: "Recruitment",
+  PAYROLL_STAFFING: "Payroll Staffing",
+  BOTH: "Both services",
+};

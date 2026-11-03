@@ -414,6 +414,7 @@ describe('ClientsService queries and archive', () => {
     state: 'Karnataka',
     billingDays: 30,
     feeModel: 'PER_JOINING' as const,
+    serviceType: 'RECRUITMENT' as const,
     feePaise: 8000000,
     targetJoinings: 5,
     closingDate: new Date('2026-12-31T00:00:00.000Z'),
@@ -541,6 +542,23 @@ describe('ClientsService queries and archive', () => {
             ]),
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
+      );
+    });
+
+    it('filters by service type when provided (T-892)', async () => {
+      await service.list(BOSS, {
+        page: 1,
+        pageSize: 10,
+        sort: 'name',
+        serviceType: 'PAYROLL_STAFFING',
+      });
+
+      expect(clientFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: expect.arrayContaining([{ serviceType: 'PAYROLL_STAFFING' }]),
+          },
         }),
       );
     });

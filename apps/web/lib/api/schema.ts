@@ -5835,6 +5835,8 @@ export interface components {
             billingDays: number | null;
             /** @enum {string} */
             feeModel: "PER_JOINING" | "PER_SELECTION";
+            /** @enum {string} */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
             feePaise: number | null;
             targetJoinings: number | null;
             /** Format: date */
@@ -5897,6 +5899,11 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            /**
+             * @default RECRUITMENT
+             * @enum {string}
+             */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
             /** @example BFSI */
             industry?: string | null;
             /** @example 27AAPFU0939F1ZV */
@@ -5940,6 +5947,11 @@ export interface components {
              * @enum {string}
              */
             status: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            /**
+             * @default RECRUITMENT
+             * @enum {string}
+             */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
             /** @example BFSI */
             industry?: string | null;
             /** @example 27AAPFU0939F1ZV */
@@ -12882,6 +12894,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "CLOSED";
+                serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
                 managerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };

@@ -67,7 +67,11 @@ describe('Clients (e2e)', () => {
   async function seedClient(
     manager: TestUser,
     name = uniqueName(),
-    extra: { status?: 'ACTIVE' | 'ON_HOLD' | 'CLOSED'; city?: string } = {},
+    extra: {
+      status?: 'ACTIVE' | 'ON_HOLD' | 'CLOSED';
+      city?: string;
+      serviceType?: 'RECRUITMENT' | 'PAYROLL_STAFFING' | 'BOTH';
+    } = {},
   ) {
     return prisma.client.create({
       data: { name, managerId: manager.id, createdById: manager.id, ...extra },
@@ -160,11 +164,37 @@ describe('Clients (e2e)', () => {
       });
     });
 
+    it('filters by service type, inside the caller\'s scope (T-892)', async () => {
+      const { boss, manager, otherManager } = await org();
+      const tag = randomUUID().slice(0, 8);
+      const rec = await seedClient(manager, `Deepa R ${tag}`);
+      const pay = await seedClient(manager, `Deepa P ${tag}`, {
+        serviceType: 'PAYROLL_STAFFING',
+      });
+      const both = await seedClient(otherManager, `Deepa B ${tag}`, {
+        serviceType: 'BOTH',
+      });
+      const ids = async (user: TestUser, type: string) =>
+        (
+          await get(user, `/clients?q=${tag}&serviceType=${type}`).then((r) =>
+            r.expect(200),
+          )
+        ).body.items.map((c: { id: string }) => c.id);
+      // A new row defaults to Recruitment.
+      expect(await ids(boss, 'RECRUITMENT')).toEqual([rec.id]);
+      expect(await ids(boss, 'PAYROLL_STAFFING')).toEqual([pay.id]);
+      expect(await ids(boss, 'BOTH')).toEqual([both.id]);
+      // A Manager never sees another manager's client through the filter.
+      expect(await ids(manager, 'BOTH')).toEqual([]);
+      expect(await ids(manager, 'PAYROLL_STAFFING')).toEqual([pay.id]);
+    });
+
     it.each([
       'pageSize=0',
       'pageSize=1000',
       'sort=passwordHash',
       'status=OPEN',
+      'serviceType=STAFFING',
       'managerId=nope',
     ])('rejects ?%s (400)', async (query) => {
       const { boss } = await org();
@@ -294,6 +324,26 @@ describe('Clients (e2e)', () => {
       expect(stored.createdById).toBe(boss.id);
     });
 
+    it('stores the service type; it defaults to Recruitment and rejects an unknown value (T-892)', async () => {
+      const { boss, manager } = await org();
+      const made = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        managerId: manager.id,
+        serviceType: 'BOTH',
+      }).then((r) => r.expect(201));
+      expect(made.body.serviceType).toBe('BOTH');
+      const plain = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+      }).then((r) => r.expect(201));
+      expect(plain.body.serviceType).toBe('RECRUITMENT');
+      for (const serviceType of ['STAFFING', null, '']) {
+        await send(manager, 'post', '/clients', {
+          name: uniqueName(),
+          serviceType,
+        }).then((r) => r.expect(400));
+      }
+    });
+
     it('a Manager creates a client they run (201)', async () => {
       const { manager } = await org();
       const res = await send(manager, 'post', '/clients', {
@@ -413,10 +463,37 @@ describe('Clients (e2e)', () => {
       });
     });
 
+    it('changes the service type, leaves it alone when absent, and is scoped (T-892)', async () => {
+      const { manager, otherManager, accounts } = await org();
+      const client = await seedClient(manager);
+      const path = `/clients/${client.id}`;
+      const res = await send(manager, 'patch', path, {
+        serviceType: 'PAYROLL_STAFFING',
+      }).then((r) => r.expect(200));
+      expect(res.body.serviceType).toBe('PAYROLL_STAFFING');
+      const kept = await send(manager, 'patch', path, { city: 'Pune' }).then(
+        (r) => r.expect(200),
+      );
+      expect(kept.body.serviceType).toBe('PAYROLL_STAFFING');
+      await send(manager, 'patch', path, { serviceType: 'NOPE' }).then((r) =>
+        r.expect(400),
+      );
+      await send(otherManager, 'patch', path, { serviceType: 'BOTH' }).then(
+        (r) => r.expect(404),
+      );
+      await send(accounts, 'patch', path, { serviceType: 'BOTH' }).then((r) =>
+        r.expect(403),
+      );
+    });
+
     it('null fails on a required field (400)', async () => {
       const { manager } = await org();
       const client = await seedClient(manager);
-      for (const body of [{ name: null }, { managerId: null }]) {
+      for (const body of [
+        { name: null },
+        { managerId: null },
+        { serviceType: null },
+      ]) {
         await send(manager, 'patch', `/clients/${client.id}`, body).then((r) =>
           r.expect(400),
         );

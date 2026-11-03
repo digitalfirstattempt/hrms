@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -98,6 +98,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     ["State", client.state],
     ["Address", client.address],
     ["GSTIN", client.gstin && <span className="font-mono">{client.gstin}</span>],
+    ["Service", CLIENT_SERVICE_TYPE_LABEL[client.serviceType]],
     ["Fee", client.feePaise === null ? null : <span className="tabular">{formatPaise(client.feePaise)}</span>],
     ["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]],
     ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],

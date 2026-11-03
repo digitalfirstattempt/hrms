@@ -1,6 +1,7 @@
 import {
   ASSET_TYPES,
   CLIENT_FEE_MODELS,
+  CLIENT_SERVICE_TYPES,
   IDENTITY_EVENT_KINDS,
   IDENTITY_FIELDS,
   CLIENT_STATUSES,
@@ -58,6 +59,7 @@ import {
 import {
   AssetType,
   ClientFeeModel,
+  ClientServiceType,
   ClientStatus,
   DataLogStatus,
   EmployeeIdentityEventKind,
@@ -124,6 +126,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['ClientStatus', ClientStatus, CLIENT_STATUSES],
     ['DataLogStatus', DataLogStatus, DATA_LOG_STATUSES],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
+    ['ClientServiceType', ClientServiceType, CLIENT_SERVICE_TYPES],
     ['EmployeeIdentityField', EmployeeIdentityField, IDENTITY_FIELDS],
     [
       'EmployeeIdentityEventKind',

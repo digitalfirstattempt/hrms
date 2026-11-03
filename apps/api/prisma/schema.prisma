@@ -49,6 +49,13 @@ enum ClientFeeModel {
   PER_SELECTION
 }
 
+/// Matches `CLIENT_SERVICE_TYPES` in @fa/shared (T-892, D-186).
+enum ClientServiceType {
+  RECRUITMENT
+  PAYROLL_STAFFING
+  BOTH
+}
+
 /// Matches `VENDOR_STATUSES` in @fa/shared (T-307, D-040).
 enum VendorStatus {
   ACTIVE
@@ -555,6 +562,8 @@ model Client {
   billingDays      Int?
   /// When the fee is earned (D-012). The amount is feePaise.
   feeModel         ClientFeeModel @default(PER_JOINING)
+  /// What the client buys (T-892, D-186). Existing rows are Recruitment.
+  serviceType      ClientServiceType @default(RECRUITMENT)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
   feePaise         Int?
   /// Joinings the client expects under the agreement, shown as joined / target.

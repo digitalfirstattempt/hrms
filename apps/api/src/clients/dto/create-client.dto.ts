@@ -1,7 +1,9 @@
 import {
   CLIENT_FEE_MODELS,
+  CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
   type ClientFeeModel,
+  type ClientServiceType,
   type ClientStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -56,6 +58,13 @@ export class CreateClientDto {
   @unlessUndefined
   @IsIn(CLIENT_STATUSES, { message: 'Choose active, on hold or closed.' })
   status?: ClientStatus;
+
+  @ApiPropertyOptional({ enum: CLIENT_SERVICE_TYPES, default: 'RECRUITMENT' })
+  @unlessUndefined
+  @IsIn(CLIENT_SERVICE_TYPES, {
+    message: 'Choose recruitment, payroll staffing or both.',
+  })
+  serviceType?: ClientServiceType;
 
   @ApiPropertyOptional({ type: String, nullable: true, example: 'BFSI' })
   @Transform(trimOrNull)

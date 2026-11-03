@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_STATUS_LABEL, CLIENT_STATUSES, ROLE_LABEL, isOwner, type ClientFeeModel, type ClientStatus } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, ROLE_LABEL, isOwner, type ClientFeeModel, type ClientServiceType, type ClientStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const managers = useManagerOptions(meIsOwner);
 
   const [status, setStatus] = useState<ClientStatus>(client?.status ?? "ACTIVE");
+  const [serviceType, setServiceType] = useState<ClientServiceType>(client?.serviceType ?? "RECRUITMENT");
   const [feeModel, setFeeModel] = useState<ClientFeeModel>(client?.feeModel ?? "PER_JOINING");
   // D-016: the Owner runs a client they leave unassigned, so "Me" is the default.
   const [managerId, setManagerId] = useState(client?.manager.id ?? me.id);
@@ -73,6 +74,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     const body = {
       name: text("name"),
       status,
+      serviceType,
       feeModel,
       // Only the Owner picks the manager; a Manager's clients are always their own (D-016).
       ...(meIsOwner ? { managerId } : {}),
@@ -150,6 +152,20 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
           <Textarea id="address" name="address" maxLength={500} defaultValue={client?.address ?? ""} placeholder="Street, area, PIN" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="serviceType" label="Service">
+            <Select value={serviceType} onValueChange={(v) => setServiceType(CLIENT_SERVICE_TYPES.find((s) => s === v) ?? "RECRUITMENT")}>
+              <SelectTrigger id="serviceType" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CLIENT_SERVICE_TYPES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {CLIENT_SERVICE_TYPE_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
           <Field id="feeModel" label="Fee model">
             <Select value={feeModel} onValueChange={(v) => setFeeModel(CLIENT_FEE_MODELS.find((m) => m === v) ?? "PER_JOINING")}>
               <SelectTrigger id="feeModel" className="w-full">
