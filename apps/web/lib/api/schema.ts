@@ -3252,6 +3252,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoicesController_eligibility"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoices/{id}/void": {
         parameters: {
             query?: never;
@@ -8332,6 +8348,17 @@ export interface components {
             /** Format: date-time */
             voidedAt: string;
         };
+        InvoiceOverriddenFailure: {
+            code: string;
+            message: string;
+        };
+        InvoiceEligibilityOverrideResponse: {
+            reason: string;
+            overriddenBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            overriddenAt: string;
+            failures: components["schemas"]["InvoiceOverriddenFailure"][];
+        };
         InvoiceResponse: {
             /** Format: uuid */
             id: string;
@@ -8368,6 +8395,35 @@ export interface components {
             createdBy: components["schemas"]["PersonSummary"];
             lines: components["schemas"]["InvoiceLineResponse"][];
             voided: components["schemas"]["InvoiceVoidResponse"] | null;
+            eligibilityOverride: components["schemas"]["InvoiceEligibilityOverrideResponse"] | null;
+        };
+        CheckEligibilityDto: {
+            /** Format: uuid */
+            clientId: string;
+            /** @description The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both. */
+            joiningIds?: string[];
+            /** @description The selected candidates to bill (a client billed per selection, D-052): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both. */
+            submissionIds?: string[];
+        };
+        /** @enum {string} */
+        EligibilityCode: "WRONG_CLIENT" | "NOT_CONFIRMED" | "JOINING_DATE_NOT_REACHED" | "BILLING_PERIOD_OPEN" | "FEE_NOT_AGREED" | "CLIENT_NOT_ACTIVE" | "ALREADY_INVOICED";
+        EligibilityFailureResponse: {
+            code: components["schemas"]["EligibilityCode"];
+            /** @enum {string} */
+            severity: "HARD" | "SOFT";
+            message: string;
+        };
+        EligibilityItemResponse: {
+            /** Format: uuid */
+            submissionId: string;
+            candidateName: string;
+            failures: components["schemas"]["EligibilityFailureResponse"][];
+        };
+        InvoiceEligibilityResponse: {
+            items: components["schemas"]["EligibilityItemResponse"][];
+            blocked: boolean;
+            needsOverride: boolean;
+            canOverride: boolean;
         };
         CreateInvoiceDto: {
             /** Format: uuid */
@@ -8381,6 +8437,8 @@ export interface components {
             /** Format: date */
             dueDate?: string | null;
             notes?: string | null;
+            /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is kept in the audit log. Hard failures are never overridden. */
+            overrideReason?: string | null;
         };
         VoidInvoiceDto: {
             /** @example Billed at the wrong fee. */
@@ -18540,8 +18598,15 @@ export interface operations {
                     "application/json": components["schemas"]["InvoiceResponse"];
                 };
             };
-            /** @description Invalid input, or a joining that cannot be billed (not joined, still in its billing period, no fee) or a client or company GSTIN missing. */
+            /** @description Invalid input, a candidate that fails an eligibility check (`code` INVOICE_NOT_ELIGIBLE, every failure in `failures`; soft ones pass with an Owner `overrideReason`) or a client or company GSTIN missing. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An `overrideReason` from a role other than the Owner. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18727,6 +18792,43 @@ export interface operations {
                 };
             };
             /** @description This invoice was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoicesController_eligibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckEligibilityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceEligibilityResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client or a joining was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

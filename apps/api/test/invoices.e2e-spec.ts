@@ -350,6 +350,9 @@ describe('Invoices (e2e)', () => {
 
   afterAll(async () => {
     const mine = { clientId: { in: clientIds } };
+    await prisma.invoiceEligibilityOverride.deleteMany({
+      where: { invoice: mine },
+    });
     await prisma.invoiceVoid.deleteMany({ where: { invoice: mine } });
     await prisma.invoiceLine.deleteMany({ where: { invoice: mine } });
     await prisma.invoice.deleteMany({ where: mine });
@@ -1981,6 +1984,189 @@ describe('Invoices (e2e)', () => {
       const own = await raiseOn('2019-07-02', cookies.boss);
       expect(own.res.status, JSON.stringify(own.res.body)).toBe(201);
       expect(own.invoice.number).toMatch(/^FA\/19-20\/\d{4}$/);
+    });
+  });
+
+  describe('eligibility checks (T-855, F-122, D-240, D-241)', () => {
+    const eligibility = (
+      cookie: string,
+      clientId: string,
+      joiningIds: string[],
+    ) => post(cookie, '/invoices/eligibility', { clientId, joiningIds });
+
+    it('lists the failures per candidate: an open billing period is soft, no fee is hard', async () => {
+      const client = await makeClient({ billingDays: 30, feePaise: null });
+      const open = await placement(client, {
+        joiningDate: addDays(TODAY, -5),
+        requirementFee: 3_600_000,
+      });
+      const noFee = await placement(client, {
+        joiningDate: addDays(TODAY, -45),
+      });
+      const res = await eligibility(cookies.accounts, client.id, [
+        open.joiningId,
+        noFee.joiningId,
+      ]);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        blocked: true,
+        needsOverride: false,
+        canOverride: false,
+      });
+      const byName = Object.fromEntries(
+        res.body.items.map(
+          (item: {
+            candidateName: string;
+            failures: { code: string; severity: string }[];
+          }) => [item.candidateName, item.failures],
+        ),
+      );
+      expect(byName[open.name]).toMatchObject([
+        { code: 'BILLING_PERIOD_OPEN', severity: 'SOFT' },
+      ]);
+      expect(byName[noFee.name]).toMatchObject([
+        { code: 'FEE_NOT_AGREED', severity: 'HARD' },
+      ]);
+    });
+
+    it('answers an eligible candidate with no failures, and raises nothing', async () => {
+      const client = await makeClient();
+      const p = await placement(client);
+      const res = await eligibility(cookies.boss, client.id, [p.joiningId]);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        blocked: false,
+        needsOverride: false,
+        canOverride: true,
+        items: [{ candidateName: p.name, failures: [] }],
+      });
+      expect(
+        await prisma.invoiceLine.count({ where: { joiningId: p.joiningId } }),
+      ).toBe(0);
+    });
+
+    it('refuses a soft failure with INVOICE_NOT_ELIGIBLE and every failure, then lets the Owner bill past it with a reason that is kept', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await placement(client, { joiningDate: addDays(TODAY, -5) });
+      const refused = await raise(cookies.boss, client.id, [p.joiningId]);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+      expect(refused.body).toMatchObject({
+        code: 'INVOICE_NOT_ELIGIBLE',
+        failures: [{ code: 'BILLING_PERIOD_OPEN' }],
+      });
+
+      const res = await raise(cookies.boss, client.id, [p.joiningId], {
+        overrideReason: '  Client agreed in writing to bill early.  ',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body.eligibilityOverride).toMatchObject({
+        reason: 'Client agreed in writing to bill early.',
+        overriddenBy: { id: boss.id },
+        failures: [{ code: 'BILLING_PERIOD_OPEN' }],
+      });
+      const row = await prisma.invoiceEligibilityOverride.findUniqueOrThrow({
+        where: { invoiceId: res.body.id },
+      });
+      expect(row.overriddenById).toBe(boss.id);
+      const read = await get(cookies.accounts, `/invoices/${res.body.id}`);
+      expect(read.body.eligibilityOverride.reason).toBe(
+        'Client agreed in writing to bill early.',
+      );
+    });
+
+    it('is 403 when Accounts or a Manager gives an override reason, and nothing is raised', async () => {
+      const client = await makeClient({ billingDays: 30 });
+      const p = await placement(client, { joiningDate: addDays(TODAY, -5) });
+      const res = await raise(cookies.accounts, client.id, [p.joiningId], {
+        overrideReason: 'Please.',
+      });
+      expect(res.status).toBe(403);
+      const manager403 = await raise(
+        cookies.manager,
+        client.id,
+        [p.joiningId],
+        {
+          overrideReason: 'Please.',
+        },
+      );
+      expect(manager403.status).toBe(403);
+      expect(
+        await prisma.invoiceLine.count({ where: { joiningId: p.joiningId } }),
+      ).toBe(0);
+    });
+
+    it('never overrides a hard failure, not even for the Owner (400), and an already-billed joining stays 409', async () => {
+      const client = await makeClient({ feePaise: null });
+      const p = await placement(client);
+      const noFee = await raise(cookies.boss, client.id, [p.joiningId], {
+        overrideReason: 'Bill it anyway.',
+      });
+      expect(noFee.status).toBe(400);
+      expect(noFee.body.failures[0]).toMatchObject({
+        code: 'FEE_NOT_AGREED',
+        severity: 'HARD',
+      });
+
+      const priced = await makeClient();
+      const q = await placement(priced);
+      await raised(priced.id, [q.joiningId]);
+      const again = await raise(cookies.boss, priced.id, [q.joiningId], {
+        overrideReason: 'Again.',
+      });
+      expect(again.status).toBe(409);
+      expect(again.body.failures[0]).toMatchObject({
+        code: 'ALREADY_INVOICED',
+      });
+    });
+
+    it('treats a client on hold as a soft failure', async () => {
+      const client = await makeClient();
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { status: 'ON_HOLD' },
+      });
+      const p = await placement(client);
+      const check = await eligibility(cookies.boss, client.id, [p.joiningId]);
+      expect(check.body).toMatchObject({
+        blocked: false,
+        needsOverride: true,
+        items: [
+          { failures: [{ code: 'CLIENT_NOT_ACTIVE', severity: 'SOFT' }] },
+        ],
+      });
+    });
+
+    it('is for Owner and Accounts only: a Manager, TL and Recruiter get 403', async () => {
+      const client = await makeClient();
+      const p = await placement(client);
+      expect(
+        (await eligibility(cookies.manager, client.id, [p.joiningId])).status,
+      ).toBe(403);
+      expect(
+        (await eligibility(cookies.tl, client.id, [p.joiningId])).status,
+      ).toBe(403);
+      expect(
+        (await eligibility(cookies.recruiter, client.id, [p.joiningId])).status,
+      ).toBe(403);
+    });
+
+    it('rejects an empty choice and a bad client id with 400', async () => {
+      const client = await makeClient();
+      expect(
+        (
+          await post(cookies.accounts, '/invoices/eligibility', {
+            clientId: client.id,
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await post(cookies.accounts, '/invoices/eligibility', {
+            clientId: 'nope',
+            joiningIds: [],
+          })
+        ).status,
+      ).toBe(400);
     });
   });
 

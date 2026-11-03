@@ -26,7 +26,9 @@ import { attachmentDisposition } from '../common/content-disposition.js';
 import { AccountingExportQuery } from './dto/accounting-export.query.js';
 import { BillableJoiningPage } from './dto/billable-joining.response.js';
 import { BillingDuePage } from './dto/billing-due.response.js';
+import { CheckEligibilityDto } from './dto/check-eligibility.dto.js';
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
+import { InvoiceEligibilityResponse } from './dto/invoice-eligibility.response.js';
 import { InvoicePage, InvoiceResponse } from './dto/invoice.response.js';
 import { ListBillableJoiningsQuery } from './dto/list-billable-joinings.query.js';
 import { ListBillingDueQuery } from './dto/list-billing-due.query.js';
@@ -145,12 +147,34 @@ export class InvoicesController {
     });
   }
 
+  /**
+   * The eligibility check an invoice runs (T-855, F-122, D-240): the failed conditions per candidate, hard
+   * or soft, without raising anything.
+   */
+  @Post('eligibility')
+  @Roles(...INVOICE_WRITE_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: InvoiceEligibilityResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input.' })
+  @ApiNotFoundResponse({
+    description: 'The client or a joining was not found.',
+  })
+  eligibility(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CheckEligibilityDto,
+  ): Promise<InvoiceEligibilityResponse> {
+    return this.invoices.checkEligibility(user, body);
+  }
+
   @Post()
   @Roles(...INVOICE_WRITE_ROLES)
   @ApiCreatedResponse({ type: InvoiceResponse })
   @ApiBadRequestResponse({
     description:
-      'Invalid input, or a joining that cannot be billed (not joined, still in its billing period, no fee) or a client or company GSTIN missing.',
+      'Invalid input, a candidate that fails an eligibility check (`code` INVOICE_NOT_ELIGIBLE, every failure in `failures`; soft ones pass with an Owner `overrideReason`) or a client or company GSTIN missing.',
+  })
+  @ApiForbiddenResponse({
+    description: 'An `overrideReason` from a role other than the Owner.',
   })
   @ApiNotFoundResponse({
     description: 'The client or a joining was not found.',

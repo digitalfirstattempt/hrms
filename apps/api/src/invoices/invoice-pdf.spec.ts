@@ -96,6 +96,7 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     createdBy: PERSON,
     lines: [line(1)],
     voided: null,
+    eligibilityOverride: null,
     ...overrides,
   };
 }

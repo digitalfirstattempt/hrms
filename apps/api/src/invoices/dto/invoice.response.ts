@@ -140,6 +140,30 @@ export class InvoiceVoidResponse {
   voidedAt: string;
 }
 
+/** One soft eligibility failure the Owner billed past (T-855, D-241). */
+export class InvoiceOverriddenFailure {
+  @ApiProperty()
+  code: string;
+
+  @ApiProperty()
+  message: string;
+}
+
+/** Why and by whom an invoice was raised past soft eligibility failures (T-855, D-241). */
+export class InvoiceEligibilityOverrideResponse {
+  @ApiProperty()
+  reason: string;
+
+  @ApiProperty({ type: PersonSummary })
+  overriddenBy: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  overriddenAt: string;
+
+  @ApiProperty({ type: [InvoiceOverriddenFailure] })
+  failures: InvoiceOverriddenFailure[];
+}
+
 /**
  * The statutory details copied onto an invoice when it was raised (T-518, D-098). Every value is null on an
  * invoice raised before T-518, whose PDF prints without those lines.
@@ -250,6 +274,10 @@ export class InvoiceResponse extends InvoiceSummary {
 
   @ApiProperty({ type: InvoiceVoidResponse, nullable: true })
   voided: InvoiceVoidResponse | null;
+
+  /** Set when the Owner raised it past soft eligibility failures; null otherwise. */
+  @ApiProperty({ type: InvoiceEligibilityOverrideResponse, nullable: true })
+  eligibilityOverride: InvoiceEligibilityOverrideResponse | null;
 }
 
 export class InvoicePage implements Page<InvoiceSummary> {

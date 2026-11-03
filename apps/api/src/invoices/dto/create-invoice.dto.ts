@@ -1,4 +1,4 @@
-import { MAX_INVOICE_LINES } from '@fa/shared';
+import { ELIGIBILITY_OVERRIDE_REASON_MAX, MAX_INVOICE_LINES } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -82,4 +82,17 @@ export class CreateInvoiceDto {
   @IsString()
   @MaxLength(1000)
   notes?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: ELIGIBILITY_OVERRIDE_REASON_MAX,
+    description:
+      'Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is kept in the audit log. Hard failures are never overridden.',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(ELIGIBILITY_OVERRIDE_REASON_MAX)
+  overrideReason?: string | null;
 }

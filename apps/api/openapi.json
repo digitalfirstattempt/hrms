@@ -11627,7 +11627,10 @@
             }
           },
           "400": {
-            "description": "Invalid input, or a joining that cannot be billed (not joined, still in its billing period, no fee) or a client or company GSTIN missing."
+            "description": "Invalid input, a candidate that fails an eligibility check (`code` INVOICE_NOT_ELIGIBLE, every failure in `failures`; soft ones pass with an Owner `overrideReason`) or a client or company GSTIN missing."
+          },
+          "403": {
+            "description": "An `overrideReason` from a role other than the Owner."
           },
           "404": {
             "description": "The client or a joining was not found."
@@ -11970,6 +11973,43 @@
           },
           "404": {
             "description": "This invoice was not found."
+          }
+        },
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
+    "/invoices/eligibility": {
+      "post": {
+        "operationId": "InvoicesController_eligibility",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckEligibilityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceEligibilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "404": {
+            "description": "The client or a joining was not found."
           }
         },
         "tags": [
@@ -30727,6 +30767,48 @@
           "voidedAt"
         ]
       },
+      "InvoiceOverriddenFailure": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "InvoiceEligibilityOverrideResponse": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "overriddenBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "overriddenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceOverriddenFailure"
+            }
+          }
+        },
+        "required": [
+          "reason",
+          "overriddenBy",
+          "overriddenAt",
+          "failures"
+        ]
+      },
       "InvoiceResponse": {
         "type": "object",
         "properties": {
@@ -30847,6 +30929,15 @@
                 "$ref": "#/components/schemas/InvoiceVoidResponse"
               }
             ]
+          },
+          "eligibilityOverride": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceEligibilityOverrideResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -30878,7 +30969,128 @@
           "statutory",
           "createdBy",
           "lines",
-          "voided"
+          "voided",
+          "eligibilityOverride"
+        ]
+      },
+      "CheckEligibilityDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joiningIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "submissionIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "The selected candidates to bill (a client billed per selection, D-052): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "clientId"
+        ]
+      },
+      "EligibilityCode": {
+        "type": "string",
+        "enum": [
+          "WRONG_CLIENT",
+          "NOT_CONFIRMED",
+          "JOINING_DATE_NOT_REACHED",
+          "BILLING_PERIOD_OPEN",
+          "FEE_NOT_AGREED",
+          "CLIENT_NOT_ACTIVE",
+          "ALREADY_INVOICED"
+        ]
+      },
+      "EligibilityFailureResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EligibilityCode"
+              }
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "HARD",
+              "SOFT"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ]
+      },
+      "EligibilityItemResponse": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateName": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EligibilityFailureResponse"
+            }
+          }
+        },
+        "required": [
+          "submissionId",
+          "candidateName",
+          "failures"
+        ]
+      },
+      "InvoiceEligibilityResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EligibilityItemResponse"
+            }
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "needsOverride": {
+            "type": "boolean"
+          },
+          "canOverride": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "blocked",
+          "needsOverride",
+          "canOverride"
         ]
       },
       "CreateInvoiceDto": {
@@ -30922,6 +31134,12 @@
             "type": "string",
             "nullable": true,
             "maxLength": 1000
+          },
+          "overrideReason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is kept in the audit log. Hard failures are never overridden."
           }
         },
         "required": [
