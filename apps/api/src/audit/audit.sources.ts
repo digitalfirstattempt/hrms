@@ -264,7 +264,13 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'FINANCE',
     actor: ACTOR,
     action: `'Payment promise: ' || ${move('"fromStatus"', '"toStatus"')}`,
-    subject: through('payment_commitments', 'commitmentId', 'invoiceId', 'invoices', 'number'),
+    subject: through(
+      'payment_commitments',
+      'commitmentId',
+      'invoiceId',
+      'invoices',
+      'number',
+    ),
     detail: '"note"',
   },
   {
@@ -273,7 +279,22 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'FINANCE',
     actor: ACTOR,
     action: `'Collections escalation: ' || ${move('"fromStatus"', '"toStatus"')}`,
-    subject: through('collection_escalations', 'escalationId', 'invoiceId', 'invoices', 'number'),
+    subject: through(
+      'collection_escalations',
+      'escalationId',
+      'invoiceId',
+      'invoices',
+      'number',
+    ),
+    detail: '"note"',
+  },
+  {
+    key: 'vendor-ticket',
+    table: 'vendor_ticket_changes',
+    area: 'VENDORS',
+    actor: ACTOR,
+    action: `'Vendor ticket: ' || ${move('"fromStatus"', '"toStatus"')}`,
+    subject: through('vendor_tickets', 'ticketId', 'vendorId', 'vendors'),
     detail: '"note"',
   },
   {

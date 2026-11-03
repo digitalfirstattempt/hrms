@@ -8421,7 +8421,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "VENDOR_TICKET_RAISED"
               ]
             }
           }
@@ -14203,6 +14204,595 @@
         },
         "tags": [
           "VendorPortalPayouts"
+        ]
+      }
+    },
+    "/vendor-tickets": {
+      "get": {
+        "operationId": "VendorTicketsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "IN_REVIEW",
+                "RESOLVED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUBMISSION",
+                "PAYOUT"
+              ]
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorTicketPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorTickets"
+        ]
+      }
+    },
+    "/vendor-tickets/{id}": {
+      "get": {
+        "operationId": "VendorTicketsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorTicketResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ticket not found or not yours."
+          }
+        },
+        "tags": [
+          "VendorTickets"
+        ]
+      }
+    },
+    "/vendor-tickets/{id}/review": {
+      "post": {
+        "operationId": "VendorTicketsController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewVendorTicketDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorTicketResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ticket not found or not yours."
+          },
+          "409": {
+            "description": "Not open any more."
+          }
+        },
+        "tags": [
+          "VendorTickets"
+        ]
+      }
+    },
+    "/vendor-tickets/{id}/resolve": {
+      "post": {
+        "operationId": "VendorTicketsController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveVendorTicketDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorTicketResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ticket not found or not yours."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "VendorTickets"
+        ]
+      }
+    },
+    "/vendor-tickets/{id}/evidence": {
+      "post": {
+        "operationId": "VendorTicketsController_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, JPG or PNG, at most 2 MB.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorTicketResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/JPG/PNG, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Ticket not found or not yours."
+          },
+          "409": {
+            "description": "Closed, or already holds five files."
+          }
+        },
+        "tags": [
+          "VendorTickets"
+        ]
+      }
+    },
+    "/vendor-tickets/{id}/evidence/{evidenceId}": {
+      "get": {
+        "operationId": "VendorTicketsController_evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The evidence file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket or file."
+          }
+        },
+        "tags": [
+          "VendorTickets"
+        ]
+      }
+    },
+    "/vendor-portal/tickets": {
+      "get": {
+        "operationId": "VendorPortalTicketsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "IN_REVIEW",
+                "RESOLVED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalTicketPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalTickets"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPortalTicketsController_raise",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RaiseVendorTicketDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalTicketResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "The candidate or payout is not yours."
+          },
+          "409": {
+            "description": "A ticket about it is already open."
+          }
+        },
+        "tags": [
+          "VendorPortalTickets"
+        ]
+      }
+    },
+    "/vendor-portal/tickets/{id}": {
+      "get": {
+        "operationId": "VendorPortalTicketsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalTicketResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Ticket not found or not yours."
+          }
+        },
+        "tags": [
+          "VendorPortalTickets"
+        ]
+      }
+    },
+    "/vendor-portal/tickets/{id}/evidence": {
+      "post": {
+        "operationId": "VendorPortalTicketsController_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, JPG or PNG, at most 2 MB.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalTicketResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/JPG/PNG, or larger than 2 MB."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Ticket not found or not yours."
+          },
+          "409": {
+            "description": "Closed, or already holds five files."
+          }
+        },
+        "tags": [
+          "VendorPortalTickets"
+        ]
+      }
+    },
+    "/vendor-portal/tickets/{id}/evidence/{evidenceId}": {
+      "get": {
+        "operationId": "VendorPortalTicketsController_evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The evidence file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "No such ticket or file."
+          }
+        },
+        "tags": [
+          "VendorPortalTickets"
         ]
       }
     },
@@ -25100,7 +25690,8 @@
               "REWARD_CLAIMED",
               "CANDIDATE_JOINED",
               "REQUIREMENT_AUTO_STATUS",
-              "COLLECTION_ESCALATED"
+              "COLLECTION_ESCALATED",
+              "VENDOR_TICKET_RAISED"
             ]
           },
           "message": {
@@ -25208,7 +25799,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "VENDOR_TICKET_RAISED"
               ]
             }
           }
@@ -25246,7 +25838,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "VENDOR_TICKET_RAISED"
               ]
             }
           }
@@ -31748,6 +32341,538 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "TicketVendor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "TicketCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "TicketPayout": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "amountPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "amountPaise"
+        ]
+      },
+      "TicketPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "TicketEvidenceResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byVendor": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedAt",
+          "byVendor"
+        ]
+      },
+      "StaffTicketStepResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_REVIEW",
+              "RESOLVED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_REVIEW",
+              "RESOLVED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byVendor": {
+            "type": "boolean"
+          },
+          "by": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketPerson"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "at",
+          "byVendor",
+          "by"
+        ]
+      },
+      "VendorTicketResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SUBMISSION",
+              "PAYOUT"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_REVIEW",
+              "RESOLVED",
+              "REJECTED"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/TicketVendor"
+          },
+          "candidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketCandidate"
+              }
+            ]
+          },
+          "payout": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketPayout"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolutionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "resolvedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketPerson"
+              }
+            ]
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketEvidenceResponse"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffTicketStepResponse"
+            }
+          },
+          "canAct": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "kind",
+          "status",
+          "subject",
+          "description",
+          "vendor",
+          "candidate",
+          "payout",
+          "createdAt",
+          "resolutionNote",
+          "resolvedBy",
+          "resolvedAt",
+          "evidence",
+          "steps",
+          "canAct"
+        ]
+      },
+      "VendorTicketPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorTicketResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ReviewVendorTicketDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        }
+      },
+      "ResolveVendorTicketDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "RESOLVED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "outcome",
+          "note"
+        ]
+      },
+      "TicketStepResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_REVIEW",
+              "RESOLVED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_REVIEW",
+              "RESOLVED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byVendor": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "at",
+          "byVendor"
+        ]
+      },
+      "PortalTicketResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SUBMISSION",
+              "PAYOUT"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_REVIEW",
+              "RESOLVED",
+              "REJECTED"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "candidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketCandidate"
+              }
+            ]
+          },
+          "payout": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TicketPayout"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolutionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketEvidenceResponse"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketStepResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "kind",
+          "status",
+          "subject",
+          "description",
+          "candidate",
+          "payout",
+          "createdAt",
+          "resolutionNote",
+          "resolvedAt",
+          "evidence",
+          "steps"
+        ]
+      },
+      "PortalTicketPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalTicketResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RaiseVendorTicketDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SUBMISSION",
+              "PAYOUT"
+            ]
+          },
+          "candidateId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The candidate the ticket is about; required for a SUBMISSION ticket."
+          },
+          "payoutId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The payout the ticket is about; required for a PAYOUT ticket."
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "kind",
+          "subject",
+          "description"
         ]
       },
       "IncentiveSlabResponse": {

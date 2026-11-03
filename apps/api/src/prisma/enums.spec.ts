@@ -2,6 +2,8 @@ import {
   ASSET_TYPES,
   CLIENT_FEE_MODELS,
   COLLECTION_ESCALATION_STATUSES,
+  VENDOR_TICKET_KINDS,
+  VENDOR_TICKET_STATUSES,
   COMMITMENT_STATUSES,
 
   CLIENT_SERVICE_TYPES,
@@ -63,6 +65,8 @@ import {
   AssetType,
   ClientFeeModel,
   CollectionEscalationStatus,
+  VendorTicketKind,
+  VendorTicketStatus,
   PaymentCommitmentStatus,
 
   ClientServiceType,
@@ -137,6 +141,12 @@ describe('Prisma enums match @fa/shared', () => {
       'CollectionEscalationStatus',
       CollectionEscalationStatus,
       COLLECTION_ESCALATION_STATUSES,
+    ],
+    ['VendorTicketKind', VendorTicketKind, VENDOR_TICKET_KINDS],
+    [
+      'VendorTicketStatus',
+      VendorTicketStatus,
+      VENDOR_TICKET_STATUSES,
     ],
 
     ['ClientServiceType', ClientServiceType, CLIENT_SERVICE_TYPES],
