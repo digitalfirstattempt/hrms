@@ -18,7 +18,7 @@ import { useVacancyInventory } from "./queries";
 export function VacancyInventory() {
   const [byClient, setByClient] = useState(false);
   const [page, setPage] = useState(1);
-  const { data, error, isFetching } = useVacancyInventory(page, true);
+  const { data, error, isFetching } = useVacancyInventory(page);
 
   if (error) return <LoadError error={error} />;
   const t = data?.totals;

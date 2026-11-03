@@ -29,12 +29,11 @@ export function useRequirements(params: RequirementListParams) {
 }
 
 /** Vacancies by state, in total and one page of clients (`GET /requirements/inventory`, T-838, D-195). */
-export function useVacancyInventory(page: number, enabled: boolean) {
+export function useVacancyInventory(page: number) {
   return useQuery({
     // Starts with the slug, so any requirement or stage change refreshes the counts.
     queryKey: [REQUIREMENTS, "inventory", page],
     queryFn: () => unwrap(api.GET("/requirements/inventory", { params: { query: { page, pageSize: DEFAULT_PAGE_SIZE } } })),
-    enabled,
     placeholderData: keepPreviousData,
   });
 }
