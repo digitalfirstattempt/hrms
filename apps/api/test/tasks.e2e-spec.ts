@@ -483,7 +483,12 @@ describe('Tasks, meetings and notifications (e2e)', () => {
       );
       expect(note).toMatchObject({ meetingId: meeting.body.id });
       expect(note.message).toMatch(/^Deepa cancelled Weekly review on /);
-      expect((await get(boss, '/notifications')).body.total).toBe(0);
+      // Other specs raise Owner-wide notices (write-offs, vendor tickets) at the same time, so look at meeting notices only.
+      expect(
+        (await get(boss, '/notifications')).body.items.filter(
+          (n: { meetingId: string | null }) => n.meetingId !== null,
+        ),
+      ).toEqual([]);
       // The organiser is told too, because someone else cancelled it (T-425).
       expect((await get(manager, '/notifications')).body.items).toMatchObject([
         { kind: 'MEETING_CANCELLED', meetingId: meeting.body.id },
@@ -515,7 +520,12 @@ describe('Tasks, meetings and notifications (e2e)', () => {
         },
       ]);
       expect(notes.items[0].message).toMatch(/^Deepa moved Weekly review to /);
-      expect((await get(boss, '/notifications')).body.total).toBe(0);
+      // Other specs raise Owner-wide notices (write-offs, vendor tickets) at the same time, so look at meeting notices only.
+      expect(
+        (await get(boss, '/notifications')).body.items.filter(
+          (n: { meetingId: string | null }) => n.meetingId !== null,
+        ),
+      ).toEqual([]);
       const kinds = (await get(tlA, '/notifications')).body.items.map(
         (n: { kind: string }) => n.kind,
       );
