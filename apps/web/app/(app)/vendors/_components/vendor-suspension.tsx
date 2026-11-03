@@ -90,7 +90,7 @@ function ReasonForm({ vendor, suspended, onDone }: { vendor: Vendor; suspended: 
         <DialogTitle>{suspended ? `Reinstate ${vendor.name}?` : `Suspend ${vendor.name}?`}</DialogTitle>
         <DialogDescription>
           {suspended
-            ? "The vendor can sign in again with its current password. Sessions it had before stay ended."
+            ? `The vendor goes back to ${VENDOR_STATUS_LABEL[vendor.suspension?.previousStatus ?? "ACTIVE"]}${vendor.suspension?.previousStatus && vendor.suspension.previousStatus !== "ACTIVE" ? ", so it still cannot sign in until it is Active" : " and can sign in again with its current password"}. Sessions it had before stay ended.`
             : "The vendor cannot sign in and its open sessions end now. Its submissions and records stay."}
         </DialogDescription>
       </DialogHeader>

@@ -173,7 +173,7 @@ export class VendorsController {
     return this.vendors.suspend(user, id, body);
   }
 
-  /** Lifts a suspension with a reason; the vendor is Active again and signs in with its old password. */
+  /** Lifts a suspension with a reason; the vendor goes back to the status it had before (D-168). */
   @Post(':id/reinstate')
   @Roles('BOSS', 'MANAGER')
   @HttpCode(200)

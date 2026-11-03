@@ -26,6 +26,10 @@ export class VendorSuspensionSummary {
   @ApiProperty()
   reason: string;
 
+  /** The status a reinstate returns the vendor to. */
+  @ApiProperty({ enum: VENDOR_STATUSES })
+  previousStatus: VendorStatus;
+
   @ApiProperty({ type: PersonSummary })
   by: PersonSummary;
 

@@ -169,6 +169,37 @@ describe('Vendor suspension (e2e)', () => {
     ]);
   });
 
+  it('reinstate returns an On hold vendor to On hold, still unable to sign in', async () => {
+    const { bossCookie, managerCookie, vendorId, email } = await world();
+    await write(bossCookie, 'patch', `/vendors/${vendorId}`, {
+      status: 'ON_HOLD',
+    }).expect(200);
+    await write(managerCookie, 'post', `/vendors/${vendorId}/suspend`, {
+      reason: 'Review.',
+    }).expect(200);
+    const res = await write(
+      managerCookie,
+      'post',
+      `/vendors/${vendorId}/reinstate`,
+      { reason: 'Done.' },
+    ).expect(200);
+    expect(res.body.status).toBe('ON_HOLD');
+    expect((await vendorLogin(email)).status).toBe(401);
+  });
+
+  it('an archived vendor cannot be suspended or reinstated (404)', async () => {
+    const { managerCookie, vendorId } = await world();
+    await write(managerCookie, 'post', `/vendors/${vendorId}/suspend`, {
+      reason: 'x',
+    }).expect(200);
+    await write(managerCookie, 'post', `/vendors/${vendorId}/archive`).expect(
+      200,
+    );
+    await write(managerCookie, 'post', `/vendors/${vendorId}/reinstate`, {
+      reason: 'x',
+    }).expect(404);
+  });
+
   it('keeps the vendor and its candidates; archived history stays', async () => {
     const { managerCookie, vendorId } = await world();
     await write(managerCookie, 'post', `/vendors/${vendorId}/suspend`, {

@@ -90,6 +90,7 @@ const VENDOR_SELECT = {
     take: 1,
     select: {
       reason: true,
+      fromStatus: true,
       createdAt: true,
       changedBy: { select: PERSON_SELECT },
     },
@@ -263,6 +264,7 @@ function toResponse(row: VendorRow, payouts: PayoutTotals): VendorResponse {
     ...fields,
     suspension: suspended && {
       reason: suspended.reason,
+      previousStatus: suspended.fromStatus,
       by: suspended.changedBy,
       at: suspended.createdAt.toISOString(),
     },
@@ -417,19 +419,23 @@ export class VendorsService {
     id: string,
     dto: VendorStatusChangeDto,
   ): Promise<VendorResponse> {
-    await this.editable(caller, id);
-    await this.changeStatus(id, 'SUSPENDED', dto.reason, caller.id);
+    const current = await this.editable(caller, id);
+    await this.changeStatus(current, 'SUSPENDED', dto.reason, caller.id);
     return this.findOne(caller, id);
   }
 
-  /** Lifts a suspension: the vendor is Active again and can sign in. Logged like the suspension. */
+  /**
+   * Lifts a suspension: the vendor goes back to the status it had when it was suspended (so an
+   * Owner's On hold or Inactive is not undone by a Manager), and can sign in again only if that was
+   * Active. Logged like the suspension.
+   */
   async reinstate(
     caller: Caller,
     id: string,
     dto: VendorStatusChangeDto,
   ): Promise<VendorResponse> {
-    await this.editable(caller, id);
-    await this.changeStatus(id, 'ACTIVE', dto.reason, caller.id);
+    const current = await this.editable(caller, id);
+    await this.changeStatus(current, 'ACTIVE', dto.reason, caller.id);
     return this.findOne(caller, id);
   }
 
@@ -535,21 +541,25 @@ export class VendorsService {
   }
 
   /**
-   * Moves a vendor to `SUSPENDED` or back to `ACTIVE` and writes the log row, under a row lock:
+   * Suspends a vendor (`to` `SUSPENDED`) or reinstates it (`to` `ACTIVE` means "back to the status before") and writes the log row, under a row lock:
    * a second suspend (or reinstate) at once is a 409, never a duplicate row.
    */
   private async changeStatus(
-    id: string,
+    { id, ownerId }: { id: string; ownerId: string },
     to: 'SUSPENDED' | 'ACTIVE',
     reason: string,
     changedById: string,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      const [before] = await tx.$queryRaw<{ status: VendorStatus }[]>`
-        SELECT "status" FROM "vendors"
+      const [before] = await tx.$queryRaw<
+        { status: VendorStatus; ownerId: string }[]
+      >`
+        SELECT "status", "ownerId" FROM "vendors"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
+      // Scope was checked before the lock: an Owner's reassignment in between is a 409.
+      if (before.ownerId !== ownerId) throw new ConflictException(CHANGED);
       const suspended = before.status === 'SUSPENDED';
       if (to === 'SUSPENDED' && suspended) {
         throw new ConflictException(ALREADY_SUSPENDED);
@@ -557,12 +567,23 @@ export class VendorsService {
       if (to === 'ACTIVE' && !suspended) {
         throw new ConflictException(NOT_SUSPENDED);
       }
-      await tx.vendor.update({ where: { id }, data: { status: to } });
+      // Back to where the vendor was before the suspension (never `SUSPENDED` itself).
+      const target =
+        to === 'SUSPENDED'
+          ? to
+          : ((
+              await tx.vendorStatusChange.findFirst({
+                where: { vendorId: id, toStatus: 'SUSPENDED' },
+                orderBy: { createdAt: 'desc' },
+                select: { fromStatus: true },
+              })
+            )?.fromStatus ?? 'ACTIVE');
+      await tx.vendor.update({ where: { id }, data: { status: target } });
       await tx.vendorStatusChange.create({
         data: {
           vendorId: id,
           fromStatus: before.status,
-          toStatus: to,
+          toStatus: target,
           reason,
           changedById,
         },

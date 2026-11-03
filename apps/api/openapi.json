@@ -28082,6 +28082,15 @@
           "reason": {
             "type": "string"
           },
+          "previousStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
           "by": {
             "$ref": "#/components/schemas/PersonSummary"
           },
@@ -28092,6 +28101,7 @@
         },
         "required": [
           "reason",
+          "previousStatus",
           "by",
           "at"
         ]

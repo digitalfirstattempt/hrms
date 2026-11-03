@@ -7666,6 +7666,8 @@ export interface components {
         };
         VendorSuspensionSummary: {
             reason: string;
+            /** @enum {string} */
+            previousStatus: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
             by: components["schemas"]["PersonSummary"];
             /** Format: date-time */
             at: string;

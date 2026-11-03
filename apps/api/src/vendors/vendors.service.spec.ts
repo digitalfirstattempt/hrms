@@ -124,6 +124,7 @@ describe('VendorsService', () => {
     updateMany: vi.fn(),
   };
   const vendorStatusChange = {
+    findFirst: vi.fn(),
     create: vi.fn(),
     findMany: vi.fn(),
     count: vi.fn(),
@@ -514,6 +515,7 @@ describe('VendorsService', () => {
       statusChanges: [
         {
           reason: 'Duplicate submissions.',
+          fromStatus: 'ACTIVE' as const,
           createdAt: new Date('2026-11-03T05:00:00.000Z'),
           changedBy: {
             id: manager.id,
@@ -529,7 +531,7 @@ describe('VendorsService', () => {
     });
 
     it('suspends: status, audit row and ended sessions in one transaction', async () => {
-      queryRaw.mockResolvedValue([{ status: 'ACTIVE' }]);
+      queryRaw.mockResolvedValue([{ status: 'ACTIVE', ownerId: manager.id }]);
       vendor.findFirst.mockResolvedValueOnce({
         id: 'v-1',
         ownerId: manager.id,
@@ -557,13 +559,16 @@ describe('VendorsService', () => {
       });
       expect(res.suspension).toEqual({
         reason: 'Duplicate submissions.',
+        previousStatus: 'ACTIVE',
         by: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
         at: '2026-11-03T05:00:00.000Z',
       });
     });
 
     it('refuses a second suspend (409) and writes nothing', async () => {
-      queryRaw.mockResolvedValue([{ status: 'SUSPENDED' }]);
+      queryRaw.mockResolvedValue([
+        { status: 'SUSPENDED', ownerId: manager.id },
+      ]);
       await expect(
         service.suspend(manager, 'v-1', { reason: 'Again.' }),
       ).rejects.toBeInstanceOf(ConflictException);
@@ -571,7 +576,9 @@ describe('VendorsService', () => {
     });
 
     it('reinstates to ACTIVE with a log row and keeps old sessions ended', async () => {
-      queryRaw.mockResolvedValue([{ status: 'SUSPENDED' }]);
+      queryRaw.mockResolvedValue([
+        { status: 'SUSPENDED', ownerId: manager.id },
+      ]);
       vendor.findFirst.mockResolvedValueOnce({
         id: 'v-1',
         ownerId: manager.id,
@@ -591,8 +598,41 @@ describe('VendorsService', () => {
       expect(res.suspension).toBeNull();
     });
 
+    it('reinstates to the status before the suspension, not always Active', async () => {
+      queryRaw.mockResolvedValue([
+        { status: 'SUSPENDED', ownerId: manager.id },
+      ]);
+      vendorStatusChange.findFirst.mockResolvedValue({ fromStatus: 'ON_HOLD' });
+      vendor.findFirst.mockResolvedValueOnce({
+        id: 'v-1',
+        ownerId: manager.id,
+      });
+      vendor.findFirst.mockResolvedValueOnce({ ...row, status: 'ON_HOLD' });
+      await service.reinstate(manager, 'v-1', { reason: 'Done.' });
+      expect(vendor.update).toHaveBeenCalledWith({
+        where: { id: 'v-1' },
+        data: { status: 'ON_HOLD' },
+      });
+      expect(vendorStatusChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStatus: 'SUSPENDED',
+          toStatus: 'ON_HOLD',
+        }),
+      });
+    });
+
+    it('is a 409 when the owner moved between the scope check and the lock', async () => {
+      queryRaw.mockResolvedValue([
+        { status: 'ACTIVE', ownerId: 'someone-else' },
+      ]);
+      await expect(
+        service.suspend(manager, 'v-1', { reason: 'x' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(vendor.update).not.toHaveBeenCalled();
+    });
+
     it('refuses reinstating a vendor that is not suspended (409)', async () => {
-      queryRaw.mockResolvedValue([{ status: 'ACTIVE' }]);
+      queryRaw.mockResolvedValue([{ status: 'ACTIVE', ownerId: manager.id }]);
       await expect(
         service.reinstate(manager, 'v-1', { reason: 'No.' }),
       ).rejects.toBeInstanceOf(ConflictException);
