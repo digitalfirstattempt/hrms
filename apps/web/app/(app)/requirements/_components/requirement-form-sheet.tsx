@@ -2,10 +2,13 @@
 
 import {
   MAX_JOB_DESCRIPTION,
+  REQUIREMENT_FILLED_RULE_LABEL,
+  REQUIREMENT_FILLED_RULES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_PRIORITY_LABEL,
   REQUIREMENT_STATUS_LABEL,
   REQUIREMENT_STATUSES,
+  type RequirementFilledRule,
   type RequirementPriority,
   type RequirementStatus,
 } from "@fa/shared";
@@ -72,6 +75,8 @@ function RequirementForm({
   const [client, setClient] = useState<PickerOption | null>(null);
   const [status, setStatus] = useState<RequirementStatus>(requirement?.status ?? "OPEN");
   const [priority, setPriority] = useState<RequirementPriority>(requirement?.priority ?? "MEDIUM");
+  const [filledRule, setFilledRule] = useState<RequirementFilledRule>(requirement?.filledRule ?? "OFF");
+  const [autoReopen, setAutoReopen] = useState(requirement?.autoReopen ?? true);
   const [clientError, setClientError] = useState<string | null>(null);
   const [feeError, setFeeError] = useState<string | null>(null);
   // The description is controlled so "Write with AI" can fill it; `before` is what it held, for Undo.
@@ -94,6 +99,8 @@ function RequirementForm({
       openings: Number(text("openings")),
       status,
       priority,
+      filledRule,
+      autoReopen,
       location: text("location") || null,
       description: description.trim() || null,
       feePaise,
@@ -170,6 +177,33 @@ function RequirementForm({
                     {REQUIREMENT_PRIORITY_LABEL[p]}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="filledRule" label="When all openings are filled">
+            <Select value={filledRule} onValueChange={(v) => setFilledRule(REQUIREMENT_FILLED_RULES.find((r) => r === v) ?? "OFF")}>
+              <SelectTrigger id="filledRule" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {REQUIREMENT_FILLED_RULES.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {REQUIREMENT_FILLED_RULE_LABEL[r]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="autoReopen" label="Open it again if a joiner leaves">
+            <Select value={autoReopen ? "yes" : "no"} onValueChange={(v) => setAutoReopen(v === "yes")} disabled={filledRule === "OFF"}>
+              <SelectTrigger id="autoReopen" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="yes">Yes</SelectItem>
+                <SelectItem value="no">No</SelectItem>
               </SelectContent>
             </Select>
           </Field>

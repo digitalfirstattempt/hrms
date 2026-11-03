@@ -7887,7 +7887,8 @@
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED",
                 "REWARD_CLAIMED",
-                "CANDIDATE_JOINED"
+                "CANDIDATE_JOINED",
+                "REQUIREMENT_AUTO_STATUS"
               ]
             }
           }
@@ -18079,6 +18080,23 @@
               "HIGH"
             ]
           },
+          "filledRule": {
+            "type": "string",
+            "enum": [
+              "OFF",
+              "HOLD",
+              "CLOSE"
+            ]
+          },
+          "autoReopen": {
+            "type": "boolean"
+          },
+          "autoStatus": {
+            "type": "boolean"
+          },
+          "joinedCount": {
+            "type": "number"
+          },
           "location": {
             "type": "string",
             "nullable": true
@@ -18128,6 +18146,10 @@
           "openings",
           "status",
           "priority",
+          "filledRule",
+          "autoReopen",
+          "autoStatus",
+          "joinedCount",
           "location",
           "description",
           "client",
@@ -18597,6 +18619,19 @@
             ],
             "default": "MEDIUM"
           },
+          "filledRule": {
+            "type": "string",
+            "enum": [
+              "OFF",
+              "HOLD",
+              "CLOSE"
+            ],
+            "default": "OFF"
+          },
+          "autoReopen": {
+            "type": "boolean",
+            "default": true
+          },
           "location": {
             "type": "string",
             "nullable": true,
@@ -18648,6 +18683,19 @@
               "HIGH"
             ],
             "default": "MEDIUM"
+          },
+          "filledRule": {
+            "type": "string",
+            "enum": [
+              "OFF",
+              "HOLD",
+              "CLOSE"
+            ],
+            "default": "OFF"
+          },
+          "autoReopen": {
+            "type": "boolean",
+            "default": true
           },
           "location": {
             "type": "string",
@@ -23473,7 +23521,8 @@
               "STAGE_CHANGE_ASKED",
               "STAGE_CHANGE_DECIDED",
               "REWARD_CLAIMED",
-              "CANDIDATE_JOINED"
+              "CANDIDATE_JOINED",
+              "REQUIREMENT_AUTO_STATUS"
             ]
           },
           "message": {
@@ -23579,7 +23628,8 @@
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED",
                 "REWARD_CLAIMED",
-                "CANDIDATE_JOINED"
+                "CANDIDATE_JOINED",
+                "REQUIREMENT_AUTO_STATUS"
               ]
             }
           }
@@ -23615,7 +23665,8 @@
                 "STAGE_CHANGE_ASKED",
                 "STAGE_CHANGE_DECIDED",
                 "REWARD_CLAIMED",
-                "CANDIDATE_JOINED"
+                "CANDIDATE_JOINED",
+                "REQUIREMENT_AUTO_STATUS"
               ]
             }
           }

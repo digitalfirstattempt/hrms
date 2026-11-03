@@ -1,12 +1,15 @@
 import {
+  REQUIREMENT_FILLED_RULES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
+  type RequirementFilledRule,
   type RequirementPriority,
   type RequirementStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -62,6 +65,20 @@ export class CreateRequirementDto {
   @unlessUndefined
   @IsIn(REQUIREMENT_PRIORITIES, { message: 'Choose low, medium or high.' })
   priority?: RequirementPriority;
+
+  /** What to do when every opening is filled by a Joined candidate (D-162). Defaults to nothing. */
+  @ApiPropertyOptional({ enum: REQUIREMENT_FILLED_RULES, default: 'OFF' })
+  @unlessUndefined
+  @IsIn(REQUIREMENT_FILLED_RULES, {
+    message: 'Choose to leave it, put it on hold or close it.',
+  })
+  filledRule?: RequirementFilledRule;
+
+  /** Whether the rule may open the job again when it is no longer filled (D-162). Defaults to yes. */
+  @ApiPropertyOptional({ type: Boolean, default: true })
+  @unlessUndefined
+  @IsBoolean({ message: 'Choose yes or no for reopening.' })
+  autoReopen?: boolean;
 
   /** Where the job is, free text (a city or area). */
   @ApiPropertyOptional({ type: String, nullable: true, example: 'Pune' })

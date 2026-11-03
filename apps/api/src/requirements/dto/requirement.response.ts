@@ -1,8 +1,10 @@
 import {
+  REQUIREMENT_FILLED_RULES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
   ROLES,
   type Page,
+  type RequirementFilledRule,
   type RequirementPriority,
   type RequirementStatus,
   type Role,
@@ -64,6 +66,20 @@ export class RequirementResponse {
 
   @ApiProperty({ enum: REQUIREMENT_PRIORITIES })
   priority: RequirementPriority;
+
+  @ApiProperty({ enum: REQUIREMENT_FILLED_RULES })
+  filledRule: RequirementFilledRule;
+
+  @ApiProperty()
+  autoReopen: boolean;
+
+  /** True while the rule, not a person, set the current status (D-162). Only then may it reopen the job. */
+  @ApiProperty()
+  autoStatus: boolean;
+
+  /** Candidates at Joined on this requirement; the job counts as filled at `openings`. */
+  @ApiProperty()
+  joinedCount: number;
 
   @ApiProperty({ type: String, nullable: true })
   location: string | null;

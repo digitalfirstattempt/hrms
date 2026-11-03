@@ -21,6 +21,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import type { CreateRequirementDto } from './dto/create-requirement.dto.js';
@@ -59,6 +60,10 @@ const REQUIREMENT_SELECT = {
   openings: true,
   status: true,
   priority: true,
+  filledRule: true,
+  autoReopen: true,
+  autoStatusAt: true,
+  _count: { select: { submissions: { where: JOINED_LIVE } } },
   location: true,
   description: true,
   createdAt: true,
@@ -89,9 +94,18 @@ type RequirementRow = Prisma.RequirementGetPayload<{
 }>;
 
 function toResponse(row: RequirementRow): RequirementResponse {
-  const { assignments, createdAt, archivedAt, ...fields } = row;
+  const {
+    assignments,
+    createdAt,
+    archivedAt,
+    autoStatusAt,
+    _count,
+    ...fields
+  } = row;
   return {
     ...fields,
+    autoStatus: autoStatusAt !== null,
+    joinedCount: _count.submissions,
     assignments: assignments.map((a) => ({
       user: a.user,
       assignedBy: a.assignedBy,
@@ -224,6 +238,8 @@ export class RequirementsService {
         openings: dto.openings,
         status: dto.status,
         priority: dto.priority,
+        filledRule: dto.filledRule,
+        autoReopen: dto.autoReopen,
         location: dto.location,
         description: dto.description,
         feePaise: dto.feePaise,
@@ -257,7 +273,14 @@ export class RequirementsService {
       if (!before) throw new NotFoundException(NOT_FOUND);
       const updated = await tx.requirement.update({
         where: { id },
-        data: dto,
+        // A person's own status edit is theirs: the rule no longer owns it, so it never reopens it (D-162).
+        data: {
+          ...dto,
+          ...((dto.status !== undefined && dto.status !== before.status) ||
+          dto.filledRule === 'OFF'
+            ? { autoStatusAt: null }
+            : {}),
+        },
         select: {
           status: true,
           openings: true,
@@ -286,6 +309,15 @@ export class RequirementsService {
             changedById: caller.id,
           },
         });
+      }
+      // An edit of the openings or of the rule runs the rule again; any other edit leaves a job a person reopened
+      // alone. A status set by hand in this same edit wins.
+      const ruleEdit =
+        dto.openings !== undefined ||
+        dto.filledRule !== undefined ||
+        dto.autoReopen !== undefined;
+      if (ruleEdit && updated.status === before.status) {
+        await applyFilledRule(tx, id, caller.id, 'EDIT');
       }
     });
     return this.read(caller, id);

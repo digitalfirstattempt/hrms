@@ -1,6 +1,6 @@
 import type { Role } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements } from "./format";
+import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
 import type { Employee } from "./queries";
 
 function person(id: string, role: Role, reportsTo: { id: string; role: Role } | null): Employee {
@@ -81,5 +81,13 @@ describe("requirements permissions", () => {
     expect(canAssignRequirements("TL")).toBe(true);
     expect(canAssignRequirements("RECRUITER")).toBe(false);
     expect(canAssignRequirements("ACCOUNTS")).toBe(false);
+  });
+});
+
+describe("filledRuleText (T-887)", () => {
+  it("says what the rule does, whether it reopens, and when it set the status", () => {
+    expect(filledRuleText({ filledRule: "OFF", autoReopen: true, autoStatus: false })).toBe("Leave it as it is");
+    expect(filledRuleText({ filledRule: "CLOSE", autoReopen: true, autoStatus: false })).toBe("Close it, open it again if a joiner leaves");
+    expect(filledRuleText({ filledRule: "HOLD", autoReopen: false, autoStatus: true })).toBe("Put it on hold (set by this rule now)");
   });
 });
