@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MAX_PAGE_SIZE } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -6,6 +7,10 @@ import type { components, operations } from "@/lib/api/schema";
 export type Payment = components["schemas"]["PaymentResponse"];
 export type RecordPaymentBody = components["schemas"]["RecordPaymentDto"];
 export type PaymentListParams = NonNullable<operations["PaymentsController_list"]["parameters"]["query"]>;
+export type Receipt = components["schemas"]["ReceiptResponse"];
+export type CreateReceiptBody = components["schemas"]["CreateReceiptDto"];
+export type AllocationItem = components["schemas"]["AllocationItemDto"];
+export type ReceiptListParams = NonNullable<operations["ReceiptsController_list"]["parameters"]["query"]>;
 export type OwingInvoice = components["schemas"]["InvoiceSummary"];
 export type OwingParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
 export type VendorPayout = components["schemas"]["VendorPayoutResponse"];
@@ -38,6 +43,16 @@ export function usePayments(params: PaymentListParams, enabled = true) {
   });
 }
 
+/** One page of receipts (`GET /receipts`, T-859) with the cash received and still unallocated over every match. */
+export function useReceipts(params: ReceiptListParams, enabled = true) {
+  return useQuery({
+    queryKey: [PAYMENTS, "receipts", params],
+    queryFn: () => unwrap(api.GET("/receipts", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
 /** Issued invoices that still owe money (`GET /invoices?outstanding=true`), with the outstanding total of every match. */
 export function useOwingInvoices(params: OwingParams, enabled = true) {
   return useQuery({
@@ -45,6 +60,15 @@ export function useOwingInvoices(params: OwingParams, enabled = true) {
     queryFn: () => unwrap(api.GET("/invoices", { params: { query: { ...params, outstanding: true } } })),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** A client's invoices that still owe money, oldest first, for allocating a receipt (`GET /invoices?clientId=&outstanding=true`). */
+export function useClientOwingInvoices(clientId: string | null) {
+  return useQuery({
+    queryKey: [PAYMENTS, "client-owing", clientId],
+    queryFn: () => unwrap(api.GET("/invoices", { params: { query: { clientId: clientId ?? "", outstanding: true, pageSize: MAX_PAGE_SIZE } } })),
+    enabled: clientId !== null,
   });
 }
 
@@ -66,6 +90,35 @@ export function useRecordPayment() {
   const refresh = useRefreshFinance();
   return useMutation({
     mutationFn: (body: RecordPaymentBody) => unwrap(api.POST("/payments", { body })),
+    onSuccess: refresh,
+  });
+}
+
+/** Records a receipt for a client, optionally allocated to invoices at once (`POST /receipts`, T-859). */
+export function useCreateReceipt() {
+  const refresh = useRefreshFinance();
+  return useMutation({
+    mutationFn: (body: CreateReceiptBody) => unwrap(api.POST("/receipts", { body })),
+    onSuccess: refresh,
+  });
+}
+
+/** Allocates part of a receipt's unallocated balance to invoices of its client (`POST /receipts/:id/allocate`). */
+export function useAllocateReceipt() {
+  const refresh = useRefreshFinance();
+  return useMutation({
+    mutationFn: ({ id, allocations }: { id: string; allocations: AllocationItem[] }) =>
+      unwrap(api.POST("/receipts/{id}/allocate", { params: { path: { id } }, body: { allocations } })),
+    onSuccess: refresh,
+  });
+}
+
+/** Voids a receipt with no live allocation (`POST /receipts/:id/void`). */
+export function useVoidReceipt() {
+  const refresh = useRefreshFinance();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(api.POST("/receipts/{id}/void", { params: { path: { id } }, body: { reason } })),
     onSuccess: refresh,
   });
 }
