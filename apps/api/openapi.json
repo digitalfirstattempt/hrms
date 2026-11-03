@@ -8421,7 +8421,9 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "WRITE_OFF_ASKED",
+                "WRITE_OFF_DECIDED"
               ]
             }
           }
@@ -12449,6 +12451,254 @@
         },
         "tags": [
           "Collections"
+        ]
+      }
+    },
+    "/write-offs": {
+      "get": {
+        "operationId": "WriteOffsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "invoiceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteOffPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "WriteOffs"
+        ]
+      },
+      "post": {
+        "operationId": "WriteOffsController_request",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWriteOffDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteOffResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invoice not found or not yours."
+          },
+          "409": {
+            "description": "Void, paid, or it already has a write-off waiting."
+          }
+        },
+        "tags": [
+          "WriteOffs"
+        ]
+      }
+    },
+    "/write-offs/{id}/approve": {
+      "post": {
+        "operationId": "WriteOffsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveWriteOffDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteOffResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your own request."
+          },
+          "404": {
+            "description": "Write-off not found or not yours."
+          },
+          "409": {
+            "description": "Already decided, or the invoice moved."
+          }
+        },
+        "tags": [
+          "WriteOffs"
+        ]
+      }
+    },
+    "/write-offs/{id}/reject": {
+      "post": {
+        "operationId": "WriteOffsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectWriteOffDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteOffResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your own request."
+          },
+          "404": {
+            "description": "Write-off not found or not yours."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "WriteOffs"
+        ]
+      }
+    },
+    "/write-offs/{id}/cancel": {
+      "post": {
+        "operationId": "WriteOffsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteOffResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the person who asked."
+          },
+          "404": {
+            "description": "Write-off not found or not yours."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "WriteOffs"
         ]
       }
     },
@@ -25100,7 +25350,9 @@
               "REWARD_CLAIMED",
               "CANDIDATE_JOINED",
               "REQUIREMENT_AUTO_STATUS",
-              "COLLECTION_ESCALATED"
+              "COLLECTION_ESCALATED",
+              "WRITE_OFF_ASKED",
+              "WRITE_OFF_DECIDED"
             ]
           },
           "message": {
@@ -25208,7 +25460,9 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "WRITE_OFF_ASKED",
+                "WRITE_OFF_DECIDED"
               ]
             }
           }
@@ -25246,7 +25500,9 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "WRITE_OFF_ASKED",
+                "WRITE_OFF_DECIDED"
               ]
             }
           }
@@ -29982,6 +30238,193 @@
         ]
       },
       "ResolveCollectionEscalationDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "WriteOffPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "WriteOffResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "outstandingPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ]
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/WriteOffPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WriteOffPerson"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "invoiceId",
+          "number",
+          "clientId",
+          "clientName",
+          "amountPaise",
+          "outstandingPaise",
+          "reason",
+          "status",
+          "requestedBy",
+          "createdAt",
+          "decisionNote",
+          "decidedBy",
+          "decidedAt"
+        ]
+      },
+      "WriteOffPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WriteOffResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "pendingCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pendingPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "approvedPaise": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "pendingCount",
+          "pendingPaise",
+          "approvedPaise"
+        ]
+      },
+      "CreateWriteOffDto": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "example": "Client closed down; the balance can not be collected.",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "invoiceId",
+          "amountPaise",
+          "reason"
+        ]
+      },
+      "ApproveWriteOffDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        }
+      },
+      "RejectWriteOffDto": {
         "type": "object",
         "properties": {
           "note": {

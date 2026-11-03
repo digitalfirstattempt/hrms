@@ -28,6 +28,7 @@ import { FeedbackModule } from './feedback/feedback.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InterviewsModule } from './interviews/interviews.module.js';
 import { CollectionsModule } from './collections/collections.module.js';
+import { WriteOffsModule } from './write-offs/write-offs.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { JoiningsModule } from './joinings/joinings.module.js';
 import { OfferLettersModule } from './offer-letters/offer-letters.module.js';
@@ -97,6 +98,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     EmployerContributionComponentsModule,
     InvoicesModule,
     CollectionsModule,
+    WriteOffsModule,
     PaymentsModule,
     VendorsModule,
     VendorPortalModule,

@@ -58,6 +58,14 @@ enum CollectionEscalationStatus {
   RESOLVED
 }
 
+/// Matches `WRITE_OFF_STATUSES` in @fa/shared (T-862, D-204).
+enum WriteOffStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 enum ClientFeeModel {
   PER_JOINING
   PER_SELECTION
@@ -243,6 +251,9 @@ model User {
   collectionEscalationsRaised           CollectionEscalation[]                @relation("CollectionEscalationRaisedBy")
   collectionEscalationsResolved         CollectionEscalation[]                @relation("CollectionEscalationResolvedBy")
   collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
+  writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
+  writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
+  writeOffChangesMade                   InvoiceWriteOffChange[]               @relation("WriteOffChangeBy")
   candidateNotesWritten                 CandidateNote[]                       @relation("CandidateNoteAuthor")
   candidateNotesArchived                CandidateNote[]                       @relation("CandidateNoteArchivedBy")
   candidateContactsLogged               CandidateContact[]                    @relation("CandidateContactBy")
@@ -1623,6 +1634,8 @@ enum NotificationKind {
   CANDIDATE_JOINED
   REQUIREMENT_AUTO_STATUS
   COLLECTION_ESCALATED
+  WRITE_OFF_ASKED
+  WRITE_OFF_DECIDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -2625,6 +2638,7 @@ model Invoice {
   /// Collections follow-up (T-861, D-177, D-178).
   commitments           PaymentCommitment[]
   collectionEscalations CollectionEscalation[]
+  writeOffs             InvoiceWriteOff[]
 
   @@unique([financialYear, seq])
   @@index([clientId])
@@ -3734,4 +3748,58 @@ model CollectionEscalationChange {
   @@index([escalationId])
   @@index([changedById])
   @@map("collection_escalation_changes")
+}
+
+/// A request to write off part or all of what an issued invoice still owes (T-862, F-129, D-204). PENDING until
+/// one decision (APPROVED, REJECTED) or the requester's CANCELLED; the decision columns are all set when not
+/// PENDING and all null while PENDING (CHECK). Approval adds `amountPaise` to `invoices.settledPaise` in the same
+/// transaction (D-205). At most one PENDING per invoice (partial unique index). Never deleted; every step also
+/// writes `invoice_write_off_changes`.
+model InvoiceWriteOff {
+  id            String         @id @default(uuid())
+  invoiceId     String
+  /// Integer paise, 1 to what the invoice owed when it was asked (CHECK > 0).
+  amountPaise   Int
+  reason        String
+  status        WriteOffStatus @default(PENDING)
+  requestedById String
+  decisionNote  String?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  invoice     Invoice                 @relation(fields: [invoiceId], references: [id])
+  requestedBy User                    @relation("WriteOffRequestedBy", fields: [requestedById], references: [id])
+  decidedBy   User?                   @relation("WriteOffDecidedBy", fields: [decidedById], references: [id])
+  changes     InvoiceWriteOffChange[]
+
+  @@unique([invoiceId], where: raw("\"status\" = 'PENDING'"))
+  @@index([invoiceId, createdAt])
+  @@index([status, createdAt])
+  @@index([requestedById])
+  @@index([decidedById])
+  @@index([createdAt])
+  @@map("invoice_write_offs")
+}
+
+/// Audit log: one row per write-off step, asked (`fromStatus` null) and decided or cancelled (T-862, D-204).
+model InvoiceWriteOffChange {
+  id          String          @id @default(uuid())
+  writeOffId  String
+  /// Null on the first row, when the write-off is asked.
+  fromStatus  WriteOffStatus?
+  toStatus    WriteOffStatus
+  note        String?
+  changedById String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  writeOff  InvoiceWriteOff @relation(fields: [writeOffId], references: [id])
+  changedBy User            @relation("WriteOffChangeBy", fields: [changedById], references: [id])
+
+  @@index([writeOffId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("invoice_write_off_changes")
 }
