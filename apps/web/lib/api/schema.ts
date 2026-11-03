@@ -1156,6 +1156,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/re-engagement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReengagementController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/{candidateId}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReengagementController_contacts"];
+        put?: never;
+        post: operations["ReengagementController_log"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leads": {
         parameters: {
             query?: never;
@@ -5486,6 +5518,75 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        ReengagementLastSubmission: {
+            requirementTitle: string;
+            clientName: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            rejectionReason: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ReengagementLastContact: {
+            /** @enum {string} */
+            channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
+            /** @enum {string} */
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT";
+            contactedBy: components["schemas"]["CandidateNoteAuthor"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ReengagementItem: {
+            /** Format: uuid */
+            id: string;
+            /** @description Human code number, shown as CAND-0001. */
+            code: number;
+            name: string;
+            phone: string;
+            email: string | null;
+            currentCompany: string | null;
+            currentLocation: string | null;
+            experienceMonths: number | null;
+            noticePeriodDays: number | null;
+            owner: components["schemas"]["CandidateNoteAuthor"];
+            lastSubmission: components["schemas"]["ReengagementLastSubmission"] | null;
+            lastContact: components["schemas"]["ReengagementLastContact"] | null;
+            /** @description Logged contacts so far. */
+            contactCount: number;
+            canContact: boolean;
+        };
+        ReengagementPage: {
+            items: components["schemas"]["ReengagementItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CandidateContactResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
+            /** @enum {string} */
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT";
+            note: string | null;
+            contactedBy: components["schemas"]["CandidateNoteAuthor"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CandidateContactPage: {
+            items: components["schemas"]["CandidateContactResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateCandidateContactDto: {
+            /** @enum {string} */
+            channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
+            /** @enum {string} */
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT";
+            /** @example Open to Pune roles after March. */
+            note?: string | null;
         };
         LeadCandidateSummary: {
             /** Format: uuid */
@@ -11986,6 +12087,122 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReengagementController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                location?: string;
+                minExperienceMonths?: number;
+                maxExperienceMonths?: number;
+                maxNoticePeriodDays?: number;
+                idleDays?: number;
+                contact?: "ready" | "never" | "recent";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReengagementPage"];
+                };
+            };
+            /** @description Your role cannot see candidates. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReengagementController_contacts: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateContactPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReengagementController_log: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCandidateContactDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateContactResponse"];
+                };
+            };
+            /** @description A field is missing or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, outside your scope, or archived. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An earlier contact blocks this one: inside the cool-down, or marked do not contact. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

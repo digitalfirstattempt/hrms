@@ -1,6 +1,6 @@
 "use client";
 
-import { canNoteCandidate, canWhatsAppCandidate } from "@fa/shared";
+import { canNoteCandidate, canReengage, canWhatsAppCandidate } from "@fa/shared";
 import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -25,6 +25,7 @@ import { useCurrentUser } from "@/lib/session";
 import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
 import { CandidateHistory } from "./candidate-history";
 import { CandidateInterviews } from "./candidate-interviews";
+import { CandidateContacts } from "./candidate-contacts";
 import { CandidateNotes } from "./candidate-notes";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
 
@@ -34,6 +35,7 @@ const TABS = [
   { value: "history", label: "History" },
   { value: "interviews", label: "Interviews" },
   { value: "notes", label: "Notes" },
+  { value: "contacts", label: "Contacts" },
 ] as const;
 
 /** One candidate in a right-hand sheet, in tabs: every field and the resume, the history, the interviews and the notes; edit and archive in the header. */
@@ -166,6 +168,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
 
   const archived = candidate.archivedAt !== null;
   const canNote = canNoteCandidate(me.role);
+  const canContact = canReengage(me.role);
   const canWhatsApp = canWhatsAppCandidate(me.role);
 
   const onArchive = () => {
@@ -232,7 +235,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
         )}
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="w-full">
-            {TABS.filter((t) => t.value !== "notes" || canNote).map((t) => (
+            {TABS.filter((t) => (t.value !== "notes" || canNote) && (t.value !== "contacts" || canContact)).map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
                 {t.label}
               </TabsTrigger>
@@ -279,6 +282,11 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           {canNote && (
             <TabsContent value="notes" className="pt-2">
               <CandidateNotes candidateId={candidate.id} canAdd={!archived} />
+            </TabsContent>
+          )}
+          {canContact && (
+            <TabsContent value="contacts" className="pt-2">
+              <CandidateContacts candidateId={candidate.id} canAdd={!archived} />
             </TabsContent>
           )}
         </Tabs>

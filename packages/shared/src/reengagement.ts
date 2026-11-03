@@ -1,0 +1,58 @@
+import { RECRUITING_ROLES, type Role } from "./roles.js";
+
+/**
+ * Candidate re-engagement (T-843, F-110, D-183 to D-185): rediscover past candidates who are not in a live pipeline and
+ * record each attempt to contact them. Everyone who can see a candidate may work the list, on candidates in their data
+ * scope. Accounts never sees a candidate. Nothing is sent from the app: the person calls or messages, then logs it.
+ */
+export const REENGAGE_ROLES = RECRUITING_ROLES;
+
+export function canReengage(role: Role): boolean {
+  return REENGAGE_ROLES.some((r) => r === role);
+}
+
+/** How the person reached the candidate. */
+export const CONTACT_CHANNELS = ["CALL", "WHATSAPP", "EMAIL", "SMS"] as const;
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+
+export const CONTACT_CHANNEL_LABEL: Record<ContactChannel, string> = {
+  CALL: "Call",
+  WHATSAPP: "WhatsApp",
+  EMAIL: "Email",
+  SMS: "SMS",
+};
+
+/** What came of it. `DO_NOT_CONTACT` takes the candidate off the list for good. */
+export const CONTACT_OUTCOMES = ["INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_INTERESTED", "DO_NOT_CONTACT"] as const;
+export type ContactOutcome = (typeof CONTACT_OUTCOMES)[number];
+
+export const CONTACT_OUTCOME_LABEL: Record<ContactOutcome, string> = {
+  INTERESTED: "Interested",
+  CALL_BACK_LATER: "Call back later",
+  NO_RESPONSE: "No response",
+  NOT_INTERESTED: "Not interested",
+  DO_NOT_CONTACT: "Do not contact",
+};
+
+/** Outcomes that invite another try before the cool-down ends. */
+export const CONTACT_RETRY_OUTCOMES = ["CALL_BACK_LATER", "NO_RESPONSE"] as const satisfies readonly ContactOutcome[];
+
+/** Days after a contact (outcome not in `CONTACT_RETRY_OUTCOMES`) before the candidate may be contacted again. */
+export const REENGAGE_COOLDOWN_DAYS = 14;
+
+/** A candidate counts as past once nothing happened to them for this many days; the list's default and its largest value. */
+export const REENGAGE_DEFAULT_IDLE_DAYS = 30;
+export const REENGAGE_MAX_IDLE_DAYS = 730;
+
+/** The list's contact filter: `ready` (may be contacted now, the default), `never` contacted, or `recent` (inside the cool-down). */
+export const REENGAGE_CONTACT_FILTERS = ["ready", "never", "recent"] as const;
+export type ReengageContactFilter = (typeof REENGAGE_CONTACT_FILTERS)[number];
+
+export const REENGAGE_CONTACT_FILTER_LABEL: Record<ReengageContactFilter, string> = {
+  ready: "Ready to contact",
+  never: "Never contacted",
+  recent: "Contacted recently",
+};
+
+/** Longest contact note. The API and the form read this one number. */
+export const CONTACT_NOTE_MAX = 500;

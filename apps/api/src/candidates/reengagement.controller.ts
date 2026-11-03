@@ -1,0 +1,80 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { REENGAGE_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import {
+  CandidateContactPage,
+  CandidateContactResponse,
+} from './dto/candidate-contact.response.js';
+import { CreateCandidateContactDto } from './dto/create-candidate-contact.dto.js';
+import { ListReengagementQuery } from './dto/list-reengagement.query.js';
+import { ReengagementPage } from './dto/reengagement.response.js';
+import { ReengagementService } from './reengagement.service.js';
+
+/**
+ * Candidate re-engagement (T-843, F-110, D-183 to D-185). The list sits on its own path so it never
+ * meets `candidates/:id`. Every role that can see candidates may use it, on candidates in their data
+ * scope; Accounts gets 403.
+ */
+@Controller()
+@Roles(...REENGAGE_ROLES)
+export class ReengagementController {
+  constructor(private readonly reengagement: ReengagementService) {}
+
+  @Get('re-engagement')
+  @ApiOkResponse({ type: ReengagementPage })
+  @ApiForbiddenResponse({ description: 'Your role cannot see candidates.' })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListReengagementQuery,
+  ): Promise<ReengagementPage> {
+    return this.reengagement.list(user, query);
+  }
+
+  @Get('candidates/:candidateId/contacts')
+  @ApiOkResponse({ type: CandidateContactPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  contacts(
+    @CurrentUser() user: SessionUser,
+    @Param('candidateId', ParseUUIDPipe) candidateId: string,
+    @Query() query: PaginationQuery,
+  ): Promise<CandidateContactPage> {
+    return this.reengagement.contacts(user, candidateId, query);
+  }
+
+  @Post('candidates/:candidateId/contacts')
+  @ApiCreatedResponse({ type: CandidateContactResponse })
+  @ApiBadRequestResponse({ description: 'A field is missing or too long.' })
+  @ApiNotFoundResponse({
+    description: 'Not found, outside your scope, or archived.',
+  })
+  @ApiConflictResponse({
+    description:
+      'An earlier contact blocks this one: inside the cool-down, or marked do not contact.',
+  })
+  log(
+    @CurrentUser() user: SessionUser,
+    @Param('candidateId', ParseUUIDPipe) candidateId: string,
+    @Body() body: CreateCandidateContactDto,
+  ): Promise<CandidateContactResponse> {
+    return this.reengagement.log(user, candidateId, body);
+  }
+}

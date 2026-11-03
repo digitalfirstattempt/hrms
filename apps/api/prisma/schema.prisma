@@ -218,6 +218,7 @@ model User {
   clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
   candidateNotesWritten                 CandidateNote[]                       @relation("CandidateNoteAuthor")
   candidateNotesArchived                CandidateNote[]                       @relation("CandidateNoteArchivedBy")
+  candidateContactsLogged               CandidateContact[]                    @relation("CandidateContactBy")
   requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
   contactsArchived                      ClientContact[]                       @relation("ClientContactArchivedBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
@@ -875,6 +876,8 @@ model Candidate {
   lead        Lead?
   /// Dated notes from the team (T-793, D-127).
   noteLog     CandidateNote[]
+  /// Re-engagement contact log (T-843, D-183).
+  contacts    CandidateContact[]
 
   @@index([ownerId])
   @@index([currentLocation])
@@ -905,6 +908,42 @@ model CandidateNote {
   @@index([authorId])
   @@index([archivedById])
   @@map("candidate_notes")
+}
+
+/// How a past candidate was reached (T-843, F-110, D-183). Recorded in the app; nothing is sent from it.
+enum ContactChannel {
+  CALL
+  WHATSAPP
+  EMAIL
+  SMS
+}
+
+/// What came of a re-engagement contact (T-843, D-183). DO_NOT_CONTACT ends rediscovery for good.
+enum ContactOutcome {
+  INTERESTED
+  CALL_BACK_LATER
+  NO_RESPONSE
+  NOT_INTERESTED
+  DO_NOT_CONTACT
+}
+
+/// One attempt to contact a candidate again (T-843, F-110, D-183): who, when, how, and the outcome. Append-only.
+model CandidateContact {
+  id            String         @id @default(uuid())
+  candidateId   String
+  contactedById String
+  channel       ContactChannel
+  outcome       ContactOutcome
+  /// At most 500 characters, trimmed, never empty (the DTO checks it).
+  note          String?
+  createdAt     DateTime       @default(now())
+
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  contactedBy User      @relation("CandidateContactBy", fields: [contactedById], references: [id])
+
+  @@index([candidateId, createdAt])
+  @@index([contactedById])
+  @@map("candidate_contacts")
 }
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.
