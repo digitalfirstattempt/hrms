@@ -5,6 +5,8 @@ import { JwtModule } from '@nestjs/jwt';
 import { AttendanceModule } from '../attendance/attendance.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
 import { AuthController } from './auth.controller.js';
+import { SessionSecurityController } from './session-security.controller.js';
+import { SessionSecurityService } from './session-security.service.js';
 import { AuthService } from './auth.service.js';
 import { Clock, LoginThrottle } from './login-throttle.js';
 import { RolesGuard } from './roles.guard.js';
@@ -29,10 +31,15 @@ import { VendorAuthService } from './vendor-auth.service.js';
       }),
     }),
   ],
-  controllers: [AuthController, VendorAuthController],
+  controllers: [
+    AuthController,
+    SessionSecurityController,
+    VendorAuthController,
+  ],
   // Order matters: SessionGuard sets request.user, then RolesGuard checks its role.
   providers: [
     AuthService,
+    SessionSecurityService,
     VendorAuthService,
     Clock,
     LoginThrottle,

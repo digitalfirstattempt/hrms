@@ -19,7 +19,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
-import { CurrentUser } from './current-user.decorator.js';
+import { CurrentSessionId, CurrentUser } from './current-user.decorator.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { TooManyLoginAttemptsException } from './login-throttle.js';
@@ -31,6 +31,11 @@ import {
   sessionCookieOptions,
   sessionTtlSeconds,
 } from './session.js';
+
+/** The sign-in's source, recorded with the device session and the login record (T-867). */
+function clientInfo(req: Request): { ip: string; userAgent: string } {
+  return { ip: req.ip ?? '', userAgent: req.get('user-agent') ?? '' };
+}
 
 const OUTSIDE_SHIFT_DOC =
   "Outside the user's shift (D-028): `code` is `OUTSIDE_SHIFT`, `message` gives the shift times. Every signed-in route answers the same way.";
@@ -61,7 +66,11 @@ export class AuthController {
     let session: Awaited<ReturnType<AuthService['login']>>;
     try {
       // `req.ip` follows `trust proxy` (TRUST_PROXY_HOPS, set in main.ts).
-      session = await this.auth.login(body.email, body.password, req.ip ?? '');
+      session = await this.auth.login(
+        body.email,
+        body.password,
+        clientInfo(req),
+      );
     } catch (err) {
       if (err instanceof TooManyLoginAttemptsException) {
         res.setHeader('Retry-After', String(err.retryAfterSeconds));
@@ -76,16 +85,22 @@ export class AuthController {
     return user;
   }
 
-  /** Clears the session cookie. Public, so an expired session can still sign out. */
+  /**
+   * Ends this device's session and clears the cookie. Public, so an expired session can still
+   * sign out; a missing or bad cookie only clears.
+   */
   @Public()
   @Post('logout')
   @HttpCode(204)
   @ApiNoContentResponse()
-  logout(@Res({ passthrough: true }) res: Response): void {
-    res.clearCookie(
-      sessionCookieName(this.config, SESSION_COOKIE),
-      sessionCookieOptions(this.config),
-    );
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const name = sessionCookieName(this.config, SESSION_COOKIE);
+    const token: unknown = req.cookies?.[name];
+    if (typeof token === 'string') await this.auth.endSession(token);
+    res.clearCookie(name, sessionCookieOptions(this.config));
   }
 
   @Get('me')
@@ -118,6 +133,7 @@ export class AuthController {
   })
   async changePassword(
     @CurrentUser() user: SessionUser,
+    @CurrentSessionId() sessionId: string,
     @Body() body: ChangePasswordDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -125,6 +141,7 @@ export class AuthController {
     try {
       const token = await this.auth.changePassword(
         user,
+        sessionId,
         body.currentPassword,
         body.newPassword,
         req.ip ?? '',

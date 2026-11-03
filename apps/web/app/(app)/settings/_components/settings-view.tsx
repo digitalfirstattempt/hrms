@@ -16,6 +16,7 @@ import { NotificationPreferencesSection } from "./notification-preferences-secti
 import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
+import { SessionSecuritySection } from "./session-security-section";
 import { ShiftsSection } from "./shifts-section";
 import { TaxSection } from "./tax-section";
 
@@ -25,6 +26,7 @@ type Section = { id: string; label: string; node: ReactNode };
 const PERSONAL_SECTIONS: readonly Section[] = [
   { id: "profile", label: "Your profile", node: <ProfileSection /> },
   { id: "password", label: "Change password", node: <PasswordSection /> },
+  { id: "security", label: "Devices and sign-ins", node: <SessionSecuritySection /> },
   { id: "notifications", label: "Notifications", node: <NotificationPreferencesSection /> },
 ];
 

@@ -88,7 +88,7 @@ function contextFor(
 }
 
 describe('SessionGuard', () => {
-  let userFromToken: ReturnType<typeof vi.fn>;
+  let authenticate: ReturnType<typeof vi.fn>;
   let vendorFromToken: ReturnType<typeof vi.fn>;
   let touch: ReturnType<typeof vi.fn>;
   let presence: PresenceService;
@@ -96,9 +96,9 @@ describe('SessionGuard', () => {
   const probe = Probe.prototype;
 
   beforeEach(() => {
-    userFromToken = vi.fn();
+    authenticate = vi.fn();
     vendorFromToken = vi.fn();
-    const auth = { userFromToken } as unknown as AuthService;
+    const auth = { authenticate } as unknown as AuthService;
     const vendorAuth = { vendorFromToken } as unknown as VendorAuthService;
     touch = vi.fn();
     presence = { touch } as unknown as PresenceService;
@@ -117,7 +117,7 @@ describe('SessionGuard', () => {
     await expect(
       guard.canActivate(contextFor(probe.open, Probe, request)),
     ).resolves.toBe(true);
-    expect(userFromToken).not.toHaveBeenCalled();
+    expect(authenticate).not.toHaveBeenCalled();
     expect(request.user).toBeUndefined();
   });
 
@@ -127,24 +127,25 @@ describe('SessionGuard', () => {
         contextFor(PublicProbe.prototype.inherited, PublicProbe, {}),
       ),
     ).resolves.toBe(true);
-    expect(userFromToken).not.toHaveBeenCalled();
+    expect(authenticate).not.toHaveBeenCalled();
   });
 
   it('loads the user from the session cookie and puts it on the request', async () => {
-    userFromToken.mockResolvedValue(deepa);
+    authenticate.mockResolvedValue({ user: deepa, sessionId: 'sid-1' });
     const request: FakeRequest = { cookies: { fa_session: 'token-1' } };
 
     await expect(
       guard.canActivate(contextFor(probe.guarded, Probe, request)),
     ).resolves.toBe(true);
-    expect(userFromToken).toHaveBeenCalledWith('token-1', {
+    expect(authenticate).toHaveBeenCalledWith('token-1', {
       allowOutsideShift: false,
+      passive: false,
     });
     expect(request.user).toEqual(deepa);
   });
 
   it('records the signed-in person as active (T-798)', async () => {
-    userFromToken.mockResolvedValue(deepa);
+    authenticate.mockResolvedValue({ user: deepa, sessionId: 'sid-1' });
     await guard.canActivate(
       contextFor(probe.guarded, Probe, { cookies: { fa_session: 't' } }),
     );
@@ -152,13 +153,17 @@ describe('SessionGuard', () => {
   });
 
   it('does not record a @PassiveRequest poll as activity, nor a rejected request', async () => {
-    userFromToken.mockResolvedValue(deepa);
+    authenticate.mockResolvedValue({ user: deepa, sessionId: 'sid-1' });
     await guard.canActivate(
       contextFor(PassiveProbe.prototype.poll, PassiveProbe, {
         cookies: { fa_session: 't' },
       }),
     );
-    userFromToken.mockResolvedValue(null);
+    expect(authenticate).toHaveBeenCalledWith('t', {
+      allowOutsideShift: false,
+      passive: true,
+    });
+    authenticate.mockResolvedValue(null);
     await expect(
       guard.canActivate(
         contextFor(probe.guarded, Probe, { cookies: { fa_session: 't' } }),
@@ -175,52 +180,55 @@ describe('SessionGuard', () => {
     const run = guard.canActivate(contextFor(probe.guarded, Probe, request));
     await expect(run).rejects.toThrow(UnauthorizedException);
     await expect(run).rejects.toThrow('Please sign in.');
-    expect(userFromToken).not.toHaveBeenCalled();
+    expect(authenticate).not.toHaveBeenCalled();
     expect(request.user).toBeUndefined();
   });
 
   it('rejects with 401 when the token names no active user', async () => {
-    userFromToken.mockResolvedValue(null);
+    authenticate.mockResolvedValue(null);
     const request: FakeRequest = { cookies: { fa_session: 'stale' } };
 
     await expect(
       guard.canActivate(contextFor(probe.guarded, Probe, request)),
     ).rejects.toThrow(new UnauthorizedException('Please sign in.'));
-    expect(userFromToken).toHaveBeenCalledWith('stale', {
+    expect(authenticate).toHaveBeenCalledWith('stale', {
       allowOutsideShift: false,
+      passive: false,
     });
     expect(request.user).toBeUndefined();
   });
 
   describe('@AllowOutsideShift (D-028)', () => {
     it('asks the auth service to skip only the shift check on a marked route', async () => {
-      userFromToken.mockResolvedValue(deepa);
+      authenticate.mockResolvedValue({ user: deepa, sessionId: 'sid-1' });
       const request: FakeRequest = { cookies: { fa_session: 'token-1' } };
       await expect(
         guard.canActivate(
           contextFor(ShiftProbe.prototype.checkOut, ShiftProbe, request),
         ),
       ).resolves.toBe(true);
-      expect(userFromToken).toHaveBeenCalledWith('token-1', {
+      expect(authenticate).toHaveBeenCalledWith('token-1', {
         allowOutsideShift: true,
+        passive: false,
       });
       expect(request.user).toEqual(deepa);
     });
 
     it('honours the mark on the controller', async () => {
-      userFromToken.mockResolvedValue(deepa);
+      authenticate.mockResolvedValue({ user: deepa, sessionId: 'sid-1' });
       await guard.canActivate(
         contextFor(ShiftClassProbe.prototype.inherited, ShiftClassProbe, {
           cookies: { fa_session: 'token-1' },
         }),
       );
-      expect(userFromToken).toHaveBeenCalledWith('token-1', {
+      expect(authenticate).toHaveBeenCalledWith('token-1', {
         allowOutsideShift: true,
+        passive: false,
       });
     });
 
     it('still needs a session on a marked route', async () => {
-      userFromToken.mockResolvedValue(null);
+      authenticate.mockResolvedValue(null);
       await expect(
         guard.canActivate(
           contextFor(ShiftProbe.prototype.checkOut, ShiftProbe, {
@@ -236,12 +244,13 @@ describe('SessionGuard', () => {
     });
 
     it('does not skip the shift check on an unmarked route', async () => {
-      userFromToken.mockResolvedValue(deepa);
+      authenticate.mockResolvedValue({ user: deepa, sessionId: 'sid-1' });
       await guard.canActivate(
         contextFor(probe.guarded, Probe, { cookies: { fa_session: 't' } }),
       );
-      expect(userFromToken).toHaveBeenCalledWith('t', {
+      expect(authenticate).toHaveBeenCalledWith('t', {
         allowOutsideShift: false,
+        passive: false,
       });
     });
   });
@@ -260,16 +269,16 @@ describe('SessionGuard', () => {
       expect(vendorFromToken).toHaveBeenCalledWith('vendor-token');
       expect(request.vendor).toEqual(acme);
       expect(request.user).toBeUndefined();
-      expect(userFromToken).not.toHaveBeenCalled();
+      expect(authenticate).not.toHaveBeenCalled();
     });
 
     it('never accepts a staff session cookie on a portal route', async () => {
-      userFromToken.mockResolvedValue(deepa);
+      authenticate.mockResolvedValue({ user: deepa, sessionId: 'sid-1' });
       const request: FakeRequest = { cookies: { fa_session: 'staff-token' } };
       await expect(
         guard.canActivate(contextFor(portal.portal, PortalProbe, request)),
       ).rejects.toThrow(UnauthorizedException);
-      expect(userFromToken).not.toHaveBeenCalled();
+      expect(authenticate).not.toHaveBeenCalled();
       expect(vendorFromToken).not.toHaveBeenCalled();
       expect(request.vendor).toBeUndefined();
     });
@@ -292,7 +301,7 @@ describe('SessionGuard', () => {
     });
 
     it('never accepts a vendor session cookie on a staff route', async () => {
-      userFromToken.mockResolvedValue(null);
+      authenticate.mockResolvedValue(null);
       const request: FakeRequest = {
         cookies: { fa_vendor_session: 'vendor-token' },
       };
@@ -300,7 +309,7 @@ describe('SessionGuard', () => {
         guard.canActivate(contextFor(probe.guarded, Probe, request)),
       ).rejects.toThrow(UnauthorizedException);
       expect(vendorFromToken).not.toHaveBeenCalled();
-      expect(userFromToken).not.toHaveBeenCalled();
+      expect(authenticate).not.toHaveBeenCalled();
       expect(request.user).toBeUndefined();
     });
   });
@@ -311,7 +320,7 @@ describe('SessionGuard', () => {
     beforeEach(() => {
       lane = new SessionGuard(
         new Reflector(),
-        { userFromToken } as unknown as AuthService,
+        { authenticate } as unknown as AuthService,
         { vendorFromToken } as unknown as VendorAuthService,
         presence,
         configFor('http://localhost:3248'),
@@ -319,7 +328,7 @@ describe('SessionGuard', () => {
     });
 
     it("reads the staff cookie named for its port and ignores another stack's", async () => {
-      userFromToken.mockResolvedValue(deepa);
+      authenticate.mockResolvedValue({ user: deepa, sessionId: 'sid-1' });
       const request: FakeRequest = {
         cookies: {
           fa_session: 'other-lane',
@@ -330,8 +339,9 @@ describe('SessionGuard', () => {
       await expect(
         lane.canActivate(contextFor(probe.guarded, Probe, request)),
       ).resolves.toBe(true);
-      expect(userFromToken).toHaveBeenCalledExactlyOnceWith('mine', {
+      expect(authenticate).toHaveBeenCalledExactlyOnceWith('mine', {
         allowOutsideShift: false,
+        passive: false,
       });
     });
 
@@ -340,7 +350,7 @@ describe('SessionGuard', () => {
       await expect(
         lane.canActivate(contextFor(probe.guarded, Probe, request)),
       ).rejects.toThrow(UnauthorizedException);
-      expect(userFromToken).not.toHaveBeenCalled();
+      expect(authenticate).not.toHaveBeenCalled();
     });
 
     it('reads the vendor cookie named for its port on a portal route', async () => {

@@ -3,6 +3,7 @@ import {
   ConflictException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -34,6 +35,10 @@ const deepa = {
 /** The row the service reads: the session user plus the shift columns. */
 const deepaRow = { ...deepa, shiftStartMinute: null, shiftEndMinute: null };
 
+const SID = '0b5e8c1a-7d44-4a39-8f6e-1c2d3e4f5a6b';
+/** A live device session row, as `authenticate` reads it with the user. */
+const liveSession = () => ({ sessions: [{ id: SID, lastSeenAt: new Date() }] });
+
 /** 12:30 UTC = 18:00 in Asia/Kolkata. */
 const SIX_PM_IST = new Date('2026-10-10T12:30:00.000Z');
 
@@ -47,19 +52,44 @@ describe('AuthService', () => {
   let service: AuthService;
   let throttle: LoginThrottle;
   let autoCheckIn: ReturnType<typeof vi.fn>;
+  let userSessionCreate: ReturnType<typeof vi.fn>;
+  let userSessionUpdateMany: ReturnType<typeof vi.fn>;
+  let loginRecordCreate: ReturnType<typeof vi.fn>;
+  let executeRaw: ReturnType<typeof vi.fn>;
   const IP = '203.0.113.7';
+  const signIn = (email: string, password: string, ip: string) =>
+    service.login(email, password, { ip, userAgent: 'Test/1.0' });
+  const userFromToken = async (
+    token: string,
+    options?: { allowOutsideShift?: boolean },
+  ) => (await service.authenticate(token, options))?.user ?? null;
 
   beforeEach(() => {
     findFirst = vi.fn();
     update = vi.fn();
+    userSessionCreate = vi.fn().mockResolvedValue({});
+    userSessionUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
+    loginRecordCreate = vi.fn().mockResolvedValue({});
+    executeRaw = vi.fn().mockResolvedValue(0);
     const prisma = {
       user: { findFirst, update },
+      userSession: {
+        create: userSessionCreate,
+        updateMany: userSessionUpdateMany,
+      },
+      loginRecord: { create: loginRecordCreate },
+      $executeRaw: executeRaw,
+      $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     throttle = new LoginThrottle(new Clock());
     autoCheckIn = vi.fn().mockResolvedValue(undefined);
-    service = new AuthService(prisma, jwt, throttle, {
-      autoCheckIn,
-    } as unknown as AttendanceService);
+    service = new AuthService(
+      prisma,
+      jwt,
+      throttle,
+      { autoCheckIn } as unknown as AttendanceService,
+      new ConfigService({ JWT_EXPIRES_IN: '60' }),
+    );
   });
 
   describe('login', () => {
@@ -68,11 +98,9 @@ describe('AuthService', () => {
         ...deepaRow,
         passwordHash: await hashPassword('s3cret-pass'),
       });
-      await expect(
-        service.login(deepa.email, 'wrong-pass', IP),
-      ).rejects.toThrow();
+      await expect(signIn(deepa.email, 'wrong-pass', IP)).rejects.toThrow();
       expect(autoCheckIn).not.toHaveBeenCalled();
-      await service.login(deepa.email, 's3cret-pass', IP);
+      await signIn(deepa.email, 's3cret-pass', IP);
       expect(autoCheckIn).toHaveBeenCalledWith(deepa, expect.any(Date));
     });
 
@@ -82,22 +110,18 @@ describe('AuthService', () => {
         passwordHash: await hashPassword('s3cret-pass'),
       });
 
-      const { user, token } = await service.login(
-        deepa.email,
-        's3cret-pass',
-        IP,
-      );
+      const { user, token } = await signIn(deepa.email, 's3cret-pass', IP);
 
       expect(user).toEqual(deepa);
       const { sub, ...rest } =
         await jwt.verifyAsync<Record<string, unknown>>(token);
       expect(sub).toBe(deepa.id);
-      expect(Object.keys(rest).sort()).toEqual(['exp', 'iat']);
+      expect(Object.keys(rest).sort()).toEqual(['exp', 'iat', 'sid']);
     });
 
     it('only looks up active users', async () => {
       findFirst.mockResolvedValue(null);
-      await expect(service.login(deepa.email, 'x', IP)).rejects.toThrow(
+      await expect(signIn(deepa.email, 'x', IP)).rejects.toThrow(
         UnauthorizedException,
       );
       expect(findFirst).toHaveBeenCalledWith(
@@ -109,9 +133,9 @@ describe('AuthService', () => {
 
     it('looks up the email trimmed and in lower case', async () => {
       findFirst.mockResolvedValue(null);
-      await expect(
-        service.login('Deepa@Example.COM ', 'x', IP),
-      ).rejects.toThrow(UnauthorizedException);
+      await expect(signIn('Deepa@Example.COM ', 'x', IP)).rejects.toThrow(
+        UnauthorizedException,
+      );
       expect(findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { email: 'deepa@example.com', archivedAt: null },
@@ -124,16 +148,147 @@ describe('AuthService', () => {
         ...deepaRow,
         passwordHash: await hashPassword('right'),
       });
-      const wrongPassword = service.login(deepa.email, 'wrong', IP);
+      const wrongPassword = signIn(deepa.email, 'wrong', IP);
       await expect(wrongPassword).rejects.toThrow(
         'Email or password is incorrect.',
       );
 
       findFirst.mockResolvedValueOnce(null);
-      const unknownEmail = service.login('nobody@example.com', 'wrong', IP);
+      const unknownEmail = signIn('nobody@example.com', 'wrong', IP);
       await expect(unknownEmail).rejects.toThrow(
         'Email or password is incorrect.',
       );
+    });
+  });
+
+  describe('login records and device sessions (T-867)', () => {
+    it('writes a SUCCESS record and a device session holding the ip and user agent', async () => {
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        passwordHash: await hashPassword('s3cret-pass'),
+      });
+      const { token } = await signIn(deepa.email, 's3cret-pass', IP);
+      const { sid } = await jwt.verifyAsync<{ sid: string }>(token);
+      expect(userSessionCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          id: sid,
+          userId: deepa.id,
+          ip: IP,
+          userAgent: 'Test/1.0',
+        }),
+      });
+      expect(loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: deepa.id,
+          result: 'SUCCESS',
+          email: deepa.email,
+        }),
+      });
+    });
+
+    it('records a wrong password and an unknown email, and opens no session', async () => {
+      findFirst.mockResolvedValueOnce({
+        ...deepaRow,
+        passwordHash: await hashPassword('right'),
+      });
+      await expect(signIn(deepa.email, 'wrong', IP)).rejects.toThrow();
+      findFirst.mockResolvedValueOnce(null);
+      await expect(signIn('nobody@example.com', 'x', IP)).rejects.toThrow();
+      expect(loginRecordCreate).toHaveBeenNthCalledWith(1, {
+        data: expect.objectContaining({
+          userId: deepa.id,
+          result: 'WRONG_PASSWORD',
+        }),
+      });
+      expect(loginRecordCreate).toHaveBeenNthCalledWith(2, {
+        data: expect.objectContaining({
+          userId: null,
+          email: 'nobody@example.com',
+          result: 'WRONG_PASSWORD',
+        }),
+      });
+      expect(userSessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('writes the session and the record before the check-in, and a failed record write does not change the answer', async () => {
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        passwordHash: await hashPassword('s3cret-pass'),
+      });
+      loginRecordCreate.mockRejectedValue(new Error('db hiccup'));
+      const order: string[] = [];
+      userSessionCreate.mockImplementation(() => {
+        order.push('session');
+        return Promise.resolve({});
+      });
+      autoCheckIn.mockImplementation(() => {
+        order.push('check-in');
+        return Promise.resolve();
+      });
+      await expect(
+        signIn(deepa.email, 's3cret-pass', IP),
+      ).resolves.toHaveProperty('user', deepa);
+      expect(order).toEqual(['session', 'check-in']);
+    });
+
+    it('purges old records and ended sessions on a sign-in, at most once an hour', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(SIX_PM_IST);
+      try {
+        findFirst.mockResolvedValue({
+          ...deepaRow,
+          passwordHash: await hashPassword('s3cret-pass'),
+        });
+        await signIn(deepa.email, 's3cret-pass', IP);
+        // One purge: records (90 days) and ended sessions (30 days), by the database's clock.
+        expect(executeRaw).toHaveBeenCalledTimes(2);
+        expect(executeRaw.mock.calls[0]?.[1]).toBe(90);
+        expect(executeRaw.mock.calls[1]?.[1]).toBe(30);
+        await signIn(deepa.email, 's3cret-pass', IP);
+        expect(executeRaw).toHaveBeenCalledTimes(2);
+        vi.setSystemTime(new Date(SIX_PM_IST.getTime() + 61 * 60 * 1000));
+        await signIn(deepa.email, 's3cret-pass', IP);
+        expect(executeRaw).toHaveBeenCalledTimes(4);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a failed purge never fails the sign-in', async () => {
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        passwordHash: await hashPassword('s3cret-pass'),
+      });
+      executeRaw.mockRejectedValue(new Error('locked'));
+      await expect(
+        signIn(deepa.email, 's3cret-pass', IP),
+      ).resolves.toHaveProperty('user', deepa);
+    });
+
+    it('writes no record for a throttled attempt', async () => {
+      findFirst.mockResolvedValue(null);
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i += 1) {
+        await expect(signIn(deepa.email, 'x', IP)).rejects.toThrow(
+          UnauthorizedException,
+        );
+      }
+      loginRecordCreate.mockClear();
+      await expect(signIn(deepa.email, 'x', IP)).rejects.toThrow(
+        TooManyLoginAttemptsException,
+      );
+      expect(loginRecordCreate).not.toHaveBeenCalled();
+    });
+
+    it('endSession revokes only the device session the token names', async () => {
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
+      await service.endSession(token);
+      expect(userSessionUpdateMany).toHaveBeenCalledWith({
+        where: { id: SID, userId: deepa.id, revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+      userSessionUpdateMany.mockClear();
+      await service.endSession('forged');
+      expect(userSessionUpdateMany).not.toHaveBeenCalled();
     });
   });
 
@@ -158,25 +313,40 @@ describe('AuthService', () => {
       });
     }
 
+    it('records an OUTSIDE_SHIFT attempt and opens no session (D-175)', async () => {
+      await withShift(600, 1080);
+      await expect(signIn(deepa.email, 'right', IP)).rejects.toThrow(
+        OutsideShiftException,
+      );
+      expect(loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: deepa.id,
+          result: 'OUTSIDE_SHIFT',
+        }),
+      });
+      expect(userSessionCreate).not.toHaveBeenCalled();
+    });
+
     it('refuses the right password after the shift ends, with the shift times', async () => {
       await withShift(600, 1080); // 10:00 to 18:00; 18:00 is outside
-      const attempt = service.login(deepa.email, 'right', IP);
+      const attempt = signIn(deepa.email, 'right', IP);
       await expect(attempt).rejects.toThrow(OutsideShiftException);
-      await expect(service.login(deepa.email, 'right', IP)).rejects.toThrow(
+      await expect(signIn(deepa.email, 'right', IP)).rejects.toThrow(
         'You can use the app only during your shift, 10:00 to 18:00 India time.',
       );
     });
 
     it('signs in inside the shift, including an overnight one', async () => {
       await withShift(1020, 120); // 17:00 to 02:00
-      await expect(
-        service.login(deepa.email, 'right', IP),
-      ).resolves.toHaveProperty('user', deepa);
+      await expect(signIn(deepa.email, 'right', IP)).resolves.toHaveProperty(
+        'user',
+        deepa,
+      );
     });
 
     it('gives a wrong password the usual 401, so the shift never shows', async () => {
       await withShift(600, 1080);
-      await expect(service.login(deepa.email, 'wrong', IP)).rejects.toThrow(
+      await expect(signIn(deepa.email, 'wrong', IP)).rejects.toThrow(
         UnauthorizedException,
       );
     });
@@ -184,7 +354,7 @@ describe('AuthService', () => {
     it('does not count an outside-shift sign-in as a failed login', async () => {
       await withShift(600, 1080);
       const recordFailure = vi.spyOn(throttle, 'recordFailure');
-      await expect(service.login(deepa.email, 'right', IP)).rejects.toThrow(
+      await expect(signIn(deepa.email, 'right', IP)).rejects.toThrow(
         OutsideShiftException,
       );
       expect(recordFailure).not.toHaveBeenCalled();
@@ -192,42 +362,45 @@ describe('AuthService', () => {
 
     it('never holds the Owner to a shift', async () => {
       await withShift(600, 1080, 'BOSS');
-      await expect(
-        service.login(deepa.email, 'right', IP),
-      ).resolves.toHaveProperty('user.role', 'BOSS');
+      await expect(signIn(deepa.email, 'right', IP)).resolves.toHaveProperty(
+        'user.role',
+        'BOSS',
+      );
     });
 
     it('stops an open session outside the shift instead of returning no user', async () => {
-      await withShift(600, 1080);
-      const token = await jwt.signAsync({ sub: deepa.id });
-      await expect(service.userFromToken(token)).rejects.toThrow(
-        OutsideShiftException,
-      );
+      findFirst.mockResolvedValue({
+        ...deepa,
+        ...liveSession(),
+        shiftStartMinute: 600,
+        shiftEndMinute: 1080,
+      });
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
+      await expect(userFromToken(token)).rejects.toThrow(OutsideShiftException);
     });
 
     it('lets a route marked allowOutsideShift through after the shift ended, with a fresh role', async () => {
       findFirst.mockResolvedValue({
         ...deepa,
+        ...liveSession(),
         shiftStartMinute: 600,
         shiftEndMinute: 1080,
       });
-      const token = await jwt.signAsync({ sub: deepa.id });
-      await expect(service.userFromToken(token)).rejects.toThrow(
-        OutsideShiftException,
-      );
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
+      await expect(userFromToken(token)).rejects.toThrow(OutsideShiftException);
       await expect(
-        service.userFromToken(token, { allowOutsideShift: true }),
+        userFromToken(token, { allowOutsideShift: true }),
       ).resolves.toEqual(deepa);
     });
 
     it('still refuses an archived user and a bad token with allowOutsideShift', async () => {
       findFirst.mockResolvedValue(null);
-      const token = await jwt.signAsync({ sub: deepa.id });
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
       await expect(
-        service.userFromToken(token, { allowOutsideShift: true }),
+        userFromToken(token, { allowOutsideShift: true }),
       ).resolves.toBeNull();
       await expect(
-        service.userFromToken('forged', { allowOutsideShift: true }),
+        userFromToken('forged', { allowOutsideShift: true }),
       ).resolves.toBeNull();
     });
   });
@@ -243,32 +416,32 @@ describe('AuthService', () => {
     it('counts wrong passwords by the normalized email and the IP', async () => {
       await withPassword('right');
       const recordFailure = vi.spyOn(throttle, 'recordFailure');
-      await expect(
-        service.login(' Deepa@Example.com', 'wrong', IP),
-      ).rejects.toThrow(UnauthorizedException);
+      await expect(signIn(' Deepa@Example.com', 'wrong', IP)).rejects.toThrow(
+        UnauthorizedException,
+      );
       expect(recordFailure).toHaveBeenCalledWith(deepa.email, IP);
     });
 
     it('counts unknown emails too', async () => {
       findFirst.mockResolvedValue(null);
       const recordFailure = vi.spyOn(throttle, 'recordFailure');
-      await expect(
-        service.login('nobody@example.com', 'wrong', IP),
-      ).rejects.toThrow(UnauthorizedException);
+      await expect(signIn('nobody@example.com', 'wrong', IP)).rejects.toThrow(
+        UnauthorizedException,
+      );
       expect(recordFailure).toHaveBeenCalledWith('nobody@example.com', IP);
     });
 
     it('a locked email gets a 429 before the database or password check, even with the right password', async () => {
       await withPassword('right');
       for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i++) {
-        await expect(service.login(deepa.email, 'wrong', IP)).rejects.toThrow(
+        await expect(signIn(deepa.email, 'wrong', IP)).rejects.toThrow(
           UnauthorizedException,
         );
       }
       findFirst.mockClear();
 
       await expect(
-        service.login(deepa.email.toUpperCase(), 'right', IP),
+        signIn(deepa.email.toUpperCase(), 'right', IP),
       ).rejects.toThrow(TooManyLoginAttemptsException);
       expect(findFirst).not.toHaveBeenCalled();
     });
@@ -276,15 +449,15 @@ describe('AuthService', () => {
     it('a success resets the email counter', async () => {
       await withPassword('right');
       for (let i = 0; i < MAX_FAILURES_PER_EMAIL - 1; i++) {
-        await expect(service.login(deepa.email, 'wrong', IP)).rejects.toThrow(
+        await expect(signIn(deepa.email, 'wrong', IP)).rejects.toThrow(
           UnauthorizedException,
         );
       }
       const recordSuccess = vi.spyOn(throttle, 'recordSuccess');
-      await service.login(deepa.email, 'right', IP);
+      await signIn(deepa.email, 'right', IP);
       expect(recordSuccess).toHaveBeenCalledWith(deepa.email);
 
-      await expect(service.login(deepa.email, 'wrong', IP)).rejects.toThrow(
+      await expect(signIn(deepa.email, 'wrong', IP)).rejects.toThrow(
         UnauthorizedException,
       );
     });
@@ -299,7 +472,7 @@ describe('AuthService', () => {
       findFirst.mockReturnValue(pending);
 
       const attempts = Array.from({ length: 20 }, () =>
-        service.login(deepa.email, 'wrong', IP).catch((e: unknown) => e),
+        signIn(deepa.email, 'wrong', IP).catch((e: unknown) => e),
       );
       expect(findFirst).toHaveBeenCalledTimes(MAX_FAILURES_PER_EMAIL);
 
@@ -327,9 +500,7 @@ describe('AuthService', () => {
     it('frees the reservation when the lookup throws', async () => {
       findFirst.mockRejectedValue(new Error('db down'));
       for (let i = 0; i < MAX_FAILURES_PER_EMAIL + 2; i++) {
-        await expect(service.login(deepa.email, 'x', IP)).rejects.toThrow(
-          'db down',
-        );
+        await expect(signIn(deepa.email, 'x', IP)).rejects.toThrow('db down');
       }
       expect(findFirst).toHaveBeenCalledTimes(MAX_FAILURES_PER_EMAIL + 2);
     });
@@ -337,63 +508,129 @@ describe('AuthService', () => {
 
   describe('userFromToken', () => {
     it('loads the user named by a valid token from the database', async () => {
-      findFirst.mockResolvedValue(deepaRow);
-      const token = await jwt.signAsync({ sub: deepa.id });
+      findFirst.mockResolvedValue({ ...deepaRow, ...liveSession() });
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
 
-      await expect(service.userFromToken(token)).resolves.toEqual(deepa);
+      await expect(userFromToken(token)).resolves.toEqual(deepa);
       expect(findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: deepa.id, archivedAt: null } }),
       );
+    });
+
+    it('returns null for a token without a device session id (D-174)', async () => {
+      const token = await jwt.signAsync({ sub: deepa.id });
+      await expect(userFromToken(token)).resolves.toBeNull();
+      expect(findFirst).not.toHaveBeenCalled();
+    });
+
+    it("returns null when the device session was signed out, ended or is not the user's (D-174)", async () => {
+      findFirst.mockResolvedValue({ ...deepaRow, sessions: [] });
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
+      await expect(userFromToken(token)).resolves.toBeNull();
+      expect(findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            sessions: expect.objectContaining({
+              where: expect.objectContaining({
+                id: SID,
+                revokedAt: null,
+                expiresAt: { gt: expect.any(Date) },
+              }),
+            }),
+          }),
+        }),
+      );
+    });
+
+    it('moves lastSeenAt forward only when it is 5 minutes old', async () => {
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
+      findFirst.mockResolvedValue({ ...deepaRow, ...liveSession() });
+      await userFromToken(token);
+      expect(userSessionUpdateMany).not.toHaveBeenCalled();
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        sessions: [{ id: SID, lastSeenAt: new Date(Date.now() - 6 * 60_000) }],
+      });
+      await userFromToken(token);
+      expect(userSessionUpdateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('a passive request never moves lastSeenAt', async () => {
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        sessions: [{ id: SID, lastSeenAt: new Date(Date.now() - 60 * 60_000) }],
+      });
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
+      await expect(
+        service.authenticate(token, { passive: true }),
+      ).resolves.toMatchObject({
+        sessionId: SID,
+      });
+      expect(userSessionUpdateMany).not.toHaveBeenCalled();
     });
 
     it('returns null for a token signed with another secret', async () => {
       const forged = await new JwtService({ secret: 'other' }).signAsync({
         sub: deepa.id,
       });
-      await expect(service.userFromToken(forged)).resolves.toBeNull();
+      await expect(userFromToken(forged)).resolves.toBeNull();
       expect(findFirst).not.toHaveBeenCalled();
     });
 
     it('returns null for an expired token', async () => {
       const expired = await jwt.signAsync(
-        { sub: deepa.id },
+        { sub: deepa.id, sid: SID },
         { expiresIn: -10 },
       );
-      await expect(service.userFromToken(expired)).resolves.toBeNull();
+      await expect(userFromToken(expired)).resolves.toBeNull();
     });
 
     it('returns null for a token without a user id', async () => {
       const token = await jwt.signAsync({ role: 'BOSS' });
-      await expect(service.userFromToken(token)).resolves.toBeNull();
+      await expect(userFromToken(token)).resolves.toBeNull();
       expect(findFirst).not.toHaveBeenCalled();
     });
 
     it('accepts a token whose ver is the password change time (T-787)', async () => {
       const changed = new Date('2026-10-10T12:30:00.000Z');
-      findFirst.mockResolvedValue({ ...deepaRow, passwordChangedAt: changed });
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        ...liveSession(),
+        passwordChangedAt: changed,
+      });
       const token = await jwt.signAsync({
         sub: deepa.id,
+        sid: SID,
         ver: changed.getTime(),
       });
-      await expect(service.userFromToken(token)).resolves.toEqual(deepa);
+      await expect(userFromToken(token)).resolves.toEqual(deepa);
     });
 
     it('returns null for a token issued before the password was changed (T-787)', async () => {
       const changed = new Date('2026-10-10T12:30:00.000Z');
-      findFirst.mockResolvedValue({ ...deepaRow, passwordChangedAt: changed });
-      const old = await jwt.signAsync({ sub: deepa.id });
-      await expect(service.userFromToken(old)).resolves.toBeNull();
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        ...liveSession(),
+        passwordChangedAt: changed,
+      });
+      const old = await jwt.signAsync({ sub: deepa.id, sid: SID });
+      await expect(userFromToken(old)).resolves.toBeNull();
       const older = await jwt.signAsync({
         sub: deepa.id,
+        sid: SID,
         ver: changed.getTime() - 1000,
       });
-      await expect(service.userFromToken(older)).resolves.toBeNull();
+      await expect(userFromToken(older)).resolves.toBeNull();
     });
 
     it('returns null for a token with a ver when the password was never changed', async () => {
-      findFirst.mockResolvedValue({ ...deepaRow, passwordChangedAt: null });
-      const token = await jwt.signAsync({ sub: deepa.id, ver: 1 });
-      await expect(service.userFromToken(token)).resolves.toBeNull();
+      findFirst.mockResolvedValue({
+        ...deepaRow,
+        ...liveSession(),
+        passwordChangedAt: null,
+      });
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID, ver: 1 });
+      await expect(userFromToken(token)).resolves.toBeNull();
     });
 
     it('returns null for a vendor session token, whatever id it carries (T-701)', async () => {
@@ -402,7 +639,7 @@ describe('AuthService', () => {
         typ: 'vendor',
         ver: 1,
       });
-      await expect(service.userFromToken(token)).resolves.toBeNull();
+      await expect(userFromToken(token)).resolves.toBeNull();
       expect(findFirst).not.toHaveBeenCalled();
     });
   });
@@ -417,13 +654,32 @@ describe('AuthService', () => {
 
       const token = await service.changePassword(
         deepa,
+        SID,
         'old-password',
         'new-password-1',
         IP,
       );
 
       const payload = await jwt.verifyAsync<Record<string, unknown>>(token);
-      expect(payload).toMatchObject({ sub: deepa.id, ver: LATER.getTime() });
+      expect(payload).toMatchObject({
+        sub: deepa.id,
+        sid: SID,
+        ver: LATER.getTime(),
+      });
+      expect(userSessionUpdateMany).toHaveBeenCalledWith({
+        where: { userId: deepa.id, id: { not: SID }, revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+      // The kept device's row lives a full lifetime from the change, like its fresh token (60 s here).
+      const kept = userSessionUpdateMany.mock.calls
+        .map(
+          ([arg]) =>
+            arg as { where: { id: unknown }; data: { expiresAt?: Date } },
+        )
+        .find((arg) => arg.where.id === SID);
+      const left = kept!.data.expiresAt!.getTime() - Date.now();
+      expect(left).toBeGreaterThan(58_000);
+      expect(left).toBeLessThanOrEqual(60_000);
       const call = update.mock.calls[0][0] as {
         where: { id: string; passwordHash: string };
         data: { passwordHash: string; passwordChangedAt: Date };
@@ -443,16 +699,22 @@ describe('AuthService', () => {
       });
       for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i += 1) {
         await expect(
-          service.changePassword(deepa, 'wrong', 'new-password-1', IP),
+          service.changePassword(deepa, SID, 'wrong', 'new-password-1', IP),
         ).rejects.toThrow(WRONG_CURRENT_PASSWORD);
       }
       await expect(
-        service.changePassword(deepa, 'old-password', 'new-password-1', IP),
+        service.changePassword(
+          deepa,
+          SID,
+          'old-password',
+          'new-password-1',
+          IP,
+        ),
       ).rejects.toThrow(TooManyLoginAttemptsException);
       // The same email is locked for sign-in too: one counter.
-      await expect(
-        service.login(deepa.email, 'old-password', IP),
-      ).rejects.toThrow(TooManyLoginAttemptsException);
+      await expect(signIn(deepa.email, 'old-password', IP)).rejects.toThrow(
+        TooManyLoginAttemptsException,
+      );
       expect(update).not.toHaveBeenCalled();
     });
 
@@ -462,7 +724,7 @@ describe('AuthService', () => {
         passwordHash: await hashPassword('old-password'),
       });
       await expect(
-        service.changePassword(deepa, 'old-password', 'old-password', IP),
+        service.changePassword(deepa, SID, 'old-password', 'old-password', IP),
       ).rejects.toThrow(new BadRequestException(SAME_PASSWORD));
       expect(update).not.toHaveBeenCalled();
     });
@@ -470,7 +732,13 @@ describe('AuthService', () => {
     it('answers 401 when the user is gone', async () => {
       findFirst.mockResolvedValue(null);
       await expect(
-        service.changePassword(deepa, 'old-password', 'new-password-1', IP),
+        service.changePassword(
+          deepa,
+          SID,
+          'old-password',
+          'new-password-1',
+          IP,
+        ),
       ).rejects.toThrow(UnauthorizedException);
     });
 
@@ -486,7 +754,13 @@ describe('AuthService', () => {
         }),
       );
       await expect(
-        service.changePassword(deepa, 'old-password', 'new-password-1', IP),
+        service.changePassword(
+          deepa,
+          SID,
+          'old-password',
+          'new-password-1',
+          IP,
+        ),
       ).rejects.toThrow(new ConflictException(PASSWORD_CHANGED_ELSEWHERE));
     });
   });

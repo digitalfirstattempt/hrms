@@ -27,6 +27,7 @@ import {
   DEDUCTION_KINDS,
   INVOICE_EMAIL_KINDS,
   REPORT_KINDS,
+  LOGIN_RESULTS,
   SCHEDULE_FREQUENCIES,
   SCHEDULE_RUN_STATUSES,
   INVOICE_EMAIL_STATUSES,
@@ -86,6 +87,7 @@ import {
   InvoiceEmailKind,
   InvoiceEmailStatus,
   ReportKind,
+  LoginResult,
   ScheduleFrequency,
   ScheduledReportRunStatus,
   InvoiceStatus,
@@ -146,6 +148,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['InvoiceEmailKind', InvoiceEmailKind, INVOICE_EMAIL_KINDS],
     ['InvoiceEmailStatus', InvoiceEmailStatus, INVOICE_EMAIL_STATUSES],
     ['ReportKind', ReportKind, REPORT_KINDS],
+    ['LoginResult', LoginResult, LOGIN_RESULTS],
     ['ScheduleFrequency', ScheduleFrequency, SCHEDULE_FREQUENCIES],
     [
       'ScheduledReportRunStatus',
