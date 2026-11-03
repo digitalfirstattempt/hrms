@@ -53,7 +53,7 @@ function PutForwardForm({ submission, onDone }: { submission: VendorSubmission; 
     <>
       <DialogHeader>
         <DialogTitle>Put {submission.name} forward</DialogTitle>
-        <DialogDescription>Choose one of your assigned requirements and answer its questions.</DialogDescription>
+        <DialogDescription>Choose one of your available requirements and answer its questions.</DialogDescription>
       </DialogHeader>
       <div className="grid min-w-0 gap-4">
         <RequirementAnswers value={requirement} onChange={setRequirement} answers={answers} onAnswers={setAnswers} questionError={questionError} />

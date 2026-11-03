@@ -156,6 +156,8 @@ export class SubmissionsService {
       db?: Prisma.TransactionClient;
       note?: string;
       hideKnockout?: boolean;
+      /** The caller already proved the requirement is theirs to use (a published job for a vendor, D-210). */
+      requirementChecked?: boolean;
     } = {},
   ): Promise<SubmissionResponse> {
     const run = async (tx: Prisma.TransactionClient) => {
@@ -165,6 +167,7 @@ export class SubmissionsService {
         tx,
         options.note ?? null,
         true,
+        options.requirementChecked,
       );
       await this.prescreening.recordAnswers(
         tx,
@@ -192,6 +195,7 @@ export class SubmissionsService {
    * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-054),
    * and a `note` to put on the first log row. `screened` is for `createScreened` only: every other
    * caller is refused (400) on a requirement with required pre-screening questions (D-161).
+   * `requirementChecked` skips the requirement scope for the vendor portal's published jobs only (T-848, D-210).
    */
   async create(
     caller: Caller,
@@ -199,6 +203,7 @@ export class SubmissionsService {
     db: Prisma.TransactionClient = this.prisma,
     note: string | null = null,
     screened = false,
+    requirementChecked = false,
   ): Promise<SubmissionResponse> {
     const candidate = await db.candidate.findFirst({
       where: {
@@ -215,7 +220,8 @@ export class SubmissionsService {
       where: {
         AND: [
           { id: dto.requirementId },
-          requirementScope(caller),
+          // `{}` matches every row inside AND; only a caller that checked visibility itself may skip the scope.
+          requirementChecked ? {} : requirementScope(caller),
           { archivedAt: null },
         ],
       },

@@ -2244,8 +2244,16 @@ describe('Data scope role matrix (e2e)', () => {
         where: { id: fx.reqB },
         data: { publishedToVendors: true },
       });
-      expect((await seen(fx.vendorA)).sort()).toEqual([...all].sort());
-      expect(await seen(fx.vendorB)).toEqual([fx.reqB]);
+      try {
+        expect((await seen(fx.vendorA)).sort()).toEqual([...all].sort());
+        expect(await seen(fx.vendorB)).toEqual([fx.reqB]);
+      } finally {
+        // Published jobs are every vendor's: undo at once, other files run beside this one.
+        await prisma.requirement.update({
+          where: { id: fx.reqB },
+          data: { publishedToVendors: false },
+        });
+      }
     });
 
     it('a role with no case is refused, never matched', () => {

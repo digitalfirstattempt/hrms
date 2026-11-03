@@ -30,7 +30,7 @@ describe('SubmitToRequirementDto', () => {
       expect(await problems({ requirementId })).toEqual([
         {
           property: 'requirementId',
-          messages: ['Choose one of your assigned requirements.'],
+          messages: ['Choose one of your available requirements.'],
         },
       ]);
     },

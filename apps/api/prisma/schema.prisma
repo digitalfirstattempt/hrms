@@ -570,11 +570,11 @@ model EmployeeIdentityEvent {
 
 /// A company First Attempt hires for, under an agreement.
 model Client {
-  id               String            @id @default(uuid())
+  id               String         @id @default(uuid())
   /// Human code, shown as CLI-0001.
-  code             Int               @unique @default(autoincrement())
+  code             Int            @unique @default(autoincrement())
   name             String
-  status           ClientStatus      @default(ACTIVE)
+  status           ClientStatus   @default(ACTIVE)
   /// Free text, e.g. BFSI, BPO.
   industry         String?
   /// GST number as given (15 characters). The API DTO checks the format (T-202).
@@ -587,7 +587,7 @@ model Client {
   /// Lock-in: days after joining before a placement is billable. Maturity date = joining date + billingDays.
   billingDays      Int?
   /// When the fee is earned (D-012). The amount is feePaise.
-  feeModel         ClientFeeModel    @default(PER_JOINING)
+  feeModel         ClientFeeModel @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
   serviceType      ClientServiceType @default(RECRUITMENT)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
@@ -595,18 +595,18 @@ model Client {
   /// Joinings the client expects under the agreement, shown as joined / target.
   targetJoinings   Int?
   /// Optional end date of the agreement.
-  closingDate      DateTime?         @db.Date
+  closingDate      DateTime?      @db.Date
   /// The agreement's dates (T-773, D-113). The end is never before the start (CHECK) and drives the "Contract ends in N days" alert.
-  contractStartsOn DateTime?         @db.Date
-  contractEndsOn   DateTime?         @db.Date
+  contractStartsOn DateTime?      @db.Date
+  contractEndsOn   DateTime?      @db.Date
   /// The Manager who runs this client. Manager data scope filters on it.
   managerId        String
   createdById      String
   archivedAt       DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
   archivedById     String?
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   manager        User               @relation("ClientManager", fields: [managerId], references: [id])
   createdBy      User               @relation("ClientCreatedBy", fields: [createdById], references: [id])
@@ -735,49 +735,49 @@ model ClientContact {
 
 /// A job opening for a client.
 model Requirement {
-  id                 String                @id @default(uuid())
+  id           String                @id @default(uuid())
   /// Human code, shown as REQ-0001.
-  code               Int                   @unique @default(autoincrement())
-  clientId           String
-  title              String
-  openings           Int                   @default(1)
-  status             RequirementStatus     @default(OPEN)
-  priority           RequirementPriority   @default(MEDIUM)
+  code         Int                   @unique @default(autoincrement())
+  clientId     String
+  title        String
+  openings     Int                   @default(1)
+  status       RequirementStatus     @default(OPEN)
+  priority     RequirementPriority   @default(MEDIUM)
   /// Free text, like clients.city.
-  location           String?
-  description        String?
+  location     String?
+  description  String?
   /// This opening's fee in paise when it differs from the client's (D-012); null = the client's fee applies. CHECK >= 0 in the migration.
-  feePaise           Int?
+  feePaise     Int?
   /// What to do when as many candidates have Joined as there are openings (T-887, D-162).
-  filledRule         RequirementFilledRule @default(OFF)
+  filledRule   RequirementFilledRule @default(OFF)
   /// Open it again by itself when a Joined candidate leaves or openings go up, if the rule put it on hold or closed it.
-  autoReopen         Boolean               @default(true)
+  autoReopen   Boolean               @default(true)
   /// Set while the current status was put there by the rule, never by a person; null otherwise. Only then may it reopen.
-  autoStatusAt       DateTime?
+  autoStatusAt DateTime?
   /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
-  publishedToVendors Boolean               @default(false)
-  createdById        String
-  archivedAt         DateTime?
+  publishedToVendors Boolean @default(false)
+  createdById  String
+  archivedAt   DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068).
-  archivedById       String?
-  createdAt          DateTime              @default(now())
-  updatedAt          DateTime              @updatedAt
+  archivedById String?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
 
-  client                   Client                               @relation(fields: [clientId], references: [id])
-  createdBy                User                                 @relation("RequirementCreatedBy", fields: [createdById], references: [id])
-  archivedBy               User?                                @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
-  assignments              RequirementAssignment[]
-  submissions              Submission[]
+  client             Client                        @relation(fields: [clientId], references: [id])
+  createdBy          User                          @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  archivedBy         User?                         @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
+  assignments        RequirementAssignment[]
+  submissions        Submission[]
   /// Vendors this requirement is shared with (T-705, D-051).
-  vendorAssignments        VendorRequirement[]
+  vendorAssignments  VendorRequirement[]
   /// Who was put on and taken off this requirement (T-208, D-062).
-  assignmentChanges        RequirementAssignmentChange[]
+  assignmentChanges  RequirementAssignmentChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
   vendorPublicationChanges RequirementVendorPublicationChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
-  changes                  RequirementChange[]
+  changes            RequirementChange[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
-  prescreenQuestions       PrescreenQuestion[]
+  prescreenQuestions PrescreenQuestion[]
 
   @@index([clientId])
   @@index([createdById])
@@ -2638,13 +2638,13 @@ model Invoice {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  client                Client                 @relation(fields: [clientId], references: [id])
-  createdBy             User                   @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
-  lines                 InvoiceLine[]
+  client    Client         @relation(fields: [clientId], references: [id])
+  createdBy User           @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  lines     InvoiceLine[]
   /// The void of this invoice, when it was voided.
-  voided                InvoiceVoid?
-  payments              Payment[]
-  emails                InvoiceEmail[]
+  voided    InvoiceVoid?
+  payments  Payment[]
+  emails    InvoiceEmail[]
   /// Collections follow-up (T-861, D-177, D-178).
   commitments           PaymentCommitment[]
   collectionEscalations CollectionEscalation[]

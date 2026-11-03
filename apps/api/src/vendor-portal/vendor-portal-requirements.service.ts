@@ -24,7 +24,7 @@ import {
 
 const NOT_FOUND = 'This requirement was not found.';
 const NONE_SHARED = 'No requirements have been shared with you yet.';
-export const TOO_MANY_FOR_ZIP = `You have more than ${JD_ZIP_MAX} assigned requirements. Download them one at a time.`;
+export const TOO_MANY_FOR_ZIP = `You have more than ${JD_ZIP_MAX} available requirements. Download them one at a time.`;
 
 /** The job fields of `PortalRequirementResponse`: nothing about the client, fee, staff or other vendors. */
 const JD_SELECT = {

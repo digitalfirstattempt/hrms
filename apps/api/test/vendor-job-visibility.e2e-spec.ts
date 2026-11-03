@@ -52,14 +52,14 @@ describe('Vendor job visibility (e2e)', () => {
   let clientMine: string;
   let clientTheirs: string;
 
-  async function vendor(label: string) {
+  async function vendor(label: string, ownerId = manager.id) {
     const row = await prisma.vendor.create({
       data: {
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
         contactPhone: randomPhone(),
-        ownerId: manager.id,
+        ownerId,
         createdById: boss.id,
       },
       select: { id: true },
@@ -192,6 +192,15 @@ describe('Vendor job visibility (e2e)', () => {
     await rm(uploadDir, { recursive: true, force: true });
   });
 
+  // A published job is every vendor's, and the e2e files share one database and run in parallel, so
+  // nothing stays published past its own test (other files assert exact vendor job lists).
+  afterEach(async () => {
+    await prisma.requirement.updateMany({
+      where: { id: { in: requirementIds }, publishedToVendors: true },
+      data: { publishedToVendors: false },
+    });
+  });
+
   it('an unshared, unpublished job is invisible: not in the list, 404 on read and JD', async () => {
     const v = await vendor('Hidden');
     const r = await job(clientMine, 'Hidden job');
@@ -272,7 +281,6 @@ describe('Vendor job visibility (e2e)', () => {
     const cookie = await vendorCookie(v);
     const published = await job(clientMine, 'Submit published');
     const hidden = await job(clientMine, 'Submit hidden');
-    await publish(c.manager, published).expect(200);
     const created = await http()
       .post('/api/v1/vendor-portal/submissions')
       .set('Cookie', cookie)
@@ -303,11 +311,67 @@ describe('Vendor job visibility (e2e)', () => {
     const refused = await forward(hidden);
     expect(refused.status).toBe(400);
     expect(refused.body.message).toBe(
-      'Choose one of your assigned requirements.',
+      'Choose one of your available requirements.',
     );
+    await publish(c.manager, published).expect(200);
     const ok = await forward(published);
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);
     expect(ok.body.stage).toBe('INTERESTED');
+  });
+
+  it("a vendor owned by another Manager may submit to a published job of this Manager's client, and to no unpublished one", async () => {
+    const v = await vendor('Other owner', other.id);
+    const cookie = await vendorCookie(v);
+    const published = await job(clientMine, 'Cross published');
+    const unpublished = await job(clientMine, 'Cross unpublished');
+    const assignedFar = await job(clientMine, 'Cross assigned');
+    // Assigned by the Owner but outside the vendor's own Manager's scope: unchanged, still refused.
+    await post(c.boss, `/vendors/${v}/requirements`, {
+      requirementId: assignedFar,
+    }).expect(201);
+    const created = await http()
+      .post('/api/v1/vendor-portal/submissions')
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send({
+        name: 'Deepa',
+        phone: randomPhone(),
+        email: `deepa+${randomUUID()}@candidate.test`,
+        currentLocation: 'Pune',
+        experienceMonths: 30,
+        currentCtcPaise: 24_000_000,
+        expectedCtcPaise: 30_000_000,
+        noticePeriodDays: 15,
+        consent: true,
+      })
+      .expect(201);
+    const id = created.body.id as string;
+    await http()
+      .put(`/api/v1/vendor-portal/submissions/${id}/resume`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .attach('file', Buffer.from('%PDF-1.7\nDeepa resume\n%%EOF\n'), 'cv.pdf')
+      .expect(200);
+    const forward = (requirementId: string) =>
+      post(cookie, `/vendor-portal/submissions/${id}/submit`, {
+        requirementId,
+      });
+    for (const r of [unpublished, assignedFar]) {
+      const refused = await forward(r);
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toBe(
+        'Choose one of your available requirements.',
+      );
+    }
+    await publish(c.manager, published).expect(200);
+    const ok = await forward(published);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    const row = await prisma.submission.findFirstOrThrow({
+      where: { candidateId: id, requirementId: published },
+      select: { ownerId: true, stage: true },
+    });
+    // The submission belongs to the vendor's own Manager, as every vendor submission does.
+    expect(row).toEqual({ ownerId: other.id, stage: 'INTERESTED' });
   });
 
   it('publishing is logged with who and when, and a repeat is a 409 with no extra row', async () => {

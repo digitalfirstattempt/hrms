@@ -19,7 +19,7 @@ import {
  */
 export class SubmitToRequirementDto {
   @ApiProperty({ format: 'uuid' })
-  @IsUUID(undefined, { message: 'Choose one of your assigned requirements.' })
+  @IsUUID(undefined, { message: 'Choose one of your available requirements.' })
   requirementId: string;
 
   @ApiPropertyOptional({ type: [PrescreenAnswerDto] })
