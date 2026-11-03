@@ -27,6 +27,10 @@ export class CandidateContactResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+
+  /** When the Owner reversed this do-not-contact, if they did. Only a do-not-contact row can be reversed. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  reversedAt: string | null;
 }
 
 export class CandidateContactPage implements Page<CandidateContactResponse> {
@@ -41,4 +45,11 @@ export class CandidateContactPage implements Page<CandidateContactResponse> {
 
   @ApiProperty()
   pageSize: number;
+
+  /** False while something blocks a new contact; the web disables its form and shows `blockedReason`. */
+  @ApiProperty()
+  canContact: boolean;
+
+  @ApiProperty({ type: String, nullable: true })
+  blockedReason: string | null;
 }

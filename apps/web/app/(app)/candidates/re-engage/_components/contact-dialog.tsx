@@ -1,6 +1,5 @@
 "use client";
 
-import { REENGAGE_COOLDOWN_DAYS } from "@fa/shared";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CandidateContacts } from "../../_components/candidate-contacts";
 import type { ReengagementItem } from "../../_components/queries";
@@ -17,10 +16,10 @@ export function ContactDialog({ row, onOpenChange }: { row: ReengagementItem | n
               <DialogDescription>
                 {row.canContact
                   ? "Call or message them, then log how it went. The log is what stops a second contact."
-                  : `Already contacted. They can be contacted again ${REENGAGE_COOLDOWN_DAYS} days after the last contact, unless it ended in no response or call back later.`}
+                  : "A new contact is not allowed now. The log below says why."}
               </DialogDescription>
             </DialogHeader>
-            <CandidateContacts key={row.id} candidateId={row.id} canAdd={row.canContact} onLogged={() => onOpenChange(false)} />
+            <CandidateContacts key={row.id} candidateId={row.id} canAdd onLogged={() => onOpenChange(false)} />
           </>
         )}
       </DialogContent>

@@ -1188,6 +1188,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/{candidateId}/contacts/{contactId}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReengagementController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leads": {
         parameters: {
             query?: never;
@@ -5573,12 +5589,16 @@ export interface components {
             contactedBy: components["schemas"]["CandidateNoteAuthor"];
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            reversedAt: string | null;
         };
         CandidateContactPage: {
             items: components["schemas"]["CandidateContactResponse"][];
             total: number;
             page: number;
             pageSize: number;
+            canContact: boolean;
+            blockedReason: string | null;
         };
         CreateCandidateContactDto: {
             /** @enum {string} */
@@ -5587,6 +5607,10 @@ export interface components {
             outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT";
             /** @example Open to Pune roles after March. */
             note?: string | null;
+        };
+        ReverseCandidateContactDto: {
+            /** @example Candidate asked to hear from us again. */
+            reason: string;
         };
         LeadCandidateSummary: {
             /** Format: uuid */
@@ -12202,6 +12226,60 @@ export interface operations {
                 content?: never;
             };
             /** @description An earlier contact blocks this one: inside the cool-down, or marked do not contact. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReengagementController_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseCandidateContactDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateContactResponse"];
+                };
+            };
+            /** @description The reason is missing or too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner reverses a do-not-contact. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Candidate or contact not found, or the contact is not a do-not-contact. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already reversed. */
             409: {
                 headers: {
                     [name: string]: unknown;

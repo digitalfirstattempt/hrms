@@ -152,6 +152,9 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
   });
 
   afterAll(async () => {
+    await prisma.candidateContactReversal.deleteMany({
+      where: { contact: { candidateId: { in: candidateIds } } },
+    });
     await prisma.candidateContact.deleteMany({
       where: { candidateId: { in: candidateIds } },
     });
@@ -571,5 +574,248 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
       .get(`/api/v1/candidates/${archived}/contacts`)
       .set('Cookie', await sessionFor(fx.recruiter));
     expect(read.status).toBe(200);
+  });
+
+  function reverse(
+    user: TestUser,
+    candidateId: string,
+    contactId: string,
+    body: object,
+  ) {
+    return sessionFor(user).then((cookie) =>
+      request(app.getHttpServer())
+        .post(`/api/v1/candidates/${candidateId}/contacts/${contactId}/reverse`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body),
+    );
+  }
+
+  const readLog = async (user: TestUser, candidateId: string) =>
+    request(app.getHttpServer())
+      .get(`/api/v1/candidates/${candidateId}/contacts`)
+      .set('Cookie', await sessionFor(user));
+
+  it('keeps interested and not interested candidates out of the ready list for the whole window, not 14 days', async () => {
+    for (const outcome of ['INTERESTED', 'NOT_INTERESTED'] as const) {
+      const id = await candidate(`window ${outcome}`, fx.recruiter);
+      expect(
+        (await log(fx.recruiter, id, { channel: 'CALL', outcome })).status,
+      ).toBe(201);
+      const aged = new Date(Date.now() - (REENGAGE_COOLDOWN_DAYS - 1) * DAY);
+      await prisma.candidateContact.updateMany({
+        where: { candidateId: id },
+        data: { createdAt: aged },
+      });
+      expect(
+        await list(fx.boss, { q: `${run} window ${outcome}` }).then(names),
+      ).toEqual([]);
+      expect((await log(fx.tl, id, { channel: 'CALL', outcome })).status).toBe(
+        409,
+      );
+      const read = await readLog(fx.boss, id);
+      expect(read.body).toMatchObject({ canContact: false });
+      expect(read.body.blockedReason).toContain('Wait');
+    }
+  });
+
+  it('caps retries: three tries without an answer stop the fourth and take the candidate off the ready list', async () => {
+    const id = await candidate('cap', fx.recruiter);
+    for (const outcome of [
+      'NO_RESPONSE',
+      'CALL_BACK_LATER',
+      'NO_RESPONSE',
+    ] as const) {
+      expect(
+        (await log(fx.recruiter, id, { channel: 'CALL', outcome })).status,
+      ).toBe(201);
+    }
+    const fourth = await log(fx.recruiter, id, {
+      channel: 'CALL',
+      outcome: 'NO_RESPONSE',
+    });
+    expect(fourth.status).toBe(409);
+    expect(fourth.body.message).toContain('without an answer');
+    expect(await list(fx.boss, { q: `${run} cap` }).then(names)).toEqual([]);
+    expect(
+      await list(fx.boss, { q: `${run} cap`, contact: 'recent' }).then((p) =>
+        p.items.map((i) => i.canContact),
+      ),
+    ).toEqual([false]);
+    expect((await readLog(fx.boss, id)).body.canContact).toBe(false);
+  });
+
+  it('refuses a partner agency candidate and a candidate in a live pipeline, and says so on the log', async () => {
+    const requirementId = await job('refuse', fx.manager.id);
+    const vendor = await prisma.vendor.create({
+      data: {
+        name: `Deepa ${run} vendor two`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: '9000000001',
+        ownerId: fx.manager.id,
+        createdById: fx.boss.id,
+      },
+      select: { id: true },
+    });
+    vendorIds.push(vendor.id);
+    const agency = await candidate('agency', fx.recruiter, {
+      vendorId: vendor.id,
+    });
+    const refused = await log(fx.recruiter, agency, {
+      channel: 'CALL',
+      outcome: 'INTERESTED',
+    });
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toContain('partner agency');
+    expect((await readLog(fx.recruiter, agency)).body).toMatchObject({
+      canContact: false,
+    });
+
+    const live = await candidate('pipeline', fx.recruiter);
+    await submit(live, requirementId, fx.recruiter, 'INTERESTED');
+    const inPipeline = await log(fx.recruiter, live, {
+      channel: 'CALL',
+      outcome: 'INTERESTED',
+    });
+    expect(inPipeline.status).toBe(409);
+    expect(inPipeline.body.message).toContain('live pipeline');
+    // Dropped is out of the pipeline again.
+    await prisma.submission.updateMany({
+      where: { candidateId: live },
+      data: { stage: 'DROPPED' },
+    });
+    expect(
+      (
+        await log(fx.recruiter, live, {
+          channel: 'CALL',
+          outcome: 'INTERESTED',
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      await prisma.candidateContact.count({
+        where: { candidateId: { in: [agency] } },
+      }),
+    ).toBe(0);
+  });
+
+  it('reads canContact true and no reason for a free candidate; Accounts is refused the log', async () => {
+    const id = await candidate('free', fx.recruiter);
+    expect((await readLog(fx.recruiter, id)).body).toMatchObject({
+      canContact: true,
+      blockedReason: null,
+      total: 0,
+    });
+    expect((await readLog(fx.accounts, id)).status).toBe(403);
+  });
+
+  it('lets only the Owner reverse a do-not-contact, once, with a reason and a row of its own', async () => {
+    const id = await candidate('reverse', fx.recruiter);
+    const made = await log(fx.recruiter, id, {
+      channel: 'CALL',
+      outcome: 'DO_NOT_CONTACT',
+    });
+    const contactId = made.body.id as string;
+    expect(await list(fx.boss, { q: `${run} reverse` }).then(names)).toEqual(
+      [],
+    );
+
+    for (const user of [fx.manager, fx.tl, fx.recruiter]) {
+      expect(
+        (await reverse(user, id, contactId, { reason: 'Asked again.' })).status,
+      ).toBe(403);
+    }
+    expect(
+      (await reverse(fx.accounts, id, contactId, { reason: 'x' })).status,
+    ).toBe(403);
+    expect(
+      (await reverse(fx.boss, id, contactId, { reason: '   ' })).status,
+    ).toBe(400);
+    expect(
+      (await reverse(fx.boss, id, randomUUID(), { reason: 'x' })).status,
+    ).toBe(404);
+
+    const done = await reverse(fx.boss, id, contactId, {
+      reason: '  Asked to hear from us.  ',
+    });
+    expect(done.status).toBe(200);
+    expect(done.body).toMatchObject({
+      id: contactId,
+      outcome: 'DO_NOT_CONTACT',
+    });
+    expect(done.body.reversedAt).not.toBeNull();
+    const row = await prisma.candidateContactReversal.findUniqueOrThrow({
+      where: { contactId },
+    });
+    expect(row).toMatchObject({
+      reason: 'Asked to hear from us.',
+      reversedById: fx.boss.id,
+    });
+    // The contact row is untouched, and a second reversal is refused.
+    expect(
+      await prisma.candidateContact.count({
+        where: { id: contactId, outcome: 'DO_NOT_CONTACT' },
+      }),
+    ).toBe(1);
+    expect(
+      (await reverse(fx.boss, id, contactId, { reason: 'Again.' })).status,
+    ).toBe(409);
+
+    // Listable and contactable again.
+    expect(await list(fx.boss, { q: `${run} reverse` }).then(names)).toEqual([
+      'reverse',
+    ]);
+    expect(
+      (
+        await log(fx.recruiter, id, {
+          channel: 'EMAIL',
+          outcome: 'NOT_INTERESTED',
+        })
+      ).status,
+    ).toBe(201);
+
+    // Only a do-not-contact can be reversed.
+    const other = await candidate('reverse other', fx.recruiter);
+    const plain = await log(fx.recruiter, other, {
+      channel: 'CALL',
+      outcome: 'NOT_INTERESTED',
+    });
+    expect(
+      (await reverse(fx.boss, other, plain.body.id, { reason: 'x' })).status,
+    ).toBe(404);
+  });
+
+  it('counts only live submissions as activity: a recently changed archived submission does not keep a candidate off the list', async () => {
+    const requirementId = await job('archived idle', fx.manager.id);
+    const id = await candidate('archived idle', fx.recruiter);
+    await submit(id, requirementId, fx.recruiter, 'DROPPED', {
+      archived: true,
+      ageDays: 2,
+    });
+    expect(
+      await list(fx.boss, { q: `${run} archived idle` }).then(names),
+    ).toEqual(['archived idle']);
+  });
+
+  it('filters by never and recent contact, and a Manager owning a candidate sees it', async () => {
+    const fresh = await candidate('state fresh', fx.manager);
+    const touched = await candidate('state touched', fx.manager);
+    expect(
+      (
+        await log(fx.manager, touched, {
+          channel: 'SMS',
+          outcome: 'NOT_INTERESTED',
+        })
+      ).status,
+    ).toBe(201);
+    const only = (user: TestUser, contact: string) =>
+      list(user, { q: `${run} state`, contact }).then(names);
+    expect(await only(fx.boss, 'never')).toEqual(['state fresh']);
+    expect(await only(fx.boss, 'recent')).toEqual(['state touched']);
+    expect(await only(fx.boss, 'ready')).toEqual(['state fresh']);
+    expect(await only(fx.manager, 'never')).toEqual(['state fresh']);
+    expect(await only(fx.otherManager, 'never')).toEqual([]);
+    expect(fresh).not.toBe(touched);
   });
 });

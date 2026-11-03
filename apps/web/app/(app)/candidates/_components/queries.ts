@@ -225,3 +225,17 @@ export function useLogCandidateContact() {
       ]),
   });
 }
+
+/** Reverses a do-not-contact (`POST /candidates/:id/contacts/:contactId/reverse`, Owner only). The candidate can be listed again. */
+export function useReverseCandidateContact() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, contactId, reason }: { id: string; contactId: string; reason: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/contacts/{contactId}/reverse", { params: { path: { candidateId: id, contactId } }, body: { reason } })),
+    onSuccess: (_contact, { id }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts", id] }),
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
+      ]),
+  });
+}

@@ -16,6 +16,7 @@ import {
   ApiOkResponse,
 } from '@nestjs/swagger';
 import { REENGAGE_ROLES } from '@fa/shared';
+import { HttpCode } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -25,6 +26,7 @@ import {
   CandidateContactResponse,
 } from './dto/candidate-contact.response.js';
 import { CreateCandidateContactDto } from './dto/create-candidate-contact.dto.js';
+import { ReverseCandidateContactDto } from './dto/reverse-candidate-contact.dto.js';
 import { ListReengagementQuery } from './dto/list-reengagement.query.js';
 import { ReengagementPage } from './dto/reengagement.response.js';
 import { ReengagementService } from './reengagement.service.js';
@@ -76,5 +78,27 @@ export class ReengagementController {
     @Body() body: CreateCandidateContactDto,
   ): Promise<CandidateContactResponse> {
     return this.reengagement.log(user, candidateId, body);
+  }
+
+  @Post('candidates/:candidateId/contacts/:contactId/reverse')
+  @Roles('BOSS')
+  @HttpCode(200)
+  @ApiOkResponse({ type: CandidateContactResponse })
+  @ApiBadRequestResponse({ description: 'The reason is missing or too long.' })
+  @ApiForbiddenResponse({
+    description: 'Only the Owner reverses a do-not-contact.',
+  })
+  @ApiNotFoundResponse({
+    description:
+      'Candidate or contact not found, or the contact is not a do-not-contact.',
+  })
+  @ApiConflictResponse({ description: 'Already reversed.' })
+  reverse(
+    @CurrentUser() user: SessionUser,
+    @Param('candidateId', ParseUUIDPipe) candidateId: string,
+    @Param('contactId', ParseUUIDPipe) contactId: string,
+    @Body() body: ReverseCandidateContactDto,
+  ): Promise<CandidateContactResponse> {
+    return this.reengagement.reverse(user, candidateId, contactId, body);
   }
 }

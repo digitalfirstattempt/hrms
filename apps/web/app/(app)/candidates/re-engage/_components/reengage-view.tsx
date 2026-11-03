@@ -42,11 +42,11 @@ const ALL = "all";
 /** Idle choices in days: nothing happened to the candidate for at least this long. 0 is "any time". */
 const IDLE_CHOICES = [0, 30, 60, 90, 180, 365] as const;
 const NOTICE_CHOICES = [0, 15, 30, 60, 90] as const;
-/** Experience bands in whole months; `max` is open at the top. The URL carries the band's key. */
+/** Experience bands in whole months; bounds are inclusive, so bands never overlap; `max` is open at the top. The URL carries the band's key. */
 const EXPERIENCE_BANDS = [
-  { key: "0-12", label: "Up to 1 year", min: undefined, max: 12 },
-  { key: "12-36", label: "1 to 3 years", min: 12, max: 36 },
-  { key: "36-60", label: "3 to 5 years", min: 36, max: 60 },
+  { key: "0-11", label: "Up to 1 year", min: undefined, max: 11 },
+  { key: "12-35", label: "1 to 3 years", min: 12, max: 35 },
+  { key: "36-59", label: "3 to 5 years", min: 36, max: 59 },
   { key: "60-", label: "5 years or more", min: 60, max: undefined },
 ] as const;
 

@@ -37,8 +37,14 @@ export const CONTACT_OUTCOME_LABEL: Record<ContactOutcome, string> = {
 /** Outcomes that invite another try before the cool-down ends. */
 export const CONTACT_RETRY_OUTCOMES = ["CALL_BACK_LATER", "NO_RESPONSE"] as const satisfies readonly ContactOutcome[];
 
-/** Days after a contact (outcome not in `CONTACT_RETRY_OUTCOMES`) before the candidate may be contacted again. */
-export const REENGAGE_COOLDOWN_DAYS = 14;
+/**
+ * Days after a contact whose outcome is not in `CONTACT_RETRY_OUTCOMES` (interested, not interested) before the candidate
+ * may be contacted again or shows as ready (D-185). An interested candidate is meant to be added to a requirement.
+ */
+export const REENGAGE_COOLDOWN_DAYS = 90;
+
+/** Most retry-outcome contacts (no response, call back later) inside one cool-down window; the next is refused (D-185). */
+export const REENGAGE_MAX_RETRIES = 3;
 
 /** A candidate counts as past once nothing happened to them for this many days; the list's default and its largest value. */
 export const REENGAGE_DEFAULT_IDLE_DAYS = 30;

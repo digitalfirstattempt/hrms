@@ -3,7 +3,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { REENGAGE_COOLDOWN_DAYS } from '@fa/shared';
+import { REENGAGE_COOLDOWN_DAYS, REENGAGE_MAX_RETRIES } from '@fa/shared';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -17,7 +19,12 @@ import type {
 import type { CreateCandidateContactDto } from './dto/create-candidate-contact.dto.js';
 import type { ListReengagementQuery } from './dto/list-reengagement.query.js';
 import type { ReengagementPage } from './dto/reengagement.response.js';
-import { contactBlock, reengagementWhere } from './reengagement.js';
+import type { ReverseCandidateContactDto } from './dto/reverse-candidate-contact.dto.js';
+import {
+  cappedCandidateIds,
+  contactBlock,
+  reengagementWhere,
+} from './reengagement.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
@@ -28,15 +35,22 @@ const CONTACT_SELECT = {
   note: true,
   createdAt: true,
   contactedBy: { select: { id: true, name: true } },
+  reversal: { select: { createdAt: true } },
 } satisfies Prisma.CandidateContactSelect;
 
 type ContactRow = Prisma.CandidateContactGetPayload<{
   select: typeof CONTACT_SELECT;
 }>;
 
-function toContact(row: ContactRow): CandidateContactResponse {
-  return { ...row, createdAt: row.createdAt.toISOString() };
+function toContact({ reversal, ...row }: ContactRow): CandidateContactResponse {
+  return {
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+    reversedAt: reversal?.createdAt.toISOString() ?? null,
+  };
 }
+
+type Db = Pick<PrismaService, 'candidate' | 'candidateContact' | 'submission'>;
 
 const ITEM_SELECT = {
   id: true,
@@ -82,8 +96,10 @@ const DAY_FORMAT = new Intl.DateTimeFormat('en-IN', {
  * call, and the log of each attempt to reach them. Rows follow `candidateScope`, so out of scope is
  * 404 and Accounts never gets here (the controller refuses the role). Nothing is sent from the app.
  * A log row is who, when, how and what came of it; it is never edited or deleted. A new row is
- * refused while an earlier contact blocks it (`contactBlock`), checked under a lock on the
- * candidate so two people cannot both slip through.
+ * refused (409, `blockReason`) for a partner agency's candidate, one in a live pipeline, one an
+ * earlier contact blocks (`contactBlock`) or one tried too often without an answer, checked under a
+ * lock on the candidate so two people cannot both slip through. The Owner can reverse a
+ * do-not-contact with a reversal row of its own; the contact row stays as it was.
  */
 @Injectable()
 export class ReengagementService {
@@ -94,7 +110,8 @@ export class ReengagementService {
     query: ListReengagementQuery,
   ): Promise<ReengagementPage> {
     const now = new Date();
-    const where = reengagementWhere(caller, query, now);
+    const capped = await cappedCandidateIds(this.prisma, now);
+    const where = reengagementWhere(caller, query, now, capped);
     const [rows, total] = await this.prisma.$transaction(
       [
         this.prisma.candidate.findMany({
@@ -107,17 +124,21 @@ export class ReengagementService {
       ],
       READ_TRANSACTION,
     );
-    const blocked = rows.length
-      ? await this.prisma.candidateContact.findMany({
-          where: {
-            candidateId: { in: rows.map((r) => r.id) },
-            ...contactBlock(now),
-          },
-          select: { candidateId: true },
-          distinct: ['candidateId'],
-        })
-      : [];
-    const blockedIds = new Set(blocked.map((b) => b.candidateId));
+    const ids = rows.map((r) => r.id);
+    const [blocked, cappedOnPage] = ids.length
+      ? await Promise.all([
+          this.prisma.candidateContact.findMany({
+            where: { candidateId: { in: ids }, ...contactBlock(now) },
+            select: { candidateId: true },
+            distinct: ['candidateId'],
+          }),
+          cappedCandidateIds(this.prisma, now, ids),
+        ])
+      : [[], []];
+    const blockedIds = new Set([
+      ...blocked.map((b) => b.candidateId),
+      ...cappedOnPage,
+    ]);
     return {
       items: rows.map(({ submissions, contacts, _count, ...candidate }) => {
         const [last] = submissions;
@@ -151,7 +172,10 @@ export class ReengagementService {
     };
   }
 
-  /** The candidate's contact log, newest first. Reading works for an archived candidate. */
+  /**
+   * The candidate's contact log, newest first, with whether a new contact is allowed now and, if not,
+   * why. Reading works for an archived candidate.
+   */
   async contacts(
     caller: Caller,
     candidateId: string,
@@ -159,7 +183,7 @@ export class ReengagementService {
   ): Promise<CandidateContactPage> {
     await assertCandidateVisible(this.prisma, caller, candidateId, false);
     const where = { candidateId };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total, blockedReason] = await Promise.all([
       this.prisma.candidateContact.findMany({
         where,
         select: CONTACT_SELECT,
@@ -167,16 +191,19 @@ export class ReengagementService {
         ...pageArgs(query),
       }),
       this.prisma.candidateContact.count({ where }),
+      blockReason(this.prisma, candidateId, new Date()),
     ]);
     return {
       items: rows.map(toContact),
       total,
       page: query.page,
       pageSize: query.pageSize,
+      canContact: blockedReason === null,
+      blockedReason,
     };
   }
 
-  /** Logs one contact as the caller. 409 while an earlier contact blocks it. */
+  /** Logs one contact as the caller. 409 while `blockReason` finds a reason. */
   async log(
     caller: Caller,
     candidateId: string,
@@ -189,22 +216,8 @@ export class ReengagementService {
         SELECT "id" FROM "candidates"
         WHERE "id" = ${candidateId} AND "archivedAt" IS NULL FOR UPDATE`;
       if (locked.length === 0) throw new NotFoundException(NO_CANDIDATE);
-      const blocking = await tx.candidateContact.findFirst({
-        where: { candidateId, ...contactBlock(new Date()) },
-        orderBy: { createdAt: 'desc' },
-        select: {
-          outcome: true,
-          createdAt: true,
-          contactedBy: { select: { name: true } },
-        },
-      });
-      if (blocking) {
-        throw new ConflictException(
-          blocking.outcome === 'DO_NOT_CONTACT'
-            ? `This candidate was marked do not contact by ${blocking.contactedBy.name} on ${DAY_FORMAT.format(blocking.createdAt)}.`
-            : `${blocking.contactedBy.name} contacted this candidate on ${DAY_FORMAT.format(blocking.createdAt)}. Wait ${REENGAGE_COOLDOWN_DAYS} days after a contact, unless it ended in no response or call back later.`,
-        );
-      }
+      const reason = await blockReason(tx, candidateId, new Date());
+      if (reason) throw new ConflictException(reason);
       return tx.candidateContact.create({
         data: {
           candidateId,
@@ -218,4 +231,91 @@ export class ReengagementService {
     });
     return toContact(row);
   }
+
+  /**
+   * The Owner reverses a do-not-contact (Owner-only route). The contact row is not touched: a
+   * reversal row records who and why, and the candidate is listable again. 404 for another
+   * outcome or an unknown contact, 409 when already reversed.
+   */
+  async reverse(
+    caller: Caller,
+    candidateId: string,
+    contactId: string,
+    dto: ReverseCandidateContactDto,
+  ): Promise<CandidateContactResponse> {
+    await assertCandidateVisible(this.prisma, caller, candidateId, false);
+    const contact = await this.prisma.candidateContact.findFirst({
+      where: { id: contactId, candidateId, outcome: 'DO_NOT_CONTACT' },
+      select: { id: true, reversal: { select: { id: true } } },
+    });
+    if (!contact) throw new NotFoundException(NO_CONTACT);
+    if (contact.reversal) throw new ConflictException(ALREADY_REVERSED);
+    try {
+      await this.prisma.candidateContactReversal.create({
+        data: { contactId, reversedById: caller.id, reason: dto.reason },
+      });
+    } catch (error) {
+      // Two reversals at once: the unique index on `contactId` lets one through.
+      if (isUniqueViolation(error))
+        throw new ConflictException(ALREADY_REVERSED);
+      throw error;
+    }
+    const row = await this.prisma.candidateContact.findUniqueOrThrow({
+      where: { id: contactId },
+      select: CONTACT_SELECT,
+    });
+    return toContact(row);
+  }
+}
+
+export const NO_CONTACT = 'This contact was not found.';
+export const ALREADY_REVERSED = 'This do-not-contact is already reversed.';
+
+/**
+ * Why a new contact is refused now, or null when it is allowed (D-184, D-185): the candidate is
+ * archived, belongs to a partner agency, has a live submission outside Dropped, was marked do not
+ * contact, was contacted inside the cool-down with an outcome that does not invite a retry, or was
+ * tried `REENGAGE_MAX_RETRIES` times without an answer inside it.
+ */
+export async function blockReason(
+  db: Db,
+  candidateId: string,
+  now: Date,
+): Promise<string | null> {
+  const candidate = await db.candidate.findUnique({
+    where: { id: candidateId },
+    select: { archivedAt: true, vendorId: true },
+  });
+  if (!candidate || candidate.archivedAt) return NO_CANDIDATE;
+  if (candidate.vendorId) {
+    return 'This candidate belongs to a partner agency. Approach them through the vendor.';
+  }
+  const inPipeline = await db.submission.findFirst({
+    where: {
+      candidateId,
+      AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }],
+    },
+    select: { id: true },
+  });
+  if (inPipeline) {
+    return 'This candidate is in a live pipeline. Work them through their requirement.';
+  }
+  const blocking = await db.candidateContact.findFirst({
+    where: { candidateId, ...contactBlock(now) },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      outcome: true,
+      createdAt: true,
+      contactedBy: { select: { name: true } },
+    },
+  });
+  if (blocking) {
+    return blocking.outcome === 'DO_NOT_CONTACT'
+      ? `This candidate was marked do not contact by ${blocking.contactedBy.name} on ${DAY_FORMAT.format(blocking.createdAt)}. Only the Owner can reverse it.`
+      : `${blocking.contactedBy.name} contacted this candidate on ${DAY_FORMAT.format(blocking.createdAt)}. Wait ${REENGAGE_COOLDOWN_DAYS} days after an interested or not interested contact.`;
+  }
+  const [capped] = await cappedCandidateIds(db, now, [candidateId]);
+  return capped
+    ? `This candidate was tried ${REENGAGE_MAX_RETRIES} times in ${REENGAGE_COOLDOWN_DAYS} days without an answer. Wait before trying again.`
+    : null;
 }

@@ -4342,6 +4342,66 @@
         ]
       }
     },
+    "/candidates/{candidateId}/contacts/{contactId}/reverse": {
+      "post": {
+        "operationId": "ReengagementController_reverse",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseCandidateContactDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing or too long."
+          },
+          "403": {
+            "description": "Only the Owner reverses a do-not-contact."
+          },
+          "404": {
+            "description": "Candidate or contact not found, or the contact is not a do-not-contact."
+          },
+          "409": {
+            "description": "Already reversed."
+          }
+        },
+        "tags": [
+          "Reengagement"
+        ]
+      }
+    },
     "/leads": {
       "get": {
         "operationId": "LeadsController_list",
@@ -20327,6 +20387,11 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "reversedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "required": [
@@ -20335,7 +20400,8 @@
           "outcome",
           "note",
           "contactedBy",
-          "createdAt"
+          "createdAt",
+          "reversedAt"
         ]
       },
       "CandidateContactPage": {
@@ -20355,13 +20421,22 @@
           },
           "pageSize": {
             "type": "number"
+          },
+          "canContact": {
+            "type": "boolean"
+          },
+          "blockedReason": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
           "items",
           "total",
           "page",
-          "pageSize"
+          "pageSize",
+          "canContact",
+          "blockedReason"
         ]
       },
       "CreateCandidateContactDto": {
@@ -20396,6 +20471,19 @@
         "required": [
           "channel",
           "outcome"
+        ]
+      },
+      "ReverseCandidateContactDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Candidate asked to hear from us again.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "LeadCandidateSummary": {

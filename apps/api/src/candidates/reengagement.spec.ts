@@ -1,4 +1,5 @@
 import { REENGAGE_COOLDOWN_DAYS } from '@fa/shared';
+import { ACTIVE_DO_NOT_CONTACT } from './reengagement.js';
 import { candidateScope } from '../common/data-scope.js';
 import { contactBlock, daysAgo, reengagementWhere } from './reengagement.js';
 import { ListReengagementQuery } from './dto/list-reengagement.query.js';
@@ -21,10 +22,12 @@ describe('contactBlock', () => {
   it('blocks on do not contact, or on a recent contact that does not invite a retry', () => {
     expect(contactBlock(NOW)).toEqual({
       OR: [
-        { outcome: 'DO_NOT_CONTACT' },
+        ACTIVE_DO_NOT_CONTACT,
         {
           createdAt: { gte: daysAgo(NOW, REENGAGE_COOLDOWN_DAYS) },
-          outcome: { notIn: ['CALL_BACK_LATER', 'NO_RESPONSE'] },
+          outcome: {
+            notIn: ['CALL_BACK_LATER', 'NO_RESPONSE', 'DO_NOT_CONTACT'],
+          },
         },
       ],
     });
@@ -39,7 +42,7 @@ describe('reengagementWhere', () => {
     const f = filters();
     expect(f).toContainEqual({ archivedAt: null, vendorId: null });
     expect(f).toContainEqual({
-      contacts: { none: { outcome: 'DO_NOT_CONTACT' } },
+      contacts: { none: ACTIVE_DO_NOT_CONTACT },
     });
     expect(JSON.stringify(f)).toContain('"stage":{"not":"DROPPED"}');
     expect(f[0]).toEqual(candidateScope(recruiter));

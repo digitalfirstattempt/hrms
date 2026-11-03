@@ -3,6 +3,7 @@
 import { CONTACT_CHANNELS, CONTACT_CHANNEL_LABEL, CONTACT_NOTE_MAX, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, type ContactChannel, type ContactOutcome } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -10,11 +11,12 @@ import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { useCandidateContacts, useLogCandidateContact } from "./queries";
+import { useCandidateContacts, useLogCandidateContact, useReverseCandidateContact, type CandidateContact } from "./queries";
 
 /**
  * The candidate's contact log, newest first, with a form to record a new contact (T-843, F-110, D-183); `onLogged` lets a dialog close itself. Nothing is sent from
@@ -24,13 +26,16 @@ export function CandidateContacts({ candidateId, canAdd, onLogged }: { candidate
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useCandidateContacts(candidateId, page);
   const me = useCurrentUser();
+  const [reversing, setReversing] = useState<CandidateContact | null>(null);
+  const allowed = canAdd && (data?.canContact ?? false);
 
   return (
     <section aria-labelledby="candidate-contacts-heading" className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <h3 id="candidate-contacts-heading" className="sr-only">
         Contact log
       </h3>
-      {canAdd && <LogContact
+      {data && !data.canContact && <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{data.blockedReason}</p>}
+      {allowed && <LogContact
           candidateId={candidateId}
           onLogged={() => {
             setPage(1);
@@ -56,14 +61,65 @@ export function CandidateContacts({ candidateId, canAdd, onLogged }: { candidate
                 {contact.note && <span className="break-words whitespace-pre-line">{contact.note}</span>}
                 <span className="text-xs text-muted-foreground">
                   {contact.contactedBy.id === me.id ? "You" : contact.contactedBy.name} · {formatDateTimeWithYear(contact.createdAt)}
+                  {contact.reversedAt ? ` · Reversed ${formatDateTimeWithYear(contact.reversedAt)}` : ""}
                 </span>
+                {me.role === "BOSS" && contact.outcome === "DO_NOT_CONTACT" && !contact.reversedAt && (
+                  <Button type="button" variant="outline" size="sm" className="mt-1 w-fit" onClick={() => setReversing(contact)}>
+                    Reverse do not contact
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
           {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
         </>
       )}
+      <ReverseDialog candidateId={candidateId} contact={reversing} onOpenChange={(open) => !open && setReversing(null)} />
     </section>
+  );
+}
+
+/** The Owner's reversal of a do-not-contact: a reason, then the candidate can be listed again. The contact row stays in the log. */
+function ReverseDialog({ candidateId, contact, onOpenChange }: { candidateId: string; contact: CandidateContact | null; onOpenChange: (open: boolean) => void }) {
+  const reverse = useReverseCandidateContact();
+  const [reason, setReason] = useState("");
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!contact) return;
+    reverse.mutate(
+      { id: candidateId, contactId: contact.id, reason },
+      {
+        onSuccess: () => {
+          setReason("");
+          onOpenChange(false);
+          toast.success("Do not contact reversed.");
+        },
+      },
+    );
+  };
+  return (
+    <Dialog open={contact !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <Form onSubmit={onSubmit} error={reverse.error} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>Reverse do not contact?</DialogTitle>
+            <DialogDescription>The candidate can be contacted and listed again. The original contact stays in the log.</DialogDescription>
+          </DialogHeader>
+          <Field id="reverse-reason" label="Reason" required>
+            <Textarea id="reverse-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={CONTACT_NOTE_MAX} rows={3} />
+          </Field>
+          <FormErrorNote />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+            <Button type="submit" disabled={reverse.isPending || reason.trim() === ""}>
+              {reverse.isPending ? "Reversing…" : "Reverse"}
+            </Button>
+          </DialogFooter>
+        </Form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -72,22 +128,30 @@ function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: 
   const [channel, setChannel] = useState<ContactChannel | "">("");
   const [outcome, setOutcome] = useState<ContactOutcome | "">("");
   const [note, setNote] = useState("");
+  const [confirming, setConfirming] = useState(false);
 
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const send = () => {
     if (!channel || !outcome) return;
     log.mutate(
       { id: candidateId, channel, outcome, note },
       {
         onSuccess: () => {
+          setConfirming(false);
           setChannel("");
           setOutcome("");
           setNote("");
           onLogged();
           toast.success("Contact logged.");
         },
+        onError: () => setConfirming(false),
       },
     );
+  };
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (outcome === "DO_NOT_CONTACT") setConfirming(true);
+    else send();
   };
 
   return (
@@ -122,13 +186,22 @@ function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: 
           </Select>
         </Field>
       </div>
-      <Field id="contact-note" label="Note" hint={outcome === "DO_NOT_CONTACT" ? "Do not contact removes them from this list for good." : "Optional."}>
+      <Field id="contact-note" label="Note" hint={outcome === "DO_NOT_CONTACT" ? "Do not contact removes them from this list. Only the Owner can reverse it." : "Optional."}>
         <Textarea id="contact-note" value={note} onChange={(event) => setNote(event.target.value)} maxLength={CONTACT_NOTE_MAX} rows={2} placeholder="What they said, what to do next" />
       </Field>
       <FormErrorNote />
       <Button type="submit" size="sm" className="w-fit" disabled={log.isPending || !channel || !outcome}>
         {log.isPending ? "Logging…" : "Log contact"}
       </Button>
+      <ArchiveDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Mark this candidate do not contact?"
+        description="They leave the re-engagement list and nobody can log another contact. Only the Owner can reverse it."
+        confirmLabel="Mark do not contact"
+        pending={log.isPending}
+        onConfirm={send}
+      />
     </Form>
   );
 }

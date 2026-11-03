@@ -2,8 +2,10 @@ import {
   CONTACT_RETRY_OUTCOMES,
   REENGAGE_COOLDOWN_DAYS,
   REENGAGE_DEFAULT_IDLE_DAYS,
+  REENGAGE_MAX_RETRIES,
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { candidateScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
@@ -19,33 +21,65 @@ export function daysAgo(now: Date, days: number): Date {
   return new Date(now.getTime() - days * DAY_MS);
 }
 
+/** A do-not-contact row the Owner has not reversed. */
+export const ACTIVE_DO_NOT_CONTACT = {
+  outcome: 'DO_NOT_CONTACT',
+  reversal: null,
+} as const satisfies Prisma.CandidateContactWhereInput;
+
 /**
- * The contacts that stop a new one (D-185): any do-not-contact, or a contact inside the cool-down
- * whose outcome does not invite a retry. The list's `ready` filter, its `canContact` flag and the
- * write's 409 all read this one predicate, so they never disagree.
+ * The contacts that stop a new one (D-185): a do-not-contact not reversed, or a contact inside the
+ * cool-down whose outcome does not invite a retry (interested, not interested). A run of retry
+ * outcomes is capped by `cappedCandidateIds`. The list's `ready` filter, its `canContact` flag and
+ * the write's 409 all read these, so they never disagree.
  */
 export function contactBlock(now: Date): Prisma.CandidateContactWhereInput {
   return {
     OR: [
-      { outcome: 'DO_NOT_CONTACT' },
+      ACTIVE_DO_NOT_CONTACT,
       {
         createdAt: { gte: daysAgo(now, REENGAGE_COOLDOWN_DAYS) },
-        outcome: { notIn: [...CONTACT_RETRY_OUTCOMES] },
+        outcome: { notIn: [...CONTACT_RETRY_OUTCOMES, 'DO_NOT_CONTACT'] },
       },
     ],
   };
+}
+
+type Db = Pick<PrismaService, 'candidateContact'>;
+
+/**
+ * Candidates with `REENGAGE_MAX_RETRIES` retry-outcome contacts (no response, call back later)
+ * inside the cool-down window: their next contact is refused. `among` narrows to some candidates.
+ */
+export async function cappedCandidateIds(
+  db: Db,
+  now: Date,
+  among?: string[],
+): Promise<string[]> {
+  const rows = await db.candidateContact.groupBy({
+    by: ['candidateId'],
+    where: {
+      ...(among ? { candidateId: { in: among } } : {}),
+      outcome: { in: [...CONTACT_RETRY_OUTCOMES] },
+      createdAt: { gte: daysAgo(now, REENGAGE_COOLDOWN_DAYS) },
+    },
+    _count: { _all: true },
+    having: { candidateId: { _count: { gte: REENGAGE_MAX_RETRIES } } },
+  });
+  return rows.map((r) => r.candidateId);
 }
 
 /**
  * Who the re-engagement list shows (D-184): live candidates in the caller's scope that no partner
  * agency owns, with no live submission still in the pipeline (every live one is Dropped, or there is
  * none), nobody marked do not contact, and nothing happened for `idleDays` (the candidate was added, and
- * none of their submissions changed, that long ago). `contact` narrows by the contact log.
+ * none of their live submissions changed, that long ago). `contact` narrows by the contact log.
  */
 export function reengagementWhere(
   caller: Caller,
   query: ListReengagementQuery,
   now: Date,
+  capped: string[] = [],
 ): Prisma.CandidateWhereInput {
   const filters: Prisma.CandidateWhereInput[] = [
     candidateScope(caller),
@@ -55,7 +89,7 @@ export function reengagementWhere(
         none: { AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }] },
       },
     },
-    { contacts: { none: { outcome: 'DO_NOT_CONTACT' } } },
+    { contacts: { none: ACTIVE_DO_NOT_CONTACT } },
   ];
 
   const idleDays = query.idleDays ?? REENGAGE_DEFAULT_IDLE_DAYS;
@@ -63,13 +97,18 @@ export function reengagementWhere(
     const cutoff = daysAgo(now, idleDays);
     filters.push(
       { createdAt: { lte: cutoff } },
-      { submissions: { none: { updatedAt: { gt: cutoff } } } },
+      {
+        submissions: {
+          none: { AND: [LIVE_SUBMISSION, { updatedAt: { gt: cutoff } }] },
+        },
+      },
     );
   }
 
   const contact = query.contact ?? 'ready';
   if (contact === 'ready') {
     filters.push({ contacts: { none: contactBlock(now) } });
+    if (capped.length) filters.push({ id: { notIn: capped } });
   } else if (contact === 'never') {
     filters.push({ contacts: { none: {} } });
   } else {
