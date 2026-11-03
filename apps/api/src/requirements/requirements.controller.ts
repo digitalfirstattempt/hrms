@@ -32,9 +32,12 @@ import {
   RequirementPage,
   RequirementResponse,
 } from './dto/requirement.response.js';
+import { VacancyInventoryQuery } from './dto/vacancy-inventory.query.js';
+import { VacancyInventoryPage } from './dto/vacancy-inventory.response.js';
 import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementsService } from './requirements.service.js';
+import { VacancyInventoryService } from './vacancy-inventory.service.js';
 
 /**
  * Requirements (job openings) and who works on them (T-204, D-015). Reads follow the
@@ -48,6 +51,7 @@ export class RequirementsController {
   constructor(
     private readonly requirements: RequirementsService,
     private readonly pipeline: RequirementPipelineService,
+    private readonly inventory: VacancyInventoryService,
   ) {}
 
   @Get()
@@ -57,6 +61,19 @@ export class RequirementsController {
     @Query() query: ListRequirementsQuery,
   ): Promise<RequirementPage> {
     return this.requirements.list(user, query);
+  }
+
+  /**
+   * Vacancies (openings) by state, in total and per client (T-838, F-105, D-195). Rows follow
+   * `requirementScope`. Declared before `:id` so `inventory` is not read as an id.
+   */
+  @Get('inventory')
+  @ApiOkResponse({ type: VacancyInventoryPage })
+  vacancyInventory(
+    @CurrentUser() user: SessionUser,
+    @Query() query: VacancyInventoryQuery,
+  ): Promise<VacancyInventoryPage> {
+    return this.inventory.inventory(user, query);
   }
 
   @Get(':id')

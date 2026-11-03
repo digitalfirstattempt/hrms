@@ -2910,6 +2910,68 @@
         ]
       }
     },
+    "/requirements/inventory": {
+      "get": {
+        "operationId": "RequirementsController_vacancyInventory",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacancyInventoryPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}": {
       "get": {
         "operationId": "RequirementsController_findOne",
@@ -19413,6 +19475,102 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "VacancyClientRow": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "number"
+          },
+          "openings": {
+            "type": "number"
+          },
+          "open": {
+            "type": "number"
+          },
+          "filled": {
+            "type": "number"
+          },
+          "onHold": {
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "number"
+          },
+          "client": {
+            "$ref": "#/components/schemas/RequirementClientSummary"
+          }
+        },
+        "required": [
+          "jobs",
+          "openings",
+          "open",
+          "filled",
+          "onHold",
+          "cancelled",
+          "client"
+        ]
+      },
+      "VacancyCountsResponse": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "number"
+          },
+          "openings": {
+            "type": "number"
+          },
+          "open": {
+            "type": "number"
+          },
+          "filled": {
+            "type": "number"
+          },
+          "onHold": {
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "jobs",
+          "openings",
+          "open",
+          "filled",
+          "onHold",
+          "cancelled"
+        ]
+      },
+      "VacancyInventoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VacancyClientRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/VacancyCountsResponse"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
         ]
       },
       "SubmissionCandidateSummary": {

@@ -11,6 +11,27 @@ export const REQUIREMENT_STATUS_LABEL: Record<RequirementStatus, string> = {
 };
 
 /**
+ * What a vacancy (one opening of a requirement) is in the inventory (T-838, D-195): filled by a candidate who Joined,
+ * or still unfilled and then open, on hold or cancelled by the requirement's status (closed with the opening unfilled).
+ */
+export const VACANCY_STATES = ["OPEN", "FILLED", "ON_HOLD", "CANCELLED"] as const;
+export type VacancyState = (typeof VACANCY_STATES)[number];
+
+export const VACANCY_STATE_LABEL: Record<VacancyState, string> = {
+  OPEN: "Open",
+  FILLED: "Filled",
+  ON_HOLD: "On hold",
+  CANCELLED: "Cancelled",
+};
+
+/** The vacancy state of a requirement's unfilled openings, from its status (D-195). */
+export const UNFILLED_VACANCY_STATE: Record<RequirementStatus, Exclude<VacancyState, "FILLED">> = {
+  OPEN: "OPEN",
+  ON_HOLD: "ON_HOLD",
+  CLOSED: "CANCELLED",
+};
+
+/**
  * What a requirement does when its openings are filled, that is when as many candidates have Joined as it has
  * openings (T-887, D-162). The API's Prisma enum `RequirementFilledRule` uses this list.
  */
