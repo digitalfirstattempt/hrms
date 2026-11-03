@@ -36,45 +36,8 @@ describe('Session and login security (e2e)', () => {
       .set('X-Requested-With', 'fetch')
       .set('Cookie', cookie);
 
-  const DAY = 24 * 60 * 60 * 1000;
-  let oldIds: { session: string; liveSession: string; record: string };
-
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
-    // Seeded before any sign-in: the first sign-in of this app instance runs the purge.
-    const person = await createDeepa('RECRUITER');
-    const base = { userId: person.id, ip: '::1', userAgent: 'Old/1.0' };
-    const session = await prisma.userSession.create({
-      data: {
-        ...base,
-        expiresAt: new Date(Date.now() + DAY),
-        lastSeenAt: new Date(Date.now() - 41 * DAY),
-        revokedAt: new Date(Date.now() - 40 * DAY),
-      },
-    });
-    const liveSession = await prisma.userSession.create({
-      data: {
-        ...base,
-        expiresAt: new Date(Date.now() + DAY),
-        lastSeenAt: new Date(),
-        revokedAt: new Date(Date.now() - 2 * DAY),
-      },
-    });
-    const record = await prisma.loginRecord.create({
-      data: {
-        userId: person.id,
-        email: person.email,
-        result: 'SUCCESS',
-        ip: '::1',
-        userAgent: 'Old/1.0',
-        createdAt: new Date(Date.now() - 100 * DAY),
-      },
-    });
-    oldIds = {
-      session: session.id,
-      liveSession: liveSession.id,
-      record: record.id,
-    };
   });
 
   afterAll(async () => {
@@ -85,22 +48,6 @@ describe('Session and login security (e2e)', () => {
     });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
-  });
-
-  it('the first sign-in purges records over 90 days old and sessions that ended over 30 days ago, nothing newer', async () => {
-    const deepa = await createDeepa('RECRUITER');
-    await signIn(deepa.email, 'Purge/1.0');
-    expect(
-      await prisma.userSession.findUnique({ where: { id: oldIds.session } }),
-    ).toBeNull();
-    expect(
-      await prisma.loginRecord.findUnique({ where: { id: oldIds.record } }),
-    ).toBeNull();
-    expect(
-      await prisma.userSession.findUnique({
-        where: { id: oldIds.liveSession },
-      }),
-    ).not.toBeNull();
   });
 
   it('lists the signed-in devices with the current one marked, newest activity first', async () => {

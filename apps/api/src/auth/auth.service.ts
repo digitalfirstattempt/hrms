@@ -66,11 +66,6 @@ const USER_AGENT_MAX = 255;
 const RECORD_EMAIL_MAX = 254;
 /** A session's `lastSeenAt` moves at most this often, so a busy page does not write on every request. */
 const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
-/** Login records are kept this long (D-175); a revoked or expired device session this long after it ended (D-174). */
-const RECORD_KEEP_DAYS = 90;
-const SESSION_KEEP_DAYS = 30;
-/** The purge runs on a sign-in at most this often per API instance. */
-const PURGE_STEP_MS = 60 * 60 * 1000;
 
 /** Who and where a sign-in came from, read from the request. */
 export type ClientInfo = { ip: string; userAgent: string };
@@ -83,7 +78,6 @@ export class AuthService {
   /** Verified when the email is unknown, so a wrong email takes as long as a wrong password. */
   private readonly dummyHash = hashPassword(randomUUID());
   private readonly logger = new Logger(AuthService.name);
-  private lastPurgeAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -167,7 +161,6 @@ export class AuthService {
       await this.record(user.id, key, 'SUCCESS', client);
       // Signing in marks the person present for their business day (T-818, D-156).
       await this.attendance.autoCheckIn(user, now);
-      await this.purgeOld(now);
       const payload = claimsFor(user.id, passwordChangedAt, sid);
       return { user, token: await this.jwt.signAsync(payload) };
     } finally {
@@ -296,30 +289,6 @@ export class AuthService {
       // The record is an audit trail, not part of the answer: a failed write never changes it.
       this.logger.error(
         `Login record not written: ${error instanceof Error ? error.name : 'unknown error'}`,
-      );
-    }
-  }
-
-  /**
-   * Removes login records older than 90 days and device sessions that ended (revoked or expired)
-   * more than 30 days ago (D-174, D-175). Runs on a sign-in, at most once an hour per API instance,
-   * so there is no timer; a failure is logged and never fails the sign-in. The cutoffs are the
-   * database's `now()`, not this process's clock, so a skewed or faked clock can never delete a
-   * live session.
-   */
-  private async purgeOld(now: Date): Promise<void> {
-    if (now.getTime() - this.lastPurgeAt < PURGE_STEP_MS) return;
-    this.lastPurgeAt = now.getTime();
-    try {
-      await this.prisma.$transaction([
-        this.prisma
-          .$executeRaw`DELETE FROM "login_records" WHERE "createdAt" < now() - make_interval(days => ${RECORD_KEEP_DAYS})`,
-        this.prisma
-          .$executeRaw`DELETE FROM "user_sessions" WHERE "revokedAt" < now() - make_interval(days => ${SESSION_KEEP_DAYS}) OR "expiresAt" < now() - make_interval(days => ${SESSION_KEEP_DAYS})`,
-      ]);
-    } catch (error) {
-      this.logger.error(
-        `Purge of old sessions and records failed: ${error instanceof Error ? error.name : 'unknown error'}`,
       );
     }
   }

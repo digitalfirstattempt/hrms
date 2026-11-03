@@ -4196,6 +4196,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/retention/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RetentionController_policies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retention/policies/{dataClass}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RetentionController_setPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retention/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RetentionController_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/retention/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RetentionController_purge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/leaderboard": {
         parameters: {
             query?: never;
@@ -8978,6 +9042,64 @@ export interface components {
              * @description Last day read.
              */
             to: string;
+        };
+        RetentionLastRunResponse: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            trigger: "AUTO" | "MANUAL";
+            /** @description Rows deleted by that purge. */
+            deleted: number;
+        };
+        RetentionPolicyResponse: {
+            /** @enum {string} */
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS";
+            /** @description Days a row is kept: the Owner’s setting or the default. */
+            days: number;
+            /** @description The keep time when the Owner has set none. */
+            defaultDays: number;
+            /** @description Shortest keep time this class accepts. */
+            minDays: number;
+            /** @description Longest keep time this class accepts. */
+            maxDays: number;
+            /** @description Rows older than the keep time that the next purge deletes. */
+            expired: number;
+            /**
+             * Format: date-time
+             * @description When the Owner last changed it; null while on the default.
+             */
+            updatedAt: string | null;
+            updatedByName: string | null;
+            lastRun: components["schemas"]["RetentionLastRunResponse"] | null;
+        };
+        UpdateRetentionPolicyDto: {
+            /** @description Days to keep rows of this class, a whole number within the class’s range. */
+            days: number;
+        };
+        RetentionRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS";
+            /** @enum {string} */
+            trigger: "AUTO" | "MANUAL";
+            /** @description The Owner who ran it; null for the automatic job. */
+            ranByName: string | null;
+            days: number;
+            deleted: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RetentionRunPage: {
+            items: components["schemas"]["RetentionRunResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RetentionPurgedResponse: {
+            /** @enum {string} */
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS";
+            deleted: number;
         };
         PerformancePerson: {
             /** Format: uuid */
@@ -20606,6 +20728,135 @@ export interface operations {
             };
             /** @description Invalid dates or window too wide. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RetentionController_policies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicyResponse"][];
+                };
+            };
+            /** @description Only the Owner reads the retention policies. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RetentionController_setPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataClass: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRetentionPolicyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicyResponse"];
+                };
+            };
+            /** @description The number of days is outside what this kind of data accepts. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes the retention policies. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such kind of data. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RetentionController_runs: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionRunPage"];
+                };
+            };
+            /** @description Only the Owner reads the purge history. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RetentionController_purge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPurgedResponse"][];
+                };
+            };
+            /** @description Only the Owner deletes expired data. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

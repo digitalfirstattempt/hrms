@@ -214,6 +214,9 @@ model User {
   // Session and login security (T-867, D-174).
   sessions     UserSession[] @relation("SessionUser")
   loginRecords LoginRecord[] @relation("LoginRecordUser")
+  retentionPoliciesSet       RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
+  retentionPolicyChanges     RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
+  retentionRuns              RetentionRun[]          @relation("RetentionRunBy")
 
   // Tasks, meetings and notifications (T-403).
   assignedTasks     Task[]            @relation("TaskAssignee")
@@ -3734,4 +3737,75 @@ model CollectionEscalationChange {
   @@index([escalationId])
   @@index([changedById])
   @@map("collection_escalation_changes")
+}
+
+/// The operational data that is deleted by age (T-869, D-207). Mirrors `RETENTION_CLASSES` in `@fa/shared`.
+enum RetentionClass {
+  LOGIN_RECORDS
+  ENDED_SESSIONS
+  READ_NOTIFICATIONS
+}
+
+/// What started a purge (T-869).
+enum RetentionTrigger {
+  AUTO
+  MANUAL
+}
+
+/// The Owner's keep time for one data class, in days (T-869, D-207). A class with no row keeps its shipped default
+/// (`RETENTION_DEFAULT_DAYS`). Written only by `RetentionService.setPolicy`, always with a `retention_policy_changes` row.
+model RetentionPolicy {
+  id          String         @id @default(uuid())
+  dataClass   RetentionClass @unique
+  days        Int
+  updatedById String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  updatedBy User @relation("RetentionPolicyUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("retention_policies")
+}
+
+/// Audit of `retention_policies` (T-869): one row per write that really changed the keep time. `fromDays` is the
+/// effective value before (the default when no row existed). Append only.
+model RetentionPolicyChange {
+  id          String         @id @default(uuid())
+  dataClass   RetentionClass
+  fromDays    Int
+  toDays      Int
+  changedById String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  changedBy User @relation("RetentionPolicyChangeBy", fields: [changedById], references: [id])
+
+  @@index([dataClass, createdAt])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("retention_policy_changes")
+}
+
+/// One purge of one data class that deleted rows (T-869, D-208): how many, by the job (`AUTO`, no `ranById`) or by the
+/// Owner (`MANUAL`). The only record that rows were hard-deleted, so it is never deleted itself. A purge that finds nothing
+/// writes no row, except an Owner's, which always does.
+model RetentionRun {
+  id        String           @id @default(uuid())
+  dataClass RetentionClass
+  trigger   RetentionTrigger
+  /// The Owner for `MANUAL`; null for `AUTO`.
+  ranById   String?
+  /// The keep time that applied, in days.
+  days      Int
+  deleted   Int
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  ranBy User? @relation("RetentionRunBy", fields: [ranById], references: [id])
+
+  @@index([dataClass, createdAt])
+  @@index([ranById])
+  @@index([createdAt])
+  @@map("retention_runs")
 }
