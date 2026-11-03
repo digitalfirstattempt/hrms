@@ -8421,7 +8421,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "SLA_BREACHED"
               ]
             }
           }
@@ -12449,6 +12450,93 @@
         },
         "tags": [
           "Collections"
+        ]
+      }
+    },
+    "/sla": {
+      "get": {
+        "operationId": "SlaController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clock",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FEEDBACK",
+                "SHORTLIST",
+                "JOINING"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ON_TRACK",
+                "BREACHED"
+              ]
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlaPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Sla"
         ]
       }
     },
@@ -25100,7 +25188,8 @@
               "REWARD_CLAIMED",
               "CANDIDATE_JOINED",
               "REQUIREMENT_AUTO_STATUS",
-              "COLLECTION_ESCALATED"
+              "COLLECTION_ESCALATED",
+              "SLA_BREACHED"
             ]
           },
           "message": {
@@ -25208,7 +25297,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "SLA_BREACHED"
               ]
             }
           }
@@ -25246,7 +25336,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "SLA_BREACHED"
               ]
             }
           }
@@ -29991,6 +30082,202 @@
         },
         "required": [
           "note"
+        ]
+      },
+      "SlaCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code"
+        ]
+      },
+      "SlaRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title"
+        ]
+      },
+      "SlaPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "SlaRow": {
+        "type": "object",
+        "properties": {
+          "clock": {
+            "type": "string",
+            "enum": [
+              "FEEDBACK",
+              "SHORTLIST",
+              "JOINING"
+            ]
+          },
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interviewId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "round": {
+            "type": "integer",
+            "nullable": true
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/SlaCandidate"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/SlaRequirement"
+          },
+          "client": {
+            "$ref": "#/components/schemas/SlaPerson"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/SlaPerson"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "elapsedHours": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "overdueHours": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ON_TRACK",
+              "BREACHED"
+            ]
+          }
+        },
+        "required": [
+          "clock",
+          "submissionId",
+          "interviewId",
+          "round",
+          "candidate",
+          "requirement",
+          "client",
+          "owner",
+          "startedAt",
+          "dueAt",
+          "elapsedHours",
+          "overdueHours",
+          "state"
+        ]
+      },
+      "SlaCount": {
+        "type": "object",
+        "properties": {
+          "clock": {
+            "type": "string",
+            "enum": [
+              "FEEDBACK",
+              "SHORTLIST",
+              "JOINING"
+            ]
+          },
+          "running": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "breached": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "targetHours": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "clock",
+          "running",
+          "breached",
+          "targetHours"
+        ]
+      },
+      "SlaPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlaRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlaCount"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "counts"
         ]
       },
       "PaymentClient": {

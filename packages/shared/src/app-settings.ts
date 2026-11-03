@@ -205,6 +205,33 @@ export const APP_SETTINGS = {
       { value: "none", label: "No one" },
     ],
   },
+  "sla.feedbackHours": {
+    type: "integer",
+    default: 24,
+    min: 1,
+    max: 720,
+    label: "Interview feedback SLA (hours)",
+    description:
+      "How long after an interview starts its outcome should be recorded. Past it the interview shows as breached on the SLA tracker and the recruiter and Team Lead are told.",
+  },
+  "sla.joiningDays": {
+    type: "integer",
+    default: 30,
+    min: 1,
+    max: 180,
+    label: "Joining SLA (days)",
+    description:
+      "How long a selected candidate may take to join, counted from the day they were moved to Selected. Past it the placement shows as breached on the SLA tracker.",
+  },
+  "sla.shortlistHours": {
+    type: "integer",
+    default: 72,
+    min: 1,
+    max: 720,
+    label: "Shortlist SLA (hours)",
+    description:
+      "How long the client's shortlist decision should take after a CV is submitted. Past it the submission shows as breached on the SLA tracker.",
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 /** `area.name`, camelCase: the shape every registered key has. */

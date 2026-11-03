@@ -1623,6 +1623,7 @@ enum NotificationKind {
   CANDIDATE_JOINED
   REQUIREMENT_AUTO_STATUS
   COLLECTION_ESCALATED
+  SLA_BREACHED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -1713,6 +1714,8 @@ model Notification {
   interviewId String?
   /// `YYYY-MM` a reward notice is about, so it opens that month (T-436).
   month       String?
+  /// What an `SLA_BREACHED` notice is about: `<clock>:<interview or submission id>:<clock start>:<level>` (T-889, D-199). With `userId` it is unique, so a person hears of each breach once per level. Null on every other kind.
+  slaKey      String?
   readAt      DateTime?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
@@ -1724,6 +1727,7 @@ model Notification {
   interview Interview? @relation(fields: [interviewId], references: [id])
 
   @@unique([userId, interviewId, kind])
+  @@unique([userId, slaKey])
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([taskId])
