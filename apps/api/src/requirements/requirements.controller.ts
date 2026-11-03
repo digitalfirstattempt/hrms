@@ -32,6 +32,7 @@ import {
   RequirementPage,
   RequirementResponse,
 } from './dto/requirement.response.js';
+import { SetVendorPublicationDto } from './dto/set-vendor-publication.dto.js';
 import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementsService } from './requirements.service.js';
@@ -148,6 +149,21 @@ export class RequirementsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<RequirementResponse> {
     return this.requirements.archive(user, id);
+  }
+
+  /** Publish to every active vendor, or withdraw (T-848, D-210). Owner and Manager, like editing. */
+  @Post(':id/vendor-publication')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Already in that state.' })
+  setVendorPublication(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetVendorPublicationDto,
+  ): Promise<RequirementResponse> {
+    return this.requirements.setVendorPublication(user, id, body);
   }
 
   @Post(':id/assignments')

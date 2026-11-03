@@ -31,6 +31,7 @@ import type {
   RequirementPage,
   RequirementResponse,
 } from './dto/requirement.response.js';
+import type { SetVendorPublicationDto } from './dto/set-vendor-publication.dto.js';
 import type { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
@@ -44,6 +45,9 @@ export const MAX_ASSIGNEES = 50;
 export const NOT_FOUND = 'This requirement was not found.';
 
 const ALREADY_ASSIGNED = 'This person is already assigned to this requirement.';
+const ALREADY_PUBLISHED =
+  'This requirement is already published to all vendors.';
+const NOT_PUBLISHED = 'This requirement is not published to all vendors.';
 
 const STAFF_SELECT = {
   select: { id: true, name: true, role: true },
@@ -63,6 +67,7 @@ const REQUIREMENT_SELECT = {
   filledRule: true,
   autoReopen: true,
   autoStatusAt: true,
+  publishedToVendors: true,
   _count: { select: { submissions: { where: JOINED_LIVE } } },
   location: true,
   description: true,
@@ -335,6 +340,38 @@ export class RequirementsService {
       data: { archivedAt: new Date(), archivedById: caller.id },
     });
     if (count === 0) throw new NotFoundException(NOT_FOUND);
+    return this.read(caller, id);
+  }
+
+  /**
+   * Publishes a requirement to every active vendor, or withdraws it (T-848, D-210). A guarded
+   * `updateMany` on the old value plus a log row in one transaction: asking for the value it
+   * already has is a 409, never an empty log row. Vendors it is assigned to keep seeing it.
+   */
+  async setVendorPublication(
+    caller: Caller,
+    id: string,
+    dto: SetVendorPublicationDto,
+  ): Promise<RequirementResponse> {
+    await this.editable(caller, id);
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.requirement.updateMany({
+        where: { id, archivedAt: null, publishedToVendors: !dto.published },
+        data: { publishedToVendors: dto.published },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          dto.published ? ALREADY_PUBLISHED : NOT_PUBLISHED,
+        );
+      }
+      await tx.requirementVendorPublicationChange.create({
+        data: {
+          requirementId: id,
+          published: dto.published,
+          changedById: caller.id,
+        },
+      });
+    });
     return this.read(caller, id);
   }
 

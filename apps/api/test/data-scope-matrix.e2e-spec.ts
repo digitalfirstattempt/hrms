@@ -2217,7 +2217,7 @@ describe('Data scope role matrix (e2e)', () => {
       expect(await seen(randomUUID())).toEqual([]);
     });
 
-    it('vendorRequirementScope (T-705) shows a vendor exactly the requirements shared with it', async () => {
+    it('vendorRequirementScope (T-705) shows a vendor exactly the requirements shared with it or published', async () => {
       await prisma.vendorRequirement.create({
         data: {
           vendorId: fx.vendorA,
@@ -2239,6 +2239,13 @@ describe('Data scope role matrix (e2e)', () => {
       // Another vendor and a vendor id nobody has see nothing; reqB is shared with no one.
       expect(await seen(fx.vendorB)).toEqual([]);
       expect(await seen(randomUUID())).toEqual([]);
+      // A job the agency publishes (T-848) is every vendor's, a vendor id nobody has included.
+      await prisma.requirement.update({
+        where: { id: fx.reqB },
+        data: { publishedToVendors: true },
+      });
+      expect((await seen(fx.vendorA)).sort()).toEqual([...all].sort());
+      expect(await seen(fx.vendorB)).toEqual([fx.reqB]);
     });
 
     it('a role with no case is refused, never matched', () => {

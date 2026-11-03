@@ -154,6 +154,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `(SELECT "name" FROM "users" WHERE "id" = t."userId")`,
   },
   {
+    key: 'vendorpublication',
+    table: 'requirement_vendor_publication_changes',
+    area: 'REQUIREMENTS',
+    actor: ACTOR,
+    action: `CASE WHEN "published" THEN 'Requirement published to all vendors' ELSE 'Requirement withdrawn from all vendors' END`,
+    subject: lookup('requirements', 'requirementId', 'title'),
+    detail: null,
+  },
+  {
     key: 'stage',
     table: 'submission_stage_changes',
     area: 'PIPELINE',
@@ -264,7 +273,13 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'FINANCE',
     actor: ACTOR,
     action: `'Payment promise: ' || ${move('"fromStatus"', '"toStatus"')}`,
-    subject: through('payment_commitments', 'commitmentId', 'invoiceId', 'invoices', 'number'),
+    subject: through(
+      'payment_commitments',
+      'commitmentId',
+      'invoiceId',
+      'invoices',
+      'number',
+    ),
     detail: '"note"',
   },
   {
@@ -273,7 +288,13 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'FINANCE',
     actor: ACTOR,
     action: `'Collections escalation: ' || ${move('"fromStatus"', '"toStatus"')}`,
-    subject: through('collection_escalations', 'escalationId', 'invoiceId', 'invoices', 'number'),
+    subject: through(
+      'collection_escalations',
+      'escalationId',
+      'invoiceId',
+      'invoices',
+      'number',
+    ),
     detail: '"note"',
   },
   {

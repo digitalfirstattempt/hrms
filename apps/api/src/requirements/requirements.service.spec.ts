@@ -76,6 +76,7 @@ describe('RequirementsService rules', () => {
     filledRule: 'OFF',
     autoReopen: true,
     autoStatusAt: null,
+    publishedToVendors: false,
     _count: { submissions: 0 },
     location: 'Pune',
     description: null,
@@ -108,6 +109,10 @@ describe('RequirementsService rules', () => {
     >;
     requirementChange: Record<
       'create' | 'findMany' | 'count',
+      ReturnType<typeof vi.fn>
+    >;
+    requirementVendorPublicationChange: Record<
+      'create',
       ReturnType<typeof vi.fn>
     >;
     $queryRaw: ReturnType<typeof vi.fn>;
@@ -148,6 +153,7 @@ describe('RequirementsService rules', () => {
         count: vi.fn(),
       },
       requirementChange: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+      requirementVendorPublicationChange: { create: vi.fn() },
       $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
       // The interactive transaction runs on the same mocks; the batch form awaits each query.
       $transaction: (arg) =>
@@ -357,6 +363,47 @@ describe('RequirementsService rules', () => {
       NotFoundException,
     );
     expect(prisma.requirement.findFirstOrThrow).not.toHaveBeenCalled();
+  });
+
+  describe('vendor publication (T-848, D-210)', () => {
+    it('flips the flag with a guarded update and logs it by the caller', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      await service.setVendorPublication(caller('MANAGER'), id(20), {
+        published: true,
+      });
+      expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
+        where: { id: id(20), archivedAt: null, publishedToVendors: false },
+        data: { publishedToVendors: true },
+      });
+      expect(
+        prisma.requirementVendorPublicationChange.create,
+      ).toHaveBeenCalledWith({
+        data: { requirementId: id(20), published: true, changedById: id(1) },
+      });
+    });
+
+    it('a repeat, or a lost race, is a 409 and writes no log row', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.requirement.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        service.setVendorPublication(caller('BOSS'), id(20), {
+          published: false,
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(
+        prisma.requirementVendorPublicationChange.create,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('outside the scope or archived is a 404 before anything is written', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.setVendorPublication(caller('MANAGER'), id(20), {
+          published: true,
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.requirement.updateMany).not.toHaveBeenCalled();
+    });
   });
 
   it('assigns someone the caller may assign, recording who assigned', async () => {
