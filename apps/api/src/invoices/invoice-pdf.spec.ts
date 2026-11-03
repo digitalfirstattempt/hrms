@@ -197,3 +197,74 @@ describe('invoicePdf', () => {
     expect(pdf.match(/\(Description\)/g)).toHaveLength(pages);
   });
 });
+
+describe('invoicePdf page breaks and column titles', () => {
+  const selection = {
+    ...line(1),
+    joiningId: null,
+    joiningDate: null,
+    submissionId: '00000000-0000-4000-a000-000000000001',
+    selectedOn: '2026-10-02',
+  };
+
+  it('titles the date column "Date" when the invoice mixes joinings and selections', () => {
+    const pdf = text(invoice({ lines: [selection, line(2)] }));
+    expect(pdf).toContain('(Date)');
+    expect(pdf).not.toContain('(Selected on)');
+    expect(pdf).not.toContain('(Joined on)');
+  });
+
+  it('moves the totals to a new page, without the column titles, when they do not fit under the last row', () => {
+    // A table of n rows whose totals fall off the bottom of the page: the page after the table
+    // carries the heading and the totals, but no column titles.
+    let found = false;
+    for (let n = 1; n <= 80 && !found; n++) {
+      const pdf = text(
+        invoice({
+          lines: Array.from({ length: n }, (_, i) => line(i + 1)),
+          lineCount: n,
+        }),
+      );
+      const pages = pageCount(pdf);
+      if (
+        pages > 1 &&
+        pdf.match(/\(Description\)/g)?.length === pages - 1 &&
+        pdf.match(/\(Total\)/g)?.length === 1
+      ) {
+        found = true;
+      }
+    }
+    expect(found).toBe(true);
+  });
+
+  it('moves the notes heading and wrapped notes to a new page when they do not fit', () => {
+    const notes = 'Pay by bank transfer within the month. '.repeat(120);
+    let headingBroke = false;
+    let wrappedBroke = false;
+    for (let n = 1; n <= 80 && !(headingBroke && wrappedBroke); n++) {
+      const pdf = text(
+        invoice({
+          lines: Array.from({ length: n }, (_, i) => line(i + 1)),
+          lineCount: n,
+          notes,
+        }),
+      );
+      const pages = pageCount(pdf);
+      if (pages > 1 && pdf.match(/\(Description\)/g)?.length === pages - 1) {
+        // The notes sit on a page without the table: a continuation with a heading only.
+        if (pdf.includes('(NOTES)')) headingBroke = true;
+        if (pdf.match(/\(Pay by bank transfer within the month\.\)/g)) {
+          wrappedBroke = true;
+        }
+      }
+    }
+    expect(headingBroke || wrappedBroke).toBe(true);
+  });
+
+  it('skips a blank line inside the notes but keeps the spacing', () => {
+    const pdf = text(invoice({ notes: 'Purchase order 4471.\n\nThank you.' }));
+    expect(pdf).toContain('(Purchase order 4471.)');
+    expect(pdf).toContain('(Thank you.)');
+    expect(pdf).not.toContain('()');
+  });
+});

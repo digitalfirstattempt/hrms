@@ -1,5 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
+import { dailyFeedbackScope } from '../common/data-scope.js';
+import type { ListFeedbackQuery } from './dto/list-feedback.query.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { FeedbackService } from './feedback.service.js';
 
@@ -162,5 +164,116 @@ describe('FeedbackService rules', () => {
       ConflictException,
     );
     expect(findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+});
+
+describe('FeedbackService: lists, review results and reply edges', () => {
+  const RECRUITER = { id: id(1), role: 'RECRUITER' as const };
+  const TL = { id: id(2), role: 'TL' as const };
+  const pending = {
+    id: id(10),
+    date: new Date('2026-10-09T00:00:00Z'),
+    body: 'Called 40 candidates.',
+    author: { id: id(1), name: 'Deepa' },
+    reply: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    createdAt: new Date('2026-10-09T12:00:00Z'),
+  };
+  const reviewed = {
+    ...pending,
+    id: id(11),
+    reply: 'Good day, Deepa.',
+    reviewedBy: { id: id(2), name: 'Asha' },
+    reviewedAt: new Date('2026-10-10T08:00:00Z'),
+  };
+
+  function build(rows: unknown[] = []) {
+    const dailyFeedback = {
+      findMany: vi.fn().mockResolvedValue(rows),
+      count: vi.fn().mockResolvedValue(rows.length),
+      findFirst: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue(reviewed),
+    };
+    const prisma = {
+      dailyFeedback,
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    };
+    return {
+      dailyFeedback,
+      service: new FeedbackService(prisma as unknown as PrismaService),
+    };
+  }
+
+  it('lists what the caller may see, newest day first, paged', async () => {
+    const { dailyFeedback, service } = build([pending]);
+    const page = await service.list(TL, {
+      page: 2,
+      pageSize: 10,
+      status: undefined,
+    } as ListFeedbackQuery);
+    expect(dailyFeedback.findMany.mock.calls[0][0]).toMatchObject({
+      where: { AND: [dailyFeedbackScope(TL)] },
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+      skip: 10,
+      take: 10,
+    });
+    expect(page).toEqual({
+      items: [
+        {
+          ...pending,
+          date: '2026-10-09',
+          reviewedAt: null,
+          createdAt: '2026-10-09T12:00:00.000Z',
+        },
+      ],
+      total: 1,
+      page: 2,
+      pageSize: 10,
+    });
+  });
+
+  it('filters to pending feedback', async () => {
+    const { dailyFeedback, service } = build();
+    await service.list(TL, { page: 1, pageSize: 20, status: 'PENDING' } as ListFeedbackQuery);
+    expect(dailyFeedback.findMany.mock.calls[0][0].where.AND[1]).toEqual({
+      reviewedAt: null,
+    });
+  });
+
+  it('filters to reviewed feedback', async () => {
+    const { dailyFeedback, service } = build();
+    await service.list(TL, { page: 1, pageSize: 20, status: 'REVIEWED' } as ListFeedbackQuery);
+    expect(dailyFeedback.findMany.mock.calls[0][0].where.AND[1]).toEqual({
+      reviewedAt: { not: null },
+    });
+  });
+
+  it('searches the body and the author name, ignoring case', async () => {
+    const { dailyFeedback, service } = build();
+    await service.list(RECRUITER, { page: 1, pageSize: 20, q: 'deepa' } as ListFeedbackQuery);
+    const contains = { contains: 'deepa', mode: 'insensitive' };
+    expect(dailyFeedback.findMany.mock.calls[0][0].where.AND[1]).toEqual({
+      OR: [{ body: contains }, { author: { name: contains } }],
+    });
+  });
+
+  it('returns the reviewer and reply and the review time once reviewed', async () => {
+    const { dailyFeedback, service } = build();
+    dailyFeedback.findFirst.mockResolvedValueOnce({ reviewedAt: null });
+    const res = await service.review(TL, id(11), { reply: 'Good day, Deepa.' });
+    expect(res).toMatchObject({
+      reply: 'Good day, Deepa.',
+      reviewedBy: { id: id(2), name: 'Asha' },
+      reviewedAt: '2026-10-10T08:00:00.000Z',
+    });
+  });
+
+  it('stores a null reply when the reviewer gives none', async () => {
+    const { dailyFeedback, service } = build();
+    dailyFeedback.findFirst.mockResolvedValueOnce({ reviewedAt: null });
+    await service.review(TL, id(11), {});
+    expect(dailyFeedback.updateMany.mock.calls[0][0].data.reply).toBeNull();
   });
 });

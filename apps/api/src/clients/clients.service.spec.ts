@@ -471,3 +471,99 @@ describe('ClientContactsService primary contact', () => {
     expect(contactUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe('ClientsService list: filters, sorts and text search', () => {
+  const found = { id: id(10), name: 'Deepa Corp' };
+  function build() {
+    const prisma = {
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+      client: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+    };
+    return {
+      prisma,
+      service: new ClientsService(prisma as unknown as PrismaService),
+    };
+  }
+  const query = (over: Record<string, unknown> = {}) =>
+    ({ page: 1, pageSize: 20, sort: 'name', ...over }) as Parameters<
+      ClientsService['list']
+    >[1];
+
+  it('with no filter or search, lists only the caller scope and active clients', async () => {
+    const { prisma, service } = build();
+    await service.list(MANAGER, query());
+    expect(prisma.client.findMany.mock.calls[0][0].where).toEqual({
+      AND: [{ managerId: MANAGER.id }, { archivedAt: null }],
+    });
+    expect(prisma.client.count.mock.calls[0][0].where).toEqual(
+      prisma.client.findMany.mock.calls[0][0].where,
+    );
+  });
+
+  it('applies the status and manager filters when given', async () => {
+    const { prisma, service } = build();
+    await service.list(BOSS, query({ status: 'ON_HOLD', managerId: id(5) }));
+    expect(prisma.client.findMany.mock.calls[0][0].where.AND).toEqual([
+      {},
+      { archivedAt: null },
+      { status: 'ON_HOLD' },
+      { managerId: id(5) },
+    ]);
+  });
+
+  it('searches name, industry, city and GSTIN for text that is no client code', async () => {
+    const { prisma, service } = build();
+    await service.list(BOSS, query({ q: 'Pune' }));
+    const contains = { contains: 'Pune', mode: 'insensitive' };
+    expect(prisma.client.findMany.mock.calls[0][0].where.AND[2]).toEqual({
+      OR: [
+        { name: contains },
+        { industry: contains },
+        { city: contains },
+        { gstin: contains },
+      ],
+    });
+  });
+
+  it('adds the code match for numeric search text', async () => {
+    const { prisma, service } = build();
+    await service.list(BOSS, query({ q: '12' }));
+    expect(prisma.client.findMany.mock.calls[0][0].where.AND[2].OR).toContainEqual({
+      code: 12,
+    });
+  });
+
+  it.each([
+    ['name', { name: 'asc' }],
+    ['-name', { name: 'desc' }],
+    ['code', { code: 'asc' }],
+    ['-code', { code: 'desc' }],
+    ['createdAt', { createdAt: 'asc' }],
+    ['-createdAt', { createdAt: 'desc' }],
+  ] as const)('sorts by the allow-listed %s', async (sort, order) => {
+    const { prisma, service } = build();
+    await service.list(BOSS, query({ sort }));
+    expect(prisma.client.findMany.mock.calls[0][0].orderBy).toEqual([
+      order,
+      { id: 'asc' },
+    ]);
+  });
+
+  it('returns the found client mapped with its primary contact and dates', async () => {
+    const { prisma, service } = build();
+    prisma.client.findMany.mockResolvedValueOnce([
+      { ...row, ...found, code: 1, name: 'Deepa Corp', status: 'ACTIVE', industry: null, gstin: null, address: null, city: null, state: null, billingDays: null, feeModel: null, feePaise: null, targetJoinings: null, closingDate: null, archivedBy: null, contacts: [{ id: id(20), name: 'Asha', email: null, phone: null }] },
+    ]);
+    prisma.client.count.mockResolvedValueOnce(1);
+    const page = await service.list(BOSS, query());
+    expect(page.items[0]).toMatchObject({
+      id: id(10),
+      primaryContact: { id: id(20), name: 'Asha' },
+      closingDate: null,
+    });
+    expect(page.total).toBe(1);
+  });
+});

@@ -153,3 +153,21 @@ describe("body parsing edge cases", () => {
     expect(error.fields).toEqual({});
   });
 });
+
+describe("code from the body", () => {
+  it("reads a string code, and leaves it undefined for a non-object or missing body", async () => {
+    const coded = await caught(unwrap(result(409, { error: { message: "Taken.", code: "DUPLICATE" } })));
+    expect(coded.code).toBe("DUPLICATE");
+    for (const body of [undefined, null, "Taken.", { message: "Taken." }]) {
+      const error = await caught(unwrap(result(409, { error: body })));
+      expect(error.code).toBeUndefined();
+    }
+  });
+});
+
+describe("unplacedMessages with a field the errors do not list", () => {
+  it("keeps every sentence when a shown field's message is not in the error's list", () => {
+    const error = new ApiError(400, ["Enter the name."], undefined, { name: ["Something else."] });
+    expect(unplacedMessages(error, new Set(["name"]))).toEqual(["Enter the name."]);
+  });
+});

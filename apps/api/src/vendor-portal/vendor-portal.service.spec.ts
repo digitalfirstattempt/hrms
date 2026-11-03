@@ -200,3 +200,161 @@ describe('VendorPortalService', () => {
     expect(storeResume).not.toHaveBeenCalled();
   });
 });
+
+describe('VendorPortalService: search, resume and edge rows', () => {
+  const candidate = {
+    findMany: vi.fn().mockResolvedValue([]),
+    count: vi.fn().mockResolvedValue(0),
+    findFirst: vi.fn(),
+  };
+  const user = { findFirst: vi.fn().mockResolvedValue({ id: vendor.ownerId }) };
+  const prisma = {
+    candidate,
+    user,
+    $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
+  } as unknown as PrismaService;
+  const create = vi.fn();
+  const storeResume = vi.fn();
+  const candidates = { create, storeResume } as unknown as CandidatesService;
+  const service = new VendorPortalService(prisma, candidates);
+
+  const query = (q?: string) =>
+    ({ page: 1, pageSize: 20, q }) as ListVendorSubmissionsQuery;
+
+  /** The OR clause a search added to the list filter. */
+  const searchClause = async (q: string) => {
+    await service.list(vendor, query(q));
+    const [args] = candidate.findMany.mock.calls.at(-1) as [
+      { where: { AND: unknown[] } },
+    ];
+    return (args.where.AND as Array<{ OR?: unknown[] }>)[2];
+  };
+
+  beforeEach(() => {
+    candidate.findMany.mockClear();
+    candidate.findMany.mockResolvedValue([]);
+    candidate.count.mockClear();
+    candidate.count.mockResolvedValue(0);
+  });
+
+  it('searches name and email, ignoring case, when the text has no phone digits', async () => {
+    const clause = await searchClause('Deepa');
+    expect(clause).toEqual({
+      OR: [
+        { name: { contains: 'Deepa', mode: 'insensitive' } },
+        { email: { contains: 'Deepa', mode: 'insensitive' } },
+      ],
+    });
+  });
+
+  it('adds a phone match on the digits of a full number, with or without +91', async () => {
+    const clause = await searchClause('+91 98765-43210');
+    expect(clause.OR).toContainEqual({ phone: { contains: '9876543210' } });
+  });
+
+  it('adds a phone match on a partial number of three digits or more', async () => {
+    const clause = await searchClause('98765');
+    expect(clause.OR).toContainEqual({ phone: { contains: '98765' } });
+  });
+
+  it('does not match phone for text with letters mixed into the digits', async () => {
+    const clause = await searchClause('A1');
+    expect(clause.OR).toHaveLength(2);
+  });
+
+  it('does not match phone for fewer than three digits', async () => {
+    const clause = await searchClause('12');
+    expect(clause.OR).toHaveLength(2);
+  });
+
+  it('maps a complete resume to its file details', async () => {
+    candidate.findMany.mockResolvedValueOnce([
+      {
+        id: 'cand-3',
+        name: 'Deepa',
+        phone: '9876543210',
+        email: null,
+        currentLocation: 'Pune',
+        experienceMonths: 30,
+        currentCtcPaise: null,
+        expectedCtcPaise: null,
+        noticePeriodDays: null,
+        resumeFileName: 'deepa-cv.pdf',
+        resumeMimeType: 'application/pdf',
+        resumeSizeBytes: 102400,
+        resumeUploadedAt: new Date('2026-10-11T08:00:00.000Z'),
+        vendorRemark: null,
+        submissions: [],
+        createdAt: new Date('2026-10-10T12:30:00.000Z'),
+      },
+    ]);
+    candidate.count.mockResolvedValueOnce(1);
+    const { items } = await service.list(vendor, query());
+    expect(items[0].resume).toEqual({
+      fileName: 'deepa-cv.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 102400,
+      uploadedAt: '2026-10-11T08:00:00.000Z',
+    });
+  });
+
+  it('shows no resume when only some of its columns are set', async () => {
+    candidate.findMany.mockResolvedValueOnce([
+      {
+        ...row,
+        resumeFileName: 'deepa-cv.pdf',
+        resumeMimeType: 'application/pdf',
+        resumeSizeBytes: null,
+        resumeUploadedAt: new Date('2026-10-11T08:00:00.000Z'),
+      },
+    ]);
+    candidate.count.mockResolvedValueOnce(1);
+    const { items } = await service.list(vendor, query());
+    expect(items[0].resume).toBeNull();
+  });
+
+  it('refuses to show a stored resume of a type the portal does not know', async () => {
+    candidate.findMany.mockResolvedValueOnce([
+      {
+        ...row,
+        resumeFileName: 'deepa.exe',
+        resumeMimeType: 'application/x-msdownload',
+        resumeSizeBytes: 10,
+        resumeUploadedAt: new Date('2026-10-11T08:00:00.000Z'),
+      },
+    ]);
+    candidate.count.mockResolvedValueOnce(1);
+    await expect(service.list(vendor, query())).rejects.toThrow(
+      'Candidate cand-1 has an unknown resume type.',
+    );
+  });
+
+  it('stores the resume of the vendor’s own candidate and returns what storage returns', async () => {
+    candidate.findFirst.mockResolvedValueOnce(row);
+    const stored = {
+      fileName: 'deepa-cv.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 2048,
+      uploadedAt: '2026-10-11T08:00:00.000Z',
+    };
+    storeResume.mockResolvedValueOnce(stored);
+    const file = {
+      originalname: 'deepa-cv.pdf',
+      buffer: Buffer.from('%PDF-1.4'),
+      size: 8,
+    } as never;
+    await expect(service.uploadResume(vendor, 'cand-1', file)).resolves.toBe(
+      stored,
+    );
+    expect(storeResume).toHaveBeenCalledWith('cand-1', file);
+  });
+
+  it('passes a missing file through to storage, which refuses it', async () => {
+    candidate.findFirst.mockResolvedValueOnce(row);
+    storeResume.mockRejectedValueOnce(new Error('No file was sent.'));
+    await expect(
+      service.uploadResume(vendor, 'cand-1', undefined),
+    ).rejects.toThrow('No file was sent.');
+    expect(storeResume).toHaveBeenCalledWith('cand-1', undefined);
+  });
+});

@@ -61,3 +61,13 @@ describe("attendance format", () => {
     expect(balanceLabel({ year: 2026, allowanceDays: 1, remainingDays: 0.5, leaveType: { paid: true } })).toBe("0.5 of 1 day left in 2026.");
   });
 });
+
+describe("attendance format, leave halves", () => {
+  it("names a half day at the start of a multi-day leave", () => {
+    expect(halfNote({ startDate: "2026-10-20", endDate: "2026-10-22", startHalf: true, endHalf: false })).toBe(" (first day half)");
+  });
+
+  it("names half days at both ends", () => {
+    expect(halfNote({ startDate: "2026-10-20", endDate: "2026-10-22", startHalf: true, endHalf: true })).toBe(" (first and last day half)");
+  });
+});

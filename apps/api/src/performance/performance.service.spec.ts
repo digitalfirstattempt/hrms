@@ -394,3 +394,118 @@ describe('PerformanceService.setTarget', () => {
     expect(db.performanceTarget.upsert).not.toHaveBeenCalled();
   });
 });
+
+describe('PerformanceService: edge cases of ranking and targets', () => {
+  const recruiter = {
+    id: ANN,
+    role: 'RECRUITER' as const,
+    reportsToId: TL as string | null,
+  };
+
+  it('a recruiter with no activity at all ranks last with zeros, not missing', async () => {
+    const { db, service } = setup();
+    db.user.findMany.mockResolvedValue([
+      { id: ANN, name: 'Deepa A', reportsTo: null },
+      { id: BEA, name: 'Deepa B', reportsTo: null },
+    ]);
+    db.submission.groupBy
+      .mockResolvedValueOnce([{ ownerId: ANN, _count: { _all: 2 } }])
+      .mockResolvedValueOnce([]);
+    const res = await service.leaderboard(manager, leaderboardQuery(), NOW);
+    expect(res.items.map((r) => [r.name, r.submissions, r.joinings])).toEqual([
+      ['Deepa A', 2, 0],
+      ['Deepa B', 0, 0],
+    ]);
+  });
+
+  it('a recruiter missing from their own group read gets rank 1 with no numbers', async () => {
+    const { db, service } = setup();
+    db.user.findMany.mockResolvedValue([{ id: BEA, name: 'Deepa B' }]);
+    db.submission.groupBy.mockResolvedValue([
+      { ownerId: BEA, _count: { _all: 4 } },
+    ]);
+    const res = await service.mine(recruiter, { month: '2026-10' }, NOW);
+    expect(res).toMatchObject({
+      submissions: 0,
+      joinings: 0,
+      rank: 1,
+      outOf: 1,
+    });
+  });
+
+  it('a team lead with no manager ranks alone among the group of one', async () => {
+    const { db, service } = setup(true);
+    db.performanceTarget.findUnique.mockResolvedValue(null);
+    const res = await service.mine(
+      { id: TL, role: 'TL', reportsToId: null },
+      { month: '2026-10' } as MyPerformanceQuery,
+      NOW,
+    );
+    expect(db.user.findMany).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ rank: 1, outOf: 1, submissionsTarget: 0 });
+  });
+
+  it('a manager sets a team lead target only when the setting is on', async () => {
+    const { db, service, settings } = setup(true);
+    db.user.findFirst.mockResolvedValueOnce({ id: TL });
+    db.performanceTarget.upsert.mockResolvedValueOnce({
+      userId: TL,
+      submissionsTarget: 5,
+      joiningsTarget: 1,
+      setBy: { id: ME, name: 'Deepa' },
+      updatedAt: new Date('2026-10-09T04:30:00Z'),
+    });
+    const res = await service.setTarget(
+      manager,
+      { userId: TL, month: '2026-10', submissionsTarget: 5, joiningsTarget: 1 } as SetTargetDto,
+      NOW,
+    );
+    expect(settings.get).toHaveBeenCalledWith('performance.teamLeadTargets');
+    expect(db.user.findFirst.mock.calls[0][0].where.AND[2]).toEqual({
+      role: { in: ['RECRUITER', 'TL'] },
+    });
+    expect(res.userId).toBe(TL);
+  });
+
+  it('a manager is refused a team lead target when the setting is off (404)', async () => {
+    const { db, service } = setup(false);
+    db.user.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.setTarget(
+        manager,
+        { userId: TL, month: '2026-10', submissionsTarget: 5, joiningsTarget: 1 } as SetTargetDto,
+        NOW,
+      ),
+    ).rejects.toThrow(new NotFoundException('This person was not found.'));
+    expect(db.user.findFirst.mock.calls[0][0].where.AND[2]).toEqual({
+      role: { in: ['RECRUITER'] },
+    });
+    expect(db.performanceTarget.upsert).not.toHaveBeenCalled();
+  });
+
+  it('a TL reads the setting only through the target path they are allowed, never a team lead target', async () => {
+    const { db, service, settings } = setup(true);
+    db.user.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.setTarget(
+        { id: TL, role: 'TL', reportsToId: ME },
+        { userId: ME, month: '2026-10', submissionsTarget: 1, joiningsTarget: 0 } as SetTargetDto,
+        NOW,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(settings.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('PerformanceService.mine: an empty group read', () => {
+  it('reports rank 1 out of 1 when the group read comes back empty', async () => {
+    const { db, service } = setup();
+    db.user.findMany.mockResolvedValue([]);
+    const res = await service.mine(
+      { id: ANN, role: 'RECRUITER', reportsToId: TL },
+      { month: '2026-10' } as MyPerformanceQuery,
+      NOW,
+    );
+    expect(res).toMatchObject({ rank: 1, outOf: 1, submissions: 0 });
+  });
+});

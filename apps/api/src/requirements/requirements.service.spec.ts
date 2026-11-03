@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
+import type { PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -487,5 +488,297 @@ describe('RequirementsService rules', () => {
       service.unassign(caller('MANAGER'), id(20), id(5)),
     ).rejects.toThrow(NotFoundException);
     expect(prisma.requirementAssignmentChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('RequirementsService: filters, scope and change reads', () => {
+  const requirementRow = {
+    id: id(20),
+    code: 1,
+    title: 'Customer support executive',
+    openings: 2,
+    status: 'OPEN',
+    priority: 'MEDIUM',
+    location: 'Pune',
+    description: null,
+    createdAt: new Date('2026-10-09T10:00:00Z'),
+    archivedAt: null,
+    archivedBy: null,
+    client: { id: id(30), code: 1, name: 'Deepa Traders' },
+    assignments: [],
+  };
+
+  /** The mocks of one service instance: the reads on the change logs live here too. */
+  function build() {
+    const requirement = {
+      findFirst: vi.fn(),
+      findFirstOrThrow: vi.fn().mockResolvedValue(requirementRow),
+      findMany: vi.fn().mockResolvedValue([requirementRow]),
+      count: vi.fn().mockResolvedValue(1),
+      create: vi.fn(),
+      update: vi.fn().mockResolvedValue({
+        status: 'OPEN',
+        openings: 2,
+        priority: 'HIGH',
+        feePaise: null,
+      }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    };
+    const prisma = {
+      client: { findFirst: vi.fn() },
+      user: { findFirst: vi.fn() },
+      requirement,
+      requirementAssignment: {
+        findFirst: vi.fn(),
+        count: vi.fn().mockResolvedValue(0),
+        create: vi.fn(),
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      requirementAssignmentChange: {
+        create: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: id(41),
+            action: 'REMOVED',
+            user: { id: id(5), name: 'Deepa', role: 'RECRUITER' },
+            changedBy: { id: id(1), name: 'Deepa', role: 'BOSS' },
+            createdAt: new Date('2026-10-12T08:00:00Z'),
+          },
+        ]),
+        count: vi.fn().mockResolvedValue(1),
+      },
+      requirementChange: {
+        create: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: id(42),
+            fromStatus: 'OPEN',
+            toStatus: 'ON_HOLD',
+            fromOpenings: 2,
+            toOpenings: 2,
+            fromPriority: 'MEDIUM',
+            toPriority: 'MEDIUM',
+            fromFeePaise: null,
+            toFeePaise: 1_000_000,
+            changedBy: { id: id(1), name: 'Deepa', role: 'BOSS' },
+            createdAt: new Date('2026-10-13T08:00:00Z'),
+          },
+        ]),
+        count: vi.fn().mockResolvedValue(1),
+      },
+      $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
+      // The interactive form runs on this same object; the batch form awaits each query.
+      $transaction(arg: Promise<unknown>[] | ((t: unknown) => unknown)) {
+        return Array.isArray(arg) ? Promise.all(arg) : arg(this);
+      },
+    };
+    return {
+      prisma,
+      service: new RequirementsService(prisma as unknown as PrismaService),
+    };
+  }
+
+  it('filters the list by client, status and assignee', async () => {
+    const { prisma, service } = build();
+    await service.list(caller('BOSS'), {
+      page: 3,
+      pageSize: 10,
+      clientId: id(30),
+      status: 'ON_HOLD',
+      assigneeId: id(5),
+    });
+    const { where, skip, take } = prisma.requirement.findMany.mock.calls[0][0];
+    expect(where.AND).toEqual([
+      {},
+      { archivedAt: null },
+      { clientId: id(30) },
+      { status: 'ON_HOLD' },
+      { assignments: { some: { userId: id(5) } } },
+    ]);
+    expect({ skip, take }).toEqual({ skip: 20, take: 10 });
+  });
+
+  it('is 404 for a requirement outside the caller scope on read', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.findOne(caller('MANAGER'), id(20)),
+    ).rejects.toThrow(new NotFoundException('This requirement was not found.'));
+  });
+
+  it('returns the archive time and person, and the assignments as the caller sees them', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    prisma.requirement.findFirstOrThrow.mockResolvedValueOnce({
+      ...requirementRow,
+      archivedAt: new Date('2026-10-15T09:00:00Z'),
+      archivedBy: { id: id(1), name: 'Deepa', role: 'BOSS' },
+      assignments: [
+        {
+          createdAt: new Date('2026-10-10T09:00:00Z'),
+          user: { id: id(5), name: 'Deepa', role: 'RECRUITER' },
+          assignedBy: { id: id(1), name: 'Deepa', role: 'BOSS' },
+        },
+      ],
+    });
+    const response = await service.archive(caller('BOSS'), id(20));
+    expect(response.archivedAt).toBe('2026-10-15T09:00:00.000Z');
+    expect(response.archivedBy).toEqual({
+      id: id(1),
+      name: 'Deepa',
+      role: 'BOSS',
+    });
+    expect(response.assignments).toEqual([
+      {
+        user: { id: id(5), name: 'Deepa', role: 'RECRUITER' },
+        assignedBy: { id: id(1), name: 'Deepa', role: 'BOSS' },
+        assignedAt: '2026-10-10T09:00:00.000Z',
+      },
+    ]);
+  });
+
+  it('creates only for an active client, and the Owner gets the Owner sentence', async () => {
+    const { prisma, service } = build();
+    prisma.client.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.create(caller('BOSS'), {
+        clientId: id(30),
+        title: 'Deepa',
+        openings: 1,
+      }),
+    ).rejects.toThrow(new BadRequestException('Choose an active client.'));
+    expect(prisma.requirement.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['MANAGER', 'Choose an active team lead or recruiter from your own team.'],
+    ['TL', 'Choose yourself or one of your active recruiters.'],
+    ['BOSS', 'Choose an active team lead or recruiter.'],
+  ] as const)(
+    'refuses an unassignable person with the %s sentence (400)',
+    async (role, sentence) => {
+      const { prisma, service } = build();
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.user.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.assign(caller(role), id(20), { userId: id(5) }),
+      ).rejects.toThrow(new BadRequestException(sentence));
+      expect(prisma.requirementAssignment.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rethrows an unexpected write error instead of calling it a duplicate', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    prisma.user.findFirst.mockResolvedValueOnce({ id: id(5) });
+    prisma.requirementAssignment.create.mockRejectedValueOnce(
+      new Error('connection lost'),
+    );
+    await expect(
+      service.assign(caller('BOSS'), id(20), { userId: id(5) }),
+    ).rejects.toThrow('connection lost');
+    expect(prisma.requirementAssignmentChange.create).not.toHaveBeenCalled();
+  });
+
+  it('is 404 when the person to remove has no assignment on this requirement', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    prisma.requirementAssignment.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.unassign(caller('BOSS'), id(20), id(5)),
+    ).rejects.toThrow(new NotFoundException('This assignment was not found.'));
+    expect(prisma.requirementAssignment.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('writes the update row when only the priority moves, with both sides', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    prisma.$queryRaw.mockResolvedValueOnce([
+      { status: 'OPEN', openings: 2, priority: 'MEDIUM', feePaise: null },
+    ]);
+    await service.update(caller('BOSS'), id(20), { priority: 'HIGH' });
+    expect(prisma.requirementChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromPriority: 'MEDIUM',
+        toPriority: 'HIGH',
+        changedById: id(1),
+      }),
+    });
+  });
+
+  it('lists the assignment trail newest first, paged, with ISO dates', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    const page = await service.assignmentChanges(caller('TL'), id(20), {
+      page: 2,
+      pageSize: 5,
+    } as PaginationQuery);
+    expect(
+      prisma.requirementAssignmentChange.findMany.mock.calls[0][0],
+    ).toMatchObject({
+      where: { requirementId: id(20) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: 5,
+      take: 5,
+    });
+    expect(page).toEqual({
+      items: [
+        {
+          id: id(41),
+          action: 'REMOVED',
+          user: { id: id(5), name: 'Deepa', role: 'RECRUITER' },
+          changedBy: { id: id(1), name: 'Deepa', role: 'BOSS' },
+          createdAt: '2026-10-12T08:00:00.000Z',
+        },
+      ],
+      total: 1,
+      page: 2,
+      pageSize: 5,
+    });
+  });
+
+  it('is 404 for the assignment trail of a requirement outside scope', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.assignmentChanges(caller('RECRUITER'), id(20), {
+        page: 1,
+        pageSize: 20,
+      } as PaginationQuery),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.requirementAssignmentChange.findMany).not.toHaveBeenCalled();
+  });
+
+  it('lists the status and fee log newest first, with both sides of each change', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+    const page = await service.changes(caller('BOSS'), id(20), {
+      page: 1,
+      pageSize: 20,
+    } as PaginationQuery);
+    expect(prisma.requirementChange.findMany.mock.calls[0][0]).toMatchObject({
+      where: { requirementId: id(20) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    expect(page.items[0]).toMatchObject({
+      fromStatus: 'OPEN',
+      toStatus: 'ON_HOLD',
+      fromFeePaise: null,
+      toFeePaise: 1_000_000,
+      createdAt: '2026-10-13T08:00:00.000Z',
+    });
+    expect(page.total).toBe(1);
+  });
+
+  it('is 404 for the change log of a requirement outside scope', async () => {
+    const { prisma, service } = build();
+    prisma.requirement.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.changes(caller('TL'), id(20), {
+        page: 1,
+        pageSize: 20,
+      } as PaginationQuery),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.requirementChange.findMany).not.toHaveBeenCalled();
   });
 });
