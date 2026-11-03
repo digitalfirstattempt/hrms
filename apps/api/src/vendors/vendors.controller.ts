@@ -57,6 +57,7 @@ import { VendorStatusChangePage } from './dto/vendor-status-change.response.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
 import { VendorRequirementsService } from './vendor-requirements.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
+import { VendorCapsResponse } from './dto/vendor-caps.response.js';
 import { VendorsService } from './vendors.service.js';
 
 /**
@@ -112,6 +113,18 @@ export class VendorsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<VendorResponse> {
     return this.vendors.findOne(user, id);
+  }
+
+  /** The vendor's submission caps and what it holds against them (T-880, D-246). */
+  @Get(':id/caps')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: VendorCapsResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  caps(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<VendorCapsResponse> {
+    return this.vendors.caps(user, id);
   }
 
   @Post()

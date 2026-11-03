@@ -35,3 +35,13 @@ export function cleanCityList(cities: readonly string[]): string[] {
   }
   return out;
 }
+
+/**
+ * Submission caps on a vendor (T-880, F-147, D-246): most jobs it may have open submissions on at once
+ * (`maxActiveJobs`) and most open submissions on one job (`maxOpenPerJob`). Whole number, 1 to this;
+ * `null` on the vendor = no limit.
+ */
+export const MAX_VENDOR_CAP = 1000;
+
+/** A submission stops counting against a vendor's caps once it is Joined or Dropped; every other stage is open. */
+export const VENDOR_CAP_CLOSED_STAGES = ["JOINED", "DROPPED"] as const;

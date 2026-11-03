@@ -131,6 +131,14 @@ export class VendorResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   sourcingCapacity: number | null;
 
+  /** Most jobs the vendor may have open submissions on at once (T-880, D-246); null = no limit. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  maxActiveJobs: number | null;
+
+  /** Most open submissions the vendor may hold on one job; null = no limit. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  maxOpenPerJob: number | null;
+
   /** The signed agreement (PDF), or null when none is uploaded. */
   @ApiProperty({ type: VendorAgreementResponse, nullable: true })
   agreement: VendorAgreementResponse | null;

@@ -5,6 +5,7 @@ import {
   MAX_PAYOUT_PAISE,
   MAX_VENDOR_CITY_LENGTH,
   MAX_VENDOR_PREFERRED_CITIES,
+  MAX_VENDOR_CAP,
   MAX_VENDOR_SOURCING_CAPACITY,
   VENDOR_PAYOUT_KINDS,
   VENDOR_EDIT_STATUSES,
@@ -251,6 +252,38 @@ export class CreateVendorDto {
     message: `The sourcing capacity can be at most ${MAX_VENDOR_SOURCING_CAPACITY}.`,
   })
   sourcingCapacity?: number | null;
+
+  /** Most jobs the vendor may have open submissions on at once (T-880, D-246); `null` = no limit. */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: MAX_VENDOR_CAP,
+    example: 5,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the active-job limit as a whole number.' })
+  @Min(1, { message: 'The active-job limit must be at least 1.' })
+  @Max(MAX_VENDOR_CAP, {
+    message: `The active-job limit can be at most ${MAX_VENDOR_CAP}.`,
+  })
+  maxActiveJobs?: number | null;
+
+  /** Most open submissions the vendor may hold on one job (T-880, D-246); `null` = no limit. */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: MAX_VENDOR_CAP,
+    example: 10,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the open-submission limit as a whole number.' })
+  @Min(1, { message: 'The open-submission limit must be at least 1.' })
+  @Max(MAX_VENDOR_CAP, {
+    message: `The open-submission limit can be at most ${MAX_VENDOR_CAP}.`,
+  })
+  maxOpenPerJob?: number | null;
 
   @ApiPropertyOptional({ enum: VENDOR_EDIT_STATUSES })
   @unlessUndefined

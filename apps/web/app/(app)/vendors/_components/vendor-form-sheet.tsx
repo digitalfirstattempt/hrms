@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_PAYOUT_DAYS, MAX_VENDOR_PREFERRED_CITIES, MAX_VENDOR_SOURCING_CAPACITY, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty } from "@fa/shared";
+import { MAX_PAYOUT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_PREFERRED_CITIES, MAX_VENDOR_SOURCING_CAPACITY, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChoiceGroup } from "@/components/patterns/choice-group";
@@ -92,6 +92,9 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
       preferredCities: parseCities(text("preferredCities")),
       // Empty clears it; a number the API refuses (zero, fractional) shows next to the field.
       sourcingCapacity: text("sourcingCapacity") === "" ? null : Number(text("sourcingCapacity")),
+      // Empty = no limit; a number the API refuses shows next to the field.
+      maxActiveJobs: text("maxActiveJobs") === "" ? null : Number(text("maxActiveJobs")),
+      maxOpenPerJob: text("maxOpenPerJob") === "" ? null : Number(text("maxOpenPerJob")),
       // Only the Owner picks the manager; a Manager's vendors are always their own.
       ...(meIsOwner ? { ownerId } : {}),
     };
@@ -190,6 +193,13 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             placeholder="40"
             className="tabular sm:max-w-40"
           />
+        </Field>
+        <p className="text-overline text-muted-foreground uppercase">Submission limits</p>
+        <Field id="maxActiveJobs" name="maxActiveJobs" label="Most active jobs" hint="Jobs the vendor may have open candidates on at once. Leave empty for no limit.">
+          <Input id="maxActiveJobs" name="maxActiveJobs" type="number" inputMode="numeric" min={1} max={MAX_VENDOR_CAP} step={1} defaultValue={vendor?.maxActiveJobs ?? ""} placeholder="No limit" className="tabular sm:max-w-40" />
+        </Field>
+        <Field id="maxOpenPerJob" name="maxOpenPerJob" label="Most open candidates per job" hint="Candidates the vendor may have in the pipeline of one job at once. Leave empty for no limit.">
+          <Input id="maxOpenPerJob" name="maxOpenPerJob" type="number" inputMode="numeric" min={1} max={MAX_VENDOR_CAP} step={1} defaultValue={vendor?.maxOpenPerJob ?? ""} placeholder="No limit" className="tabular sm:max-w-40" />
         </Field>
         <p className="text-overline text-muted-foreground uppercase">Payout per placement</p>
         <Field id="payoutKind" label="How the vendor is paid" hint="A payout is raised when a candidate this vendor sent is marked Joined. With no terms, none is raised.">

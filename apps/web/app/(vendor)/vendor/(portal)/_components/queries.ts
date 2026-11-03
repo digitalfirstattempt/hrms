@@ -24,6 +24,14 @@ export function useSubmissions(params: SubmissionListParams) {
   });
 }
 
+/** The vendor's own submission limits and what it holds against them (`GET /vendor-portal/submissions/limits`, T-880). */
+export function useSubmissionLimits() {
+  return useQuery({
+    queryKey: [...SUBMISSIONS, "limits"],
+    queryFn: () => unwrap(api.GET("/vendor-portal/submissions/limits")),
+  });
+}
+
 /** One page of the signed-in vendor's own payouts, with its totals (`GET /vendor-portal/payouts`, T-702). */
 export function usePortalPayouts(params: PayoutListParams) {
   return useQuery({
