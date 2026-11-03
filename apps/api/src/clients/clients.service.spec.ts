@@ -546,6 +546,23 @@ describe('ClientsService queries and archive', () => {
       );
     });
 
+    it('filters by service type when provided (T-892)', async () => {
+      await service.list(BOSS, {
+        page: 1,
+        pageSize: 10,
+        sort: 'name',
+        serviceType: 'PAYROLL_STAFFING',
+      });
+
+      expect(clientFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: expect.arrayContaining([{ serviceType: 'PAYROLL_STAFFING' }]),
+          },
+        }),
+      );
+    });
+
     it('filters by search q matching string fields or client code', async () => {
       await service.list(BOSS, {
         page: 1,

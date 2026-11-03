@@ -597,7 +597,6 @@ model Client {
   @@index([createdById])
   @@index([archivedById])
   @@index([status])
-  @@index([serviceType])
   @@map("clients")
 }
 
