@@ -21,9 +21,19 @@ const GATES: { label: string; ok: (c: GateCandidate) => boolean }[] = [
   { label: 'notice period', ok: (c) => c.noticePeriodDays !== null },
 ];
 
-/** The sentence a vendor reads when a gate fails; it names every gate that failed. */
+/**
+ * The sentence a vendor reads when a gate fails. It names every gap and says who can close it: the
+ * vendor uploads the resume, but cannot edit a saved candidate, so the rest is for First Attempt.
+ */
 export function gateProblem(candidate: GateCandidate): string | null {
   const failed = GATES.filter((g) => !g.ok(candidate)).map((g) => g.label);
   if (failed.length === 0) return null;
-  return `This candidate is not ready to submit. Add: ${failed.join(', ')}.`;
+  const rest = failed.filter((label) => label !== 'resume');
+  const steps = [
+    failed.length > rest.length ? 'Upload the resume.' : null,
+    rest.length > 0
+      ? `Ask First Attempt to complete: ${rest.join(', ')}.`
+      : null,
+  ];
+  return `This candidate is not ready to submit. ${steps.filter(Boolean).join(' ')}`;
 }

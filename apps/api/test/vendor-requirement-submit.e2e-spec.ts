@@ -280,7 +280,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       const early = await forward(cookie, id, { requirementId: r });
       expect(early.status).toBe(400);
       expect(early.body.message).toBe(
-        'This candidate is not ready to submit. Add: resume.',
+        'This candidate is not ready to submit. Upload the resume.',
       );
       expect(
         await prisma.submission.count({ where: { candidateId: id } }),
@@ -346,7 +346,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       const res = await forward(cookie, id, { requirementId: r });
       expect(res.status).toBe(400);
       expect(res.body.message).toBe(
-        'This candidate is not ready to submit. Add: experience, current location.',
+        'This candidate is not ready to submit. Ask First Attempt to complete: experience, current location.',
       );
     });
 
@@ -491,6 +491,54 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       ]);
     });
 
+    it('takes a fresher: zero experience, CTC and notice are real values', async () => {
+      const v = await vendor('Fresher');
+      const r = await job(clientMine, 'Fresher job');
+      await share(v, r);
+      const cookie = await vendorCookie(v);
+      const id = await ready(cookie, {
+        experienceMonths: 0,
+        currentCtcPaise: 0,
+        expectedCtcPaise: 0,
+        noticePeriodDays: 0,
+      });
+      await forward(cookie, id, { requirementId: r }).expect(201);
+    });
+
+    it('is the one 409 when the vendor’s manager is no longer an Owner or Manager', async () => {
+      const v = await vendor('Orphan');
+      const r = await job(clientMine, 'Orphan job');
+      await share(v, r);
+      const cookie = await vendorCookie(v);
+      const id = await ready(cookie);
+      const rec = await createDeepa('RECRUITER', manager.id);
+      await prisma.vendor.update({
+        where: { id: v },
+        data: { ownerId: rec.id },
+      });
+      const res = await forward(cookie, id, { requirementId: r });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(
+        'Submissions are not available right now. Please contact First Attempt.',
+      );
+      expect(
+        await prisma.submission.count({ where: { candidateId: id } }),
+      ).toBe(0);
+    });
+
+    it('staff may still put a vendor candidate forward without the gates (D-182)', async () => {
+      const v = await vendor('StaffPath');
+      const r = await job(clientMine, 'Staff path job');
+      await share(v, r);
+      const cookie = await vendorCookie(v);
+      const created = await submit(cookie, body()).expect(201);
+      expect(created.body.resume).toBeNull();
+      await post(c.manager, '/submissions', {
+        candidateId: created.body.id,
+        requirementId: r,
+      }).expect(201);
+    });
+
     describe('pre-screening answers (D-161, D-181)', () => {
       async function screened() {
         const v = await vendor('Screened');
@@ -595,6 +643,28 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
           `/submissions/${sub.id}/prescreen`,
         ).expect(200);
         expect(staff.body.answers).toHaveLength(2);
+      });
+
+      it('says the questions changed when an answer is for one that is gone', async () => {
+        const { r, cookie, id, required, must } = await screened();
+        await prisma.prescreenQuestion.update({
+          where: { id: required.id },
+          data: { archivedAt: new Date() },
+        });
+        const res = await forward(cookie, id, {
+          requirementId: r,
+          answers: [
+            { questionId: required.id, answer: 'YES' },
+            { questionId: must.id, answer: 'YES' },
+          ],
+        });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe(
+          'The questions for this requirement changed. Reload them and answer again.',
+        );
+        expect(
+          await prisma.submission.count({ where: { candidateId: id } }),
+        ).toBe(0);
       });
 
       it('an optional-only requirement needs no answers', async () => {

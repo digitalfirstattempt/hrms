@@ -2,7 +2,7 @@
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { FileUp, Inbox } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
@@ -20,6 +20,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { formatExperienceMonths, noticeLabel } from "./format";
+import { PutForwardDialog } from "./put-forward-dialog";
 import { useSubmissions, useUploadResume, type VendorSubmission } from "./queries";
 
 const NONE = <span className="text-muted-foreground">—</span>;
@@ -33,6 +34,8 @@ export function MySubmissions() {
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const { data, isPending, error, isFetching } = useSubmissions({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+
+  const [forwarding, setForwarding] = useState<VendorSubmission | null>(null);
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
@@ -73,7 +76,7 @@ export function MySubmissions() {
               </TableHeader>
               <TableBody>
                 {data.items.map((submission) => (
-                  <SubmissionRow key={submission.id} submission={submission} />
+                  <SubmissionRow key={submission.id} submission={submission} onPutForward={setForwarding} />
                 ))}
               </TableBody>
             </Table>
@@ -83,11 +86,12 @@ export function MySubmissions() {
           </div>
         )}
       </CardContent>
+      <PutForwardDialog submission={forwarding} onOpenChange={(open) => !open && setForwarding(null)} />
     </Card>
   );
 }
 
-function SubmissionRow({ submission }: { submission: VendorSubmission }) {
+function SubmissionRow({ submission, onPutForward }: { submission: VendorSubmission; onPutForward: (submission: VendorSubmission) => void }) {
   const experience = formatExperienceMonths(submission.experienceMonths);
   return (
     <TableRow>
@@ -103,7 +107,18 @@ function SubmissionRow({ submission }: { submission: VendorSubmission }) {
         </span>
       </TableCell>
       <TableCell className="whitespace-nowrap">{formatBusinessDate(kolkataDay(submission.submittedAt))}</TableCell>
-      <TableCell>{submission.stage ? <StageBadge stage={submission.stage} /> : <StatusBadge tone="info">Submitted</StatusBadge>}</TableCell>
+      <TableCell>
+        {submission.stage ? (
+          <StageBadge stage={submission.stage} />
+        ) : (
+          <div className="grid justify-items-start gap-1">
+            <StatusBadge tone="info">Submitted</StatusBadge>
+            <Button type="button" variant="outline" size="sm" onClick={() => onPutForward(submission)}>
+              Put forward
+            </Button>
+          </div>
+        )}
+      </TableCell>
       <TableCell className="max-w-56 whitespace-normal">
         {submission.rejection && (
           <span className="block">{submission.rejection.vendorFeedback}</span>

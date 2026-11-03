@@ -14,7 +14,7 @@ describe('gateProblem', () => {
     expect(gateProblem(complete)).toBeNull();
   });
 
-  it('names every missing field in a fixed order', () => {
+  it('names every missing field and who can close the gap', () => {
     expect(
       gateProblem({
         resumeKey: null,
@@ -25,7 +25,19 @@ describe('gateProblem', () => {
         noticePeriodDays: null,
       }),
     ).toBe(
-      'This candidate is not ready to submit. Add: resume, experience, current location, current CTC, expected CTC, notice period.',
+      'This candidate is not ready to submit. Upload the resume. Ask First Attempt to complete: experience, current location, current CTC, expected CTC, notice period.',
+    );
+  });
+
+  it('asks only for the resume when that is all that is missing', () => {
+    expect(gateProblem({ ...complete, resumeKey: null })).toBe(
+      'This candidate is not ready to submit. Upload the resume.',
+    );
+  });
+
+  it('asks only First Attempt when the resume is there', () => {
+    expect(gateProblem({ ...complete, noticePeriodDays: null })).toBe(
+      'This candidate is not ready to submit. Ask First Attempt to complete: notice period.',
     );
   });
 });

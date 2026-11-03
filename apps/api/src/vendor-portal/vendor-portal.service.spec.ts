@@ -529,7 +529,7 @@ describe('VendorPortalService', () => {
         .submitToRequirement(vendor, 'cand-1', body)
         .catch((e: unknown) => e);
       expect((error as BadRequestException).message).toBe(
-        'This candidate is not ready to submit. Add: resume, experience.',
+        'This candidate is not ready to submit. Upload the resume. Ask First Attempt to complete: experience.',
       );
     });
 

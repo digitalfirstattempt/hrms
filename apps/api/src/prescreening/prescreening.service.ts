@@ -204,7 +204,7 @@ export class PrescreeningService {
     for (const a of answers) {
       if (!byId.has(a.questionId)) {
         throw new BadRequestException(
-          'An answer is for a question this requirement does not have.',
+          'The questions for this requirement changed. Reload them and answer again.',
         );
       }
       if (given.has(a.questionId)) {

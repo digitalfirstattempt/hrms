@@ -115,6 +115,16 @@ export class NotPutForward extends Error {
   }
 }
 
+/** Puts a saved candidate into an assigned requirement's pipeline (`POST /vendor-portal/submissions/:id/submit`). */
+function putForward(id: string, requirement: { id: string; answers: PrescreenAnswerBody[] }) {
+  return unwrap(
+    api.POST("/vendor-portal/submissions/{id}/submit", {
+      params: { path: { id } },
+      body: { requirementId: requirement.id, answers: requirement.answers },
+    }),
+  );
+}
+
 export type PrescreenAnswerBody = { questionId: string; answer: string };
 
 /**
@@ -144,12 +154,7 @@ export function useSubmitCandidate() {
       }
       if (!requirement) return submission;
       try {
-        return await unwrap(
-          api.POST("/vendor-portal/submissions/{id}/submit", {
-            params: { path: { id: submission.id } },
-            body: { requirementId: requirement.id, answers: requirement.answers },
-          }),
-        );
+        return await putForward(submission.id, requirement);
       } catch (error) {
         throw new NotPutForward(submission, error);
       }
@@ -164,5 +169,18 @@ export function useUploadResume() {
   return useMutation({
     mutationFn: ({ id, file }: { id: string; file: File }) => putResume(id, file),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [...SUBMISSIONS] }),
+  });
+}
+
+/**
+ * "Put forward" for a candidate already saved (T-881, D-180). A refusal also refetches the requirements, because a
+ * stale question list is one of the reasons the API can refuse.
+ */
+export function usePutForward() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, requirement }: { id: string; requirement: { id: string; answers: PrescreenAnswerBody[] } }) => putForward(id, requirement),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...SUBMISSIONS] }),
+    onError: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "requirements"] }),
   });
 }
