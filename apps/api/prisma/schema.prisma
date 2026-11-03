@@ -44,6 +44,20 @@ enum ClientEscalationStatus {
   RESOLVED
 }
 
+/// Matches `COMMITMENT_STATUSES` in @fa/shared (T-861, D-177).
+enum PaymentCommitmentStatus {
+  OPEN
+  KEPT
+  BROKEN
+  CANCELLED
+}
+
+/// Matches `COLLECTION_ESCALATION_STATUSES` in @fa/shared (T-861, D-178).
+enum CollectionEscalationStatus {
+  OPEN
+  RESOLVED
+}
+
 enum ClientFeeModel {
   PER_JOINING
   PER_SELECTION
@@ -223,6 +237,12 @@ model User {
   clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
   clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
+  paymentCommitmentsMade                PaymentCommitment[]                   @relation("PaymentCommitmentCreatedBy")
+  paymentCommitmentsClosed              PaymentCommitment[]                   @relation("PaymentCommitmentClosedBy")
+  paymentCommitmentChangesMade          PaymentCommitmentChange[]             @relation("PaymentCommitmentChangeBy")
+  collectionEscalationsRaised           CollectionEscalation[]                @relation("CollectionEscalationRaisedBy")
+  collectionEscalationsResolved         CollectionEscalation[]                @relation("CollectionEscalationResolvedBy")
+  collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
   candidateNotesWritten                 CandidateNote[]                       @relation("CandidateNoteAuthor")
   candidateNotesArchived                CandidateNote[]                       @relation("CandidateNoteArchivedBy")
   requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
@@ -1530,6 +1550,7 @@ enum NotificationKind {
   REWARD_CLAIMED
   CANDIDATE_JOINED
   REQUIREMENT_AUTO_STATUS
+  COLLECTION_ESCALATED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -2521,6 +2542,9 @@ model Invoice {
   voided    InvoiceVoid?
   payments  Payment[]
   emails    InvoiceEmail[]
+  /// Collections follow-up (T-861, D-177, D-178).
+  commitments           PaymentCommitment[]
+  collectionEscalations CollectionEscalation[]
 
   @@unique([financialYear, seq])
   @@index([clientId])
@@ -3522,4 +3546,103 @@ model PrescreenAnswer {
   @@unique([submissionId, questionId])
   @@index([questionId])
   @@map("prescreen_answers")
+}
+
+/// A client's promise to pay part or all of an overdue invoice by a day (T-861, F-128, D-177). OPEN until
+/// closed once as KEPT, BROKEN or CANCELLED with who and when (CHECK); at most one OPEN per invoice (partial
+/// unique index). Never deleted. Every step also writes `payment_commitment_changes`.
+model PaymentCommitment {
+  id          String                  @id @default(uuid())
+  invoiceId   String
+  /// What the client promised, integer paise; at most what the invoice owed when it was recorded (CHECK > 0).
+  amountPaise Int
+  promisedOn  DateTime                @db.Date
+  note        String?
+  status      PaymentCommitmentStatus @default(OPEN)
+  createdById String
+  closeNote   String?
+  closedById  String?
+  closedAt    DateTime?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+
+  invoice   Invoice                   @relation(fields: [invoiceId], references: [id])
+  createdBy User                      @relation("PaymentCommitmentCreatedBy", fields: [createdById], references: [id])
+  closedBy  User?                     @relation("PaymentCommitmentClosedBy", fields: [closedById], references: [id])
+  changes   PaymentCommitmentChange[]
+
+  @@unique([invoiceId], where: raw("\"status\" = 'OPEN'"))
+  @@index([invoiceId, createdAt])
+  @@index([status, promisedOn])
+  @@index([createdById])
+  @@index([closedById])
+  @@map("payment_commitments")
+}
+
+/// Audit log: one row per commitment step, recorded (`fromStatus` null) and closed: who, when, from, to (T-861, D-177).
+model PaymentCommitmentChange {
+  id           String                   @id @default(uuid())
+  commitmentId String
+  /// Null on the first row, when the commitment is recorded.
+  fromStatus   PaymentCommitmentStatus?
+  toStatus     PaymentCommitmentStatus
+  note         String?
+  changedById  String
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  commitment PaymentCommitment @relation(fields: [commitmentId], references: [id])
+  changedBy  User              @relation("PaymentCommitmentChangeBy", fields: [changedById], references: [id])
+
+  @@index([commitmentId])
+  @@index([changedById])
+  @@map("payment_commitment_changes")
+}
+
+/// An overdue invoice handed to the Owner and the client's Manager for action (T-861, F-128, D-178). Raised OPEN
+/// with a note, resolved once with a note; at most one OPEN per invoice; never reopened or deleted. The resolved
+/// columns are all set when RESOLVED and all null otherwise (CHECK). Every step also writes `collection_escalation_changes`.
+model CollectionEscalation {
+  id             String                     @id @default(uuid())
+  invoiceId      String
+  note           String
+  status         CollectionEscalationStatus @default(OPEN)
+  raisedById     String
+  resolutionNote String?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  invoice    Invoice                      @relation(fields: [invoiceId], references: [id])
+  raisedBy   User                         @relation("CollectionEscalationRaisedBy", fields: [raisedById], references: [id])
+  resolvedBy User?                        @relation("CollectionEscalationResolvedBy", fields: [resolvedById], references: [id])
+  changes    CollectionEscalationChange[]
+
+  @@unique([invoiceId], where: raw("\"status\" = 'OPEN'"))
+  @@index([invoiceId, createdAt])
+  @@index([status, createdAt])
+  @@index([raisedById])
+  @@index([resolvedById])
+  @@map("collection_escalations")
+}
+
+/// Audit log: one row per escalation step, raised (`fromStatus` null) and resolved (T-861, D-178).
+model CollectionEscalationChange {
+  id           String                      @id @default(uuid())
+  escalationId String
+  /// Null on the first row, when the escalation is raised.
+  fromStatus   CollectionEscalationStatus?
+  toStatus     CollectionEscalationStatus
+  note         String
+  changedById  String
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
+
+  escalation CollectionEscalation @relation(fields: [escalationId], references: [id])
+  changedBy  User                 @relation("CollectionEscalationChangeBy", fields: [changedById], references: [id])
+
+  @@index([escalationId])
+  @@index([changedById])
+  @@map("collection_escalation_changes")
 }

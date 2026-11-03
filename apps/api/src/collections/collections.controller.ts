@@ -1,0 +1,142 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import {
+  COLLECTION_READ_ROLES,
+  COLLECTION_RESOLVE_ROLES,
+  COLLECTION_WRITE_ROLES,
+} from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { CollectionsService } from './collections.service.js';
+import {
+  RaiseCollectionEscalationDto,
+  ResolveCollectionEscalationDto,
+} from './dto/collection-note.dto.js';
+import { CloseCommitmentDto } from './dto/close-commitment.dto.js';
+import {
+  CollectionEscalationPage,
+  CollectionEscalationResponse,
+  CollectionPage,
+  CommitmentPage,
+  CommitmentResponse,
+} from './dto/collections.response.js';
+import { ListCollectionsQuery } from './dto/list-collections.query.js';
+import { RecordCommitmentDto } from './dto/record-commitment.dto.js';
+
+/**
+ * Collections follow-up (T-861, F-128, D-177 to D-179). Reads: Owner, Manager (own clients), Accounts.
+ * Commitments and raising an escalation: Owner and Accounts. Resolving an escalation: Owner and the
+ * client's Manager. An invoice outside the caller's scope is 404.
+ */
+@Controller('collections')
+@Roles(...COLLECTION_READ_ROLES)
+export class CollectionsController {
+  constructor(private readonly collections: CollectionsService) {}
+
+  @Get()
+  @ApiOkResponse({ type: CollectionPage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListCollectionsQuery,
+  ): Promise<CollectionPage> {
+    return this.collections.list(user, query);
+  }
+
+  @Get(':invoiceId/commitments')
+  @ApiOkResponse({ type: CommitmentPage })
+  @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
+  commitments(
+    @CurrentUser() user: SessionUser,
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Query() query: PaginationQuery,
+  ): Promise<CommitmentPage> {
+    return this.collections.commitments(user, invoiceId, query);
+  }
+
+  @Post(':invoiceId/commitments')
+  @Roles(...COLLECTION_WRITE_ROLES)
+  @ApiCreatedResponse({ type: CommitmentResponse })
+  @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
+  @ApiConflictResponse({
+    description: 'Not overdue, or it already has an open commitment.',
+  })
+  record(
+    @CurrentUser() user: SessionUser,
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Body() body: RecordCommitmentDto,
+  ): Promise<CommitmentResponse> {
+    return this.collections.recordCommitment(user, invoiceId, body);
+  }
+
+  @Post(':invoiceId/commitments/:id/close')
+  @HttpCode(200)
+  @Roles(...COLLECTION_WRITE_ROLES)
+  @ApiOkResponse({ type: CommitmentResponse })
+  @ApiNotFoundResponse({ description: 'Commitment not found or not yours.' })
+  @ApiConflictResponse({ description: 'Already closed.' })
+  close(
+    @CurrentUser() user: SessionUser,
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CloseCommitmentDto,
+  ): Promise<CommitmentResponse> {
+    return this.collections.closeCommitment(user, invoiceId, id, body);
+  }
+
+  @Get(':invoiceId/escalations')
+  @ApiOkResponse({ type: CollectionEscalationPage })
+  @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
+  escalations(
+    @CurrentUser() user: SessionUser,
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Query() query: PaginationQuery,
+  ): Promise<CollectionEscalationPage> {
+    return this.collections.escalations(user, invoiceId, query);
+  }
+
+  @Post(':invoiceId/escalations')
+  @Roles(...COLLECTION_WRITE_ROLES)
+  @ApiCreatedResponse({ type: CollectionEscalationResponse })
+  @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
+  @ApiConflictResponse({
+    description: 'Not overdue, or it is already escalated.',
+  })
+  raise(
+    @CurrentUser() user: SessionUser,
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Body() body: RaiseCollectionEscalationDto,
+  ): Promise<CollectionEscalationResponse> {
+    return this.collections.raiseEscalation(user, invoiceId, body);
+  }
+
+  @Post(':invoiceId/escalations/:id/resolve')
+  @HttpCode(200)
+  @Roles(...COLLECTION_RESOLVE_ROLES)
+  @ApiOkResponse({ type: CollectionEscalationResponse })
+  @ApiNotFoundResponse({ description: 'Escalation not found or not yours.' })
+  @ApiConflictResponse({ description: 'Already resolved.' })
+  resolve(
+    @CurrentUser() user: SessionUser,
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ResolveCollectionEscalationDto,
+  ): Promise<CollectionEscalationResponse> {
+    return this.collections.resolveEscalation(user, invoiceId, id, body);
+  }
+}

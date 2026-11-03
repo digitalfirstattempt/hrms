@@ -15,6 +15,7 @@ export * from "./employee-identity.js";
 export * from "./expenses.js";
 export * from "./accounting-export.js";
 export * from "./invoices.js";
+export * from "./collections.js";
 export * from "./gst-states.js";
 export * from "./invoice-emails.js";
 export * from "./payments.js";

@@ -19,6 +19,10 @@ export function useEmailInvoice() {
       const params = { params: { path: { id: invoiceId } } };
       return unwrap(kind === "REMINDER" ? api.POST("/invoices/{id}/remind", params) : api.POST("/invoices/{id}/email", params));
     },
-    onSettled: (_data, _error, { invoiceId }) => queryClient.invalidateQueries({ queryKey: [INVOICES, "emails", invoiceId] }),
+    onSettled: (_data, _error, { invoiceId }) => {
+      queryClient.invalidateQueries({ queryKey: [INVOICES, "emails", invoiceId] });
+      // A reminder changes the Collections list's "reminders sent" column (T-861).
+      queryClient.invalidateQueries({ queryKey: [INVOICES, "collections"] });
+    },
   });
 }

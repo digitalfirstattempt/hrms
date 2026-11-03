@@ -15,6 +15,12 @@ export type InvoiceListParams = NonNullable<operations["InvoicesController_list"
 export type BillableParams = NonNullable<operations["InvoicesController_billable"]["parameters"]["query"]>;
 export type ReceivablesAgingParams = NonNullable<operations["InvoicesController_receivablesAging"]["parameters"]["query"]>;
 export type AccountingExportParams = NonNullable<operations["InvoicesController_accountingExport"]["parameters"]["query"]>;
+export type CollectionRow = components["schemas"]["CollectionRow"];
+export type Commitment = components["schemas"]["CommitmentResponse"];
+export type CollectionEscalation = components["schemas"]["CollectionEscalationResponse"];
+export type CollectionsParams = NonNullable<operations["CollectionsController_list"]["parameters"]["query"]>;
+export type RecordCommitmentBody = components["schemas"]["RecordCommitmentDto"];
+export type CloseCommitmentBody = components["schemas"]["CloseCommitmentDto"];
 export type BillingDueParams = NonNullable<operations["InvoicesController_billingDue"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list, the open invoice and the billable list. */
@@ -22,6 +28,9 @@ const INVOICES = "invoices";
 
 /** Payments shown in an invoice's sheet; the Payments page lists them all. */
 export const PAYMENTS_SHOWN = 20;
+
+/** Commitments and escalations per page in the follow-up sheet. */
+const HISTORY_PAGE_SIZE = 5;
 
 /** Mail attempts shown in an invoice's sheet (latest first). */
 export const EMAILS_SHOWN = 10;
@@ -85,6 +94,77 @@ export function useReceivablesAging(params: ReceivablesAgingParams) {
     queryKey: [INVOICES, "receivables-aging", params],
     queryFn: () => unwrap(api.GET("/invoices/receivables-aging", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Overdue invoices with their follow-up state (`GET /collections`, T-861). */
+export function useCollections(params: CollectionsParams) {
+  return useQuery({
+    queryKey: [INVOICES, "collections", params],
+    queryFn: () => unwrap(api.GET("/collections", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Rows of the follow-up list and the open sheet's histories all start with `[INVOICES, "collections"]`. */
+function useRefreshCollections() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: [INVOICES, "collections"] });
+}
+
+/** One page of an invoice's payment commitments, newest first (`GET /collections/:invoiceId/commitments`). */
+export function useCommitments(invoiceId: string, page: number) {
+  return useQuery({
+    queryKey: [INVOICES, "collections", "commitments", invoiceId, page],
+    queryFn: () => unwrap(api.GET("/collections/{invoiceId}/commitments", { params: { path: { invoiceId }, query: { page, pageSize: HISTORY_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of an invoice's escalations, newest first (`GET /collections/:invoiceId/escalations`). */
+export function useCollectionEscalations(invoiceId: string, page: number) {
+  return useQuery({
+    queryKey: [INVOICES, "collections", "escalations", invoiceId, page],
+    queryFn: () => unwrap(api.GET("/collections/{invoiceId}/escalations", { params: { path: { invoiceId }, query: { page, pageSize: HISTORY_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Records a client's promise to pay (`POST /collections/:invoiceId/commitments`). */
+export function useRecordCommitment(invoiceId: string) {
+  const refresh = useRefreshCollections();
+  return useMutation({
+    mutationFn: (body: RecordCommitmentBody) => unwrap(api.POST("/collections/{invoiceId}/commitments", { params: { path: { invoiceId } }, body })),
+    onSettled: refresh,
+  });
+}
+
+/** Closes an open commitment as kept, broken or cancelled (`POST /collections/:invoiceId/commitments/:id/close`). */
+export function useCloseCommitment(invoiceId: string) {
+  const refresh = useRefreshCollections();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CloseCommitmentBody }) =>
+      unwrap(api.POST("/collections/{invoiceId}/commitments/{id}/close", { params: { path: { invoiceId, id } }, body })),
+    onSettled: refresh,
+  });
+}
+
+/** Raises an escalation on an overdue invoice (`POST /collections/:invoiceId/escalations`). */
+export function useRaiseCollectionEscalation(invoiceId: string) {
+  const refresh = useRefreshCollections();
+  return useMutation({
+    mutationFn: (note: string) => unwrap(api.POST("/collections/{invoiceId}/escalations", { params: { path: { invoiceId } }, body: { note } })),
+    onSettled: refresh,
+  });
+}
+
+/** Resolves an open escalation with a note (`POST /collections/:invoiceId/escalations/:id/resolve`). */
+export function useResolveCollectionEscalation(invoiceId: string) {
+  const refresh = useRefreshCollections();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) =>
+      unwrap(api.POST("/collections/{invoiceId}/escalations/{id}/resolve", { params: { path: { invoiceId, id } }, body: { note } })),
+    onSettled: refresh,
   });
 }
 
