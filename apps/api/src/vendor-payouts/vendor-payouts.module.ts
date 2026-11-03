@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PayoutForecastService } from './payout-forecast.service.js';
 import { VendorPayoutsController } from './vendor-payouts.controller.js';
 import { VendorPayoutsService } from './vendor-payouts.service.js';
 import { VendorPortalPayoutsController } from './vendor-portal-payouts.controller.js';
@@ -11,6 +12,10 @@ import { VendorPortalPayoutsService } from './vendor-portal-payouts.service.js';
  */
 @Module({
   controllers: [VendorPayoutsController, VendorPortalPayoutsController],
-  providers: [VendorPayoutsService, VendorPortalPayoutsService],
+  providers: [
+    VendorPayoutsService,
+    VendorPortalPayoutsService,
+    PayoutForecastService,
+  ],
 })
 export class VendorPayoutsModule {}

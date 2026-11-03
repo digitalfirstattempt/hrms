@@ -14153,6 +14153,68 @@
         ]
       }
     },
+    "/vendor-payouts/forecast": {
+      "get": {
+        "operationId": "VendorPayoutsController_forecast",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutForecastPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
     "/vendor-payouts/{id}/pay": {
       "post": {
         "operationId": "VendorPayoutsController_markPaid",
@@ -32015,6 +32077,124 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "PayoutForecastItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/VendorPayoutVendor"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/VendorPayoutCandidate"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ]
+          },
+          "basisPoints": {
+            "type": "integer",
+            "nullable": true
+          },
+          "flatPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "ctcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "joiningDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-03"
+          },
+          "expectedDueOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          }
+        },
+        "required": [
+          "id",
+          "vendor",
+          "candidate",
+          "kind",
+          "basisPoints",
+          "flatPaise",
+          "ctcPaise",
+          "expectedPaise",
+          "joiningDate",
+          "expectedDueOn"
+        ]
+      },
+      "PayoutForecastTotals": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "expectedPaise": {
+            "type": "integer"
+          },
+          "unpricedCount": {
+            "type": "integer"
+          },
+          "nextDueOn": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "count",
+          "expectedPaise",
+          "unpricedCount",
+          "nextDueOn"
+        ]
+      },
+      "PayoutForecastPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutForecastItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PayoutForecastTotals"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totals",
+          "note"
         ]
       },
       "MarkPayoutPaidDto": {

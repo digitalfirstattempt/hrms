@@ -22,6 +22,8 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { CancelPayoutDto } from './dto/cancel-payout.dto.js';
+import { ListPayoutForecastQuery } from './dto/list-payout-forecast.query.js';
+import { PayoutForecastPage } from './dto/payout-forecast.response.js';
 import { ListVendorPayoutsQuery } from './dto/list-vendor-payouts.query.js';
 import { MarkPayoutPaidDto } from './dto/mark-payout-paid.dto.js';
 import { ReversePayoutDto } from './dto/reverse-payout.dto.js';
@@ -29,6 +31,7 @@ import {
   VendorPayoutPage,
   VendorPayoutResponse,
 } from './dto/vendor-payout.response.js';
+import { PayoutForecastService } from './payout-forecast.service.js';
 import { VendorPayoutsService } from './vendor-payouts.service.js';
 
 /**
@@ -40,7 +43,10 @@ import { VendorPayoutsService } from './vendor-payouts.service.js';
 @Controller('vendor-payouts')
 @Roles(...VENDOR_PAYOUT_READ_ROLES)
 export class VendorPayoutsController {
-  constructor(private readonly payouts: VendorPayoutsService) {}
+  constructor(
+    private readonly payouts: VendorPayoutsService,
+    private readonly forecasts: PayoutForecastService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: VendorPayoutPage })
@@ -49,6 +55,16 @@ export class VendorPayoutsController {
     @Query() query: ListVendorPayoutsQuery,
   ): Promise<VendorPayoutPage> {
     return this.payouts.list(user, query);
+  }
+
+  /** Expected commissions of selected, not yet joined placements (T-891, F-158, D-216): not payable. */
+  @Get('forecast')
+  @ApiOkResponse({ type: PayoutForecastPage })
+  forecast(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListPayoutForecastQuery,
+  ): Promise<PayoutForecastPage> {
+    return this.forecasts.forecast(user, query);
   }
 
   @Post(':id/pay')
