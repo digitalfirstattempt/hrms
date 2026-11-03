@@ -1,0 +1,70 @@
+import {
+  accountingCsv,
+  type ReceiptRow,
+  type SalesRow,
+} from './accounting-export.js';
+
+const sale: SalesRow = {
+  number: 'FA/26-27/0007',
+  code: 7,
+  invoiceDate: '2026-04-05',
+  dueDate: '2026-05-05',
+  clientName: '=Deepa, "Textiles"',
+  clientGstin: '27BBBBB1111B1Z5',
+  placeOfSupply: 'Maharashtra (27)',
+  sacCode: '998512',
+  subtotalPaise: 1_000_005,
+  cgstPaise: 90_000,
+  sgstPaise: 90_000,
+  igstPaise: 0,
+  totalPaise: 1_180_005,
+  void: false,
+};
+
+const receipt: ReceiptRow = {
+  code: 3,
+  receivedOn: '2026-04-20',
+  reference: null,
+  method: 'CASH',
+  amountPaise: 5,
+  tdsPaise: 100_000,
+  invoiceNumber: 'FA/26-27/0007',
+  clientName: 'Deepa Textiles',
+};
+
+describe('accountingCsv', () => {
+  it('writes a Tally sales voucher: DD-MM-YYYY dates, rupees by integer maths, escaped party name', () => {
+    const [head, row] = accountingCsv('SALES', 'TALLY', [sale]).split('\r\n');
+    expect(head).toBe(
+      '﻿Voucher Date,Voucher Type Name,Voucher Number,Reference No,Party Ledger Name,Party GSTIN,Place of Supply,Sales Ledger,SAC,Taxable Value,CGST,SGST,IGST,Invoice Amount,Due Date,Voucher Status',
+    );
+    expect(row).toBe(
+      `05-04-2026,Sales,FA/26-27/0007,INV-0007,"'=Deepa, ""Textiles""",27BBBBB1111B1Z5,Maharashtra (27),Placement Fees,998512,10000.05,900.00,900.00,0.00,11800.05,05-05-2026,Active`,
+    );
+  });
+
+  it('writes a Zoho invoice with ISO dates and marks a void invoice', () => {
+    const [, row] = accountingCsv('SALES', 'ZOHO', [
+      { ...sale, void: true },
+    ]).split('\r\n');
+    expect(row).toContain('2026-04-05,FA/26-27/0007,INV-0007');
+    expect(row.endsWith(',2026-05-05,Void')).toBe(true);
+  });
+
+  it('writes receipts with the payment code, an empty reference and TDS', () => {
+    const [, tally] = accountingCsv('RECEIPTS', 'TALLY', [receipt]).split(
+      '\r\n',
+    );
+    expect(tally).toBe(
+      '20-04-2026,Receipt,PMT-0003,,Deepa Textiles,FA/26-27/0007,Cash,Cash,0.05,1000.00',
+    );
+    const [, zoho] = accountingCsv('RECEIPTS', 'ZOHO', [receipt]).split('\r\n');
+    expect(zoho).toBe(
+      '2026-04-20,PMT-0003,,Deepa Textiles,FA/26-27/0007,Cash,0.05,1000.00',
+    );
+  });
+
+  it('writes only the header for no rows', () => {
+    expect(accountingCsv('RECEIPTS', 'ZOHO', []).split('\r\n')).toHaveLength(2);
+  });
+});

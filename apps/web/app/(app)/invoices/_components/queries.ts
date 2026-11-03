@@ -14,6 +14,7 @@ export type InvoiceEmail = components["schemas"]["InvoiceEmailResponse"];
 export type InvoiceListParams = NonNullable<operations["InvoicesController_list"]["parameters"]["query"]>;
 export type BillableParams = NonNullable<operations["InvoicesController_billable"]["parameters"]["query"]>;
 export type ReceivablesAgingParams = NonNullable<operations["InvoicesController_receivablesAging"]["parameters"]["query"]>;
+export type AccountingExportParams = NonNullable<operations["InvoicesController_accountingExport"]["parameters"]["query"]>;
 export type BillingDueParams = NonNullable<operations["InvoicesController_billingDue"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list, the open invoice and the billable list. */
@@ -143,5 +144,12 @@ export function useSaveCompanySettings() {
   return useMutation({
     mutationFn: (body: CompanySettingsInput) => unwrap(api.PUT("/company-settings", { body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [INVOICES, "company-settings"] }),
+  });
+}
+
+/** The books' CSV for a range (`GET /invoices/accounting-export`, T-863): the file as a blob, saved by the caller. */
+export function useAccountingExport() {
+  return useMutation({
+    mutationFn: (params: AccountingExportParams) => unwrap(api.GET("/invoices/accounting-export", { params: { query: params }, parseAs: "blob" })),
   });
 }
