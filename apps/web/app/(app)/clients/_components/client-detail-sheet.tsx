@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, canReadClientAgreements } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
+import { ClientAgreements } from "./client-agreements";
 import { ClientContacts } from "./client-contacts";
 import { ClientEscalations } from "./client-escalations";
 import { ClientHistory } from "./client-history";
@@ -149,6 +150,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         </dl>
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />
+        {canReadClientAgreements(me.role) && <ClientAgreements clientId={client.id} canWrite={canWrite} />}
         <ClientHistory clientId={client.id} />
       </div>
       <ArchiveDialog

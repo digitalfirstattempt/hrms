@@ -1652,6 +1652,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientAgreementsController_list"];
+        put?: never;
+        post: operations["ClientAgreementsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ClientAgreementsController_update"];
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientAgreementsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientAgreementsController_versions"];
+        put?: never;
+        post: operations["ClientAgreementsController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/versions/{version}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientAgreementsController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/escalations": {
         parameters: {
             query?: never;
@@ -6649,6 +6729,100 @@ export interface components {
             phone?: string | null;
             /** @default false */
             isPrimary: boolean;
+        };
+        ClientAgreementExpiry: {
+            /** @enum {string} */
+            state: "NONE" | "OK" | "EXPIRING" | "EXPIRED";
+            /** @description Whole India days to expiry; negative once expired; null with none. */
+            daysLeft: number | null;
+        };
+        ClientAgreementVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description Numbered from 1. The highest is current. */
+            version: number;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            uploadedBy: components["schemas"]["ClientManager"];
+        };
+        ClientAgreementResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            kind: "MSA" | "ADDENDUM";
+            title: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /** Format: date */
+            effectiveOn: string;
+            /** Format: date */
+            expiresOn: string | null;
+            expiry: components["schemas"]["ClientAgreementExpiry"];
+            /** @description How many files were uploaded. */
+            versionCount: number;
+            /** @description The current file. Null until one is uploaded. */
+            currentVersion: components["schemas"]["ClientAgreementVersionResponse"] | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        ClientAgreementPage: {
+            items: components["schemas"]["ClientAgreementResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateClientAgreementDto: {
+            /** @enum {string} */
+            kind: "MSA" | "ADDENDUM";
+            /** @example Master services agreement 2026 */
+            title: string;
+            /**
+             * @default DRAFT
+             * @enum {string}
+             */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /**
+             * Format: date
+             * @example 2026-04-01
+             */
+            effectiveOn: string;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            expiresOn?: string | null;
+        };
+        UpdateClientAgreementDto: {
+            /** @enum {string} */
+            kind?: "MSA" | "ADDENDUM";
+            /** @example Master services agreement 2026 */
+            title?: string;
+            /**
+             * @default DRAFT
+             * @enum {string}
+             */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /**
+             * Format: date
+             * @example 2026-04-01
+             */
+            effectiveOn?: string;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            expiresOn?: string | null;
+        };
+        ClientAgreementVersionPage: {
+            items: components["schemas"]["ClientAgreementVersionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         ClientEscalationClient: {
             /** Format: uuid */
@@ -14596,6 +14770,260 @@ export interface operations {
                 };
             };
             /** @description Contact not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                kind?: "MSA" | "ADDENDUM";
+                status?: "DRAFT" | "ACTIVE" | "TERMINATED";
+                /** @description Also list archived agreements. */
+                archived?: boolean;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementPage"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientAgreementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description Invalid body or expiry before effective date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientAgreementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description Invalid body or expiry before effective date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_versions: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementVersionPage"];
+                };
+            };
+            /** @description Agreement not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description A PDF, at most 2 MB. Becomes the next version. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementVersionResponse"];
+                };
+            };
+            /** @description No file, not a PDF, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Not found, not yours, or no such version. */
             404: {
                 headers: {
                     [name: string]: unknown;
