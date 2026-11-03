@@ -7,12 +7,14 @@ import {
   NOTIFICATION_KIND_LABEL,
   NOTIFICATION_KINDS,
   isRequiredNotificationKind,
+  slaClockOfKey,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InterviewRemindersService } from './interview-reminders.service.js';
+import { SlaEscalationService } from './sla-escalation.service.js';
 import type { ListNotificationsQuery } from './dto/list-notifications.query.js';
 import type {
   NotificationPreferences,
@@ -33,6 +35,7 @@ const NOTIFICATION_SELECT = {
   taskId: true,
   meetingId: true,
   month: true,
+  slaKey: true,
   readAt: true,
   createdAt: true,
 } satisfies Prisma.NotificationSelect;
@@ -42,8 +45,10 @@ type NotificationRow = Prisma.NotificationGetPayload<{
 }>;
 
 function toResponse(row: NotificationRow): NotificationResponse {
+  const { slaKey, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    slaClock: slaClockOfKey(slaKey),
     readAt: row.readAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -53,13 +58,15 @@ function toResponse(row: NotificationRow): NotificationResponse {
  * In-app notifications (T-403, D-019). Each person reads and marks only their own (`userId` =
  * caller, for every role), and chooses which kinds they get (T-788, D-124). Other modules write
  * them with `createNotifications` inside their own transactions; the one exception is the
- * interview reminder, raised here when its recipient checks (T-770, D-104).
+ * interview reminder (T-770, D-104) and the SLA breach notice (T-889, D-199), raised here when
+ * their recipient checks.
  */
 @Injectable()
 export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly reminders: InterviewRemindersService,
+    private readonly slaEscalation: SlaEscalationService,
   ) {}
 
   async list(
@@ -67,6 +74,7 @@ export class NotificationsService {
     query: ListNotificationsQuery,
   ): Promise<NotificationPage> {
     await this.reminders.raiseFor(caller);
+    await this.slaEscalation.raiseFor(caller);
     const where: Prisma.NotificationWhereInput = {
       userId: caller.id,
       ...(query.kind ? { kind: query.kind } : {}),
@@ -93,6 +101,7 @@ export class NotificationsService {
 
   async unreadCount(caller: Caller): Promise<NotificationCount> {
     await this.reminders.raiseFor(caller);
+    await this.slaEscalation.raiseFor(caller);
     const count = await this.prisma.notification.count({
       where: { userId: caller.id, readAt: null },
     });

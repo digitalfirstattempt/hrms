@@ -27,6 +27,11 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "STAGE_CHANGE_DECIDED", month: null })).toBe("/candidates/requests");
   });
 
+  it("opens an SLA breach on the clock it is about", () => {
+    expect(notificationHref({ kind: "SLA_BREACHED", month: null, slaClock: "JOINING" })).toBe("/sla?state=BREACHED&clock=JOINING");
+    expect(notificationHref({ kind: "SLA_BREACHED", month: null, slaClock: null })).toBe("/sla?state=BREACHED");
+  });
+
   it("ignores the month on other kinds", () => {
     expect(notificationHref({ kind: "TASK_ASSIGNED", month: "2026-08" })).toBe("/tasks");
   });

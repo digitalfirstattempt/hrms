@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { InterviewRemindersService } from './interview-reminders.service.js';
+import type { SlaEscalationService } from './sla-escalation.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 const id = (n: number) =>
@@ -15,9 +16,15 @@ const row = (readAt: Date | null = null) => ({
   taskId: id(30),
   meetingId: null,
   month: null,
+  slaKey: null,
   readAt,
   createdAt: new Date('2026-10-08T10:00:00Z'),
 });
+
+const rowWithoutKey = () => {
+  const { slaKey: _slaKey, ...rest } = row();
+  return rest;
+};
 
 describe('NotificationsService', () => {
   let notification: Record<
@@ -50,9 +57,11 @@ describe('NotificationsService', () => {
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     raiseFor = vi.fn().mockResolvedValue(undefined);
-    service = new NotificationsService(prisma, {
-      raiseFor,
-    } as unknown as InterviewRemindersService);
+    service = new NotificationsService(
+      prisma,
+      { raiseFor } as unknown as InterviewRemindersService,
+      { raiseFor } as unknown as SlaEscalationService,
+    );
   });
 
   afterEach(() => {
@@ -75,7 +84,8 @@ describe('NotificationsService', () => {
       expect(page).toEqual({
         items: [
           {
-            ...row(),
+            ...rowWithoutKey(),
+            slaClock: null,
             readAt: null,
             createdAt: '2026-10-08T10:00:00.000Z',
           },
@@ -84,6 +94,15 @@ describe('NotificationsService', () => {
         page: 2,
         pageSize: 10,
       });
+    });
+
+    it('answers the clock of an SLA notice and never the key', async () => {
+      notification.findMany.mockResolvedValue([
+        { ...row(), kind: 'SLA_BREACHED', slaKey: '1:JOINING:abc:start' },
+      ]);
+      const page = await service.list(ME, { page: 1, pageSize: 10 });
+      expect(page.items[0]).toMatchObject({ slaClock: 'JOINING' });
+      expect(page.items[0]).not.toHaveProperty('slaKey');
     });
 
     it('filters unread and read', async () => {

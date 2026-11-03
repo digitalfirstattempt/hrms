@@ -1,7 +1,9 @@
 import {
   NOTIFICATION_KINDS,
+  SLA_CLOCKS,
   type NotificationKind,
   type Page,
+  type SlaClock,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -28,6 +30,13 @@ export class NotificationResponse {
     description: 'YYYY-MM of a reward notice',
   })
   month: string | null;
+
+  @ApiProperty({
+    enum: SLA_CLOCKS,
+    nullable: true,
+    description: 'The clock an SLA_BREACHED notice is about',
+  })
+  slaClock: SlaClock | null;
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   readAt: string | null;

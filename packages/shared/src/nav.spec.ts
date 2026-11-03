@@ -25,21 +25,21 @@ describe("navForRole", () => {
   // Who opens which module. A change here must be a deliberate access change (nav.ts and the API together).
   const expected: Record<Role, string[]> = {
     BOSS: [
-      "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
+      "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads", "vendors",
       "employees", "attendance", "tasks", "performance", "incentives", "invoices", "payments", "expenses", "payroll",
       "announcements", "policies", "feedback", "chat", "reports", "audit", "ai",
     ],
     MANAGER: [
-      "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
+      "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads", "vendors",
       "employees", "attendance", "tasks", "performance", "my-performance", "incentives", "my-payslips", "invoices", "payments", "expenses",
       "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     TL: [
-      "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads",
+      "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads",
       "employees", "attendance", "tasks", "performance", "my-performance", "incentives", "my-payslips", "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     RECRUITER: [
-      "dashboard", "requirements", "candidates", "interviews", "follow-ups",
+      "dashboard", "requirements", "candidates", "interviews", "sla", "follow-ups",
       "employees", "attendance", "tasks", "performance", "my-performance", "incentives", "my-payslips", "announcements", "policies", "feedback", "chat",
     ],
     ACCOUNTS: [
