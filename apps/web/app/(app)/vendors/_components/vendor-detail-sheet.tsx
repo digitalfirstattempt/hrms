@@ -1,6 +1,6 @@
 "use client";
 
-import { canWriteVendors } from "@fa/shared";
+import { canWriteVendors, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
-import { formatReplacementDays } from "./format";
+import { formatReplacementDays, formatSourcingCapacity } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
 import { VendorAgreement } from "./vendor-agreement";
 import { VendorLogin } from "./vendor-login";
@@ -105,6 +105,9 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
     ],
     ["Payout note", vendor.payoutTerms],
     ["Replacement period", formatReplacementDays(vendor.replacementDays)],
+    ["Specialties", vendor.specialties.length > 0 ? vendor.specialties.map((s) => VENDOR_SPECIALTY_LABEL[s]).join(", ") : null],
+    ["Preferred cities", vendor.preferredCities.length > 0 ? vendor.preferredCities.join(", ") : null],
+    ["Sourcing capacity", formatSourcingCapacity(vendor.sourcingCapacity)],
     ["Manager", vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name],
     ["Candidates", <span key="count" className="tabular">{vendor.candidatesCount}</span>],
     ["Added", formatDateTime(vendor.createdAt)],

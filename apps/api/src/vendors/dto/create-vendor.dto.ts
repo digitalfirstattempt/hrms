@@ -1,15 +1,23 @@
 import {
+  cleanCityList,
   MAX_PAYOUT_BASIS_POINTS,
   MAX_PAYOUT_DAYS,
   MAX_PAYOUT_PAISE,
+  MAX_VENDOR_CITY_LENGTH,
+  MAX_VENDOR_PREFERRED_CITIES,
+  MAX_VENDOR_SOURCING_CAPACITY,
   VENDOR_PAYOUT_KINDS,
   VENDOR_EDIT_STATUSES,
+  VENDOR_SPECIALTIES,
   type VendorPayoutKind,
   type VendorEditStatus,
+  type VendorSpecialty,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsEmail,
   IsIn,
   IsInt,
@@ -184,6 +192,65 @@ export class CreateVendorDto {
     message: `The replacement period can be at most ${MAX_REPLACEMENT_DAYS} days.`,
   })
   replacementDays?: number | null;
+
+  /** What the vendor sources best (T-876, D-213). Repeats are dropped; an empty list clears it. */
+  @ApiPropertyOptional({
+    enum: VENDOR_SPECIALTIES,
+    isArray: true,
+    example: ['BFSI', 'IT'],
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? [...new Set(value as unknown[])] : value,
+  )
+  @unlessUndefined
+  @IsArray({ message: 'Choose the specialties from the list.' })
+  @IsIn(VENDOR_SPECIALTIES, {
+    each: true,
+    message: 'Choose BFSI, BPO, IT or Sales.',
+  })
+  specialties?: VendorSpecialty[];
+
+  /**
+   * Cities the vendor hires in (T-876, D-213), trimmed, without repeats (compared without case).
+   * An empty list clears it.
+   */
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: MAX_VENDOR_PREFERRED_CITIES,
+    example: ['Pune', 'Mumbai'],
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) && value.every((v) => typeof v === 'string')
+      ? cleanCityList(value as string[])
+      : value,
+  )
+  @unlessUndefined
+  @IsArray({ message: 'Enter the preferred cities as a list.' })
+  @ArrayMaxSize(MAX_VENDOR_PREFERRED_CITIES, {
+    message: `Add at most ${MAX_VENDOR_PREFERRED_CITIES} preferred cities.`,
+  })
+  @IsString({ each: true, message: 'Enter each city as text.' })
+  @MaxLength(MAX_VENDOR_CITY_LENGTH, {
+    each: true,
+    message: `A city can be at most ${MAX_VENDOR_CITY_LENGTH} characters.`,
+  })
+  preferredCities?: string[];
+
+  /** Candidates a month the vendor can source (T-876, D-213); `null` clears it. */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: MAX_VENDOR_SOURCING_CAPACITY,
+    example: 40,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the sourcing capacity as a whole number.' })
+  @Min(1, { message: 'The sourcing capacity must be at least 1.' })
+  @Max(MAX_VENDOR_SOURCING_CAPACITY, {
+    message: `The sourcing capacity can be at most ${MAX_VENDOR_SOURCING_CAPACITY}.`,
+  })
+  sourcingCapacity?: number | null;
 
   @ApiPropertyOptional({ enum: VENDOR_EDIT_STATUSES })
   @unlessUndefined

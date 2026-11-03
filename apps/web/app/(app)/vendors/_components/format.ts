@@ -1,3 +1,5 @@
+import { cleanCityList } from "@fa/shared";
+
 /** Letters and digits that are hard to mix up when read out or typed (no 0/O, 1/l/I). */
 const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -23,6 +25,17 @@ export function agreementProblem(file: { name: string; size: number }): string |
 export function formatReplacementDays(days: number | null): string | null {
   if (days === null) return null;
   return `${days} ${days === 1 ? "day" : "days"} after joining`;
+}
+
+/** A vendor's sourcing capacity for people ("40 candidates a month"); `null` = not stated. */
+export function formatSourcingCapacity(capacity: number | null): string | null {
+  if (capacity === null) return null;
+  return `${capacity} ${capacity === 1 ? "candidate" : "candidates"} a month`;
+}
+
+/** A typed, comma-separated list of cities → the list the API stores (trimmed, no blanks or repeats). */
+export function parseCities(text: string): string[] {
+  return cleanCityList(text.split(","));
 }
 
 /** A success rate from the API ("14.3%"); the API sends `null` when the vendor supplied nobody. */

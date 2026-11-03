@@ -70,6 +70,14 @@ enum ClientServiceType {
   BOTH
 }
 
+/// Matches `VENDOR_SPECIALTIES` in @fa/shared (T-876, D-213).
+enum VendorSpecialty {
+  BFSI
+  BPO
+  IT
+  SALES
+}
+
 /// Matches `VENDOR_STATUSES` in @fa/shared (T-307, D-040).
 enum VendorStatus {
   ACTIVE
@@ -2826,6 +2834,12 @@ model Vendor {
   /// Replacement period in days (T-704): how long after joining the vendor replaces a candidate who
   /// leaves. Null = not agreed. CHECK 0..3650 in the migration; shown, never computed.
   replacementDays     Int?
+  /// What the vendor sources best (T-876, D-213); empty = not stated.
+  specialties         VendorSpecialty[]
+  /// Cities the vendor hires in, cleaned like `cleanCityList` in @fa/shared; empty = not stated.
+  preferredCities     String[]
+  /// Candidates a month the vendor says it can source (T-876); null = not stated. CHECK 1..10000 in the migration.
+  sourcingCapacity    Int?
   // Signed agreement (T-704, D-050): one PDF, an upload replaces it. All five set together or all null
   // (CHECK vendors_agreement_complete); the key is server-made under UPLOAD_DIR (D-023).
   agreementKey        String?

@@ -1,8 +1,10 @@
 import {
   VENDOR_PAYOUT_KINDS,
+  VENDOR_SPECIALTIES,
   VENDOR_STATUSES,
   type Page,
   type VendorPayoutKind,
+  type VendorSpecialty,
   type VendorStatus,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -116,6 +118,18 @@ export class VendorResponse {
   /** Days after joining within which the vendor replaces a candidate who leaves; null = not agreed. */
   @ApiProperty({ type: 'integer', nullable: true })
   replacementDays: number | null;
+
+  /** What the vendor sources best (T-876, D-213); empty = not stated. */
+  @ApiProperty({ enum: VENDOR_SPECIALTIES, isArray: true })
+  specialties: VendorSpecialty[];
+
+  /** Cities the vendor hires in; empty = not stated. */
+  @ApiProperty({ type: [String] })
+  preferredCities: string[];
+
+  /** Candidates a month the vendor says it can source; null = not stated. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  sourcingCapacity: number | null;
 
   /** The signed agreement (PDF), or null when none is uploaded. */
   @ApiProperty({ type: VendorAgreementResponse, nullable: true })

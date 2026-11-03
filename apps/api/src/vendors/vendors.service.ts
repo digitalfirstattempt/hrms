@@ -78,6 +78,9 @@ const VENDOR_SELECT = {
   payoutFlatPaise: true,
   payoutDays: true,
   replacementDays: true,
+  specialties: true,
+  preferredCities: true,
+  sourcingCapacity: true,
   agreementFileName: true,
   agreementMimeType: true,
   agreementSizeBytes: true,
@@ -292,7 +295,11 @@ export class VendorsService {
 
   /** Active vendors in the caller's scope. */
   async list(caller: Caller, query: ListVendorsQuery): Promise<VendorPage> {
-    const where = vendorListWhere(caller, query);
+    const base = vendorListWhere(caller, query);
+    // The specialty filter is the list's own (T-876); the performance page does not take it.
+    const where: Prisma.VendorWhereInput = query.specialty
+      ? { AND: [base, { specialties: { has: query.specialty } }] }
+      : base;
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.vendor.findMany({
         where,
