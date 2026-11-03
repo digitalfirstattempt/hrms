@@ -436,6 +436,7 @@ describe('Vendor tickets (e2e)', () => {
         payoutId: w.payoutId,
         subject: 'Evidence ticket',
       });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
       ticketId = made.body.id as string;
     });
 
@@ -495,6 +496,10 @@ describe('Vendor tickets (e2e)', () => {
         (await attach(a.cookie, path, Buffer.alloc(0), 'empty.pdf')).status,
       ).toBe(400);
       expect((await post(a.cookie, path)).status).toBe(400);
+      const oversize = Buffer.concat([PDF, Buffer.alloc(2 * 1024 * 1024 + 1)]);
+      expect((await attach(a.cookie, path, oversize, 'big.pdf')).status).toBe(
+        400,
+      );
       expect((await readdir(uploadDir)).length).toBe(before);
     });
 
@@ -520,6 +525,7 @@ describe('Vendor tickets (e2e)', () => {
         payoutId: w.payoutId,
         subject: 'Decision ticket',
       });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
       ticketId = made.body.id as string;
     });
 

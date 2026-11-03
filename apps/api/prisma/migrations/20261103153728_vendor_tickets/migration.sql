@@ -99,10 +99,10 @@ CREATE INDEX "vendor_ticket_changes_createdAt_idx" ON "vendor_ticket_changes"("c
 ALTER TABLE "vendor_tickets" ADD CONSTRAINT "vendor_tickets_vendorId_fkey" FOREIGN KEY ("vendorId") REFERENCES "vendors"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "vendor_tickets" ADD CONSTRAINT "vendor_tickets_candidateId_fkey" FOREIGN KEY ("candidateId") REFERENCES "candidates"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "vendor_tickets" ADD CONSTRAINT "vendor_tickets_candidateId_fkey" FOREIGN KEY ("candidateId") REFERENCES "candidates"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "vendor_tickets" ADD CONSTRAINT "vendor_tickets_payoutId_fkey" FOREIGN KEY ("payoutId") REFERENCES "vendor_payouts"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "vendor_tickets" ADD CONSTRAINT "vendor_tickets_payoutId_fkey" FOREIGN KEY ("payoutId") REFERENCES "vendor_payouts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "vendor_tickets" ADD CONSTRAINT "vendor_tickets_resolvedById_fkey" FOREIGN KEY ("resolvedById") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
