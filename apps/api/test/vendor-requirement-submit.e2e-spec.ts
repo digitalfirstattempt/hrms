@@ -1,4 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -53,6 +56,8 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
   const run = randomUUID().slice(0, 8);
   const vendorIds: string[] = [];
   const clientIds: string[] = [];
+  const previousUploadDir = process.env.UPLOAD_DIR;
+  let uploadDir: string;
 
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
@@ -161,6 +166,8 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
   }
 
   beforeAll(async () => {
+    uploadDir = await mkdtemp(join(tmpdir(), 'fa-t881-uploads-'));
+    process.env.UPLOAD_DIR = uploadDir;
     ({ app, prisma } = await bootApp());
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
@@ -201,6 +208,9 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       select: { id: true },
     });
     const submissionIds = submissions.map((s) => s.id);
+    await prisma.prescreenAnswer.deleteMany({
+      where: { submissionId: { in: submissionIds } },
+    });
     await prisma.submissionStageChange.deleteMany({
       where: { submissionId: { in: submissionIds } },
     });
@@ -229,51 +239,64 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
+    if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
+    else process.env.UPLOAD_DIR = previousUploadDir;
+    await rm(uploadDir, { recursive: true, force: true });
   });
 
-  describe('submit against a requirement', () => {
-    it('is refused (400) on a requirement with required pre-screening questions, leaving no candidate (T-888, D-161)', async () => {
-      const v = await vendor('Screened');
-      const r = await job(clientMine, 'Screened job');
-      await share(v, r);
-      await prisma.prescreenQuestion.create({
-        data: {
-          requirementId: r,
-          text: 'Own laptop?',
-          type: 'YES_NO',
-          mandatory: true,
-        },
-      });
-      const cookie = await vendorCookie(v);
-      const input = body({ requirementId: r });
-      await submit(cookie, input).expect(400);
-      expect(
-        await prisma.candidate.count({ where: { phone: input.phone } }),
-      ).toBe(0);
-    });
+  const PDF = Buffer.from('%PDF-1.7\nDeepa resume\n%%EOF\n');
+  const upload = (cookie: string, id: string) =>
+    http()
+      .put(`/api/v1/vendor-portal/submissions/${id}/resume`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .attach('file', PDF, 'cv.pdf');
+  const forward = (cookie: string, id: string, body: object) =>
+    http()
+      .post(`/api/v1/vendor-portal/submissions/${id}/submit`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  /** A candidate with its resume, ready to be put forward. */
+  async function ready(cookie: string, extra: object = {}) {
+    const res = await submit(cookie, body(extra)).expect(201);
+    await upload(cookie, res.body.id).expect(200);
+    return res.body.id as string;
+  }
 
-    it('links the candidate to the chosen requirement for staff and tells the vendor nothing about the job', async () => {
+  describe('submit against a requirement (T-881, D-180)', () => {
+    it('puts the candidate forward only after the gates pass, and tells the vendor nothing about the job', async () => {
       const v = await vendor('Link');
       const r = await job(clientMine, 'Sales executive');
-      const shared = await job(clientMine, 'Other shared job');
       await share(v, r);
-      await share(v, shared);
       const cookie = await vendorCookie(v);
 
-      const input = body({ requirementId: r });
-      const res = await submit(cookie, input);
+      const created = await submit(cookie, body()).expect(201);
+      expect(created.body.stage).toBeNull();
+      expect(created.body.resume).toBeNull();
+      const id = created.body.id as string;
+
+      // No resume yet: the gate names it and nothing enters the pipeline.
+      const early = await forward(cookie, id, { requirementId: r });
+      expect(early.status).toBe(400);
+      expect(early.body.message).toBe(
+        'This candidate is not ready to submit. Upload the resume.',
+      );
+      expect(
+        await prisma.submission.count({ where: { candidateId: id } }),
+      ).toBe(0);
+
+      await upload(cookie, id).expect(200);
+      const res = await forward(cookie, id, { requirementId: r });
       expect(res.status, JSON.stringify(res.body)).toBe(201);
-      // The vendor's answer: its own fields, stage = where staff put it, never the job or client.
       expect(res.body).toMatchObject({ name: 'Deepa', stage: 'INTERESTED' });
       const text = JSON.stringify(res.body);
       expect(text).not.toContain(r);
       expect(text).not.toContain(clientName);
-      expect(res.body).not.toHaveProperty('requirementId');
 
-      // The Manager who owns the vendor sees the submission on exactly that requirement.
       const list = await get(
         c.manager,
-        `/submissions?candidateId=${res.body.id}`,
+        `/submissions?candidateId=${id}`,
       ).expect(200);
       expect(list.body.total).toBe(1);
       expect(list.body.items[0]).toMatchObject({
@@ -281,13 +304,6 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
         owner: { id: manager.id },
         requirement: { id: r },
       });
-      const candidate = await get(
-        c.manager,
-        `/candidates/${res.body.id}`,
-      ).expect(200);
-      expect(candidate.body.vendor).toMatchObject({ id: v });
-
-      // The stage log says where it came from.
       const log = await get(
         c.manager,
         `/submissions/${list.body.items[0].id}/stage-changes`,
@@ -297,30 +313,60 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
         toStage: 'INTERESTED',
         note: `Submitted by vendor Deepa ${run} Link.`,
       });
-
-      // Another Manager does not see it; the vendor's own list shows the stage only.
       const theirs = await get(
         c.other,
-        `/submissions?candidateId=${res.body.id}`,
+        `/submissions?candidateId=${id}`,
       ).expect(200);
       expect(theirs.body.total).toBe(0);
-      const mine = await get(cookie, '/vendor-portal/submissions').expect(200);
-      expect(JSON.stringify(mine.body)).not.toContain(clientName);
-      expect(mine.body.items[0].stage).toBe('INTERESTED');
+
+      // Again for the same job: the pipeline already holds the candidate.
+      await forward(cookie, id, { requirementId: r }).expect(409);
     });
 
-    it('still takes a candidate with no requirement: no submission is made', async () => {
+    it('a candidate with no requirement stays a plain submission', async () => {
       const v = await vendor('Plain');
       const cookie = await vendorCookie(v);
       const res = await submit(cookie, body()).expect(201);
       expect(res.body.stage).toBeNull();
-      const count = await prisma.submission.count({
-        where: { candidateId: res.body.id },
-      });
-      expect(count).toBe(0);
+      expect(
+        await prisma.submission.count({ where: { candidateId: res.body.id } }),
+      ).toBe(0);
     });
 
-    it('is one 400 sentence, and no candidate, for a requirement that is not an open one assigned to this vendor', async () => {
+    it('names every gap a staff edit left, in one sentence', async () => {
+      const v = await vendor('Gaps');
+      const r = await job(clientMine, 'Gaps job');
+      await share(v, r);
+      const cookie = await vendorCookie(v);
+      const id = await ready(cookie);
+      await prisma.candidate.update({
+        where: { id },
+        data: { currentLocation: null, experienceMonths: null },
+      });
+      const res = await forward(cookie, id, { requirementId: r });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        'This candidate is not ready to submit. Ask First Attempt to complete: experience, current location.',
+      );
+    });
+
+    it('is a 404 for another vendor’s candidate and 401 for a staff session', async () => {
+      const v = await vendor('Mine');
+      const w = await vendor('Theirs');
+      const r = await job(clientMine, 'Shared job');
+      await share(v, r);
+      await share(w, r);
+      const mine = await vendorCookie(v);
+      const theirs = await vendorCookie(w);
+      const id = await ready(mine);
+      await forward(theirs, id, { requirementId: r }).expect(404);
+      await forward(c.manager, id, { requirementId: r }).expect(401);
+      expect(
+        await prisma.submission.count({ where: { candidateId: id } }),
+      ).toBe(0);
+    });
+
+    it('is one 400 sentence for a requirement that is not an open one assigned to this vendor', async () => {
       const v = await vendor('Refuse');
       const stranger = await vendor('Stranger');
       const mine = await job(clientMine, 'Mine job');
@@ -334,6 +380,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       for (const r of [mine, closed, held, archived]) await share(v, r);
       await share(stranger, theirs);
       const cookie = await vendorCookie(v);
+      const id = await ready(cookie);
 
       const sentences = new Set<string>();
       for (const r of [
@@ -344,45 +391,38 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
         theirs,
         randomUUID(),
       ]) {
-        const input = body({ requirementId: r });
-        const res = await submit(cookie, input);
+        const res = await forward(cookie, id, { requirementId: r });
         expect(res.status, r).toBe(400);
         sentences.add(res.body.message);
-        // Nothing was created: the phone is still free.
-        expect(
-          await prisma.candidate.count({ where: { phone: input.phone } }),
-        ).toBe(0);
       }
       expect([...sentences]).toEqual([
         'Choose one of your assigned requirements.',
       ]);
-      const notUuid = await submit(cookie, body({ requirementId: 'abc' }));
+      const notUuid = await forward(cookie, id, { requirementId: 'abc' });
       expect(notUuid.status).toBe(400);
       expect(notUuid.body.fields).toHaveProperty('requirementId');
-      // The open assigned one still works.
-      await submit(cookie, body({ requirementId: mine })).expect(201);
+      expect(
+        await prisma.submission.count({ where: { candidateId: id } }),
+      ).toBe(0);
+      await forward(cookie, id, { requirementId: mine }).expect(201);
     });
 
-    it('is the same 400, and no candidate, when the job is outside the vendor’s manager scope now', async () => {
+    it('is the same 400 when the job is outside the vendor’s manager scope now', async () => {
       const v = await vendor('Moved');
       const r = await job(clientMine, 'Moved job');
       await share(v, r);
       const cookie = await vendorCookie(v);
-      // The client moves to another Manager after the job was shared.
+      const id = await ready(cookie);
       await prisma.client.update({
         where: { id: clientMine },
         data: { managerId: other.id },
       });
       try {
-        const input = body({ requirementId: r });
-        const res = await submit(cookie, input);
+        const res = await forward(cookie, id, { requirementId: r });
         expect(res.status).toBe(400);
         expect(res.body.message).toBe(
           'Choose one of your assigned requirements.',
         );
-        expect(
-          await prisma.candidate.count({ where: { phone: input.phone } }),
-        ).toBe(0);
       } finally {
         await prisma.client.update({
           where: { id: clientMine },
@@ -391,13 +431,11 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       }
     });
 
-    it('a duplicate phone is still the one 409 sentence and adds no second submission', async () => {
+    it('a duplicate phone is still the one 409 sentence', async () => {
       const v = await vendor('Dup');
-      const r = await job(clientMine, 'Dup job');
-      await share(v, r);
       const cookie = await vendorCookie(v);
-      const input = body({ requirementId: r });
-      const first = await submit(cookie, input).expect(201);
+      const input = body();
+      await submit(cookie, input).expect(201);
       const again = await submit(cookie, {
         ...input,
         email: `deepa+${randomUUID()}@candidate.test`,
@@ -406,14 +444,9 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       expect(again.body.message).toBe(
         'We already have this candidate, so it cannot be submitted again.',
       );
-      expect(
-        await prisma.submission.count({
-          where: { candidateId: first.body.id },
-        }),
-      ).toBe(1);
     });
 
-    it('is the same 400, and no candidate, for a job whose client is archived, and the job leaves the list and the zip', async () => {
+    it('is the same 400 for a job whose client is archived, and the job leaves the list and the zip', async () => {
       const v = await vendor('ArchivedClient');
       const archivedClient = await prisma.client.create({
         data: {
@@ -432,19 +465,16 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       await get(cookie, '/vendor-portal/requirements')
         .expect(200)
         .expect((res) => expect(res.body.total).toBe(2));
+      const id = await ready(cookie);
       await prisma.client.update({
         where: { id: archivedClient.id },
         data: { archivedAt: new Date() },
       });
-      const input = body({ requirementId: r });
-      const res = await submit(cookie, input);
+      const res = await forward(cookie, id, { requirementId: r });
       expect(res.status).toBe(400);
       expect(res.body.message).toBe(
         'Choose one of your assigned requirements.',
       );
-      expect(
-        await prisma.candidate.count({ where: { phone: input.phone } }),
-      ).toBe(0);
       const list = await get(cookie, '/vendor-portal/requirements').expect(200);
       expect((list.body.items as { id: string }[]).map((i) => i.id)).toEqual([
         open,
@@ -461,14 +491,193 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       ]);
     });
 
-    it('a staff session cannot submit through the portal (401)', async () => {
-      const r = await job(clientMine, 'Staff job');
-      await http()
-        .post('/api/v1/vendor-portal/submissions')
-        .set('Cookie', c.manager)
-        .set('X-Requested-With', 'fetch')
-        .send(body({ requirementId: r }))
-        .expect(401);
+    it('takes a fresher: zero experience, CTC and notice are real values', async () => {
+      const v = await vendor('Fresher');
+      const r = await job(clientMine, 'Fresher job');
+      await share(v, r);
+      const cookie = await vendorCookie(v);
+      const id = await ready(cookie, {
+        experienceMonths: 0,
+        currentCtcPaise: 0,
+        expectedCtcPaise: 0,
+        noticePeriodDays: 0,
+      });
+      await forward(cookie, id, { requirementId: r }).expect(201);
+    });
+
+    it('is the one 409 when the vendor’s manager is no longer an Owner or Manager', async () => {
+      const v = await vendor('Orphan');
+      const r = await job(clientMine, 'Orphan job');
+      await share(v, r);
+      const cookie = await vendorCookie(v);
+      const id = await ready(cookie);
+      const rec = await createDeepa('RECRUITER', manager.id);
+      await prisma.vendor.update({
+        where: { id: v },
+        data: { ownerId: rec.id },
+      });
+      const res = await forward(cookie, id, { requirementId: r });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(
+        'Submissions are not available right now. Please contact First Attempt.',
+      );
+      expect(
+        await prisma.submission.count({ where: { candidateId: id } }),
+      ).toBe(0);
+    });
+
+    it('staff may still put a vendor candidate forward without the gates (D-182)', async () => {
+      const v = await vendor('StaffPath');
+      const r = await job(clientMine, 'Staff path job');
+      await share(v, r);
+      const cookie = await vendorCookie(v);
+      const created = await submit(cookie, body()).expect(201);
+      expect(created.body.resume).toBeNull();
+      await post(c.manager, '/submissions', {
+        candidateId: created.body.id,
+        requirementId: r,
+      }).expect(201);
+    });
+
+    describe('pre-screening answers (D-161, D-181)', () => {
+      async function screened() {
+        const v = await vendor('Screened');
+        const r = await job(clientMine, 'Screened job');
+        await share(v, r);
+        const required = await prisma.prescreenQuestion.create({
+          data: {
+            requirementId: r,
+            text: 'Own laptop?',
+            type: 'YES_NO',
+            mandatory: true,
+          },
+        });
+        const must = await prisma.prescreenQuestion.create({
+          data: {
+            requirementId: r,
+            text: 'Can relocate?',
+            type: 'YES_NO',
+            mandatory: true,
+            knockout: true,
+            expectedYes: true,
+            score: 10,
+          },
+        });
+        const cookie = await vendorCookie(v);
+        return { r, cookie, required, must, id: await ready(cookie) };
+      }
+
+      it('shows the questions without the answer key', async () => {
+        const { r, cookie, required } = await screened();
+        const res = await get(
+          cookie,
+          `/vendor-portal/requirements/${r}`,
+        ).expect(200);
+        expect(res.body.prescreenQuestions).toHaveLength(2);
+        expect(res.body.prescreenQuestions[0]).toEqual({
+          id: required.id,
+          text: 'Own laptop?',
+          type: 'YES_NO',
+          mandatory: true,
+        });
+        expect(JSON.stringify(res.body)).not.toMatch(
+          /knockout|expectedYes|minNumber|score/,
+        );
+      });
+
+      it('refuses a missing mandatory answer and leaves no submission', async () => {
+        const { r, cookie, id } = await screened();
+        const res = await forward(cookie, id, { requirementId: r });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toContain(
+          'Answer the required questions first',
+        );
+        expect(
+          await prisma.submission.count({ where: { candidateId: id } }),
+        ).toBe(0);
+      });
+
+      it('refuses a failed knockout without telling the vendor which question it was', async () => {
+        const { r, cookie, id, required, must } = await screened();
+        const res = await forward(cookie, id, {
+          requirementId: r,
+          answers: [
+            { questionId: required.id, answer: 'YES' },
+            { questionId: must.id, answer: 'NO' },
+          ],
+        });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe(
+          'This candidate cannot be put forward for this requirement.',
+        );
+        expect(
+          await prisma.submission.count({ where: { candidateId: id } }),
+        ).toBe(0);
+        expect(
+          await prisma.prescreenAnswer.count({
+            where: { questionId: must.id },
+          }),
+        ).toBe(0);
+      });
+
+      it('saves the answers with the submission when they pass', async () => {
+        const { r, cookie, id, required, must } = await screened();
+        await forward(cookie, id, {
+          requirementId: r,
+          answers: [
+            { questionId: required.id, answer: 'YES' },
+            { questionId: must.id, answer: 'YES' },
+          ],
+        }).expect(201);
+        const sub = await prisma.submission.findFirstOrThrow({
+          where: { candidateId: id },
+        });
+        const rows = await prisma.prescreenAnswer.findMany({
+          where: { submissionId: sub.id },
+        });
+        expect(rows).toHaveLength(2);
+        expect(rows.reduce((n, a) => n + a.scoreAwarded, 0)).toBe(10);
+        // Staff see the answers on the submission; the vendor's list shows nothing of them.
+        const staff = await get(
+          c.manager,
+          `/submissions/${sub.id}/prescreen`,
+        ).expect(200);
+        expect(staff.body.answers).toHaveLength(2);
+      });
+
+      it('says the questions changed when an answer is for one that is gone', async () => {
+        const { r, cookie, id, required, must } = await screened();
+        await prisma.prescreenQuestion.update({
+          where: { id: required.id },
+          data: { archivedAt: new Date() },
+        });
+        const res = await forward(cookie, id, {
+          requirementId: r,
+          answers: [
+            { questionId: required.id, answer: 'YES' },
+            { questionId: must.id, answer: 'YES' },
+          ],
+        });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe(
+          'The questions for this requirement changed. Reload them and answer again.',
+        );
+        expect(
+          await prisma.submission.count({ where: { candidateId: id } }),
+        ).toBe(0);
+      });
+
+      it('an optional-only requirement needs no answers', async () => {
+        const v = await vendor('Optional');
+        const r = await job(clientMine, 'Optional job');
+        await share(v, r);
+        await prisma.prescreenQuestion.create({
+          data: { requirementId: r, text: 'Notes?', type: 'TEXT' },
+        });
+        const cookie = await vendorCookie(v);
+        const id = await ready(cookie);
+        await forward(cookie, id, { requirementId: r }).expect(201);
+      });
     });
   });
 

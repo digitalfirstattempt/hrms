@@ -14,7 +14,10 @@ import {
   isResumeMimeType,
   type UploadedResume,
 } from '../candidates/resume-file.js';
-import { vendorCandidateScope } from '../common/data-scope.js';
+import {
+  requirementScope,
+  vendorCandidateScope,
+} from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -22,10 +25,22 @@ import { SubmissionsService } from '../submissions/submissions.service.js';
 import { visibleTo } from './vendor-portal-requirements.service.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
+import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
+import { gateProblem } from './submission-gates.js';
 import type {
   VendorSubmissionPage,
   VendorSubmissionResponse,
 } from './dto/vendor-submission.response.js';
+
+/** The columns the quality gates read (`GateCandidate`). */
+const GATE_SELECT = {
+  resumeKey: true,
+  currentLocation: true,
+  experienceMonths: true,
+  currentCtcPaise: true,
+  expectedCtcPaise: true,
+  noticePeriodDays: true,
+} satisfies Prisma.CandidateSelect;
 
 const NOT_FOUND = 'This submission was not found.';
 
@@ -129,8 +144,8 @@ function toResponse(row: SubmissionRow): VendorSubmissionResponse {
  * (`vendorCandidateScope(vendor.id)`, non-archived); a candidate of another vendor, or one staff
  * added, is a 404, exactly like one that does not exist. A new candidate is created through
  * `CandidatesService.create` (the duplicate check stays in one place), owned by the vendor's
- * staff owner and tagged with the vendor and the consent time. With a `requirementId` (T-708,
- * D-090) the candidate also enters that requirement's pipeline, in the same transaction.
+ * staff owner and tagged with the vendor and the consent time. `submitToRequirement` (T-881, D-180) is
+ * the only way in to a requirement's pipeline, behind the quality gates.
  */
 @Injectable()
 export class VendorPortalService {
@@ -180,18 +195,88 @@ export class VendorPortalService {
   }
 
   /**
-   * Adds a candidate for the vendor. A taken phone or email is a 409 and an unusable requirement a
-   * 400, each with a vendor-safe sentence. The candidate and its pipeline entry are one transaction:
-   * a refused requirement leaves no candidate behind.
+   * Adds a candidate for the vendor. A taken phone or email is a 409 with a vendor-safe sentence.
+   * The candidate has no pipeline entry yet: `submitToRequirement` puts it forward (T-881, D-180).
    */
   async submit(
     vendor: VendorSession,
     dto: SubmitCandidateDto,
   ): Promise<VendorSubmissionResponse> {
-    const { consent: _consent, requirementId, ...fields } = dto;
-    // The owner is read fresh: a candidate must never be created under someone who left or was
-    // demoted, because only the Owner could see it (D-041). Archive and demotion are refused while
-    // the person owns a vendor (T-711), so this is the backstop for data that predates that rule.
+    const { consent: _consent, ...fields } = dto;
+    const owner = await this.activeOwner(vendor);
+    const candidate: CreateCandidateDto = fields;
+    const created = await this.prisma.$transaction(async (tx) => {
+      try {
+        return await this.candidates.create(owner, candidate, tx, {
+          vendorId: vendor.id,
+          vendorConsentAt: new Date(),
+        });
+      } catch (error) {
+        // Only the duplicate check is translated, so an unrelated 409 is never rewritten.
+        if (error instanceof ConflictException) {
+          throw new ConflictException(ALREADY_IN_DATABASE);
+        }
+        throw error;
+      }
+    });
+    return this.findOwn(vendor, created.id);
+  }
+
+  /**
+   * Puts one of the vendor's own candidates into an assigned requirement's pipeline (T-881, D-180).
+   * The quality gates run first, in the API: the candidate must have a resume, experience,
+   * location, CTCs and notice period (`gateProblem`), and the requirement's pre-screening answers
+   * must pass (D-161, through `SubmissionsService.createScreened`). Any failure is a 400 that
+   * names what is missing and leaves nothing behind. The pipeline entry and the answers are one
+   * transaction.
+   */
+  async submitToRequirement(
+    vendor: VendorSession,
+    id: string,
+    dto: SubmitToRequirementDto,
+  ): Promise<VendorSubmissionResponse> {
+    await this.findOwn(vendor, id);
+    const owner = await this.activeOwner(vendor);
+    await this.prisma.$transaction(async (tx) => {
+      // Visible to this vendor and still inside its manager's scope; one sentence for every
+      // other case, so an id never reveals another vendor's job or a job's state (D-051).
+      const shared = await tx.requirement.findFirst({
+        where: {
+          AND: [
+            { id: dto.requirementId },
+            visibleTo(vendor.id),
+            requirementScope(owner),
+          ],
+        },
+        select: { id: true },
+      });
+      if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
+      const row = await tx.candidate.findFirst({
+        where: { id, archivedAt: null },
+        select: GATE_SELECT,
+      });
+      const problem = row && gateProblem(row);
+      if (problem) throw new BadRequestException(problem);
+      await this.submissions.createScreened(
+        owner,
+        { candidateId: id, requirementId: shared.id, answers: dto.answers },
+        {
+          db: tx,
+          note: `Submitted by vendor ${vendor.name}.`,
+          hideKnockout: true,
+        },
+      );
+    });
+    return this.findOwn(vendor, id);
+  }
+
+  /**
+   * The staff member who manages the vendor, read fresh: a candidate must never be created or put
+   * forward under someone who left or was demoted, because only the Owner could see it (D-041).
+   * Archive and demotion are refused while the person owns a vendor (T-711), so this is the
+   * backstop for data that predates that rule.
+   */
+  private async activeOwner(vendor: VendorSession) {
     const owner = await this.prisma.user.findFirst({
       where: {
         id: vendor.ownerId,
@@ -201,50 +286,7 @@ export class VendorPortalService {
       select: { id: true, role: true },
     });
     if (!owner) throw new ConflictException(SUBMISSIONS_UNAVAILABLE);
-    const candidate: CreateCandidateDto = fields;
-    const created = await this.prisma.$transaction(async (tx) => {
-      if (requirementId) {
-        const shared = await tx.requirement.findFirst({
-          where: { AND: [{ id: requirementId }, visibleTo(vendor.id)] },
-          select: { id: true },
-        });
-        if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
-      }
-      // Each refusal is translated where it can come from and nowhere else, so an unrelated 400 or
-      // 409 from the other call is never rewritten into the wrong vendor-safe sentence.
-      let saved: { id: string };
-      try {
-        saved = await this.candidates.create(owner, candidate, tx, {
-          vendorId: vendor.id,
-          vendorConsentAt: new Date(),
-        });
-      } catch (error) {
-        if (error instanceof ConflictException) {
-          throw new ConflictException(ALREADY_IN_DATABASE);
-        }
-        throw error;
-      }
-      // The vendor's manager (or the Owner) is the submission's owner, so it shows on their
-      // pipeline; the stage log says where it came from. `SubmissionsService` re-checks that the
-      // job is open, its client active and in the manager's scope (any such refusal is a 400).
-      if (requirementId) {
-        try {
-          await this.submissions.create(
-            owner,
-            { candidateId: saved.id, requirementId },
-            tx,
-            `Submitted by vendor ${vendor.name}.`,
-          );
-        } catch (error) {
-          if (error instanceof BadRequestException) {
-            throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
-          }
-          throw error;
-        }
-      }
-      return saved;
-    });
-    return this.findOwn(vendor, created.id);
+    return owner;
   }
 
   /**

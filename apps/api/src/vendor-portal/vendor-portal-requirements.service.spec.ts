@@ -70,6 +70,7 @@ describe('VendorPortalRequirementsService.list', () => {
       'description',
       'id',
       'location',
+      'prescreenQuestions',
       'title',
     ]);
     expect(prisma.requirement.count).toHaveBeenCalledWith({
@@ -98,7 +99,15 @@ describe('VendorPortalRequirementsService.findOne', () => {
     await expect(service.findOne(vendor, JOB_ID)).resolves.toEqual(job);
     expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
       where: { AND: [{ id: JOB_ID }, { AND: visible }] },
-      select: { id: true, title: true, location: true, description: true },
+      select: expect.objectContaining({
+        id: true,
+        title: true,
+        location: true,
+        description: true,
+        prescreenQuestions: expect.objectContaining({
+          select: { id: true, text: true, type: true, mandatory: true },
+        }),
+      }),
     });
   });
 
