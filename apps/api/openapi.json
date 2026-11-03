@@ -8421,7 +8421,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "INVOICE_OVERDUE"
               ]
             }
           }
@@ -22416,6 +22417,10 @@
             "type": "number",
             "nullable": true
           },
+          "creditDays": {
+            "type": "number",
+            "nullable": true
+          },
           "feeModel": {
             "type": "string",
             "enum": [
@@ -22502,6 +22507,7 @@
           "city",
           "state",
           "billingDays",
+          "creditDays",
           "feeModel",
           "serviceType",
           "feePaise",
@@ -22706,6 +22712,12 @@
             "minimum": 0,
             "maximum": 3650
           },
+          "creditDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 180
+          },
           "feeModel": {
             "type": "string",
             "enum": [
@@ -22807,6 +22819,12 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 3650
+          },
+          "creditDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 180
           },
           "feeModel": {
             "type": "string",
@@ -25100,7 +25118,8 @@
               "REWARD_CLAIMED",
               "CANDIDATE_JOINED",
               "REQUIREMENT_AUTO_STATUS",
-              "COLLECTION_ESCALATED"
+              "COLLECTION_ESCALATED",
+              "INVOICE_OVERDUE"
             ]
           },
           "message": {
@@ -25208,7 +25227,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "INVOICE_OVERDUE"
               ]
             }
           }
@@ -25246,7 +25266,8 @@
                 "REWARD_CLAIMED",
                 "CANDIDATE_JOINED",
                 "REQUIREMENT_AUTO_STATUS",
-                "COLLECTION_ESCALATED"
+                "COLLECTION_ESCALATED",
+                "INVOICE_OVERDUE"
               ]
             }
           }
@@ -28774,12 +28795,17 @@
           "billingDays": {
             "type": "number",
             "nullable": true
+          },
+          "creditDays": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
           "id",
           "name",
-          "billingDays"
+          "billingDays",
+          "creditDays"
         ]
       },
       "BillableJoiningResponse": {

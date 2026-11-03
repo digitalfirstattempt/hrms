@@ -11,6 +11,10 @@ export class BillableClient {
   /** Days after joining before a placement is billable; null = at once. */
   @ApiProperty({ type: Number, nullable: true })
   billingDays: number | null;
+
+  /** Days after the invoice date its invoice falls due; null = the default due days (T-833, D-192). */
+  @ApiProperty({ type: Number, nullable: true })
+  creditDays: number | null;
 }
 
 export class BillableCandidate {

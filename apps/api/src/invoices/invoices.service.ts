@@ -232,6 +232,7 @@ const BILLING_REQUIREMENT_SELECT = {
       feeModel: true,
       feePaise: true,
       billingDays: true,
+      creditDays: true,
     },
   },
 } satisfies Prisma.RequirementSelect;
@@ -343,6 +344,7 @@ function billableCommon(
       id: requirement.client.id,
       name: requirement.client.name,
       billingDays: requirement.client.billingDays,
+      creditDays: requirement.client.creditDays,
     },
     feePaise: requirementFee(requirement),
     blockedReason: blockedReason(requirement),
@@ -937,6 +939,7 @@ export class InvoicesService {
         gstin: true,
         address: true,
         feeModel: true,
+        creditDays: true,
       },
     });
     if (!client) throw new NotFoundException('This client was not found.');
@@ -969,7 +972,8 @@ export class InvoicesService {
       dto.dueDate ??
       defaultDueDate(
         invoiceDate,
-        await this.settings.get('invoices.defaultDueDays'),
+        client.creditDays ??
+          (await this.settings.get('invoices.defaultDueDays')),
       );
     if (dueDate < invoiceDate) {
       throw new BadRequestException(

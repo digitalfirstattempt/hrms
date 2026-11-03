@@ -622,6 +622,43 @@ describe('Invoices (e2e)', () => {
       });
     });
 
+    it("an empty due date follows the client's credit days, ahead of the default (T-833)", async () => {
+      const client = await makeClient({ feePaise: 3_600_000 });
+      const put = (creditDays: number | null) =>
+        http()
+          .patch(`/api/v1/clients/${client.id}`)
+          .set('Cookie', cookies.boss)
+          .set('X-Requested-With', 'fetch')
+          .send({ creditDays });
+      await put(181).expect(400);
+      await put(-1).expect(400);
+      const saved = await put(15).expect(200);
+      expect(saved.body.creditDays).toBe(15);
+
+      const billable = await get(
+        cookies.accounts,
+        `/invoices/billable-joinings?clientId=${client.id}`,
+      ).expect(200);
+      expect(billable.body.items).toEqual([]);
+
+      const first = await raised(client.id, [
+        (await placement(client)).joiningId,
+      ]);
+      expect(first.dueDate).toBe(addDays(TODAY, 15));
+      // Zero credit days is a real term: due on the invoice date.
+      await put(0).expect(200);
+      const cash = await raised(client.id, [
+        (await placement(client)).joiningId,
+      ]);
+      expect(cash.dueDate).toBe(TODAY);
+      // A typed due date still wins, and null goes back to the default (30).
+      await put(null).expect(200);
+      const back = await raised(client.id, [
+        (await placement(client)).joiningId,
+      ]);
+      expect(back.dueDate).toBe(addDays(TODAY, 30));
+    });
+
     it("an empty due date follows the Owner's default due days, and a raised invoice keeps its own (T-791)", async () => {
       const KEY = 'invoices.defaultDueDays';
       const setDays = (cookie: string, value: number) =>

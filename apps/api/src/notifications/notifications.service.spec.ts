@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { InterviewRemindersService } from './interview-reminders.service.js';
+import type { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 const id = (n: number) =>
@@ -50,9 +51,15 @@ describe('NotificationsService', () => {
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     raiseFor = vi.fn().mockResolvedValue(undefined);
-    service = new NotificationsService(prisma, {
-      raiseFor,
-    } as unknown as InterviewRemindersService);
+    service = new NotificationsService(
+      prisma,
+      {
+        raiseFor,
+      } as unknown as InterviewRemindersService,
+      {
+        raiseFor,
+      } as unknown as OverdueInvoiceNoticesService,
+    );
   });
 
   afterEach(() => {

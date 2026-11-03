@@ -585,6 +585,8 @@ model Client {
   state            String?
   /// Lock-in: days after joining before a placement is billable. Maturity date = joining date + billingDays.
   billingDays      Int?
+  /// Credit days (T-833, D-192): the days after the invoice date an invoice to this client falls due. Null = the Owner's `invoices.defaultDueDays`. CHECK 0 to 180 in the migration.
+  creditDays       Int?
   /// When the fee is earned (D-012). The amount is feePaise.
   feeModel         ClientFeeModel @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
@@ -1623,6 +1625,7 @@ enum NotificationKind {
   CANDIDATE_JOINED
   REQUIREMENT_AUTO_STATUS
   COLLECTION_ESCALATED
+  INVOICE_OVERDUE
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -1711,6 +1714,8 @@ model Notification {
   meetingId   String?
   /// The interview an `INTERVIEW_REMINDER` is about; with `userId` and `kind` it is unique, so a person is reminded once (T-770, D-104).
   interviewId String?
+  /// The invoice an `INVOICE_OVERDUE` is about; with `userId` and `kind` it is unique, so a person is told once per invoice (T-833, D-193).
+  invoiceId   String?
   /// `YYYY-MM` a reward notice is about, so it opens that month (T-436).
   month       String?
   readAt      DateTime?
@@ -1722,8 +1727,11 @@ model Notification {
   task      Task?      @relation(fields: [taskId], references: [id])
   meeting   Meeting?   @relation(fields: [meetingId], references: [id])
   interview Interview? @relation(fields: [interviewId], references: [id])
+  invoice   Invoice?   @relation(fields: [invoiceId], references: [id])
 
   @@unique([userId, interviewId, kind])
+  @@unique([userId, invoiceId, kind])
+  @@index([invoiceId])
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([taskId])
@@ -2625,6 +2633,7 @@ model Invoice {
   /// Collections follow-up (T-861, D-177, D-178).
   commitments           PaymentCommitment[]
   collectionEscalations CollectionEscalation[]
+  notifications         Notification[]
 
   @@unique([financialYear, seq])
   @@index([clientId])

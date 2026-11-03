@@ -85,6 +85,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       gstin: text("gstin") || null,
       feePaise,
       billingDays: wholeOrNull(text("billingDays")),
+      creditDays: wholeOrNull(text("creditDays")),
       targetJoinings: wholeOrNull(text("targetJoinings")),
       closingDate: text("closingDate") || null,
       contractStartsOn: text("contractStartsOn") || null,
@@ -204,6 +205,19 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               step={1}
               defaultValue={client?.billingDays ?? ""}
               placeholder="45"
+              className="tabular"
+            />
+          </Field>
+          <Field id="creditDays" label="Credit days">
+            <Input
+              id="creditDays"
+              name="creditDays"
+              type="number"
+              min={0}
+              max={180}
+              step={1}
+              defaultValue={client?.creditDays ?? ""}
+              placeholder="Default"
               className="tabular"
             />
           </Field>

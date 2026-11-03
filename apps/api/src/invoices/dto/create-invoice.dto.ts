@@ -19,7 +19,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * `POST /invoices`: bills the given joinings of one client. The fee, GST and totals are worked out
- * by the API, never sent. The body names joinings or selected submissions, by the client's fee model (D-052). Leave `invoiceDate` out for today (India) and `dueDate` out for 30 days after it.
+ * by the API, never sent. The body names joinings or selected submissions, by the client's fee model (D-052). Leave `invoiceDate` out for today (India) and `dueDate` out for the client's credit days after it (else the default due days).
  */
 export class CreateInvoiceDto {
   @ApiProperty({ format: 'uuid' })

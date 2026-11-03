@@ -34,6 +34,7 @@ const CLIENT_SELECT = {
   city: true,
   state: true,
   billingDays: true,
+  creditDays: true,
   feeModel: true,
   serviceType: true,
   feePaise: true,
