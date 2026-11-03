@@ -5,14 +5,32 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { MANAGEMENT_ROLES } from '@fa/shared';
+import { VENDOR_LOGIN_IS_STAFF_EMAIL } from '../auth/login-identity.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery } from './dto/list-vendors.query.js';
+import type {
+  CreateVendorLoginDto,
+  ResetVendorLoginDto,
+} from './dto/vendor-login.dto.js';
 import {
+  LOGIN_EMAIL_TAKEN,
+  LOGIN_EXISTS,
+  NO_LOGIN,
   ownerIdFor,
   parseVendorCode,
+  vendorListSql,
+  vendorListWhere,
+  vendorOrderBy,
   VendorsService,
 } from './vendors.service.js';
+
+// The argon2 hash is slow and not what these tests are about: a stand-in that never equals the
+// plain password lets the tests check that only the hash is stored.
+vi.mock('../auth/password.js', () => ({
+  hashPassword: vi.fn(async (password: string) => `hashed:${password}`),
+}));
 
 const boss = { id: 'boss-1', role: 'BOSS' as const };
 const manager = { id: 'mgr-1', role: 'MANAGER' as const };
@@ -271,5 +289,427 @@ describe('VendorsService', () => {
       ownerId: manager.id,
       createdById: manager.id,
     });
+  });
+});
+
+/** A service over its own Prisma mocks, so each test sets exactly the rows it needs. */
+function makeService() {
+  const db = {
+    vendor: {
+      findFirst: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    user: { findFirst: vi.fn().mockResolvedValue(null) },
+    vendorUser: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      create: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    $queryRaw: vi.fn().mockResolvedValue([{ ownerId: manager.id }]),
+    $transaction: vi.fn(),
+  };
+  db.$transaction.mockImplementation((arg: unknown) =>
+    typeof arg === 'function'
+      ? (arg as (t: typeof db) => unknown)(db)
+      : Promise.all(arg as unknown[]),
+  );
+  return {
+    db,
+    service: new VendorsService(db as unknown as PrismaService),
+  };
+}
+
+const editable = { id: 'v-1', ownerId: manager.id };
+const loginDto = {
+  email: 'contact@agency.example',
+  password: 'agency-pass-1',
+} as CreateVendorLoginDto;
+
+function uniqueViolation() {
+  return new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: '7.10.0',
+  });
+}
+
+describe('VendorsService: portal login (T-701)', () => {
+  describe('createLogin', () => {
+    it('refuses an email that belongs to a staff member, before looking at vendor logins', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst.mockResolvedValueOnce(editable);
+      db.user.findFirst.mockResolvedValueOnce({ id: 'staff-1' });
+      await expect(
+        service.createLogin(boss, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL));
+      expect(db.vendorUser.findFirst).not.toHaveBeenCalled();
+      expect(db.vendorUser.create).not.toHaveBeenCalled();
+    });
+
+    it('a vendor that already has a login gets the one-login sentence and no second login', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst.mockResolvedValueOnce(editable);
+      db.vendorUser.findFirst.mockResolvedValueOnce({ vendorId: 'v-1' });
+      await expect(
+        service.createLogin(boss, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(LOGIN_EXISTS));
+      expect(db.vendorUser.create).not.toHaveBeenCalled();
+    });
+
+    it('an email another vendor already signs in with is a 409 for this vendor', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst.mockResolvedValueOnce(editable);
+      db.vendorUser.findFirst.mockResolvedValueOnce({ vendorId: 'v-2' });
+      await expect(
+        service.createLogin(boss, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(LOGIN_EMAIL_TAKEN));
+      expect(db.vendorUser.create).not.toHaveBeenCalled();
+    });
+
+    it('stores only the password hash, with the creator from the session, then returns the vendor', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst
+        .mockResolvedValueOnce(editable)
+        .mockResolvedValueOnce(row);
+      db.vendorUser.create.mockResolvedValue({ id: 'vu-1' });
+      const res = await service.createLogin(boss, 'v-1', loginDto);
+      expect(db.vendorUser.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [{ vendorId: 'v-1' }, { email: 'contact@agency.example' }],
+          },
+        }),
+      );
+      const data = db.vendorUser.create.mock.calls[0][0].data;
+      expect(data).toEqual({
+        vendorId: 'v-1',
+        email: 'contact@agency.example',
+        passwordHash: 'hashed:agency-pass-1',
+        createdById: boss.id,
+      });
+      expect(JSON.stringify(data)).not.toContain('"password":');
+      expect(res.id).toBe('v-1');
+    });
+
+    it('a lost race for the vendor’s one login gets the one-login sentence', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst
+        .mockResolvedValueOnce(editable)
+        .mockResolvedValueOnce(row);
+      db.vendorUser.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'vu-1' });
+      db.vendorUser.create.mockRejectedValue(uniqueViolation());
+      await expect(
+        service.createLogin(boss, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(LOGIN_EXISTS));
+    });
+
+    it('a lost race for the email (not the vendor) gets the email sentence', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst.mockResolvedValueOnce(editable);
+      db.vendorUser.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
+      db.vendorUser.create.mockRejectedValue(uniqueViolation());
+      await expect(
+        service.createLogin(boss, 'v-1', loginDto),
+      ).rejects.toThrow(new ConflictException(LOGIN_EMAIL_TAKEN));
+    });
+
+    it('rethrows a database error that is not a unique violation', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst.mockResolvedValueOnce(editable);
+      db.vendorUser.create.mockRejectedValue(new Error('connection lost'));
+      await expect(
+        service.createLogin(boss, 'v-1', loginDto),
+      ).rejects.toThrow('connection lost');
+    });
+
+    it('a vendor out of the caller’s scope is a 404 and no login is checked or made', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.createLogin(manager, 'v-9', loginDto),
+      ).rejects.toThrow(NotFoundException);
+      expect(db.user.findFirst).not.toHaveBeenCalled();
+      expect(db.vendorUser.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resetLogin', () => {
+    it('sets the new hash on the vendor’s login and returns the vendor', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst
+        .mockResolvedValueOnce(editable)
+        .mockResolvedValueOnce(row);
+      db.vendorUser.updateMany.mockResolvedValue({ count: 1 });
+      const dto = { password: 'new-password-9' } as ResetVendorLoginDto;
+      const res = await service.resetLogin(manager, 'v-1', dto);
+      expect(db.vendorUser.updateMany).toHaveBeenCalledWith({
+        where: { vendorId: 'v-1' },
+        data: { passwordHash: 'hashed:new-password-9' },
+      });
+      expect(res.id).toBe('v-1');
+    });
+
+    it('a vendor with no login is a 404 with the no-login sentence', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst.mockResolvedValueOnce(editable);
+      db.vendorUser.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.resetLogin(manager, 'v-1', {
+          password: 'new-password-9',
+        } as ResetVendorLoginDto),
+      ).rejects.toThrow(new NotFoundException(NO_LOGIN));
+    });
+
+    it('a vendor out of scope is a 404 and no password is written', async () => {
+      const { db, service } = makeService();
+      db.vendor.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.resetLogin(manager, 'v-9', {
+          password: 'new-password-9',
+        } as ResetVendorLoginDto),
+      ).rejects.toThrow(NotFoundException);
+      expect(db.vendorUser.updateMany).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('VendorsService: ownership on create and update', () => {
+  it('the Owner creating a vendor with no manager named makes themselves the manager', async () => {
+    const { db, service } = makeService();
+    db.user.findFirst.mockResolvedValue({ id: boss.id });
+    db.vendor.create.mockResolvedValue(row);
+    await service.create(boss, {
+      name: 'Deepa Staffing',
+      city: 'Pune',
+      contactName: 'Deepa',
+      contactPhone: '9876543210',
+    } as CreateVendorDto);
+    expect(db.vendor.create.mock.calls[0][0].data).toMatchObject({
+      ownerId: boss.id,
+      createdById: boss.id,
+    });
+  });
+
+  it('a Manager may not give a new vendor to another manager (403) and nothing is written', async () => {
+    const { db, service } = makeService();
+    await expect(
+      service.create(manager, {
+        name: 'Deepa Staffing',
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: '9876543210',
+        ownerId: 'mgr-2',
+      } as CreateVendorDto),
+    ).rejects.toThrow(ForbiddenException);
+    expect(db.user.findFirst).not.toHaveBeenCalled();
+    expect(db.vendor.create).not.toHaveBeenCalled();
+  });
+
+  it('the Owner moving a vendor to a manager who is not active is a 400 and nothing is written', async () => {
+    const { db, service } = makeService();
+    db.vendor.findFirst.mockResolvedValueOnce(editable);
+    db.user.findFirst.mockResolvedValue(null);
+    await expect(
+      service.update(boss, 'v-1', { ownerId: 'tl-1' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+    expect(db.vendor.update).not.toHaveBeenCalled();
+  });
+
+  it('the Owner editing without naming a manager keeps the stored one', async () => {
+    const { db, service } = makeService();
+    db.vendor.findFirst.mockResolvedValueOnce({ id: 'v-1', ownerId: 'mgr-7' });
+    db.$queryRaw.mockResolvedValue([{ ownerId: 'mgr-7' }]);
+    db.vendor.update.mockResolvedValue(row);
+    await service.update(boss, 'v-1', { city: 'Pune' });
+    expect(db.user.findFirst).not.toHaveBeenCalled();
+    expect(db.vendor.update.mock.calls[0][0].data.ownerId).toBeUndefined();
+  });
+
+  it('a Manager naming another manager on edit is a 403 before the row lock', async () => {
+    const { db, service } = makeService();
+    db.vendor.findFirst.mockResolvedValueOnce(editable);
+    await expect(
+      service.update(manager, 'v-1', { ownerId: 'mgr-2' }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('the row lock finds the vendor archived in between and answers 404', async () => {
+    const { db, service } = makeService();
+    db.vendor.findFirst.mockResolvedValueOnce(editable);
+    db.$queryRaw.mockResolvedValue([]);
+    await expect(
+      service.update(manager, 'v-1', { city: 'Delhi' }),
+    ).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('VendorsService: list filters, sort and paging', () => {
+  it.each([
+    ['name', { name: 'asc' }],
+    ['-name', { name: 'desc' }],
+    ['code', { code: 'asc' }],
+    ['-code', { code: 'desc' }],
+    ['createdAt', { createdAt: 'asc' }],
+    ['-createdAt', { createdAt: 'desc' }],
+  ] as const)('sort %s orders by the allow-listed column', (sort, expected) => {
+    expect(vendorOrderBy(sort)).toEqual(expected);
+  });
+
+  it('list orders by the sort then id, and pages by skip and take', async () => {
+    const { db, service } = makeService();
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    Object.assign(db.vendor, { findMany, count });
+    await service.list(boss, {
+      page: 3,
+      pageSize: 10,
+      sort: '-createdAt',
+    } as ListVendorsQuery);
+    const args = findMany.mock.calls[0][0];
+    expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+    expect(args.skip).toBe(20);
+    expect(args.take).toBe(10);
+  });
+
+  it('applies the status and owner filters on top of the scope', () => {
+    const where = vendorListWhere(boss, {
+      status: 'ACTIVE',
+      ownerId: 'mgr-2',
+    } as Parameters<typeof vendorListWhere>[1]);
+    expect(where).toEqual({
+      AND: [
+        {},
+        { archivedAt: null },
+        { status: 'ACTIVE' },
+        { ownerId: 'mgr-2' },
+      ],
+    });
+  });
+
+  it('a code search matches the number and the name, and does not read a code as a phone', () => {
+    const where = vendorListWhere(boss, {
+      q: 'VEN-0001',
+    } as Parameters<typeof vendorListWhere>[1]);
+    const or = (where as { AND: unknown[] }).AND[2] as { OR: unknown[] };
+    expect(or.OR).toContainEqual({ code: 1 });
+    expect(or.OR).toContainEqual({
+      name: { contains: 'VEN-0001', mode: 'insensitive' },
+    });
+    expect(JSON.stringify(or.OR)).not.toContain('contactPhone');
+  });
+
+  it('a Team Lead or Recruiter sees no vendors at all', () => {
+    const where = vendorListWhere(
+      { id: 'tl-1', role: 'TL' },
+      { q: undefined } as Parameters<typeof vendorListWhere>[1],
+    );
+    expect((where as { AND: unknown[] }).AND[0]).toEqual({
+      id: { in: [] },
+    });
+  });
+});
+
+describe('VendorsService: reads and response shape', () => {
+  it('findOne reads with the caller’s scope and selects no password hash', async () => {
+    const { db, service } = makeService();
+    db.vendor.findFirst.mockResolvedValue(row);
+    await service.findOne(manager, 'v-1');
+    const args = db.vendor.findFirst.mock.calls[0][0];
+    expect(args.where).toEqual({
+      AND: [{ id: 'v-1' }, { ownerId: manager.id }],
+    });
+    expect(JSON.stringify(args.select)).not.toContain('passwordHash');
+    expect(args.select.login).toEqual({
+      select: { email: true, createdAt: true },
+    });
+  });
+
+  it('maps the login and a set agreement into the response, and an archived vendor keeps archivedAt', async () => {
+    const { db, service } = makeService();
+    const archivedAt = new Date('2026-10-20T08:00:00.000Z');
+    db.vendor.findFirst.mockResolvedValue({
+      ...row,
+      login: {
+        email: 'contact@agency.example',
+        createdAt: new Date('2026-10-11T09:00:00.000Z'),
+      },
+      agreementFileName: 'Deepa-agreement.pdf',
+      agreementMimeType: 'application/pdf',
+      agreementSizeBytes: 2048,
+      agreementUploadedAt: new Date('2026-10-12T10:00:00.000Z'),
+      archivedAt,
+    });
+    const res = await service.findOne(boss, 'v-1');
+    expect(res.login).toEqual({
+      email: 'contact@agency.example',
+      createdAt: '2026-10-11T09:00:00.000Z',
+    });
+    expect(res.agreement).toEqual({
+      fileName: 'Deepa-agreement.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 2048,
+      uploadedAt: '2026-10-12T10:00:00.000Z',
+    });
+    expect(res.archivedAt).toBe('2026-10-20T08:00:00.000Z');
+  });
+
+  it('a stored agreement type the code does not know is a server error, not a silent null', async () => {
+    const { db, service } = makeService();
+    db.vendor.findFirst.mockResolvedValue({
+      ...row,
+      agreementFileName: 'Deepa-agreement.docx',
+      agreementMimeType: 'application/msword',
+      agreementSizeBytes: 2048,
+      agreementUploadedAt: new Date('2026-10-12T10:00:00.000Z'),
+    });
+    await expect(service.findOne(boss, 'v-1')).rejects.toThrow(
+      'unknown agreement type',
+    );
+  });
+});
+
+describe('vendorListSql: the SQL twin of vendorListWhere (T-707)', () => {
+  it('writes the same filters as SQL with the search values bound, not inlined', () => {
+    const sql = vendorListSql(boss, {
+      status: 'ACTIVE',
+      ownerId: 'mgr-2',
+      q: 'VEN-0001',
+    } as Parameters<typeof vendorListSql>[1]);
+    expect(sql.sql).toContain('"archivedAt" IS NULL');
+    expect(sql.sql).toContain('"status"::text =');
+    expect(sql.sql).toContain('"ownerId" =');
+    expect(sql.sql).toContain('"name" ILIKE');
+    expect(sql.sql).toContain('"code" =');
+    expect(sql.sql).not.toContain('contactPhone');
+    expect(sql.values).toEqual(
+      expect.arrayContaining(['ACTIVE', 'mgr-2', '%VEN-0001%', 1]),
+    );
+  });
+
+  it('a Manager is scoped to their own vendors and a Recruiter matches nothing', () => {
+    const mine = vendorListSql(manager, {} as Parameters<typeof vendorListSql>[1]);
+    expect(mine.sql).toContain('"ownerId" =');
+    expect(mine.values).toContain(manager.id);
+    const none = vendorListSql(
+      { id: 'rec-1', role: 'RECRUITER' },
+      {} as Parameters<typeof vendorListSql>[1],
+    );
+    expect(none.sql).toContain('FALSE');
+  });
+
+  it('a phone-like search adds the digits LIKE match', () => {
+    const sql = vendorListSql(boss, {
+      q: '+91 98765-43210',
+    } as Parameters<typeof vendorListSql>[1]);
+    expect(sql.sql).toContain('"contactPhone" LIKE');
+    expect(sql.values).toContain('%9876543210%');
   });
 });
