@@ -577,11 +577,11 @@ model EmployeeIdentityEvent {
 
 /// A company First Attempt hires for, under an agreement.
 model Client {
-  id               String         @id @default(uuid())
+  id               String            @id @default(uuid())
   /// Human code, shown as CLI-0001.
-  code             Int            @unique @default(autoincrement())
+  code             Int               @unique @default(autoincrement())
   name             String
-  status           ClientStatus   @default(ACTIVE)
+  status           ClientStatus      @default(ACTIVE)
   /// Free text, e.g. BFSI, BPO.
   industry         String?
   /// GST number as given (15 characters). The API DTO checks the format (T-202).
@@ -594,7 +594,7 @@ model Client {
   /// Lock-in: days after joining before a placement is billable. Maturity date = joining date + billingDays.
   billingDays      Int?
   /// When the fee is earned (D-012). The amount is feePaise.
-  feeModel         ClientFeeModel @default(PER_JOINING)
+  feeModel         ClientFeeModel    @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
   serviceType      ClientServiceType @default(RECRUITMENT)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
@@ -602,18 +602,18 @@ model Client {
   /// Joinings the client expects under the agreement, shown as joined / target.
   targetJoinings   Int?
   /// Optional end date of the agreement.
-  closingDate      DateTime?      @db.Date
+  closingDate      DateTime?         @db.Date
   /// The agreement's dates (T-773, D-113). The end is never before the start (CHECK) and drives the "Contract ends in N days" alert.
-  contractStartsOn DateTime?      @db.Date
-  contractEndsOn   DateTime?      @db.Date
+  contractStartsOn DateTime?         @db.Date
+  contractEndsOn   DateTime?         @db.Date
   /// The Manager who runs this client. Manager data scope filters on it.
   managerId        String
   createdById      String
   archivedAt       DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
   archivedById     String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 
   manager        User               @relation("ClientManager", fields: [managerId], references: [id])
   createdBy      User               @relation("ClientCreatedBy", fields: [createdById], references: [id])
@@ -2623,13 +2623,13 @@ model Invoice {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  client    Client         @relation(fields: [clientId], references: [id])
-  createdBy User           @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
-  lines     InvoiceLine[]
+  client                Client                 @relation(fields: [clientId], references: [id])
+  createdBy             User                   @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  lines                 InvoiceLine[]
   /// The void of this invoice, when it was voided.
-  voided    InvoiceVoid?
-  payments  Payment[]
-  emails    InvoiceEmail[]
+  voided                InvoiceVoid?
+  payments              Payment[]
+  emails                InvoiceEmail[]
   /// Collections follow-up (T-861, D-177, D-178).
   commitments           PaymentCommitment[]
   collectionEscalations CollectionEscalation[]
@@ -2835,9 +2835,9 @@ model Vendor {
   /// leaves. Null = not agreed. CHECK 0..3650 in the migration; shown, never computed.
   replacementDays     Int?
   /// What the vendor sources best (T-876, D-213); empty = not stated.
-  specialties         VendorSpecialty[]
+  specialties         VendorSpecialty[] @default([])
   /// Cities the vendor hires in, cleaned like `cleanCityList` in @fa/shared; empty = not stated.
-  preferredCities     String[]
+  preferredCities     String[]          @default([])
   /// Candidates a month the vendor says it can source (T-876); null = not stated. CHECK 1..10000 in the migration.
   sourcingCapacity    Int?
   // Signed agreement (T-704, D-050): one PDF, an upload replaces it. All five set together or all null
