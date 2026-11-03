@@ -26,22 +26,28 @@ function configWith(values: Record<string, string>): ConfigService {
   } as unknown as ConfigService;
 }
 
-const req = { ip: '203.0.113.7' } as Request;
+const req = {
+  ip: '203.0.113.7',
+  get: (name: string) => (name === 'user-agent' ? 'Test/1.0' : undefined),
+  cookies: { fa_session: 'signed-token' },
+} as unknown as Request;
 
 describe('AuthController', () => {
   let login: ReturnType<typeof vi.fn>;
+  let endSession: ReturnType<typeof vi.fn>;
   let cookie: ReturnType<typeof vi.fn>;
   let clearCookie: ReturnType<typeof vi.fn>;
   let setHeader: ReturnType<typeof vi.fn>;
   let res: Response;
 
   function controller(env: Record<string, string>) {
-    const auth = { login } as unknown as AuthService;
+    const auth = { login, endSession } as unknown as AuthService;
     return new AuthController(auth, configWith(env));
   }
 
   beforeEach(() => {
     login = vi.fn();
+    endSession = vi.fn().mockResolvedValue(undefined);
     cookie = vi.fn();
     clearCookie = vi.fn();
     setHeader = vi.fn();
@@ -56,7 +62,10 @@ describe('AuthController', () => {
       JWT_EXPIRES_IN: '3600',
     }).login({ email: deepa.email, password: 'pw' }, req, res);
 
-    expect(login).toHaveBeenCalledWith(deepa.email, 'pw', '203.0.113.7');
+    expect(login).toHaveBeenCalledWith(deepa.email, 'pw', {
+      ip: '203.0.113.7',
+      userAgent: 'Test/1.0',
+    });
     expect(body).toEqual(deepa);
     expect(cookie).toHaveBeenCalledWith('fa_session_3000', 'signed-token', {
       httpOnly: true,
@@ -108,8 +117,9 @@ describe('AuthController', () => {
     expect(cookie).not.toHaveBeenCalled();
   });
 
-  it('logout clears the cookie with the same flags it was set with', () => {
-    controller(HTTPS_SITE).logout(res);
+  it('logout ends the device session and clears the cookie with the same flags it was set with', async () => {
+    await controller(HTTPS_SITE).logout(req, res);
+    expect(endSession).toHaveBeenCalledWith('signed-token');
     expect(clearCookie).toHaveBeenCalledWith('fa_session', {
       httpOnly: true,
       sameSite: 'lax',

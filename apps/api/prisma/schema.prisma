@@ -181,6 +181,10 @@ model User {
 
   presence UserPresence? @relation("PresenceUser")
 
+  // Session and login security (T-867, D-174).
+  sessions     UserSession[] @relation("SessionUser")
+  loginRecords LoginRecord[] @relation("LoginRecordUser")
+
   // Tasks, meetings and notifications (T-403).
   assignedTasks     Task[]            @relation("TaskAssignee")
   createdTasks      Task[]            @relation("TaskCreatedBy")
@@ -2154,6 +2158,54 @@ model UserPresence {
   user User @relation("PresenceUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_presence")
+}
+
+/// One signed-in device (T-867, D-174). Login creates it; the session token carries its id as `sid`.
+/// A token works only while its row is unrevoked and unexpired, so signing a device out is `revokedAt`.
+model UserSession {
+  id         String    @id @default(uuid())
+  userId     String
+  /// Client IP at sign-in (`req.ip`, D-020) and the User-Agent header cut to 255 characters.
+  ip         String
+  userAgent  String
+  /// Login time plus `JWT_EXPIRES_IN`; the token expires then too.
+  expiresAt  DateTime
+  /// Moves forward at most every 5 minutes, on a signed-in request.
+  lastSeenAt DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation("SessionUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("user_sessions")
+}
+
+/// What a sign-in attempt came to.
+enum LoginResult {
+  SUCCESS
+  WRONG_PASSWORD
+  OUTSIDE_SHIFT
+}
+
+/// One staff sign-in attempt (T-867, D-175): who, when, from where and whether it worked. Append only.
+/// An attempt blocked by the failed-login throttle (D-020) is not written, so a flood cannot grow the table.
+model LoginRecord {
+  id        String      @id @default(uuid())
+  /// Null when no active user has the email.
+  userId    String?
+  /// The normalized email that was typed, cut to 254 characters.
+  email     String
+  result    LoginResult
+  ip        String
+  userAgent String
+  createdAt DateTime    @default(now())
+
+  user User? @relation("LoginRecordUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("login_records")
 }
 
 /// Leave on calendar days, each whole or (first/last) half, approved one level up the reporting line (T-402, D-033).

@@ -18,7 +18,11 @@ import { SESSION_COOKIE, sessionCookieName } from './session.js';
 import { VendorAuthService } from './vendor-auth.service.js';
 import { VENDOR_SESSION_COOKIE, type VendorRequest } from './vendor-session.js';
 
-export type SessionRequest = Request & { user: SessionUser };
+export type SessionRequest = Request & {
+  user: SessionUser;
+  /** The `user_sessions` row the token names (T-867, D-174). */
+  sessionId: string;
+};
 
 /**
  * Global guard (D-007): every route needs a valid session cookie unless it is `@Public()`.
@@ -80,12 +84,14 @@ export class SessionGuard implements CanActivate {
         ALLOW_OUTSIDE_SHIFT,
         targets,
       ) === true;
-    const user =
+    const session =
       typeof token === 'string'
-        ? await this.auth.userFromToken(token, { allowOutsideShift })
+        ? await this.auth.authenticate(token, { allowOutsideShift })
         : null;
-    if (!user) throw new UnauthorizedException('Please sign in.');
+    if (!session) throw new UnauthorizedException('Please sign in.');
+    const { user } = session;
     request.user = user;
+    request.sessionId = session.sessionId;
     const passive =
       this.reflector.getAllAndOverride<boolean | undefined>(
         PASSIVE_REQUEST,
