@@ -13,6 +13,7 @@ import { EmployerContributionsSection } from "./employer-contributions-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
 import { NotificationPreferencesSection } from "./notification-preferences-section";
+import { RetentionSection } from "./retention-section";
 import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
@@ -42,6 +43,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "tax", label: "TDS on salary", node: <TaxSection /> },
   { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
   { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
+  { id: "retention", label: "Data retention", node: <RetentionSection /> },
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
 ];
 

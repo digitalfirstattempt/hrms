@@ -55,7 +55,6 @@ describe('AuthService', () => {
   let userSessionCreate: ReturnType<typeof vi.fn>;
   let userSessionUpdateMany: ReturnType<typeof vi.fn>;
   let loginRecordCreate: ReturnType<typeof vi.fn>;
-  let executeRaw: ReturnType<typeof vi.fn>;
   const IP = '203.0.113.7';
   const signIn = (email: string, password: string, ip: string) =>
     service.login(email, password, { ip, userAgent: 'Test/1.0' });
@@ -70,7 +69,6 @@ describe('AuthService', () => {
     userSessionCreate = vi.fn().mockResolvedValue({});
     userSessionUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
     loginRecordCreate = vi.fn().mockResolvedValue({});
-    executeRaw = vi.fn().mockResolvedValue(0);
     const prisma = {
       user: { findFirst, update },
       userSession: {
@@ -78,7 +76,6 @@ describe('AuthService', () => {
         updateMany: userSessionUpdateMany,
       },
       loginRecord: { create: loginRecordCreate },
-      $executeRaw: executeRaw,
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     throttle = new LoginThrottle(new Clock());
@@ -229,40 +226,6 @@ describe('AuthService', () => {
         signIn(deepa.email, 's3cret-pass', IP),
       ).resolves.toHaveProperty('user', deepa);
       expect(order).toEqual(['session', 'check-in']);
-    });
-
-    it('purges old records and ended sessions on a sign-in, at most once an hour', async () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(SIX_PM_IST);
-      try {
-        findFirst.mockResolvedValue({
-          ...deepaRow,
-          passwordHash: await hashPassword('s3cret-pass'),
-        });
-        await signIn(deepa.email, 's3cret-pass', IP);
-        // One purge: records (90 days) and ended sessions (30 days), by the database's clock.
-        expect(executeRaw).toHaveBeenCalledTimes(2);
-        expect(executeRaw.mock.calls[0]?.[1]).toBe(90);
-        expect(executeRaw.mock.calls[1]?.[1]).toBe(30);
-        await signIn(deepa.email, 's3cret-pass', IP);
-        expect(executeRaw).toHaveBeenCalledTimes(2);
-        vi.setSystemTime(new Date(SIX_PM_IST.getTime() + 61 * 60 * 1000));
-        await signIn(deepa.email, 's3cret-pass', IP);
-        expect(executeRaw).toHaveBeenCalledTimes(4);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    it('a failed purge never fails the sign-in', async () => {
-      findFirst.mockResolvedValue({
-        ...deepaRow,
-        passwordHash: await hashPassword('s3cret-pass'),
-      });
-      executeRaw.mockRejectedValue(new Error('locked'));
-      await expect(
-        signIn(deepa.email, 's3cret-pass', IP),
-      ).resolves.toHaveProperty('user', deepa);
     });
 
     it('writes no record for a throttled attempt', async () => {

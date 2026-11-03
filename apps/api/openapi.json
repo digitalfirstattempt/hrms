@@ -15933,6 +15933,165 @@
         ]
       }
     },
+    "/retention/policies": {
+      "get": {
+        "operationId": "RetentionController_policies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RetentionPolicyResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the retention policies."
+          }
+        },
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
+    "/retention/policies/{dataClass}": {
+      "put": {
+        "operationId": "RetentionController_setPolicy",
+        "parameters": [
+          {
+            "name": "dataClass",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRetentionPolicyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The number of days is outside what this kind of data accepts."
+          },
+          "403": {
+            "description": "Only the Owner changes the retention policies."
+          },
+          "404": {
+            "description": "There is no such kind of data."
+          }
+        },
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
+    "/retention/runs": {
+      "get": {
+        "operationId": "RetentionController_runs",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionRunPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the purge history."
+          }
+        },
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
+    "/retention/purge": {
+      "post": {
+        "operationId": "RetentionController_purge",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RetentionPurgedResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner deletes expired data."
+          }
+        },
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
     "/performance/leaderboard": {
       "get": {
         "operationId": "PerformanceController_leaderboard",
@@ -33931,6 +34090,200 @@
           "pageSize",
           "from",
           "to"
+        ]
+      },
+      "RetentionLastRunResponse": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ]
+          },
+          "deleted": {
+            "type": "number",
+            "description": "Rows deleted by that purge."
+          }
+        },
+        "required": [
+          "at",
+          "trigger",
+          "deleted"
+        ]
+      },
+      "RetentionPolicyResponse": {
+        "type": "object",
+        "properties": {
+          "dataClass": {
+            "type": "string",
+            "enum": [
+              "LOGIN_RECORDS",
+              "ENDED_SESSIONS",
+              "READ_NOTIFICATIONS"
+            ]
+          },
+          "days": {
+            "type": "number",
+            "description": "Days a row is kept: the Owner’s setting or the default."
+          },
+          "defaultDays": {
+            "type": "number",
+            "description": "The keep time when the Owner has set none."
+          },
+          "minDays": {
+            "type": "number",
+            "description": "Shortest keep time this class accepts."
+          },
+          "maxDays": {
+            "type": "number",
+            "description": "Longest keep time this class accepts."
+          },
+          "expired": {
+            "type": "number",
+            "description": "Rows older than the keep time that the next purge deletes."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the Owner last changed it; null while on the default."
+          },
+          "updatedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastRun": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RetentionLastRunResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "dataClass",
+          "days",
+          "defaultDays",
+          "minDays",
+          "maxDays",
+          "expired",
+          "updatedAt",
+          "updatedByName",
+          "lastRun"
+        ]
+      },
+      "UpdateRetentionPolicyDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "description": "Days to keep rows of this class, a whole number within the class’s range."
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
+      "RetentionRunResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dataClass": {
+            "type": "string",
+            "enum": [
+              "LOGIN_RECORDS",
+              "ENDED_SESSIONS",
+              "READ_NOTIFICATIONS"
+            ]
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ]
+          },
+          "ranByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The Owner who ran it; null for the automatic job."
+          },
+          "days": {
+            "type": "number"
+          },
+          "deleted": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "dataClass",
+          "trigger",
+          "ranByName",
+          "days",
+          "deleted",
+          "createdAt"
+        ]
+      },
+      "RetentionRunPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionRunResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RetentionPurgedResponse": {
+        "type": "object",
+        "properties": {
+          "dataClass": {
+            "type": "string",
+            "enum": [
+              "LOGIN_RECORDS",
+              "ENDED_SESSIONS",
+              "READ_NOTIFICATIONS"
+            ]
+          },
+          "deleted": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "dataClass",
+          "deleted"
         ]
       },
       "PerformancePerson": {

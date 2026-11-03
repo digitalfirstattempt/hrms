@@ -1,0 +1,274 @@
+import { INestApplication } from '@nestjs/common';
+import { RETENTION_CLASSES, RETENTION_DEFAULT_DAYS, ROLES } from '@fa/shared';
+import request from 'supertest';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+
+const DAY = 24 * 60 * 60 * 1000;
+const ago = (days: number) => new Date(Date.now() - days * DAY);
+
+type Policy = {
+  dataClass: string;
+  days: number;
+  defaultDays: number;
+  minDays: number;
+  expired: number;
+};
+
+/** T-869 (D-207, D-208): Owner-only retention policies and the purge that hard-deletes expired operational data. */
+describe('Data retention (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  const get = (path: string, cookie: string) =>
+    request(app.getHttpServer()).get(`/api/v1${path}`).set('Cookie', cookie);
+  const write = (
+    method: 'put' | 'post',
+    path: string,
+    cookie: string,
+    body?: object,
+  ) =>
+    request(app.getHttpServer())
+      [method](`/api/v1${path}`)
+      .set('X-Requested-With', 'fetch')
+      .set('Cookie', cookie)
+      .send(body);
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+  });
+
+  afterAll(async () => {
+    await prisma.retentionRun.deleteMany({
+      where: { ranById: { in: userIds } },
+    });
+    await prisma.retentionPolicyChange.deleteMany({
+      where: { changedById: { in: userIds } },
+    });
+    await prisma.retentionPolicy.deleteMany({
+      where: { updatedById: { in: userIds } },
+    });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.loginRecord.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  it.each(ROLES.filter((r) => r !== 'BOSS'))(
+    'a %s gets 403 on every route',
+    async (role) => {
+      const cookie = await sessionFor(await createDeepa(role));
+      await get('/retention/policies', cookie).expect(403);
+      await get('/retention/runs', cookie).expect(403);
+      await write('put', '/retention/policies/LOGIN_RECORDS', cookie, {
+        days: 60,
+      }).expect(403);
+      await write('post', '/retention/purge', cookie).expect(403);
+    },
+  );
+
+  it('lists every class at its default with what is expired, 401 without a session', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/retention/policies')
+      .expect(401);
+    const cookie = await sessionFor(await createDeepa('BOSS'));
+    const policies = (await get('/retention/policies', cookie).expect(200))
+      .body as Policy[];
+    expect(policies.map((p) => p.dataClass)).toEqual([...RETENTION_CLASSES]);
+    for (const p of policies) {
+      // A policy the Owner set in the shared database may differ from the default, never fall outside the range.
+      expect(p.days).toBeGreaterThanOrEqual(p.minDays);
+      expect(p.expired).toBeGreaterThanOrEqual(0);
+      expect(p.defaultDays).toBe(
+        RETENTION_DEFAULT_DAYS[
+          p.dataClass as keyof typeof RETENTION_DEFAULT_DAYS
+        ],
+      );
+    }
+  });
+
+  it('sets a keep time, logs the change, and refuses days out of range or a class that is not retention data', async () => {
+    const owner = await createDeepa('BOSS');
+    const cookie = await sessionFor(owner);
+    const put = (cls: string, days: unknown) =>
+      write('put', `/retention/policies/${cls}`, cookie, { days });
+
+    await put('LOGIN_RECORDS', 29).expect(400);
+    await put('LOGIN_RECORDS', 3651).expect(400);
+    await put('LOGIN_RECORDS', 45.5).expect(400);
+    await put('LOGIN_RECORDS', '60').expect(400);
+    await put('CANDIDATES', 60).expect(404);
+    await write('put', '/retention/policies/LOGIN_RECORDS', cookie, {}).expect(
+      400,
+    );
+
+    const original = (
+      (await get('/retention/policies', cookie).expect(200)).body as Policy[]
+    ).find((p) => p.dataClass === 'LOGIN_RECORDS')!.days;
+    const target = original === 120 ? 121 : 120;
+    const saved = (await put('LOGIN_RECORDS', target).expect(200))
+      .body as Policy;
+    expect(saved).toMatchObject({ dataClass: 'LOGIN_RECORDS', days: target });
+    // The same value again writes nothing.
+    await put('LOGIN_RECORDS', target).expect(200);
+    const changes = await prisma.retentionPolicyChange.findMany({
+      where: { changedById: owner.id },
+    });
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({
+      dataClass: 'LOGIN_RECORDS',
+      fromDays: original,
+      toDays: target,
+    });
+    // Back to where it was so the shared database keeps its keep time.
+    await put('LOGIN_RECORDS', original).expect(200);
+  });
+
+  it('purge deletes only expired rows, never unread notices or live sessions, and records who did it', async () => {
+    const owner = await createDeepa('BOSS');
+    const person = await createDeepa('RECRUITER');
+    const cookie = await sessionFor(owner);
+    const base = { userId: person.id, ip: '::1', userAgent: 'Retention/1.0' };
+    const oldRecord = await prisma.loginRecord.create({
+      data: {
+        ...base,
+        email: person.email,
+        result: 'SUCCESS',
+        createdAt: ago(3700),
+      },
+    });
+    const newRecord = await prisma.loginRecord.create({
+      data: {
+        ...base,
+        email: person.email,
+        result: 'SUCCESS',
+        createdAt: ago(10),
+      },
+    });
+    const endedOld = await prisma.userSession.create({
+      data: {
+        ...base,
+        expiresAt: new Date(Date.now() + DAY),
+        lastSeenAt: ago(3701),
+        revokedAt: ago(3700),
+      },
+    });
+    const endedRecently = await prisma.userSession.create({
+      data: {
+        ...base,
+        expiresAt: new Date(Date.now() + DAY),
+        lastSeenAt: new Date(),
+        revokedAt: ago(2),
+      },
+    });
+    const live = await prisma.userSession.create({
+      data: {
+        ...base,
+        expiresAt: new Date(Date.now() + DAY),
+        lastSeenAt: new Date(),
+      },
+    });
+    const notice = {
+      userId: person.id,
+      kind: 'TASK_ASSIGNED' as const,
+      message: 'Deepa has a task.',
+    };
+    const readOld = await prisma.notification.create({
+      data: { ...notice, readAt: ago(3700), createdAt: ago(3800) },
+    });
+    const readNew = await prisma.notification.create({
+      data: { ...notice, readAt: ago(5), createdAt: ago(300) },
+    });
+    const unreadOld = await prisma.notification.create({
+      data: { ...notice, createdAt: ago(400) },
+    });
+
+    // The Owner sees these rows as expired before pressing the button.
+    const before = (await get('/retention/policies', cookie).expect(200))
+      .body as Policy[];
+    expect(
+      before.find((p) => p.dataClass === 'LOGIN_RECORDS')?.expired,
+    ).toBeGreaterThanOrEqual(1);
+
+    const out = (await write('post', '/retention/purge', cookie).expect(200))
+      .body as { dataClass: string; deleted: number }[];
+    expect(out.map((o) => o.dataClass)).toEqual([...RETENTION_CLASSES]);
+
+    const exists = async (
+      table: 'loginRecord' | 'userSession' | 'notification',
+      id: string,
+    ) =>
+      (await (
+        prisma[table] as unknown as {
+          findUnique: (a: object) => Promise<unknown>;
+        }
+      ).findUnique({ where: { id } })) !== null;
+    expect(await exists('loginRecord', oldRecord.id)).toBe(false);
+    expect(await exists('loginRecord', newRecord.id)).toBe(true);
+    expect(await exists('userSession', endedOld.id)).toBe(false);
+    expect(await exists('userSession', endedRecently.id)).toBe(true);
+    expect(await exists('userSession', live.id)).toBe(true);
+    expect(await exists('notification', readOld.id)).toBe(false);
+    expect(await exists('notification', readNew.id)).toBe(true);
+    expect(await exists('notification', unreadOld.id)).toBe(true);
+
+    // One run row per class under this Owner, even where nothing was deleted.
+    const runs = await prisma.retentionRun.findMany({
+      where: { ranById: owner.id },
+    });
+    expect(runs).toHaveLength(RETENTION_CLASSES.length);
+    expect(runs.every((r) => r.trigger === 'MANUAL')).toBe(true);
+    expect(
+      runs.find((r) => r.dataClass === 'READ_NOTIFICATIONS')?.deleted,
+    ).toBeGreaterThanOrEqual(1);
+
+    const page = (
+      await get('/retention/runs?page=1&pageSize=2', cookie).expect(200)
+    ).body as {
+      items: { ranByName: string | null; trigger: string }[];
+      total: number;
+      pageSize: number;
+    };
+    expect(page.items).toHaveLength(2);
+    expect(page.total).toBeGreaterThanOrEqual(RETENTION_CLASSES.length);
+    expect(page.items[0]).toMatchObject({ trigger: 'MANUAL' });
+    await get('/retention/runs?pageSize=101', cookie).expect(400);
+  });
+
+  it('a shorter keep time deletes more, by the Owner’s days', async () => {
+    const owner = await createDeepa('BOSS');
+    const person = await createDeepa('RECRUITER');
+    const cookie = await sessionFor(owner);
+    const put = (days: number) =>
+      write('put', '/retention/policies/LOGIN_RECORDS', cookie, { days });
+    const original = (
+      (await get('/retention/policies', cookie).expect(200)).body as Policy[]
+    ).find((p) => p.dataClass === 'LOGIN_RECORDS')!.days;
+    const record = await prisma.loginRecord.create({
+      data: {
+        userId: person.id,
+        email: person.email,
+        result: 'WRONG_PASSWORD',
+        ip: '::1',
+        userAgent: 'Retention/2.0',
+        createdAt: ago(50),
+      },
+    });
+    try {
+      await put(60).expect(200);
+      await write('post', '/retention/purge', cookie).expect(200);
+      expect(
+        await prisma.loginRecord.findUnique({ where: { id: record.id } }),
+      ).not.toBeNull();
+      await put(30).expect(200);
+      await write('post', '/retention/purge', cookie).expect(200);
+      expect(
+        await prisma.loginRecord.findUnique({ where: { id: record.id } }),
+      ).toBeNull();
+    } finally {
+      await put(original).expect(200);
+    }
+  });
+});
