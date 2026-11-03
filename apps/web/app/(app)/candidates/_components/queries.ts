@@ -188,3 +188,54 @@ export function useDownloadResume() {
     mutationFn: (id: string) => unwrap(api.GET("/candidates/{id}/resume", { params: { path: { id } }, parseAs: "blob" })),
   });
 }
+
+export type CandidateContact = components["schemas"]["CandidateContactResponse"];
+export type CreateCandidateContactBody = components["schemas"]["CreateCandidateContactDto"];
+export type ReengagementItem = components["schemas"]["ReengagementItem"];
+export type ReengagementParams = NonNullable<operations["ReengagementController_list"]["parameters"]["query"]>;
+
+/** One page of past candidates to approach again, in the caller's scope (`GET /re-engagement`, T-843). */
+export function useReengagement(params: ReengagementParams) {
+  return useQuery({
+    queryKey: [CANDIDATES, "reengagement", params],
+    queryFn: () => unwrap(api.GET("/re-engagement", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the candidate's contact log, newest first (`GET /candidates/:id/contacts`). */
+export function useCandidateContacts(id: string, page: number) {
+  return useQuery({
+    queryKey: [CANDIDATES, "contacts", id, page],
+    queryFn: () => unwrap(api.GET("/candidates/{candidateId}/contacts", { params: { path: { candidateId: id }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Logs a contact (`POST /candidates/:id/contacts`). The re-engagement list refreshes, since the candidate may now wait out the cool-down. */
+export function useLogCandidateContact() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: CreateCandidateContactBody & { id: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/contacts", { params: { path: { candidateId: id } }, body })),
+    onSuccess: (_contact, { id }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts", id] }),
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
+      ]),
+  });
+}
+
+/** Reverses a do-not-contact (`POST /candidates/:id/contacts/:contactId/reverse`, Owner only). The candidate can be listed again. */
+export function useReverseCandidateContact() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, contactId, reason }: { id: string; contactId: string; reason: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/contacts/{contactId}/reverse", { params: { path: { candidateId: id, contactId } }, body: { reason } })),
+    onSuccess: (_contact, { id }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts", id] }),
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
+      ]),
+  });
+}

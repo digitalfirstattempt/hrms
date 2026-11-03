@@ -245,6 +245,8 @@ model User {
   collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
   candidateNotesWritten                 CandidateNote[]                       @relation("CandidateNoteAuthor")
   candidateNotesArchived                CandidateNote[]                       @relation("CandidateNoteArchivedBy")
+  candidateContactsLogged               CandidateContact[]                    @relation("CandidateContactBy")
+  candidateContactsReversed             CandidateContactReversal[]            @relation("CandidateContactReversedBy")
   requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
   contactsArchived                      ClientContact[]                       @relation("ClientContactArchivedBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
@@ -895,8 +897,8 @@ model Candidate {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  owner       User            @relation("CandidateOwner", fields: [ownerId], references: [id])
-  vendor      Vendor?         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  owner       User               @relation("CandidateOwner", fields: [ownerId], references: [id])
+  vendor      Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   submissions Submission[]
   /// Follow-ups about this candidate (T-410).
   tasks       Task[]
@@ -904,6 +906,8 @@ model Candidate {
   lead        Lead?
   /// Dated notes from the team (T-793, D-127).
   noteLog     CandidateNote[]
+  /// Re-engagement contact log (T-843, D-183).
+  contacts    CandidateContact[]
 
   @@index([ownerId])
   @@index([currentLocation])
@@ -936,25 +940,78 @@ model CandidateNote {
   @@map("candidate_notes")
 }
 
+/// How a past candidate was reached (T-843, F-110, D-183). Recorded in the app; nothing is sent from it.
+enum ContactChannel {
+  CALL
+  WHATSAPP
+  EMAIL
+  SMS
+}
+
+/// What came of a re-engagement contact (T-843, D-183). DO_NOT_CONTACT ends rediscovery for good.
+enum ContactOutcome {
+  INTERESTED
+  CALL_BACK_LATER
+  NO_RESPONSE
+  NOT_INTERESTED
+  DO_NOT_CONTACT
+}
+
+/// One attempt to contact a candidate again (T-843, F-110, D-183): who, when, how, and the outcome. Append-only.
+model CandidateContact {
+  id            String         @id @default(uuid())
+  candidateId   String
+  contactedById String
+  channel       ContactChannel
+  outcome       ContactOutcome
+  /// At most 500 characters, trimmed, never empty (the DTO checks it).
+  note          String?
+  createdAt     DateTime       @default(now())
+
+  candidate   Candidate                 @relation(fields: [candidateId], references: [id])
+  contactedBy User                      @relation("CandidateContactBy", fields: [contactedById], references: [id])
+  reversal    CandidateContactReversal?
+
+  @@index([candidateId, createdAt])
+  @@index([contactedById])
+  @@map("candidate_contacts")
+}
+
+/// The Owner's reversal of a do-not-contact row (T-843, D-185). The contact row itself is never changed; at most one reversal per contact.
+model CandidateContactReversal {
+  id           String   @id @default(uuid())
+  contactId    String   @unique
+  reversedById String
+  /// 1 to 500 characters, trimmed.
+  reason       String
+  createdAt    DateTime @default(now())
+
+  contact    CandidateContact @relation(fields: [contactId], references: [id])
+  reversedBy User             @relation("CandidateContactReversedBy", fields: [reversedById], references: [id])
+
+  @@index([reversedById])
+  @@map("candidate_contact_reversals")
+}
+
 /// A candidate put forward for one requirement. Holds the pipeline stage.
 model Submission {
-  id            String    @id @default(uuid())
-  candidateId   String
-  requirementId String
+  id                String    @id @default(uuid())
+  candidateId       String
+  requirementId     String
   /// Recruiter working this submission. Recruiter data scope filters on it.
-  ownerId       String
-  stage         Stage     @default(INTERESTED)
+  ownerId           String
+  stage             Stage     @default(INTERESTED)
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
-  archivedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  archivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  candidate     Candidate               @relation(fields: [candidateId], references: [id])
-  requirement   Requirement             @relation(fields: [requirementId], references: [id])
-  owner         User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
-  rejectionReason RejectionReason?      @relation(fields: [rejectionReasonId], references: [id])
-  stageChanges  SubmissionStageChange[]
+  candidate        Candidate               @relation(fields: [candidateId], references: [id])
+  requirement      Requirement             @relation(fields: [requirementId], references: [id])
+  owner            User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
+  rejectionReason  RejectionReason?        @relation(fields: [rejectionReasonId], references: [id])
+  stageChanges     SubmissionStageChange[]
   /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
   stageRequests    StageChangeRequest[]
   interviews       Interview[]
@@ -1009,24 +1066,24 @@ enum StageRequestStatus {
 /// A Recruiter's request to move a submission to Selected, Joined or Dropped (T-800, D-133). Nothing moves until
 /// the requester's direct line (or the Owner) approves; approving writes the normal `submission_stage_changes` row.
 model StageChangeRequest {
-  id            String             @id @default(uuid())
-  submissionId  String
+  id                String             @id @default(uuid())
+  submissionId      String
   /// The Recruiter who asked. The approver is their `reportsToId`, or the Owner.
-  requestedById String
+  requestedById     String
   /// The stage the submission was at when asked; approving is refused when it has moved since.
-  fromStage     Stage
-  toStage       Stage
+  fromStage         Stage
+  toStage           Stage
   /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
   rejectionReasonId String?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
-  status        StageRequestStatus @default(PENDING)
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  status            StageRequestStatus @default(PENDING)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
-  submission    Submission                 @relation(fields: [submissionId], references: [id])
-  requestedBy   User                       @relation("StageRequester", fields: [requestedById], references: [id])
-  rejectionReason RejectionReason?         @relation(fields: [rejectionReasonId], references: [id])
-  statusChanges StageRequestStatusChange[]
+  submission      Submission                 @relation(fields: [submissionId], references: [id])
+  requestedBy     User                       @relation("StageRequester", fields: [requestedById], references: [id])
+  rejectionReason RejectionReason?           @relation(fields: [rejectionReasonId], references: [id])
+  statusChanges   StageRequestStatusChange[]
 
   @@unique([submissionId], where: raw("\"status\" = 'PENDING'"))
   @@index([requestedById])
@@ -2760,14 +2817,14 @@ model Vendor {
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
-  owner        User                @relation("VendorOwner", fields: [ownerId], references: [id])
-  createdBy    User                @relation("VendorCreatedBy", fields: [createdById], references: [id])
-  login        VendorUser?
-  candidates   Candidate[]
+  owner         User                 @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy     User                 @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login         VendorUser?
+  candidates    Candidate[]
   /// Requirements shared with this vendor (T-705, D-051).
-  requirements VendorRequirement[]
+  requirements  VendorRequirement[]
   /// What this vendor is owed and has been paid, one row per placement (T-702, D-100).
-  payouts      VendorPayout[]
+  payouts       VendorPayout[]
   /// Suspend and reinstate log (T-854, D-168).
   statusChanges VendorStatusChange[]
 

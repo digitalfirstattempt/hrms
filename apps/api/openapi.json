@@ -4111,6 +4111,297 @@
         ]
       }
     },
+    "/re-engagement": {
+      "get": {
+        "operationId": "ReengagementController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "location",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Pune",
+              "type": "string"
+            }
+          },
+          {
+            "name": "minExperienceMonths",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1200,
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxExperienceMonths",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1200,
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxNoticePeriodDays",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 365,
+              "type": "number"
+            }
+          },
+          {
+            "name": "idleDays",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 730,
+              "default": 30,
+              "type": "number"
+            }
+          },
+          {
+            "name": "contact",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "ready",
+              "type": "string",
+              "enum": [
+                "ready",
+                "never",
+                "recent"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReengagementPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role cannot see candidates."
+          }
+        },
+        "tags": [
+          "Reengagement"
+        ]
+      }
+    },
+    "/candidates/{candidateId}/contacts": {
+      "get": {
+        "operationId": "ReengagementController_contacts",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateContactPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Reengagement"
+        ]
+      },
+      "post": {
+        "operationId": "ReengagementController_log",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCandidateContactDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing or too long."
+          },
+          "404": {
+            "description": "Not found, outside your scope, or archived."
+          },
+          "409": {
+            "description": "An earlier contact blocks this one: inside the cool-down, or marked do not contact."
+          }
+        },
+        "tags": [
+          "Reengagement"
+        ]
+      }
+    },
+    "/candidates/{candidateId}/contacts/{contactId}/reverse": {
+      "post": {
+        "operationId": "ReengagementController_reverse",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contactId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseCandidateContactDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing or too long."
+          },
+          "403": {
+            "description": "Only the Owner reverses a do-not-contact."
+          },
+          "404": {
+            "description": "Candidate or contact not found, or the contact is not a do-not-contact."
+          },
+          "409": {
+            "description": "Already reversed."
+          }
+        },
+        "tags": [
+          "Reengagement"
+        ]
+      }
+    },
     "/leads": {
       "get": {
         "operationId": "LeadsController_list",
@@ -20339,6 +20630,326 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "ReengagementLastSubmission": {
+        "type": "object",
+        "properties": {
+          "requirementTitle": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "rejectionReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "requirementTitle",
+          "clientName",
+          "stage",
+          "rejectionReason",
+          "updatedAt"
+        ]
+      },
+      "ReengagementLastContact": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "CALL",
+              "WHATSAPP",
+              "EMAIL",
+              "SMS"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CALL_BACK_LATER",
+              "NO_RESPONSE",
+              "NOT_INTERESTED",
+              "DO_NOT_CONTACT"
+            ]
+          },
+          "contactedBy": {
+            "$ref": "#/components/schemas/CandidateNoteAuthor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "channel",
+          "outcome",
+          "contactedBy",
+          "createdAt"
+        ]
+      },
+      "ReengagementItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number",
+            "description": "Human code number, shown as CAND-0001."
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "noticePeriodDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "owner": {
+            "$ref": "#/components/schemas/CandidateNoteAuthor"
+          },
+          "lastSubmission": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReengagementLastSubmission"
+              }
+            ]
+          },
+          "lastContact": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReengagementLastContact"
+              }
+            ]
+          },
+          "contactCount": {
+            "type": "number",
+            "description": "Logged contacts so far."
+          },
+          "canContact": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone",
+          "email",
+          "currentCompany",
+          "currentLocation",
+          "experienceMonths",
+          "noticePeriodDays",
+          "owner",
+          "lastSubmission",
+          "lastContact",
+          "contactCount",
+          "canContact"
+        ]
+      },
+      "ReengagementPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReengagementItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CandidateContactResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "CALL",
+              "WHATSAPP",
+              "EMAIL",
+              "SMS"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CALL_BACK_LATER",
+              "NO_RESPONSE",
+              "NOT_INTERESTED",
+              "DO_NOT_CONTACT"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "contactedBy": {
+            "$ref": "#/components/schemas/CandidateNoteAuthor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reversedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "outcome",
+          "note",
+          "contactedBy",
+          "createdAt",
+          "reversedAt"
+        ]
+      },
+      "CandidateContactPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateContactResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "canContact": {
+            "type": "boolean"
+          },
+          "blockedReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "canContact",
+          "blockedReason"
+        ]
+      },
+      "CreateCandidateContactDto": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "CALL",
+              "WHATSAPP",
+              "EMAIL",
+              "SMS"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CALL_BACK_LATER",
+              "NO_RESPONSE",
+              "NOT_INTERESTED",
+              "DO_NOT_CONTACT"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "example": "Open to Pune roles after March."
+          }
+        },
+        "required": [
+          "channel",
+          "outcome"
+        ]
+      },
+      "ReverseCandidateContactDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Candidate asked to hear from us again.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "LeadCandidateSummary": {

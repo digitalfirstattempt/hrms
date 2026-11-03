@@ -6,17 +6,21 @@ import { CandidateNotesController } from './candidate-notes.controller.js';
 import { CandidateNotesService } from './candidate-notes.service.js';
 import { CandidatesController } from './candidates.controller.js';
 import { CandidatesService } from './candidates.service.js';
+import { ReengagementController } from './reengagement.controller.js';
+import { ReengagementService } from './reengagement.service.js';
 
 @Module({
   controllers: [
     CandidatesController,
     CandidateNotesController,
     CandidateHistoryController,
+    ReengagementController,
   ],
   providers: [
     CandidatesService,
     CandidateNotesService,
     CandidateHistoryService,
+    ReengagementService,
     FileStorageService,
   ],
   exports: [CandidatesService],
