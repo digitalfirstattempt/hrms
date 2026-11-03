@@ -43,3 +43,8 @@ export function vendorPayoutCode(code: number) {
 export function incentiveCode(code: number) {
   return padded("INC", code);
 }
+
+/** Vendor support ticket code, "VTK-0001" (T-884). */
+export function vendorTicketCode(code: number) {
+  return padded("VTK", code);
+}

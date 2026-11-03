@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { AssignedRequirements } from "./assigned-requirements";
 import { MyPayouts } from "./my-payouts";
+import { MyTickets } from "./my-tickets";
 import { MySubmissions } from "./my-submissions";
 import { SubmitCandidateForm } from "./submit-candidate-form";
 
@@ -18,6 +19,9 @@ export function VendorHome() {
       {/* Reads its page from the URL like the lists below, so it renders below a Suspense boundary too. */}
       <Suspense fallback={<Skeleton className="h-40" />}>
         <MyPayouts />
+      </Suspense>
+      <Suspense fallback={<Skeleton className="h-40" />}>
+        <MyTickets />
       </Suspense>
       <Suspense fallback={<Skeleton className="h-40" />}>
         <AssignedRequirements />

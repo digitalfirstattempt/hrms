@@ -184,3 +184,56 @@ export function usePutForward() {
     onError: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "requirements"] }),
   });
 }
+
+export type PortalTicket = components["schemas"]["PortalTicketResponse"];
+export type RaiseTicketBody = components["schemas"]["RaiseVendorTicketDto"];
+export type TicketListParams = NonNullable<operations["VendorPortalTicketsController_list"]["parameters"]["query"]>;
+
+const TICKETS = [VENDOR_PORTAL, "tickets"] as const;
+
+/** One page of the signed-in vendor's own support tickets (`GET /vendor-portal/tickets`, T-884). */
+export function usePortalTickets(params: TicketListParams) {
+  return useQuery({
+    queryKey: [...TICKETS, "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-portal/tickets", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Raises a ticket about one of the vendor's own candidates or payouts (`POST /vendor-portal/tickets`). */
+export function useRaiseTicket() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RaiseTicketBody) => unwrap(api.POST("/vendor-portal/tickets", { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: TICKETS }),
+  });
+}
+
+/** Adds an evidence file to a live ticket (`POST /vendor-portal/tickets/:id/evidence`, multipart). */
+export function useUploadTicketEvidence() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) =>
+      unwrap(
+        api.POST("/vendor-portal/tickets/{id}/evidence", {
+          params: { path: { id } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: TICKETS }),
+  });
+}
+
+/** An evidence file as a blob (`GET /vendor-portal/tickets/:id/evidence/:evidenceId`), for a download link. */
+export function useDownloadTicketEvidence() {
+  return useMutation({
+    mutationFn: ({ id, evidenceId }: { id: string; evidenceId: string }) =>
+      unwrap(api.GET("/vendor-portal/tickets/{id}/evidence/{evidenceId}", { params: { path: { id, evidenceId } }, parseAs: "blob" })),
+  });
+}
