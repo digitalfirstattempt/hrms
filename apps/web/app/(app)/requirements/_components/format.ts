@@ -1,4 +1,4 @@
-import { canManage, canSchedule, type Role } from "@fa/shared";
+import { canManage, canSchedule, REQUIREMENT_FILLED_RULE_LABEL, type RequirementFilledRule, type Role } from "@fa/shared";
 import type { Employee } from "./queries";
 
 /**
@@ -44,4 +44,11 @@ export function assignableMatches(me: { id: string; role: Role }, matches: Emplo
   const matched = new Set(matches.map((p) => p.id));
   const pool = [...matches, ...line.filter((p) => !matched.has(p.id))];
   return assignableFor(me, pool).filter((p) => matched.has(p.id));
+}
+
+/** The filled rule in a sentence for the detail sheet (D-162): what it does, whether it may reopen, and whether it set the status now. */
+export function filledRuleText(req: { filledRule: RequirementFilledRule; autoReopen: boolean; autoStatus: boolean }): string {
+  if (req.filledRule === "OFF") return REQUIREMENT_FILLED_RULE_LABEL.OFF;
+  const text = `${REQUIREMENT_FILLED_RULE_LABEL[req.filledRule]}${req.autoReopen ? ", open it again if a joiner leaves" : ""}`;
+  return req.autoStatus ? `${text} (set by this rule now)` : text;
 }

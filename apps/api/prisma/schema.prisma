@@ -85,6 +85,13 @@ enum RequirementStatus {
   CLOSED
 }
 
+/// What a requirement does when its openings are filled (T-887, D-162). Matches REQUIREMENT_FILLED_RULES in @fa/shared.
+enum RequirementFilledRule {
+  OFF
+  HOLD
+  CLOSE
+}
+
 /// How urgent a requirement is. Matches REQUIREMENT_PRIORITIES in @fa/shared.
 enum RequirementPriority {
   LOW
@@ -684,25 +691,31 @@ model ClientContact {
 
 /// A job opening for a client.
 model Requirement {
-  id           String              @id @default(uuid())
+  id           String                @id @default(uuid())
   /// Human code, shown as REQ-0001.
-  code         Int                 @unique @default(autoincrement())
+  code         Int                   @unique @default(autoincrement())
   clientId     String
   title        String
-  openings     Int                 @default(1)
-  status       RequirementStatus   @default(OPEN)
-  priority     RequirementPriority @default(MEDIUM)
+  openings     Int                   @default(1)
+  status       RequirementStatus     @default(OPEN)
+  priority     RequirementPriority   @default(MEDIUM)
   /// Free text, like clients.city.
   location     String?
   description  String?
   /// This opening's fee in paise when it differs from the client's (D-012); null = the client's fee applies. CHECK >= 0 in the migration.
   feePaise     Int?
+  /// What to do when as many candidates have Joined as there are openings (T-887, D-162).
+  filledRule   RequirementFilledRule @default(OFF)
+  /// Open it again by itself when a Joined candidate leaves or openings go up, if the rule put it on hold or closed it.
+  autoReopen   Boolean               @default(true)
+  /// Set while the current status was put there by the rule, never by a person; null otherwise. Only then may it reopen.
+  autoStatusAt DateTime?
   createdById  String
   archivedAt   DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068).
   archivedById String?
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
 
   client             Client                        @relation(fields: [clientId], references: [id])
   createdBy          User                          @relation("RequirementCreatedBy", fields: [createdById], references: [id])
@@ -889,23 +902,23 @@ model CandidateNote {
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.
 model Submission {
-  id            String    @id @default(uuid())
-  candidateId   String
-  requirementId String
+  id                String    @id @default(uuid())
+  candidateId       String
+  requirementId     String
   /// Recruiter working this submission. Recruiter data scope filters on it.
-  ownerId       String
-  stage         Stage     @default(INTERESTED)
+  ownerId           String
+  stage             Stage     @default(INTERESTED)
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
-  archivedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  archivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  candidate     Candidate               @relation(fields: [candidateId], references: [id])
-  requirement   Requirement             @relation(fields: [requirementId], references: [id])
-  owner         User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
-  rejectionReason RejectionReason?      @relation(fields: [rejectionReasonId], references: [id])
-  stageChanges  SubmissionStageChange[]
+  candidate        Candidate               @relation(fields: [candidateId], references: [id])
+  requirement      Requirement             @relation(fields: [requirementId], references: [id])
+  owner            User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
+  rejectionReason  RejectionReason?        @relation(fields: [rejectionReasonId], references: [id])
+  stageChanges     SubmissionStageChange[]
   /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
   stageRequests    StageChangeRequest[]
   interviews       Interview[]
@@ -960,24 +973,24 @@ enum StageRequestStatus {
 /// A Recruiter's request to move a submission to Selected, Joined or Dropped (T-800, D-133). Nothing moves until
 /// the requester's direct line (or the Owner) approves; approving writes the normal `submission_stage_changes` row.
 model StageChangeRequest {
-  id            String             @id @default(uuid())
-  submissionId  String
+  id                String             @id @default(uuid())
+  submissionId      String
   /// The Recruiter who asked. The approver is their `reportsToId`, or the Owner.
-  requestedById String
+  requestedById     String
   /// The stage the submission was at when asked; approving is refused when it has moved since.
-  fromStage     Stage
-  toStage       Stage
+  fromStage         Stage
+  toStage           Stage
   /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
   rejectionReasonId String?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
-  status        StageRequestStatus @default(PENDING)
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  status            StageRequestStatus @default(PENDING)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
-  submission    Submission                 @relation(fields: [submissionId], references: [id])
-  requestedBy   User                       @relation("StageRequester", fields: [requestedById], references: [id])
-  rejectionReason RejectionReason?         @relation(fields: [rejectionReasonId], references: [id])
-  statusChanges StageRequestStatusChange[]
+  submission      Submission                 @relation(fields: [submissionId], references: [id])
+  requestedBy     User                       @relation("StageRequester", fields: [requestedById], references: [id])
+  rejectionReason RejectionReason?           @relation(fields: [rejectionReasonId], references: [id])
+  statusChanges   StageRequestStatusChange[]
 
   @@unique([submissionId], where: raw("\"status\" = 'PENDING'"))
   @@index([requestedById])
@@ -1500,6 +1513,7 @@ enum NotificationKind {
   STAGE_CHANGE_DECIDED
   REWARD_CLAIMED
   CANDIDATE_JOINED
+  REQUIREMENT_AUTO_STATUS
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

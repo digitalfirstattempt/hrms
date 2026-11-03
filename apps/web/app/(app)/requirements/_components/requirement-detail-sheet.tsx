@@ -15,7 +15,7 @@ import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { canAssignRequirements, canWriteRequirements } from "./format";
+import { canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
 import { RequirementChanges } from "./requirement-changes";
@@ -106,7 +106,8 @@ function RequirementDetail({
 
   const fields: [string, React.ReactNode][] = [
     ["Client", req.client.name],
-    ["Openings", <span key="openings" className="tabular">{req.openings}</span>],
+    ["Openings", <span key="openings" className="tabular">{req.joinedCount} joined of {req.openings}</span>],
+    ["When filled", filledRuleText(req)],
     ["Priority", <RequirementPriorityBadge key="priority" priority={req.priority} />],
     ["Location", req.location],
   ];

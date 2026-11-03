@@ -72,6 +72,7 @@ describe('SubmissionsService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
+    $queryRaw: ReturnType<typeof vi.fn>;
     submission: {
       updateMany: ReturnType<typeof vi.fn>;
       findUniqueOrThrow: ReturnType<typeof vi.fn>;
@@ -88,6 +89,8 @@ describe('SubmissionsService', () => {
 
   beforeEach(() => {
     tx = {
+      // The filled rule (T-887) finds no live requirement row here, so it does nothing.
+      $queryRaw: vi.fn().mockResolvedValue([]),
       submission: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         // The Joined notice (T-911) reads who to tell; nobody here.

@@ -10,6 +10,19 @@ export const REQUIREMENT_STATUS_LABEL: Record<RequirementStatus, string> = {
   CLOSED: "Closed",
 };
 
+/**
+ * What a requirement does when its openings are filled, that is when as many candidates have Joined as it has
+ * openings (T-887, D-162). The API's Prisma enum `RequirementFilledRule` uses this list.
+ */
+export const REQUIREMENT_FILLED_RULES = ["OFF", "HOLD", "CLOSE"] as const;
+export type RequirementFilledRule = (typeof REQUIREMENT_FILLED_RULES)[number];
+
+export const REQUIREMENT_FILLED_RULE_LABEL: Record<RequirementFilledRule, string> = {
+  OFF: "Leave it as it is",
+  HOLD: "Put it on hold",
+  CLOSE: "Close it",
+};
+
 /** How urgent a requirement is (T-206). The API's Prisma enum `RequirementPriority` uses this list. */
 export const REQUIREMENT_PRIORITIES = ["LOW", "MEDIUM", "HIGH"] as const;
 export type RequirementPriority = (typeof REQUIREMENT_PRIORITIES)[number];
