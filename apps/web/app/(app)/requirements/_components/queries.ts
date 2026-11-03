@@ -186,6 +186,22 @@ export function useSetVendorPublication(requirementId: string) {
   });
 }
 
+export type ApprovalStep = { action: "submit-for-approval" } | { action: "approve" } | { action: "reject"; reason: string };
+
+/** Submits a requirement for approval, approves it or rejects it with a reason (`POST /requirements/:id/...`, D-234 to D-236). */
+export function useRequirementApproval(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (step: ApprovalStep) => {
+      const params = { params: { path: { id: requirementId } } };
+      if (step.action === "submit-for-approval") return unwrap(api.POST("/requirements/{id}/submit-for-approval", params));
+      if (step.action === "approve") return unwrap(api.POST("/requirements/{id}/approve", params));
+      return unwrap(api.POST("/requirements/{id}/reject", { ...params, body: { reason: step.reason } }));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
 /** Puts a team lead or recruiter on a requirement (`POST /requirements/:id/assignments`). */
 export function useAssign(requirementId: string) {
   const queryClient = useQueryClient();

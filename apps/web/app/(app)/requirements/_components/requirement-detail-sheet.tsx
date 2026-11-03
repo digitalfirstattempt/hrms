@@ -21,6 +21,8 @@ import { RequirementAssignments } from "./requirement-assignments";
 import { RequirementChanges } from "./requirement-changes";
 import { RequirementHistory } from "./requirement-history";
 import { PrescreenQuestions } from "./prescreen-questions";
+import { RequirementApproval } from "./requirement-approval";
+import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 import { RequirementVendorVisibility } from "./requirement-vendor-visibility";
@@ -125,6 +127,7 @@ function RequirementDetail({
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{req.title}</SheetTitle>
           <RequirementStatusBadge status={req.status} />
+          <RequirementApprovalBadge status={req.approvalStatus} />
         </div>
         <SheetDescription>{[req.client.name, req.location].filter(Boolean).join(" · ")}</SheetDescription>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -173,6 +176,7 @@ function RequirementDetail({
         </section>
         {/* The edit log carries the fee, so only the roles that see the fee get it (D-067, D-022). */}
         {canSeeRequirementFee(me.role) && <RequirementChanges requirementId={req.id} />}
+        <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         <RequirementAssignments requirement={req} canAssign={canAssign} />
