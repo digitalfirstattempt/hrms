@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_PAYOUT_DAYS, ROLE_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_STATUS_LABEL, VENDOR_STATUSES, isOwner, type VendorPayoutKind, type VendorStatus } from "@fa/shared";
+import { MAX_PAYOUT_DAYS, ROLE_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -51,7 +51,9 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   const save = vendor ? update : create;
   const managers = useManagerOptions(meIsOwner);
 
-  const [status, setStatus] = useState<VendorStatus>(vendor?.status ?? "ACTIVE");
+  // A suspended vendor's status changes only by "Reinstate" in the detail sheet (T-854, D-168): no field, nothing sent.
+  const suspended = vendor?.status === "SUSPENDED";
+  const [status, setStatus] = useState<VendorEditStatus>(vendor && vendor.status !== "SUSPENDED" ? vendor.status : "ACTIVE");
   // How the vendor is paid per placement; `null` = no terms, so no payout is raised (T-702, D-100).
   const [payoutKind, setPayoutKind] = useState<VendorPayoutKind | null>(vendor?.payoutKind ?? null);
   // The Owner manages a vendor they leave unassigned, so "Me" is the default.
@@ -67,7 +69,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const body = {
+    const fields = {
       name: text("name"),
       city: text("city"),
       contactName: text("contactName"),
@@ -82,10 +84,10 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
       payoutDays: payoutKind === null ? null : wholeOrNull(text("payoutDays")),
       // Empty clears it; a number the API refuses (negative, fractional) shows next to the field.
       replacementDays: text("replacementDays") === "" ? null : Number(text("replacementDays")),
-      status,
       // Only the Owner picks the manager; a Manager's vendors are always their own.
       ...(meIsOwner ? { ownerId } : {}),
     };
+    const body = suspended ? fields : { ...fields, status };
     const onSuccess = (saved: Vendor) => {
       toast.success(vendor ? `${saved.name} updated.` : `${saved.name} added.`);
       onSaved(saved);
@@ -105,20 +107,20 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
           <Field id="city" label="City" required>
             <Input id="city" name="city" required maxLength={80} defaultValue={vendor?.city} placeholder="Pune" />
           </Field>
-          <Field id="status" label="Status">
-            <Select value={status} onValueChange={(v) => setStatus(VENDOR_STATUSES.find((s) => s === v) ?? "ACTIVE")}>
+          {!suspended && <Field id="status" label="Status">
+            <Select value={status} onValueChange={(v) => setStatus(VENDOR_EDIT_STATUSES.find((s) => s === v) ?? "ACTIVE")}>
               <SelectTrigger id="status" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {VENDOR_STATUSES.map((s) => (
+                {VENDOR_EDIT_STATUSES.map((s) => (
                   <SelectItem key={s} value={s}>
                     {VENDOR_STATUS_LABEL[s]}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </Field>
+          </Field>}
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="contactName" label="Contact person" required>

@@ -54,6 +54,8 @@ enum VendorStatus {
   ACTIVE
   ON_HOLD
   INACTIVE
+  /// Access disabled by staff with a reason (T-854, D-168). Only the suspend and reinstate routes set or leave it.
+  SUSPENDED
 }
 
 /// Matches `VENDOR_PAYOUT_KINDS` in @fa/shared (T-702, D-100).
@@ -231,6 +233,7 @@ model User {
   salaryChanges                         SalaryChange[]                        @relation("SalaryChangeUser")
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
   userChanges                           UserChange[]                          @relation("UserChangeUser")
+  vendorStatusChangesMade               VendorStatusChange[]                  @relation("VendorStatusChangeBy")
   userChangesMade                       UserChange[]                          @relation("UserChangeBy")
   userChangesFromLine                   UserChange[]                          @relation("UserChangeFromLine")
   userChangesToLine                     UserChange[]                          @relation("UserChangeToLine")
@@ -2666,12 +2669,33 @@ model Vendor {
   requirements VendorRequirement[]
   /// What this vendor is owed and has been paid, one row per placement (T-702, D-100).
   payouts      VendorPayout[]
+  /// Suspend and reinstate log (T-854, D-168).
+  statusChanges VendorStatusChange[]
 
   @@index([ownerId])
   @@index([createdById])
   @@index([status])
   @@index([createdAt])
   @@map("vendors")
+}
+
+/// Audit log: one row per suspend or reinstate of a vendor (T-854, D-168): who, when, from, to, and why.
+/// Kept for good: the vendor is archived, never deleted.
+model VendorStatusChange {
+  id          String       @id @default(uuid())
+  vendorId    String
+  fromStatus  VendorStatus
+  toStatus    VendorStatus
+  changedById String
+  reason      String
+  createdAt   DateTime     @default(now())
+
+  vendor    Vendor @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  changedBy User   @relation("VendorStatusChangeBy", fields: [changedById], references: [id])
+
+  @@index([vendorId, createdAt])
+  @@index([changedById])
+  @@map("vendor_status_changes")
 }
 
 /// The vendor portal login (T-701, D-040): a principal of its own, separate from `users`. One per

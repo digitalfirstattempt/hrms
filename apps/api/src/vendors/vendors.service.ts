@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isOwner, MANAGEMENT_ROLES } from '@fa/shared';
+import { isOwner, MANAGEMENT_ROLES, type VendorStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   VENDOR_LOGIN_IS_STAFF_EMAIL,
@@ -13,7 +13,7 @@ import {
 } from '../auth/login-identity.js';
 import { hashPassword } from '../auth/password.js';
 import { vendorScope, vendorScopeSql } from '../common/data-scope.js';
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { normalizePhone } from '../candidates/phone.js';
@@ -28,6 +28,8 @@ import { payoutTotalsByVendor } from '../vendor-payouts/payout-totals.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery, VendorSort } from './dto/list-vendors.query.js';
 import type { UpdateVendorDto } from './dto/update-vendor.dto.js';
+import type { VendorStatusChangeDto } from './dto/vendor-status-change.dto.js';
+import type { VendorStatusChangePage } from './dto/vendor-status-change.response.js';
 import type {
   CreateVendorLoginDto,
   ResetVendorLoginDto,
@@ -49,6 +51,10 @@ const NO_PAYOUT_TERMS = {
   payoutFlatPaise: null,
   payoutDays: null,
 } as const;
+const MUST_REINSTATE =
+  'This vendor is suspended. Reinstate it before you change its status.';
+const ALREADY_SUSPENDED = 'This vendor is already suspended.';
+const NOT_SUSPENDED = 'This vendor is not suspended.';
 const CHANGED =
   'This vendor was changed by someone else. Reload and try again.';
 export const LOGIN_EXISTS = 'This vendor already has a portal login.';
@@ -77,6 +83,18 @@ const VENDOR_SELECT = {
   agreementSizeBytes: true,
   agreementUploadedAt: true,
   status: true,
+  /** The latest suspension; shown only while the vendor is suspended (T-854). */
+  statusChanges: {
+    where: { toStatus: 'SUSPENDED' },
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    select: {
+      reason: true,
+      fromStatus: true,
+      createdAt: true,
+      changedBy: { select: PERSON_SELECT },
+    },
+  },
   owner: { select: PERSON_SELECT },
   _count: { select: { candidates: { where: { archivedAt: null } } } },
   login: { select: { email: true, createdAt: true } },
@@ -212,6 +230,7 @@ function toResponse(row: VendorRow, payouts: PayoutTotals): VendorResponse {
   const {
     _count,
     login,
+    statusChanges,
     archivedAt,
     createdAt,
     agreementFileName,
@@ -239,8 +258,16 @@ function toResponse(row: VendorRow, payouts: PayoutTotals): VendorResponse {
     };
   }
   const totals = payouts.get(row.id);
+  const suspended =
+    fields.status === 'SUSPENDED' ? (statusChanges[0] ?? null) : null;
   return {
     ...fields,
+    suspension: suspended && {
+      reason: suspended.reason,
+      previousStatus: suspended.fromStatus,
+      by: suspended.changedBy,
+      at: suspended.createdAt.toISOString(),
+    },
     agreement,
     payoutDuePaise: totals?.duePaise ?? 0,
     payoutDueCount: totals?.dueCount ?? 0,
@@ -320,13 +347,19 @@ export class VendorsService {
       // Row lock: Prisma can't express FOR UPDATE. The scope check in `editable` ran before it,
       // so an Owner reassignment that landed in between is caught here (the pattern of
       // `ClientsService.update`; a vendor has no change log).
-      const [before] = await tx.$queryRaw<{ ownerId: string }[]>`
-        SELECT "ownerId" FROM "vendors"
+      const [before] = await tx.$queryRaw<
+        { ownerId: string; status: VendorStatus }[]
+      >`
+        SELECT "ownerId", "status" FROM "vendors"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
       if (before.ownerId !== current.ownerId) {
         throw new ConflictException(CHANGED);
+      }
+      // A suspended vendor leaves that state only by a reinstate, which is logged (T-854).
+      if (before.status === 'SUSPENDED' && dto.status !== undefined) {
+        throw new ConflictException(MUST_REINSTATE);
       }
       if (namesPayoutTerms(dto)) {
         // The terms must hold together as a whole (T-702, D-100): checked against what the
@@ -374,6 +407,75 @@ export class VendorsService {
       select: VENDOR_SELECT,
     });
     return this.respond(row);
+  }
+
+  /**
+   * Suspends a vendor (T-854, D-168): its portal login stops working at once and every session it
+   * held ends for good (the login's `updatedAt`, the sessions' `ver`, moves on), so a reinstate
+   * does not bring an old session back. Its submissions stay. Logged with who, when, from, to and why.
+   */
+  async suspend(
+    caller: Caller,
+    id: string,
+    dto: VendorStatusChangeDto,
+  ): Promise<VendorResponse> {
+    const current = await this.editable(caller, id);
+    await this.changeStatus(current, 'SUSPENDED', dto.reason, caller.id);
+    return this.findOne(caller, id);
+  }
+
+  /**
+   * Lifts a suspension: the vendor goes back to the status it had when it was suspended (so an
+   * Owner's On hold or Inactive is not undone by a Manager), and can sign in again only if that was
+   * Active. Logged like the suspension.
+   */
+  async reinstate(
+    caller: Caller,
+    id: string,
+    dto: VendorStatusChangeDto,
+  ): Promise<VendorResponse> {
+    const current = await this.editable(caller, id);
+    await this.changeStatus(current, 'ACTIVE', dto.reason, caller.id);
+    return this.findOne(caller, id);
+  }
+
+  /** The vendor's suspend and reinstate log, latest first, for a vendor in the caller's scope. */
+  async statusChanges(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<VendorStatusChangePage> {
+    const vendor = await this.prisma.vendor.findFirst({
+      where: { AND: [{ id }, vendorScope(caller)] },
+      select: { id: true },
+    });
+    if (!vendor) throw new NotFoundException(NOT_FOUND);
+    const where = { vendorId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.vendorStatusChange.findMany({
+        where,
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          reason: true,
+          createdAt: true,
+          changedBy: { select: PERSON_SELECT },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.vendorStatusChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, ...row }) => ({
+        ...row,
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /** Gives an active vendor in scope its portal login. One per vendor; the email is unique. */
@@ -436,6 +538,63 @@ export class VendorsService {
     });
     if (result.count === 0) throw new NotFoundException(NO_LOGIN);
     return this.findOne(caller, id);
+  }
+
+  /**
+   * Suspends a vendor (`to` `SUSPENDED`) or reinstates it (`to` `ACTIVE` means "back to the status before") and writes the log row, under a row lock:
+   * a second suspend (or reinstate) at once is a 409, never a duplicate row.
+   */
+  private async changeStatus(
+    { id, ownerId }: { id: string; ownerId: string },
+    to: 'SUSPENDED' | 'ACTIVE',
+    reason: string,
+    changedById: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const [before] = await tx.$queryRaw<
+        { status: VendorStatus; ownerId: string }[]
+      >`
+        SELECT "status", "ownerId" FROM "vendors"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!before) throw new NotFoundException(NOT_FOUND);
+      // Scope was checked before the lock: an Owner's reassignment in between is a 409.
+      if (before.ownerId !== ownerId) throw new ConflictException(CHANGED);
+      const suspended = before.status === 'SUSPENDED';
+      if (to === 'SUSPENDED' && suspended) {
+        throw new ConflictException(ALREADY_SUSPENDED);
+      }
+      if (to === 'ACTIVE' && !suspended) {
+        throw new ConflictException(NOT_SUSPENDED);
+      }
+      // Back to where the vendor was before the suspension (never `SUSPENDED` itself).
+      const target =
+        to === 'SUSPENDED'
+          ? to
+          : ((
+              await tx.vendorStatusChange.findFirst({
+                where: { vendorId: id, toStatus: 'SUSPENDED' },
+                orderBy: { createdAt: 'desc' },
+                select: { fromStatus: true },
+              })
+            )?.fromStatus ?? 'ACTIVE');
+      await tx.vendor.update({ where: { id }, data: { status: target } });
+      await tx.vendorStatusChange.create({
+        data: {
+          vendorId: id,
+          fromStatus: before.status,
+          toStatus: target,
+          reason,
+          changedById,
+        },
+      });
+      if (to === 'SUSPENDED') {
+        await tx.vendorUser.updateMany({
+          where: { vendorId: id },
+          data: { updatedAt: new Date() },
+        });
+      }
+    });
   }
 
   /** The response of one vendor row, with what is owed and paid to it. */

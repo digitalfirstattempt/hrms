@@ -3,9 +3,9 @@ import {
   MAX_PAYOUT_DAYS,
   MAX_PAYOUT_PAISE,
   VENDOR_PAYOUT_KINDS,
-  VENDOR_STATUSES,
+  VENDOR_EDIT_STATUSES,
   type VendorPayoutKind,
-  type VendorStatus,
+  type VendorEditStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
@@ -185,10 +185,12 @@ export class CreateVendorDto {
   })
   replacementDays?: number | null;
 
-  @ApiPropertyOptional({ enum: VENDOR_STATUSES, default: 'ACTIVE' })
+  @ApiPropertyOptional({ enum: VENDOR_EDIT_STATUSES })
   @unlessUndefined
-  @IsIn(VENDOR_STATUSES, { message: 'Choose active, on hold or inactive.' })
-  status?: VendorStatus;
+  @IsIn(VENDOR_EDIT_STATUSES, {
+    message: 'Choose active, on hold or inactive.',
+  })
+  status?: VendorEditStatus;
 
   /**
    * The staff member who manages the vendor: an active Manager or the Owner. The Owner may name

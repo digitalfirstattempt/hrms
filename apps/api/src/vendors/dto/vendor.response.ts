@@ -21,6 +21,22 @@ export class VendorLoginSummary {
   createdAt: string;
 }
 
+/** Why a suspended vendor is suspended: the reason, who and when (T-854, D-168). */
+export class VendorSuspensionSummary {
+  @ApiProperty()
+  reason: string;
+
+  /** The status a reinstate returns the vendor to. */
+  @ApiProperty({ enum: VENDOR_STATUSES })
+  previousStatus: VendorStatus;
+
+  @ApiProperty({ type: PersonSummary })
+  by: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  at: string;
+}
+
 /** A vendor's signed agreement. The file itself is `GET /vendors/:id/agreement`. */
 export class VendorAgreementResponse {
   /** The name the file was uploaded with. */
@@ -107,6 +123,10 @@ export class VendorResponse {
 
   @ApiProperty({ enum: VENDOR_STATUSES })
   status: VendorStatus;
+
+  /** The current suspension, or null unless `status` is `SUSPENDED` (T-854, D-168). */
+  @ApiProperty({ type: VendorSuspensionSummary, nullable: true })
+  suspension: VendorSuspensionSummary | null;
 
   /** The staff member who manages this vendor. */
   @ApiProperty({ type: PersonSummary })

@@ -46,6 +46,7 @@ const row = {
   status: 'ACTIVE' as const,
   owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' as const },
   _count: { candidates: 3 },
+  statusChanges: [],
   login: null,
   createdAt: new Date('2026-10-10T12:30:00.000Z'),
   archivedAt: null,
@@ -122,13 +123,20 @@ describe('VendorsService', () => {
     create: vi.fn(),
     updateMany: vi.fn(),
   };
+  const vendorStatusChange = {
+    findFirst: vi.fn(),
+    create: vi.fn(),
+    findMany: vi.fn(),
+    count: vi.fn(),
+  };
   const queryRaw = vi.fn();
-  const tx = { vendor, $queryRaw: queryRaw };
+  const tx = { vendor, vendorUser, vendorStatusChange, $queryRaw: queryRaw };
   const prisma = {
     vendor,
     vendorPayout,
     user,
     vendorUser,
+    vendorStatusChange,
     // The array form (list: findMany + count) and the callback form (update: lock, then write).
     $transaction: vi.fn((arg: unknown[] | ((t: typeof tx) => unknown)) =>
       typeof arg === 'function' ? arg(tx) : Promise.all(arg),
@@ -497,6 +505,185 @@ describe('VendorsService', () => {
         data: { passwordHash: expect.any(String) },
       });
       expect(res.login?.email).toBe('vendor@agency.example');
+    });
+  });
+
+  describe('suspend and reinstate (T-854, D-168)', () => {
+    const suspendedRow = {
+      ...row,
+      status: 'SUSPENDED' as const,
+      statusChanges: [
+        {
+          reason: 'Duplicate submissions.',
+          fromStatus: 'ACTIVE' as const,
+          createdAt: new Date('2026-11-03T05:00:00.000Z'),
+          changedBy: {
+            id: manager.id,
+            name: 'Deepa',
+            role: 'MANAGER' as const,
+          },
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+    });
+
+    it('suspends: status, audit row and ended sessions in one transaction', async () => {
+      queryRaw.mockResolvedValue([{ status: 'ACTIVE', ownerId: manager.id }]);
+      vendor.findFirst.mockResolvedValueOnce({
+        id: 'v-1',
+        ownerId: manager.id,
+      });
+      vendor.findFirst.mockResolvedValueOnce(suspendedRow);
+      const res = await service.suspend(manager, 'v-1', {
+        reason: 'Duplicate submissions.',
+      });
+      expect(vendor.update).toHaveBeenCalledWith({
+        where: { id: 'v-1' },
+        data: { status: 'SUSPENDED' },
+      });
+      expect(vendorStatusChange.create).toHaveBeenCalledWith({
+        data: {
+          vendorId: 'v-1',
+          fromStatus: 'ACTIVE',
+          toStatus: 'SUSPENDED',
+          reason: 'Duplicate submissions.',
+          changedById: manager.id,
+        },
+      });
+      expect(vendorUser.updateMany).toHaveBeenCalledWith({
+        where: { vendorId: 'v-1' },
+        data: { updatedAt: expect.any(Date) },
+      });
+      expect(res.suspension).toEqual({
+        reason: 'Duplicate submissions.',
+        previousStatus: 'ACTIVE',
+        by: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        at: '2026-11-03T05:00:00.000Z',
+      });
+    });
+
+    it('refuses a second suspend (409) and writes nothing', async () => {
+      queryRaw.mockResolvedValue([
+        { status: 'SUSPENDED', ownerId: manager.id },
+      ]);
+      await expect(
+        service.suspend(manager, 'v-1', { reason: 'Again.' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(vendorStatusChange.create).not.toHaveBeenCalled();
+    });
+
+    it('reinstates to ACTIVE with a log row and keeps old sessions ended', async () => {
+      queryRaw.mockResolvedValue([
+        { status: 'SUSPENDED', ownerId: manager.id },
+      ]);
+      vendor.findFirst.mockResolvedValueOnce({
+        id: 'v-1',
+        ownerId: manager.id,
+      });
+      vendor.findFirst.mockResolvedValueOnce(row);
+      const res = await service.reinstate(manager, 'v-1', {
+        reason: 'Resolved.',
+      });
+      expect(vendorStatusChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStatus: 'SUSPENDED',
+          toStatus: 'ACTIVE',
+          reason: 'Resolved.',
+        }),
+      });
+      expect(vendorUser.updateMany).not.toHaveBeenCalled();
+      expect(res.suspension).toBeNull();
+    });
+
+    it('reinstates to the status before the suspension, not always Active', async () => {
+      queryRaw.mockResolvedValue([
+        { status: 'SUSPENDED', ownerId: manager.id },
+      ]);
+      vendorStatusChange.findFirst.mockResolvedValue({ fromStatus: 'ON_HOLD' });
+      vendor.findFirst.mockResolvedValueOnce({
+        id: 'v-1',
+        ownerId: manager.id,
+      });
+      vendor.findFirst.mockResolvedValueOnce({ ...row, status: 'ON_HOLD' });
+      await service.reinstate(manager, 'v-1', { reason: 'Done.' });
+      expect(vendor.update).toHaveBeenCalledWith({
+        where: { id: 'v-1' },
+        data: { status: 'ON_HOLD' },
+      });
+      expect(vendorStatusChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStatus: 'SUSPENDED',
+          toStatus: 'ON_HOLD',
+        }),
+      });
+    });
+
+    it('is a 409 when the owner moved between the scope check and the lock', async () => {
+      queryRaw.mockResolvedValue([
+        { status: 'ACTIVE', ownerId: 'someone-else' },
+      ]);
+      await expect(
+        service.suspend(manager, 'v-1', { reason: 'x' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(vendor.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses reinstating a vendor that is not suspended (409)', async () => {
+      queryRaw.mockResolvedValue([{ status: 'ACTIVE', ownerId: manager.id }]);
+      await expect(
+        service.reinstate(manager, 'v-1', { reason: 'No.' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('is 404 for a vendor outside the caller scope', async () => {
+      vendor.findFirst.mockReset();
+      vendor.findFirst.mockResolvedValue(null);
+      await expect(
+        service.suspend(manager, 'v-1', { reason: 'x' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('refuses a status edit on a suspended vendor (409)', async () => {
+      queryRaw.mockResolvedValue([
+        { ownerId: manager.id, status: 'SUSPENDED' },
+      ]);
+      await expect(
+        service.update(manager, 'v-1', { status: 'ACTIVE' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(vendor.update).not.toHaveBeenCalled();
+    });
+
+    it('lets other edits through while suspended', async () => {
+      queryRaw.mockResolvedValue([
+        { ownerId: manager.id, status: 'SUSPENDED' },
+      ]);
+      vendor.update.mockResolvedValue(suspendedRow);
+      await service.update(manager, 'v-1', { city: 'Pune' });
+      expect(vendor.update).toHaveBeenCalled();
+    });
+
+    it('lists the log newest first', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1' });
+      vendorStatusChange.findMany.mockResolvedValue([
+        {
+          id: 'c-1',
+          fromStatus: 'ACTIVE',
+          toStatus: 'SUSPENDED',
+          reason: 'r',
+          createdAt: new Date('2026-11-03T05:00:00.000Z'),
+          changedBy: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        },
+      ]);
+      vendorStatusChange.count.mockResolvedValue(1);
+      const res = await service.statusChanges(manager, 'v-1', {
+        page: 1,
+        pageSize: 10,
+      });
+      expect(res.total).toBe(1);
+      expect(res.items[0].createdAt).toBe('2026-11-03T05:00:00.000Z');
     });
   });
 

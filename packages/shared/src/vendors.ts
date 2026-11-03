@@ -3,14 +3,23 @@ import type { Role } from "./roles.js";
 /**
  * Whether a partner agency (vendor, T-307, D-040) is working with us. The API's Prisma enum
  * `VendorStatus` uses this list. Only an `ACTIVE` vendor can sign in to the vendor portal (T-701).
+ * `SUSPENDED` (T-854, D-168) is set and left only through the suspend and reinstate actions.
  */
-export const VENDOR_STATUSES = ["ACTIVE", "ON_HOLD", "INACTIVE"] as const;
+export const VENDOR_STATUSES = ["ACTIVE", "ON_HOLD", "INACTIVE", "SUSPENDED"] as const;
 export type VendorStatus = (typeof VENDOR_STATUSES)[number];
+
+/** The statuses a vendor's edit form may set; `SUSPENDED` has its own action with a reason (T-854, D-168). */
+export const VENDOR_EDIT_STATUSES = ["ACTIVE", "ON_HOLD", "INACTIVE"] as const satisfies readonly VendorStatus[];
+export type VendorEditStatus = (typeof VENDOR_EDIT_STATUSES)[number];
+
+/** Longest reason given when a vendor is suspended or reinstated (T-854, D-168). */
+export const MAX_VENDOR_STATUS_REASON = 500;
 
 export const VENDOR_STATUS_LABEL: Record<VendorStatus, string> = {
   ACTIVE: "Active",
   ON_HOLD: "On hold",
   INACTIVE: "Inactive",
+  SUSPENDED: "Suspended",
 };
 
 /** Roles that may add, edit and archive vendors, and give them a portal login (T-307, T-701). */

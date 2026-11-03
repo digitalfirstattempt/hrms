@@ -52,6 +52,8 @@ import {
   VendorPage,
   VendorResponse,
 } from './dto/vendor.response.js';
+import { VendorStatusChangeDto } from './dto/vendor-status-change.dto.js';
+import { VendorStatusChangePage } from './dto/vendor-status-change.response.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
 import { VendorRequirementsService } from './vendor-requirements.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
@@ -148,6 +150,58 @@ export class VendorsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<VendorResponse> {
     return this.vendors.archive(user, id);
+  }
+
+  /**
+   * Suspends the vendor with a reason (T-854, D-168): its portal login and open sessions stop
+   * working at once; its submissions stay. Owner and Manager, within their scope.
+   */
+  @Post(':id/suspend')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorResponse })
+  @ApiBadRequestResponse({
+    description: 'No reason, or a reason that is too long.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  @ApiConflictResponse({ description: 'The vendor is already suspended.' })
+  suspend(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: VendorStatusChangeDto,
+  ): Promise<VendorResponse> {
+    return this.vendors.suspend(user, id, body);
+  }
+
+  /** Lifts a suspension with a reason; the vendor goes back to the status it had before (D-168). */
+  @Post(':id/reinstate')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorResponse })
+  @ApiBadRequestResponse({
+    description: 'No reason, or a reason that is too long.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  @ApiConflictResponse({ description: 'The vendor is not suspended.' })
+  reinstate(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: VendorStatusChangeDto,
+  ): Promise<VendorResponse> {
+    return this.vendors.reinstate(user, id, body);
+  }
+
+  /** The vendor's suspend and reinstate log, latest first. */
+  @Get(':id/status-changes')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: VendorStatusChangePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  statusChanges(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorStatusChangePage> {
+    return this.vendors.statusChanges(user, id, query);
   }
 
   /** Uploads the signed agreement (T-704, D-050), replacing the current one. */
