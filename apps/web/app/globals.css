@@ -237,3 +237,9 @@
     @apply font-sans;
   }
 }
+/* Print view (T-853): the app chrome stays off paper so a page prints as a document. */
+@media print {
+  [data-slot="sidebar"] {
+    display: none !important;
+  }
+}

@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { statementCsv } from './statement-csv.js';
+
+describe('statementCsv', () => {
+  it('writes an opening row, the lines in rupees and a closing row', () => {
+    const csv = statementCsv(
+      [
+        {
+          key: 'EARNING:a',
+          date: '2026-03-10',
+          kind: 'EARNING',
+          candidate: { id: 'c1', code: 7, name: '=Deepa, Jr' },
+          code: 12,
+          detail: null,
+          amountPaise: 3500050,
+          balancePaise: 3500050,
+        },
+      ],
+      {
+        submissionsCount: 0,
+        joiningsCount: 0,
+        ticketsCount: 0,
+        openingPaise: 0,
+        earningsPaise: 3500050,
+        deductionsPaise: 0,
+        paidPaise: 0,
+        closingPaise: 3500050,
+      },
+      '2026-03-01',
+    );
+    expect(csv.startsWith('﻿')).toBe(true);
+    expect(csv.split('\r\n')).toEqual([
+      '﻿Date,Type,Candidate,Reference,Detail,Amount (INR),Balance (INR)',
+      '2026-03-01,Opening balance,,,,,0.00',
+      `2026-03-10,Earning,"'=Deepa, Jr (CAND-0007)",VPY-0012,,35000.50,35000.50`,
+      ',Closing balance,,,,,35000.50',
+      '',
+    ]);
+  });
+});

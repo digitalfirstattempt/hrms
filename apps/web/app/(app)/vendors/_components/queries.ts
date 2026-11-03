@@ -11,6 +11,8 @@ export type CreateVendorLoginBody = components["schemas"]["CreateVendorLoginDto"
 export type VendorPayout = components["schemas"]["VendorPayoutResponse"];
 export type VendorListParams = NonNullable<operations["VendorsController_list"]["parameters"]["query"]>;
 
+export type VendorStatementParams = NonNullable<operations["VendorStatementController_statement"]["parameters"]["query"]>;
+
 export type VendorPerformanceParams = NonNullable<operations["VendorsController_performanceList"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open vendor. */
@@ -270,5 +272,23 @@ export function useDownloadVendorTicketEvidence() {
   return useMutation({
     mutationFn: ({ id, evidenceId }: { id: string; evidenceId: string }) =>
       unwrap(api.GET("/vendor-tickets/{id}/evidence/{evidenceId}", { params: { path: { id, evidenceId } }, parseAs: "blob" })),
+  });
+}
+
+/** One page of a vendor's statement (`GET /vendors/:id/statement`, T-853): lines with a running balance, totals over the range. */
+export function useVendorStatement(vendorId: string | undefined, params: VendorStatementParams) {
+  return useQuery({
+    queryKey: [VENDORS, "statement", vendorId, params],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/statement", { params: { path: { id: vendorId as string }, query: params } })),
+    enabled: Boolean(vendorId),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The statement's CSV for a range (`GET /vendors/:id/statement/export`, T-853): the file as a blob, saved by the caller. */
+export function useVendorStatementExport(vendorId: string) {
+  return useMutation({
+    mutationFn: (params: Pick<VendorStatementParams, "from" | "to">) =>
+      unwrap(api.GET("/vendors/{id}/statement/export", { params: { path: { id: vendorId }, query: params }, parseAs: "blob" })),
   });
 }
