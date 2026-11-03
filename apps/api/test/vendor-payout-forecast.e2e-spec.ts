@@ -88,7 +88,7 @@ describe('Vendor payout forecast (e2e)', () => {
       joiningDate?: string;
       ctc?: number;
       archived?: boolean;
-      payout?: boolean;
+      payout?: 'DUE' | 'CANCELLED';
     } = {},
   ) {
     const candidate = await prisma.candidate.create({
@@ -130,6 +130,10 @@ describe('Vendor payout forecast (e2e)', () => {
             flatPaise: 1,
             amountPaise: 1,
             dueOn: toDbDate(extra.joiningDate),
+            status: extra.payout,
+            ...(extra.payout === 'CANCELLED'
+              ? { cancelledReason: 'Left Joined.' }
+              : {}),
           },
         });
       }
@@ -192,7 +196,30 @@ describe('Vendor payout forecast (e2e)', () => {
     await placement(vendorA, 'a5 has payout', {
       joiningDate: '2026-11-04',
       ctc: 1_000_000,
-      payout: true,
+      payout: 'DUE',
+    });
+    await placement(vendorA, 'e1 dropped', {
+      stage: 'DROPPED',
+      joiningDate: '2026-11-08',
+      ctc: 1_000_000,
+    });
+    const archivedVendor = await vendor(
+      'D',
+      {
+        payoutKind: 'FLAT',
+        payoutFlatPaise: 100_000,
+        payoutDays: 0,
+        archivedAt: new Date(),
+      },
+      manager.id,
+    );
+    await placement(archivedVendor, 'g1 archived vendor', {
+      joiningDate: '2026-11-09',
+    });
+    await placement(vendorA, 'f1 cancelled payout', {
+      joiningDate: '2026-11-12',
+      ctc: 1_000_000,
+      payout: 'CANCELLED',
     });
     await placement(vendorB, 'b1 flat', { joiningDate: '2026-11-05' });
     await placement(noTerms, 'c1 no terms', { joiningDate: '2026-11-06' });
@@ -230,34 +257,37 @@ describe('Vendor payout forecast (e2e)', () => {
     expect(res.items.map((i) => i.candidate.name.split(' ')[2])).toEqual([
       'b1',
       'a1',
+      'f1',
       'a2',
     ]);
     expect(res.items.map((i) => i.expectedPaise)).toEqual([
       500_000,
       833_000,
+      83_300,
       null,
     ]);
     expect(res.items.map((i) => i.expectedDueOn)).toEqual([
       '2026-11-05',
       '2026-12-10',
+      '2026-12-12',
       null,
     ]);
-    expect(res.items[2].joiningDate).toBeNull();
+    expect(res.items[3].joiningDate).toBeNull();
     expect(res.totals).toEqual({
-      count: 3,
-      expectedPaise: 1_333_000,
+      count: 4,
+      expectedPaise: 1_416_300,
       unpricedCount: 1,
       nextDueOn: '2026-11-05',
     });
-    expect(res.total).toBe(3);
+    expect(res.total).toBe(4);
     expect(res.note).toBe(VENDOR_PAYOUT_FORECAST_NOTE);
   });
 
   it('follows the vendor scope: Accounts all, a Manager only their own vendors', async () => {
-    expect((await forecast(c.accounts)).total).toBe(3);
+    expect((await forecast(c.accounts)).total).toBe(4);
     const mine = await forecast(c.manager);
     expect(mine.items.every((i) => i.vendor.id === vendorA)).toBe(true);
-    expect(mine.total).toBe(2);
+    expect(mine.total).toBe(3);
     const theirs = await forecast(c.other);
     expect(theirs.items.map((i) => i.vendor.id)).toEqual([vendorB]);
     expect(theirs.totals.expectedPaise).toBe(500_000);
@@ -272,8 +302,8 @@ describe('Vendor payout forecast (e2e)', () => {
     const second = await forecast(c.boss, 'pageSize=1&page=2');
     expect(second.items).toHaveLength(1);
     expect(second.items[0].candidate.name).toContain('a1 priced');
-    expect(second.total).toBe(3);
-    expect(second.totals.count).toBe(3);
+    expect(second.total).toBe(4);
+    expect(second.totals.count).toBe(4);
     const one = await forecast(c.boss, `vendorId=${vendorB}`);
     expect(one.total).toBe(1);
     await get(c.boss, '/vendor-payouts/forecast?vendorId=nope').expect(400);
@@ -289,7 +319,7 @@ describe('Vendor payout forecast (e2e)', () => {
     const payouts = await prisma.vendorPayout.count({
       where: { vendorId: { in: [vendorA, vendorB] } },
     });
-    expect(payouts).toBe(1);
+    expect(payouts).toBe(2);
   });
 
   it('drops a placement once it is Joined and its payout is raised', async () => {
@@ -297,6 +327,6 @@ describe('Vendor payout forecast (e2e)', () => {
       where: { candidate: { name: { contains: `${run} b1 flat` } } },
       data: { stage: 'JOINED' },
     });
-    expect((await forecast(c.boss)).total).toBe(2);
+    expect((await forecast(c.boss)).total).toBe(3);
   });
 });
