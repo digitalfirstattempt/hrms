@@ -666,6 +666,26 @@ describe('Invoices (e2e)', () => {
       expect(back.dueDate).toBe(addDays(TODAY, 30));
     });
 
+    it('refuses a GST rate outside the list and a number prefix outside 1 to 4 capitals or digits, and says what is set (T-857, D-201, D-202)', async () => {
+      const set = (key: string, value: string) =>
+        http()
+          .put(`/api/v1/settings/app/${key}`)
+          .set('Cookie', cookies.boss)
+          .set('X-Requested-With', 'fetch')
+          .send({ value });
+      await set('invoices.gstRatePercent', '7').expect(400);
+      await set('invoices.gstRatePercent', 18 as unknown as string).expect(400);
+      for (const bad of ['fa', 'ABCDE', 'FA/1', 'F A', '']) {
+        await set('invoices.numberPrefix', bad).expect(400);
+      }
+      // Accounts read the rate on the form without the settings list.
+      const page = await get(
+        cookies.accounts,
+        '/invoices/billable-joinings?pageSize=1',
+      ).expect(200);
+      expect(page.body.gstRatePercent).toBe(18);
+    });
+
     it("an empty due date follows the Owner's default due days, and a raised invoice keeps its own (T-791)", async () => {
       const KEY = 'invoices.defaultDueDays';
       const setDays = (cookie: string, value: number) =>

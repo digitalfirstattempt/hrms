@@ -50,8 +50,11 @@ export const AGING_BUCKETS = [
 ] as const;
 export type AgingBucketKey = (typeof AGING_BUCKETS)[number]["key"];
 
-/** GST charged on every invoice, in percent. Half is CGST and half SGST within a state; all of it is IGST between states. */
-export const GST_RATE_PERCENT = 18;
+/**
+ * The statutory number's prefix (T-857, D-202): the Owner's setting `invoices.numberPrefix`, 1 to 4 capital
+ * letters or digits. GST Rule 46 allows 16 characters in all: the prefix, `/26-27/` and a serial of up to 5 digits.
+ */
+export const INVOICE_PREFIX_PATTERN = /^[A-Z0-9]{1,4}$/;
 
 /** Most joinings one invoice can bill. */
 export const MAX_INVOICE_LINES = 100;

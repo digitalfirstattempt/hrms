@@ -456,6 +456,80 @@ describe('InvoicesService.raise: the invoice it writes', () => {
     });
   });
 
+  it("charges the Owner's GST rate and numbers with the Owner's prefix and the counter's serial, both kept on the invoice (D-201, D-202)", async () => {
+    const prisma = raiseMock({ joinings, seq: 7 });
+    const custom = {
+      get: vi.fn((key: AppSettingKey) =>
+        Promise.resolve(
+          key === 'invoices.gstRatePercent'
+            ? '5'
+            : key === 'invoices.numberPrefix'
+              ? 'AB1'
+              : APP_SETTINGS[key].default,
+        ),
+      ),
+    } as unknown as AppSettingsService;
+    await new InvoicesService(prisma as unknown as PrismaService, custom).raise(
+      ACCOUNTS,
+      dto,
+      NOW,
+    );
+    expect(written(prisma)).toMatchObject({
+      gstRatePercent: 5,
+      cgstPaise: 87_500,
+      sgstPaise: 87_500,
+      igstPaise: 0,
+      totalPaise: 3_675_000,
+      financialYear: '2026-27',
+      seq: 7,
+      number: 'AB1/26-27/0007',
+    });
+  });
+
+  it('keeps the number and rate an invoice was raised with when the settings change, and the serial carries on across a prefix change (D-201, D-202)', async () => {
+    const live = { rate: '18', prefix: 'FA' };
+    const changing = {
+      get: vi.fn((key: AppSettingKey) =>
+        Promise.resolve(
+          key === 'invoices.gstRatePercent'
+            ? live.rate
+            : key === 'invoices.numberPrefix'
+              ? live.prefix
+              : APP_SETTINGS[key].default,
+        ),
+      ),
+    } as unknown as AppSettingsService;
+    const first = raiseMock({ joinings, seq: 41 });
+    await new InvoicesService(
+      first as unknown as PrismaService,
+      changing,
+    ).raise(ACCOUNTS, dto, NOW);
+    const issued = structuredClone(written(first));
+
+    live.rate = '28';
+    live.prefix = 'XY';
+    const second = raiseMock({ joinings, seq: 42 });
+    await new InvoicesService(
+      second as unknown as PrismaService,
+      changing,
+    ).raise(ACCOUNTS, dto, NOW);
+
+    expect(issued).toMatchObject({
+      number: 'FA/26-27/0041',
+      seq: 41,
+      gstRatePercent: 18,
+      totalPaise: 4_130_000,
+    });
+    expect(written(second)).toMatchObject({
+      number: 'XY/26-27/0042',
+      seq: 42,
+      gstRatePercent: 28,
+      totalPaise: 4_480_000,
+    });
+    // Nothing wrote to the first invoice: the only write after it was the second raise's own create.
+    expect(first.invoice.create).toHaveBeenCalledTimes(1);
+  });
+
   it('charges all of the GST as IGST when the two GSTINs start with different state codes', async () => {
     const prisma = raiseMock({
       joinings,

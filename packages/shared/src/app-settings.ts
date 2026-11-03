@@ -6,6 +6,7 @@ import {
   OFFER_LETTER_EMAIL_SUBJECT_MAX,
   unknownPlaceholders,
 } from "./offer-letters.js";
+import { INVOICE_PREFIX_PATTERN } from "./invoices.js";
 import type { Role } from "./roles.js";
 
 /** Who reads and changes the admin-configurable settings (T-740, D-072): the Owner only. */
@@ -28,6 +29,9 @@ export type SettingDefinition = {
       default: string;
       maxLength: number;
       multiline: boolean;
+      /** The whole text must match this (T-857); `patternMessage` is the sentence when it does not. */
+      pattern?: RegExp;
+      patternMessage?: string;
       placeholders?: readonly { key: string; label: string }[];
     }
   | {
@@ -97,6 +101,31 @@ export const APP_SETTINGS = {
     label: "Default invoice due days",
     description:
       "An invoice raised with no due date falls due this many days after its invoice date. An invoice already raised keeps the due date it was raised with.",
+  },
+  "invoices.gstRatePercent": {
+    type: "choice",
+    default: "18",
+    label: "GST rate on invoices",
+    description:
+      "Charged on the subtotal of every invoice raised from now on: half is CGST and half SGST within First Attempt's state, all of it IGST between states. An invoice already raised keeps the rate it was raised with.",
+    options: [
+      { value: "0", label: "0% (nil rated)" },
+      { value: "5", label: "5%" },
+      { value: "12", label: "12%" },
+      { value: "18", label: "18%" },
+      { value: "28", label: "28%" },
+    ],
+  },
+  "invoices.numberPrefix": {
+    type: "text",
+    default: "FA",
+    maxLength: 4,
+    multiline: false,
+    pattern: INVOICE_PREFIX_PATTERN,
+    patternMessage: "Use 1 to 4 capital letters or digits, such as FA.",
+    label: "Invoice number prefix",
+    description:
+      "The start of every invoice number, as in FA/26-27/0001. The serial keeps counting within the financial year when the prefix changes, so there is no gap. An invoice already raised keeps its number.",
   },
   "invoices.reminderMinDays": {
     type: "integer",
@@ -280,6 +309,7 @@ function textError(def: Extract<SettingDefinition, { type: "text" }>, value: unk
   if (typeof value !== "string" || value.trim() === "") return "Enter some text.";
   if (value.length > def.maxLength) return `Use at most ${def.maxLength} characters.`;
   if (!def.multiline && /[\r\n]/.test(value)) return "Use one line.";
+  if (def.pattern && !def.pattern.test(value)) return def.patternMessage ?? "Enter the text in the right form.";
   if (def.placeholders) {
     const allowed = def.placeholders.map((p) => p.key);
     const unknown = unknownPlaceholders(value, allowed);

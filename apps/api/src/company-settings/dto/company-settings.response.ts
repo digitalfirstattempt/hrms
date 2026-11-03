@@ -52,6 +52,30 @@ export class CompanySettingsResponse {
   @ApiProperty({ type: String, nullable: true })
   signatoryTitle: string | null;
 
+  /** The two-digit state code of the GSTIN (D-201). Null until the GSTIN is set. */
+  @ApiProperty({ type: String, nullable: true, example: '27' })
+  stateCode: string | null;
+
+  /** Characters 3 to 12 of the GSTIN: the PAN every invoice prints. Null until the GSTIN is set. */
+  @ApiProperty({ type: String, nullable: true, example: 'AAPFU0939F' })
+  pan: string | null;
+
+  /** The GST rate in percent a raise adds now: the Owner's setting `invoices.gstRatePercent` (D-201). */
+  @ApiProperty({ example: 18 })
+  gstRatePercent: number;
+
+  /** The invoice number prefix: the Owner's setting `invoices.numberPrefix` (D-202). */
+  @ApiProperty({ example: 'FA' })
+  numberPrefix: string;
+
+  /** The number the next invoice dated today (India) gets, from the financial year's counter. It is only shown: the raise takes the number under a lock (D-202). */
+  @ApiProperty({ example: 'FA/26-27/0001' })
+  nextInvoiceNumber: string;
+
+  /** What is still missing before an invoice can be raised, in words (GSTIN, state, legal name, ...). Empty when ready. */
+  @ApiProperty({ type: [String] })
+  missing: string[];
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   updatedAt: string | null;
 }

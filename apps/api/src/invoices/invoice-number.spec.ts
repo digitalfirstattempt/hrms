@@ -43,22 +43,30 @@ describe('financialYearAt', () => {
 
 describe('invoiceNumber', () => {
   it('writes FA, the short year and a four digit sequence', () => {
-    expect(invoiceNumber('2026-27', 1)).toBe('FA/26-27/0001');
-    expect(invoiceNumber('2026-27', 42)).toBe('FA/26-27/0042');
-    expect(invoiceNumber('2026-27', 9999)).toBe('FA/26-27/9999');
+    expect(invoiceNumber('2026-27', 1, 'FA')).toBe('FA/26-27/0001');
+    expect(invoiceNumber('2026-27', 42, 'FA')).toBe('FA/26-27/0042');
+    expect(invoiceNumber('2026-27', 9999, 'FA')).toBe('FA/26-27/9999');
   });
 
   it('keeps growing past 9999 and stays within the 16 characters GST allows', () => {
-    expect(invoiceNumber('2026-27', 10000)).toBe('FA/26-27/10000');
-    expect(invoiceNumber('2026-27', 1).length).toBe(13);
-    expect(invoiceNumber('2026-27', 9_999_999).length).toBe(
+    expect(invoiceNumber('2026-27', 10000, 'FA')).toBe('FA/26-27/10000');
+    expect(invoiceNumber('2026-27', 1, 'FA').length).toBe(13);
+    expect(invoiceNumber('2026-27', 9_999_999, 'FA').length).toBe(
+      MAX_INVOICE_NUMBER_LENGTH,
+    );
+  });
+
+  it('starts with the prefix the Owner set (D-202) and still fits 16 characters at 4 characters and 5 digits', () => {
+    expect(invoiceNumber('2026-27', 1, 'FAH')).toBe('FAH/26-27/0001');
+    expect(invoiceNumber('2026-27', 99_999, 'AB12')).toBe('AB12/26-27/99999');
+    expect(invoiceNumber('2026-27', 99_999, 'AB12').length).toBe(
       MAX_INVOICE_NUMBER_LENGTH,
     );
   });
 
   it('uses the year the number belongs to', () => {
-    expect(invoiceNumber('2025-26', 7)).toBe('FA/25-26/0007');
-    expect(invoiceNumber('2099-00', 3)).toBe('FA/99-00/0003');
+    expect(invoiceNumber('2025-26', 7, 'FA')).toBe('FA/25-26/0007');
+    expect(invoiceNumber('2099-00', 3, 'FA')).toBe('FA/99-00/0003');
   });
 });
 

@@ -7,7 +7,7 @@ import {
   canWriteInvoices,
   COMPANY_SETTINGS_READ_ROLES,
   COMPANY_SETTINGS_WRITE_ROLES,
-  GST_RATE_PERCENT,
+  INVOICE_PREFIX_PATTERN,
   INVOICE_STANDING_LABEL,
   MATURITY_STATUSES,
   MATURITY_STATUS_LABEL,
@@ -106,8 +106,9 @@ describe("invoice lists and limits", () => {
     expect([...MATURITY_STATUSES]).toEqual(["DUE", "UPCOMING"]);
   });
 
-  it("pins GST at 18%", () => {
-    expect(GST_RATE_PERCENT).toBe(18);
+  it("accepts 1 to 4 capital letters or digits as a number prefix", () => {
+    for (const ok of ["F", "FA", "FA26", "A1B2"]) expect(INVOICE_PREFIX_PATTERN.test(ok)).toBe(true);
+    for (const bad of ["", "fa", "FA/1", "FA-1", "ABCDE", "F A"]) expect(INVOICE_PREFIX_PATTERN.test(bad)).toBe(false);
   });
 
   it("caps an invoice at one Postgres integer of paise and 100 lines", () => {

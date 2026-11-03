@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { GST_RATE_PERCENT, INVOICE_STANDING_LABEL, PAYMENT_METHOD_LABEL } from "@fa/shared";
+import { INVOICE_STANDING_LABEL, PAYMENT_METHOD_LABEL } from "@fa/shared";
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { signInAs } from "./users";
@@ -43,6 +43,8 @@ async function setCompanyDetails(page: Page) {
 
 /** The agreed fee, the 18% GST on it (CGST = SGST) and the total, all in integer paise. */
 const FEE = 3_600_000;
+/** The shipped GST rate (`invoices.gstRatePercent` default); the e2e owner never changes it. */
+const GST_RATE_PERCENT = 18;
 const HALF_TAX = (FEE * GST_RATE_PERCENT) / 200;
 const TOTAL = FEE + 2 * HALF_TAX;
 /** A part payment: cash received plus TDS the client withheld. */

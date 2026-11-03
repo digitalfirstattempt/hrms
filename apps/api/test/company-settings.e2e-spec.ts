@@ -120,6 +120,53 @@ describe('Company settings (e2e)', () => {
     expect(after.body).toEqual(before.body);
   });
 
+  it('answers what the API works out: state code, PAN, rate, prefix, next number and nothing missing (T-857, D-201, D-202)', async () => {
+    for (const role of ['BOSS', 'ACCOUNTS'] as const) {
+      const res = await get(cookies[role]).expect(200);
+      expect(res.body).toMatchObject({
+        stateCode: '27',
+        pan: 'AAPFU0939F',
+        gstRatePercent: 18,
+        numberPrefix: 'FA',
+        missing: [],
+      });
+      expect(res.body.nextInvoiceNumber).toMatch(/^FA\/\d{2}-\d{2}\/\d{4,}$/);
+    }
+  });
+
+  it('refuses a GSTIN whose check character is wrong, on the gstin field (400, T-857, D-203)', async () => {
+    const before = await get(cookies.BOSS).expect(200);
+    const res = await put(cookies.BOSS, {
+      gstin: '27AAPFU0939F1ZA',
+      state: COMPANY_STATE,
+    }).expect(400);
+    expect(res.body.fields.gstin[0]).toContain('does not pass the check');
+    expect((await get(cookies.BOSS).expect(200)).body).toEqual(before.body);
+  });
+
+  it('refuses a state the GSTIN does not name, and a GSTIN with no GST state, on their own fields (400, D-203)', async () => {
+    const wrongState = await put(cookies.BOSS, {
+      gstin: COMPANY_GSTIN,
+      state: 'Karnataka',
+    }).expect(400);
+    expect(wrongState.body.fields.state[0]).toContain('which is Maharashtra');
+    // 28AAPFU0939F1Z? with its own correct check character: a well-formed GSTIN of a retired state code.
+    const retired = await put(cookies.BOSS, {
+      gstin: '28AAPFU0939F1ZT',
+      state: COMPANY_STATE,
+    }).expect(400);
+    expect(retired.body.fields.gstin[0]).toContain('not a GST state code');
+  });
+
+  it('keeps the state as the GSTIN names it when typed in another case (200, D-203)', async () => {
+    const res = await put(cookies.BOSS, {
+      gstin: COMPANY_GSTIN,
+      state: COMPANY_STATE.toUpperCase(),
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.state).toBe(COMPANY_STATE);
+  });
+
   it('is changed by nobody but the Owner: Accounts, Manager, TL and Recruiter get 403', async () => {
     for (const role of ['ACCOUNTS', 'MANAGER', 'TL', 'RECRUITER'] as const) {
       await put(cookies[role], {

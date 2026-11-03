@@ -97,4 +97,8 @@ export class BillableJoiningPage implements Page<BillableJoiningResponse> {
   /** The Owner's setting `invoices.defaultDueDays`, so the raise form can say when an empty due date falls (Accounts cannot read the settings list). */
   @ApiProperty()
   defaultDueDays: number;
+
+  /** The Owner's setting `invoices.gstRatePercent` (D-201), so the raise form can name the tax it adds (Accounts cannot read the settings list). */
+  @ApiProperty({ example: 18 })
+  gstRatePercent: number;
 }

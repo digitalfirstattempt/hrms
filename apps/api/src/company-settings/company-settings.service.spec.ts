@@ -1,61 +1,107 @@
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { CompanySettingsService } from './company-settings.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const NOW = new Date('2026-11-03T06:00:00Z');
 
-function service(prisma: object) {
-  return new CompanySettingsService(prisma as unknown as PrismaService);
+function service(prisma: object, prefix = 'FA', rate = '18') {
+  const settings = {
+    get: vi.fn((key: string) =>
+      Promise.resolve(key === 'invoices.gstRatePercent' ? rate : prefix),
+    ),
+  };
+  return new CompanySettingsService(
+    {
+      invoiceSeries: { findUnique: vi.fn().mockResolvedValue(null) },
+      ...prisma,
+    } as unknown as PrismaService,
+    settings as unknown as AppSettingsService,
+  );
 }
 
+const STORED = {
+  gstin: '27AAPFU0939F1ZV',
+  state: 'Maharashtra',
+  legalName: null,
+  address: null,
+  bankHolder: null,
+  bankName: null,
+  bankBranch: null,
+  bankAccountNumber: null,
+  bankIfsc: null,
+  sacCode: null,
+  terms: null,
+  signatoryName: null,
+  signatoryTitle: null,
+  updatedAt: new Date('2026-10-13T06:00:00Z'),
+};
+
 describe('CompanySettingsService', () => {
-  it('answers nulls until the Owner sets the GSTIN and state', async () => {
+  it('answers nulls, the shipped rate and prefix and everything missing until the Owner sets it up', async () => {
     const prisma = {
       companySettings: { findFirst: vi.fn().mockResolvedValue(null) },
     };
-    await expect(service(prisma).get()).resolves.toEqual({
+    const result = await service(prisma).get(NOW);
+    expect(result).toMatchObject({
       gstin: null,
       state: null,
-      legalName: null,
-      address: null,
-      bankHolder: null,
-      bankName: null,
-      bankBranch: null,
-      bankAccountNumber: null,
-      bankIfsc: null,
-      sacCode: null,
-      terms: null,
-      signatoryName: null,
-      signatoryTitle: null,
+      stateCode: null,
+      pan: null,
+      gstRatePercent: 18,
+      numberPrefix: 'FA',
+      nextInvoiceNumber: 'FA/26-27/0001',
       updatedAt: null,
     });
+    expect(result.missing).toEqual([
+      'GSTIN',
+      'state',
+      'legal name',
+      'address',
+      'account holder',
+      'bank name',
+      'bank branch',
+      'account number',
+      'IFSC',
+      'HSN/SAC code',
+    ]);
   });
 
-  it('answers the stored values with an ISO timestamp', async () => {
+  it('works the state code, PAN, rate and next number out from the stored row (D-201, D-202)', async () => {
+    const findUnique = vi.fn().mockResolvedValue({ lastSeq: 41 });
     const prisma = {
-      companySettings: {
-        findFirst: vi.fn().mockResolvedValue({
-          gstin: '27AAPFU0939F1ZV',
-          state: 'Maharashtra',
-          updatedAt: new Date('2026-10-13T06:00:00Z'),
-        }),
-      },
+      companySettings: { findFirst: vi.fn().mockResolvedValue(STORED) },
+      invoiceSeries: { findUnique },
     };
-    await expect(service(prisma).get()).resolves.toEqual({
+    const result = await service(prisma, 'AB1', '5').get(NOW);
+    expect(result).toMatchObject({
       gstin: '27AAPFU0939F1ZV',
-      state: 'Maharashtra',
+      stateCode: '27',
+      pan: 'AAPFU0939F',
+      gstRatePercent: 5,
+      numberPrefix: 'AB1',
+      nextInvoiceNumber: 'AB1/26-27/0042',
       updatedAt: '2026-10-13T06:00:00.000Z',
     });
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { financialYear: '2026-27' } }),
+    );
+  });
+
+  it('numbers the next invoice in the new financial year from 1 April, India time', async () => {
+    const prisma = {
+      companySettings: { findFirst: vi.fn().mockResolvedValue(STORED) },
+    };
+    const result = await service(prisma).get(new Date('2027-03-31T19:00:00Z'));
+    expect(result.nextInvoiceNumber).toBe('FA/27-28/0001');
   });
 
   it('upserts the one row on the singleton key, stamped with the caller', async () => {
-    const upsert = vi.fn().mockResolvedValue({
-      gstin: '27AAPFU0939F1ZV',
-      state: 'Maharashtra',
-      updatedAt: new Date('2026-10-13T06:00:00Z'),
-    });
+    const upsert = vi.fn().mockResolvedValue(STORED);
     await service({ companySettings: { upsert } }).update(
       { id: ME, role: 'BOSS' },
       { gstin: '27AAPFU0939F1ZV', state: 'Maharashtra' },
+      NOW,
     );
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -67,11 +113,7 @@ describe('CompanySettingsService', () => {
   });
 
   it('leaves a statutory field the body omits alone and clears one sent null (T-518, D-098)', async () => {
-    const upsert = vi.fn().mockResolvedValue({
-      gstin: '27AAPFU0939F1ZV',
-      state: 'Maharashtra',
-      updatedAt: new Date('2026-10-13T06:00:00Z'),
-    });
+    const upsert = vi.fn().mockResolvedValue(STORED);
     await service({ companySettings: { upsert } }).update(
       { id: ME, role: 'BOSS' },
       {
@@ -80,6 +122,7 @@ describe('CompanySettingsService', () => {
         legalName: 'Deepa Staffing Private Limited',
         terms: null,
       },
+      NOW,
     );
     const args = upsert.mock.calls[0]?.[0] as {
       update: Record<string, unknown>;
@@ -89,5 +132,50 @@ describe('CompanySettingsService', () => {
     // `undefined` is what Prisma reads as "do not touch this column".
     expect(args.update.bankName).toBeUndefined();
     expect(args.update.sacCode).toBeUndefined();
+  });
+
+  it('stores the state as the GSTIN names it, whatever the case typed (D-203)', async () => {
+    const upsert = vi.fn().mockResolvedValue(STORED);
+    await service({ companySettings: { upsert } }).update(
+      { id: ME, role: 'BOSS' },
+      { gstin: '27AAPFU0939F1ZV', state: 'maharashtra' },
+      NOW,
+    );
+    const args = upsert.mock.calls[0]?.[0] as {
+      update: Record<string, unknown>;
+    };
+    expect(args.update.state).toBe('Maharashtra');
+  });
+
+  it('refuses a state the GSTIN does not name, on the state field (D-203)', async () => {
+    const upsert = vi.fn();
+    await expect(
+      service({ companySettings: { upsert } }).update(
+        { id: ME, role: 'BOSS' },
+        { gstin: '27AAPFU0939F1ZV', state: 'Karnataka' },
+        NOW,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        fields: { state: [expect.stringContaining('which is Maharashtra')] },
+      },
+    });
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('refuses a GSTIN whose state code is not a GST state, on the gstin field (D-203)', async () => {
+    const upsert = vi.fn();
+    await expect(
+      service({ companySettings: { upsert } }).update(
+        { id: ME, role: 'BOSS' },
+        { gstin: '28AAPFU0939F1ZV', state: 'Maharashtra' },
+        NOW,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        fields: { gstin: [expect.stringContaining('not a GST state code')] },
+      },
+    });
+    expect(upsert).not.toHaveBeenCalled();
   });
 });

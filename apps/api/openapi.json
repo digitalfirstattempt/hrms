@@ -26986,6 +26986,34 @@
             "type": "string",
             "nullable": true
           },
+          "stateCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "27"
+          },
+          "pan": {
+            "type": "string",
+            "nullable": true,
+            "example": "AAPFU0939F"
+          },
+          "gstRatePercent": {
+            "type": "number",
+            "example": 18
+          },
+          "numberPrefix": {
+            "type": "string",
+            "example": "FA"
+          },
+          "nextInvoiceNumber": {
+            "type": "string",
+            "example": "FA/26-27/0001"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time",
@@ -27006,6 +27034,12 @@
           "terms",
           "signatoryName",
           "signatoryTitle",
+          "stateCode",
+          "pan",
+          "gstRatePercent",
+          "numberPrefix",
+          "nextInvoiceNumber",
+          "missing",
           "updatedAt"
         ]
       },
@@ -29189,6 +29223,10 @@
           },
           "defaultDueDays": {
             "type": "number"
+          },
+          "gstRatePercent": {
+            "type": "number",
+            "example": 18
           }
         },
         "required": [
@@ -29196,7 +29234,8 @@
           "total",
           "page",
           "pageSize",
-          "defaultDueDays"
+          "defaultDueDays",
+          "gstRatePercent"
         ]
       },
       "BillingDueResponse": {

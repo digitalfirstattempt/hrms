@@ -92,6 +92,32 @@ describe("settingValueError (text)", () => {
   });
 });
 
+describe("settingValueError (text pattern)", () => {
+  const PATTERNED = {
+    ...TEXT,
+    pattern: /^[A-Z]{2}$/,
+    patternMessage: "Use two capital letters.",
+  } as SettingDefinition;
+
+  it("accepts text that matches and refuses text that does not, with the definition's sentence", () => {
+    expect(settingValueError(PATTERNED, "FA")).toBeNull();
+    for (const bad of ["fa", "F", "FAX", "F1"]) {
+      expect(settingValueError(PATTERNED, bad)).toBe("Use two capital letters.");
+    }
+  });
+});
+
+describe("invoice settings (T-857)", () => {
+  it("ships 18% GST and the FA prefix, and refuses a rate or prefix outside the lists", () => {
+    expect(APP_SETTINGS["invoices.gstRatePercent"].default).toBe("18");
+    expect(APP_SETTINGS["invoices.numberPrefix"].default).toBe("FA");
+    expect(settingValueError(APP_SETTINGS["invoices.gstRatePercent"], "7")).not.toBeNull();
+    expect(settingValueError(APP_SETTINGS["invoices.gstRatePercent"], "5")).toBeNull();
+    expect(settingValueError(APP_SETTINGS["invoices.numberPrefix"], "fa/1")).not.toBeNull();
+    expect(settingValueError(APP_SETTINGS["invoices.numberPrefix"], "AB12")).toBeNull();
+  });
+});
+
 describe("APP_SETTINGS", () => {
   it("has well-formed keys whose defaults pass their own definition", () => {
     for (const [key, def] of Object.entries<SettingDefinition>(APP_SETTINGS)) {
