@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
+import { kolkataMinuteOfDay } from './../src/auth/shift.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { PASSWORD, bootApp, createDeepa, userIds } from './helpers.js';
+
+const wrap = (minute: number, delta: number) =>
+  (((minute + delta) % 1440) + 1440) % 1440;
 
 /** T-867 (D-174, D-175): device sessions, sign-out of a device, login records. */
 describe('Session and login security (e2e)', () => {
@@ -31,8 +36,45 @@ describe('Session and login security (e2e)', () => {
       .set('X-Requested-With', 'fetch')
       .set('Cookie', cookie);
 
+  const DAY = 24 * 60 * 60 * 1000;
+  let oldIds: { session: string; liveSession: string; record: string };
+
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    // Seeded before any sign-in: the first sign-in of this app instance runs the purge.
+    const person = await createDeepa('RECRUITER');
+    const base = { userId: person.id, ip: '::1', userAgent: 'Old/1.0' };
+    const session = await prisma.userSession.create({
+      data: {
+        ...base,
+        expiresAt: new Date(Date.now() + DAY),
+        lastSeenAt: new Date(Date.now() - 41 * DAY),
+        revokedAt: new Date(Date.now() - 40 * DAY),
+      },
+    });
+    const liveSession = await prisma.userSession.create({
+      data: {
+        ...base,
+        expiresAt: new Date(Date.now() + DAY),
+        lastSeenAt: new Date(),
+        revokedAt: new Date(Date.now() - 2 * DAY),
+      },
+    });
+    const record = await prisma.loginRecord.create({
+      data: {
+        userId: person.id,
+        email: person.email,
+        result: 'SUCCESS',
+        ip: '::1',
+        userAgent: 'Old/1.0',
+        createdAt: new Date(Date.now() - 100 * DAY),
+      },
+    });
+    oldIds = {
+      session: session.id,
+      liveSession: liveSession.id,
+      record: record.id,
+    };
   });
 
   afterAll(async () => {
@@ -43,6 +85,22 @@ describe('Session and login security (e2e)', () => {
     });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
+  });
+
+  it('the first sign-in purges records over 90 days old and sessions that ended over 30 days ago, nothing newer', async () => {
+    const deepa = await createDeepa('RECRUITER');
+    await signIn(deepa.email, 'Purge/1.0');
+    expect(
+      await prisma.userSession.findUnique({ where: { id: oldIds.session } }),
+    ).toBeNull();
+    expect(
+      await prisma.loginRecord.findUnique({ where: { id: oldIds.record } }),
+    ).toBeNull();
+    expect(
+      await prisma.userSession.findUnique({
+        where: { id: oldIds.liveSession },
+      }),
+    ).not.toBeNull();
   });
 
   it('lists the signed-in devices with the current one marked, newest activity first', async () => {
@@ -216,6 +274,66 @@ describe('Session and login security (e2e)', () => {
     expect(probe).toMatchObject({ userName: null, result: 'WRONG_PASSWORD' });
     expect(body.items.some((i) => i.email === recruiter.email)).toBe(true);
     await get('/login-records', rec.cookie).expect(403);
+  });
+
+  it("a token naming another person's device session is refused", async () => {
+    const deepa = await createDeepa('RECRUITER');
+    const other = await createDeepa('RECRUITER');
+    await signIn(deepa.email, 'A');
+    await signIn(other.email, 'B');
+    const theirs = await prisma.userSession.findFirstOrThrow({
+      where: { userId: other.id },
+    });
+    const jwt = app.get(JwtService, { strict: false });
+    const forged = await jwt.signAsync({ sub: deepa.id, sid: theirs.id });
+    await get('/auth/me', `fa_session=${forged}`).expect(401);
+    const noSid = await jwt.signAsync({ sub: deepa.id });
+    await get('/auth/me', `fa_session=${noSid}`).expect(401);
+  });
+
+  it('records an outside-shift sign-in as OUTSIDE_SHIFT and opens no session', async () => {
+    const now = kolkataMinuteOfDay(new Date());
+    const deepa = await createDeepa('RECRUITER', null, {
+      shiftStartMinute: wrap(now, -600),
+      shiftEndMinute: wrap(now, -60),
+    });
+    const attempt = await signIn(deepa.email, 'Late/1.0');
+    expect(attempt.res.status).toBe(403);
+    const rows = await prisma.loginRecord.findMany({
+      where: { userId: deepa.id },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      result: 'OUTSIDE_SHIFT',
+      userAgent: 'Late/1.0',
+    });
+    expect(
+      await prisma.userSession.count({ where: { userId: deepa.id } }),
+    ).toBe(0);
+  });
+
+  it('a password change gives the kept device a full new lifetime', async () => {
+    const deepa = await createDeepa('RECRUITER');
+    const a = await signIn(deepa.email, 'A');
+    const before = await prisma.userSession.findFirstOrThrow({
+      where: { userId: deepa.id },
+    });
+    await prisma.userSession.update({
+      where: { id: before.id },
+      data: { expiresAt: new Date(Date.now() + 60_000) },
+    });
+    const res = await post('/auth/password', a.cookie)
+      .send({ currentPassword: PASSWORD, newPassword: 'another-password-9' })
+      .expect(204);
+    const header = res.headers['set-cookie'] as unknown as string[];
+    const fresh = header
+      .find((c) => c.startsWith('fa_session='))!
+      .split(';')[0];
+    const after = await prisma.userSession.findUniqueOrThrow({
+      where: { id: before.id },
+    });
+    expect(after.expiresAt.getTime() - Date.now()).toBeGreaterThan(60 * 60_000);
+    await get('/auth/me', fresh).expect(200);
   });
 
   it('requires a session on every route', async () => {

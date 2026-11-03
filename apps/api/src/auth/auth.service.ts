@@ -3,12 +3,14 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { AttendanceService } from '../attendance/attendance.service.js';
-import { Prisma, type LoginResult } from '../generated/prisma/client.js';
+import type { LoginResult } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
 import { normalizeEmail } from './email.js';
@@ -64,6 +66,11 @@ const USER_AGENT_MAX = 255;
 const RECORD_EMAIL_MAX = 254;
 /** A session's `lastSeenAt` moves at most this often, so a busy page does not write on every request. */
 const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
+/** Login records are kept this long (D-175); a revoked or expired device session this long after it ended (D-174). */
+const RECORD_KEEP_DAYS = 90;
+const SESSION_KEEP_DAYS = 30;
+/** The purge runs on a sign-in at most this often per API instance. */
+const PURGE_STEP_MS = 60 * 60 * 1000;
 
 /** Who and where a sign-in came from, read from the request. */
 export type ClientInfo = { ip: string; userAgent: string };
@@ -75,6 +82,8 @@ export type Authenticated = { user: SessionUser; sessionId: string };
 export class AuthService {
   /** Verified when the email is unknown, so a wrong email takes as long as a wrong password. */
   private readonly dummyHash = hashPassword(randomUUID());
+  private readonly logger = new Logger(AuthService.name);
+  private lastPurgeAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -142,8 +151,6 @@ export class AuthService {
         }
         throw error;
       }
-      // Signing in marks the person present for their business day (T-818, D-156).
-      await this.attendance.autoCheckIn(user, now);
       const sid = randomUUID();
       await this.prisma.userSession.create({
         data: {
@@ -158,6 +165,9 @@ export class AuthService {
         },
       });
       await this.record(user.id, key, 'SUCCESS', client);
+      // Signing in marks the person present for their business day (T-818, D-156).
+      await this.attendance.autoCheckIn(user, now);
+      await this.purgeOld(now);
       const payload = claimsFor(user.id, passwordChangedAt, sid);
       return { user, token: await this.jwt.signAsync(payload) };
     } finally {
@@ -177,12 +187,18 @@ export class AuthService {
    * `user_sessions` row of that user in `sid` (T-867, D-174): signing a device out revokes the
    * row, which ends that token at once.
    *
+   * A `passive` request (a route marked `@PassiveRequest()`, a timer's poll) does not move
+   * `lastSeenAt`, so an open tab never makes a device look active.
+   *
    * With `allowOutsideShift` (a route marked `@AllowOutsideShift()`) only the shift check is
    * skipped; the token, the archived check and the fresh role stay.
    */
   async authenticate(
     token: string,
-    { allowOutsideShift = false }: { allowOutsideShift?: boolean } = {},
+    {
+      allowOutsideShift = false,
+      passive = false,
+    }: { allowOutsideShift?: boolean; passive?: boolean } = {},
   ): Promise<Authenticated | null> {
     let payload: JwtPayload;
     try {
@@ -226,7 +242,10 @@ export class AuthService {
         now,
       );
     }
-    if (now.getTime() - session.lastSeenAt.getTime() >= LAST_SEEN_STEP_MS) {
+    if (
+      !passive &&
+      now.getTime() - session.lastSeenAt.getTime() >= LAST_SEEN_STEP_MS
+    ) {
       await this.prisma.userSession.updateMany({
         where: { id: session.id, lastSeenAt: { lt: session.lastSeenAt } },
         data: { lastSeenAt: now },
@@ -263,15 +282,46 @@ export class AuthService {
     result: LoginResult,
     client: ClientInfo,
   ): Promise<void> {
-    await this.prisma.loginRecord.create({
-      data: {
-        userId,
-        email: email.slice(0, RECORD_EMAIL_MAX),
-        result,
-        ip: client.ip,
-        userAgent: client.userAgent.slice(0, USER_AGENT_MAX),
-      },
-    });
+    try {
+      await this.prisma.loginRecord.create({
+        data: {
+          userId,
+          email: email.slice(0, RECORD_EMAIL_MAX),
+          result,
+          ip: client.ip,
+          userAgent: client.userAgent.slice(0, USER_AGENT_MAX),
+        },
+      });
+    } catch (error) {
+      // The record is an audit trail, not part of the answer: a failed write never changes it.
+      this.logger.error(
+        `Login record not written: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
+  }
+
+  /**
+   * Removes login records older than 90 days and device sessions that ended (revoked or expired)
+   * more than 30 days ago (D-174, D-175). Runs on a sign-in, at most once an hour per API instance,
+   * so there is no timer; a failure is logged and never fails the sign-in. The cutoffs are the
+   * database's `now()`, not this process's clock, so a skewed or faked clock can never delete a
+   * live session.
+   */
+  private async purgeOld(now: Date): Promise<void> {
+    if (now.getTime() - this.lastPurgeAt < PURGE_STEP_MS) return;
+    this.lastPurgeAt = now.getTime();
+    try {
+      await this.prisma.$transaction([
+        this.prisma
+          .$executeRaw`DELETE FROM "login_records" WHERE "createdAt" < now() - make_interval(days => ${RECORD_KEEP_DAYS})`,
+        this.prisma
+          .$executeRaw`DELETE FROM "user_sessions" WHERE "revokedAt" < now() - make_interval(days => ${SESSION_KEEP_DAYS}) OR "expiresAt" < now() - make_interval(days => ${SESSION_KEEP_DAYS})`,
+      ]);
+    } catch (error) {
+      this.logger.error(
+        `Purge of old sessions and records failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
   }
 
   /**
@@ -324,6 +374,15 @@ export class AuthService {
               revokedAt: null,
             },
             data: { revokedAt: changedAt },
+          }),
+          // The fresh token lives a full lifetime from now; its row must too.
+          this.prisma.userSession.updateMany({
+            where: { userId: login.id, id: sessionId },
+            data: {
+              expiresAt: new Date(
+                changedAt.getTime() + sessionTtlSeconds(this.config) * 1000,
+              ),
+            },
           }),
         ]);
       } catch (error) {

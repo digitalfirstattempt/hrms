@@ -84,19 +84,19 @@ export class SessionGuard implements CanActivate {
         ALLOW_OUTSIDE_SHIFT,
         targets,
       ) === true;
-    const session =
-      typeof token === 'string'
-        ? await this.auth.authenticate(token, { allowOutsideShift })
-        : null;
-    if (!session) throw new UnauthorizedException('Please sign in.');
-    const { user } = session;
-    request.user = user;
-    request.sessionId = session.sessionId;
     const passive =
       this.reflector.getAllAndOverride<boolean | undefined>(
         PASSIVE_REQUEST,
         targets,
       ) === true;
+    const session =
+      typeof token === 'string'
+        ? await this.auth.authenticate(token, { allowOutsideShift, passive })
+        : null;
+    if (!session) throw new UnauthorizedException('Please sign in.');
+    const { user } = session;
+    request.user = user;
+    request.sessionId = session.sessionId;
     if (!passive) await this.presence.touch(user.id);
     return true;
   }

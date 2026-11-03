@@ -139,6 +139,7 @@ describe('SessionGuard', () => {
     ).resolves.toBe(true);
     expect(authenticate).toHaveBeenCalledWith('token-1', {
       allowOutsideShift: false,
+      passive: false,
     });
     expect(request.user).toEqual(deepa);
   });
@@ -158,6 +159,10 @@ describe('SessionGuard', () => {
         cookies: { fa_session: 't' },
       }),
     );
+    expect(authenticate).toHaveBeenCalledWith('t', {
+      allowOutsideShift: false,
+      passive: true,
+    });
     authenticate.mockResolvedValue(null);
     await expect(
       guard.canActivate(
@@ -188,6 +193,7 @@ describe('SessionGuard', () => {
     ).rejects.toThrow(new UnauthorizedException('Please sign in.'));
     expect(authenticate).toHaveBeenCalledWith('stale', {
       allowOutsideShift: false,
+      passive: false,
     });
     expect(request.user).toBeUndefined();
   });
@@ -203,6 +209,7 @@ describe('SessionGuard', () => {
       ).resolves.toBe(true);
       expect(authenticate).toHaveBeenCalledWith('token-1', {
         allowOutsideShift: true,
+        passive: false,
       });
       expect(request.user).toEqual(deepa);
     });
@@ -216,6 +223,7 @@ describe('SessionGuard', () => {
       );
       expect(authenticate).toHaveBeenCalledWith('token-1', {
         allowOutsideShift: true,
+        passive: false,
       });
     });
 
@@ -242,6 +250,7 @@ describe('SessionGuard', () => {
       );
       expect(authenticate).toHaveBeenCalledWith('t', {
         allowOutsideShift: false,
+        passive: false,
       });
     });
   });
@@ -332,6 +341,7 @@ describe('SessionGuard', () => {
       ).resolves.toBe(true);
       expect(authenticate).toHaveBeenCalledExactlyOnceWith('mine', {
         allowOutsideShift: false,
+        passive: false,
       });
     });
 

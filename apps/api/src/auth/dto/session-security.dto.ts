@@ -1,14 +1,7 @@
-import type { Page } from '@fa/shared';
+import { LOGIN_RESULTS, type LoginResult, type Page } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
-
-export const LOGIN_RESULTS = [
-  'SUCCESS',
-  'WRONG_PASSWORD',
-  'OUTSIDE_SHIFT',
-] as const;
-export type LoginResultValue = (typeof LOGIN_RESULTS)[number];
 
 /** One device the caller is signed in on (T-867, D-174). */
 export class DeviceSessionResponse {
@@ -65,7 +58,7 @@ export class LoginRecordResponse {
   userName: string | null;
 
   @ApiProperty({ enum: LOGIN_RESULTS })
-  result: LoginResultValue;
+  result: LoginResult;
 
   @ApiProperty()
   ip: string;
@@ -97,5 +90,5 @@ export class ListLoginRecordsQuery extends PaginationQuery {
   @ApiPropertyOptional({ enum: LOGIN_RESULTS })
   @IsOptional()
   @IsIn(LOGIN_RESULTS, { message: 'Choose a result from the list.' })
-  result?: LoginResultValue;
+  result?: LoginResult;
 }

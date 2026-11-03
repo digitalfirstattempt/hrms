@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, isOwner } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, LOGIN_RESULTS, LOGIN_RESULT_LABEL, isOwner } from "@fa/shared";
 import { Laptop, LogOut, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -24,13 +24,10 @@ import {
   type LoginResult,
 } from "./session-security-queries";
 
-const RESULT_LABEL: Record<LoginResult, string> = { SUCCESS: "Signed in", WRONG_PASSWORD: "Wrong password", OUTSIDE_SHIFT: "Outside shift" };
 const RESULT_TONE: Record<LoginResult, Tone> = { SUCCESS: "success", WRONG_PASSWORD: "danger", OUTSIDE_SHIFT: "warning" };
 const RESULT_FILTERS: readonly { value: LoginResult | null; label: string }[] = [
   { value: null, label: "All" },
-  { value: "SUCCESS", label: "Signed in" },
-  { value: "WRONG_PASSWORD", label: "Wrong password" },
-  { value: "OUTSIDE_SHIFT", label: "Outside shift" },
+  ...LOGIN_RESULTS.map((value) => ({ value, label: LOGIN_RESULT_LABEL[value] })),
 ];
 
 /**
@@ -193,7 +190,7 @@ function RecordRow({ record, showWho }: { record: LoginRecord; showWho: boolean 
     <li className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 font-medium">
-          <StatusBadge tone={RESULT_TONE[record.result]}>{RESULT_LABEL[record.result]}</StatusBadge>
+          <StatusBadge tone={RESULT_TONE[record.result]}>{LOGIN_RESULT_LABEL[record.result]}</StatusBadge>
           {showWho ? <span className="break-all">{record.userName ? `${record.userName} · ${record.email}` : `${record.email} (no such person)`}</span> : null}
         </p>
         <p className="break-words text-sm text-muted-foreground">{record.userAgent || "Unknown device"}</p>
