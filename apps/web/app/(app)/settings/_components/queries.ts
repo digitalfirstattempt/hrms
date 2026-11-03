@@ -22,7 +22,14 @@ export function useSetAppSetting() {
   return useMutation({
     mutationFn: ({ key, value }: { key: string; value: AppSetting["value"] }) =>
       unwrap(api.PUT("/settings/app/{key}", { params: { path: { key } }, body: { value } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [SETTINGS, "app"] }),
+    // The invoice rate and prefix (T-857) show on the Company details panel and the raise sheet, which are
+    // other modules' queries under the `invoices` prefix: a save here must refresh them (change both sides).
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [SETTINGS, "app"] }),
+        queryClient.invalidateQueries({ queryKey: ["invoices", "company-settings"] }),
+        queryClient.invalidateQueries({ queryKey: ["invoices", "billable"] }),
+      ]),
   });
 }
 
