@@ -49,6 +49,8 @@ const NOTIFICATION_KIND_DEFS = {
   CANDIDATE_JOINED: { label: "Candidate joined", href: "/candidates" },
   REQUIREMENT_AUTO_STATUS: { label: "Job closed or reopened", href: "/requirements" },
   COLLECTION_ESCALATED: { label: "Invoice escalated", href: "/invoices/collections?focus=ESCALATED", required: "An overdue invoice was handed to you to follow up." },
+  VENDOR_TICKET_RAISED: { label: "Vendor ticket raised", href: "/vendors/tickets?status=OPEN", required: "A vendor raised a submission or payout dispute for you to look at." },
+
   SLA_BREACHED: { label: "SLA breached", href: "/sla?state=BREACHED" },
   INVOICE_OVERDUE: { label: "Invoice overdue", href: "/invoices/collections" },
   WRITE_OFF_ASKED: { label: "Write-off asked", href: "/invoices/write-offs?status=PENDING", required: "A write-off is waiting for your approval." },

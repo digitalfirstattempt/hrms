@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPLOYEE_DOCUMENT_MAX_BYTES } from "@fa/shared";
-import { documentProblem } from "./document-file";
+import { documentProblem } from "@/lib/document-file";
 
 describe("documentProblem", () => {
   it("accepts a PDF, JPG, JPEG and PNG up to 2 MB, in any case", () => {

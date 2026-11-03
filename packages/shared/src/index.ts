@@ -16,6 +16,8 @@ export * from "./expenses.js";
 export * from "./accounting-export.js";
 export * from "./invoices.js";
 export * from "./collections.js";
+export * from "./vendor-tickets.js";
+
 export * from "./sla.js";
 export * from "./write-offs.js";
 export * from "./gst-states.js";

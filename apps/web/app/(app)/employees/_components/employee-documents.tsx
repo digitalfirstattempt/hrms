@@ -18,7 +18,7 @@ import { formatFileSize } from "@/lib/file-size";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
-import { DOCUMENT_ACCEPT, documentProblem } from "./document-file";
+import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
 import {
   useArchiveEmployeeDocument,
   useDownloadEmployeeDocument,

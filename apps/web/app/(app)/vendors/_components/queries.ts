@@ -204,3 +204,71 @@ export function useVendorStatusChanges(id: string) {
     queryFn: () => unwrap(api.GET("/vendors/{id}/status-changes", { params: { path: { id }, query: { page: 1, pageSize: STATUS_CHANGES_PAGE_SIZE } } })),
   });
 }
+
+export type VendorTicket = components["schemas"]["VendorTicketResponse"];
+export type VendorTicketListParams = NonNullable<operations["VendorTicketsController_list"]["parameters"]["query"]>;
+
+const TICKETS = [VENDORS, "tickets"] as const;
+
+/** One page of vendor support tickets in the caller's scope (`GET /vendor-tickets`, T-884). */
+export function useVendorTickets(params: VendorTicketListParams) {
+  return useQuery({
+    queryKey: [...TICKETS, "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-tickets", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+function useRefreshTickets() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: TICKETS });
+}
+
+/** Takes an open ticket into review (`POST /vendor-tickets/:id/review`); the note, if any, is shown to the vendor. */
+export function useReviewVendorTicket() {
+  const refresh = useRefreshTickets();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note?: string }) =>
+      unwrap(api.POST("/vendor-tickets/{id}/review", { params: { path: { id } }, body: { note: note || null } })),
+    onSettled: refresh,
+  });
+}
+
+/** Ends a ticket as resolved or rejected with the note the vendor reads (`POST /vendor-tickets/:id/resolve`). */
+export function useResolveVendorTicket() {
+  const refresh = useRefreshTickets();
+  return useMutation({
+    mutationFn: ({ id, outcome, note }: { id: string; outcome: "RESOLVED" | "REJECTED"; note: string }) =>
+      unwrap(api.POST("/vendor-tickets/{id}/resolve", { params: { path: { id } }, body: { outcome, note } })),
+    onSettled: refresh,
+  });
+}
+
+/** Adds an evidence file (`POST /vendor-tickets/:id/evidence`, multipart). */
+export function useUploadVendorTicketEvidence() {
+  const refresh = useRefreshTickets();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) =>
+      unwrap(
+        api.POST("/vendor-tickets/{id}/evidence", {
+          params: { path: { id } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSettled: refresh,
+  });
+}
+
+/** An evidence file as a blob (`GET /vendor-tickets/:id/evidence/:evidenceId`), for a download link. */
+export function useDownloadVendorTicketEvidence() {
+  return useMutation({
+    mutationFn: ({ id, evidenceId }: { id: string; evidenceId: string }) =>
+      unwrap(api.GET("/vendor-tickets/{id}/evidence/{evidenceId}", { params: { path: { id, evidenceId } }, parseAs: "blob" })),
+  });
+}

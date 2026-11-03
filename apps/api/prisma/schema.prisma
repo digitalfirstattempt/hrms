@@ -263,6 +263,10 @@ model User {
   collectionEscalationsRaised           CollectionEscalation[]                @relation("CollectionEscalationRaisedBy")
   collectionEscalationsResolved         CollectionEscalation[]                @relation("CollectionEscalationResolvedBy")
   collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
+  vendorTicketsResolved                 VendorTicket[]                        @relation("VendorTicketResolvedBy")
+  vendorTicketChangesMade               VendorTicketChange[]                  @relation("VendorTicketChangeBy")
+  vendorTicketEvidenceAdded             VendorTicketEvidence[]                @relation("VendorTicketEvidenceBy")
+
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
   writeOffChangesMade                   InvoiceWriteOffChange[]               @relation("WriteOffChangeBy")
@@ -951,17 +955,18 @@ model Candidate {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  owner       User               @relation("CandidateOwner", fields: [ownerId], references: [id])
-  vendor      Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
-  submissions Submission[]
+  owner         User               @relation("CandidateOwner", fields: [ownerId], references: [id])
+  vendor        Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vendorTickets VendorTicket[]
+  submissions   Submission[]
   /// Follow-ups about this candidate (T-410).
-  tasks       Task[]
+  tasks         Task[]
   /// The lead it was converted from (T-306); relation only, no column on candidates.
-  lead        Lead?
+  lead          Lead?
   /// Dated notes from the team (T-793, D-127).
-  noteLog     CandidateNote[]
+  noteLog       CandidateNote[]
   /// Re-engagement contact log (T-843, D-183).
-  contacts    CandidateContact[]
+  contacts      CandidateContact[]
 
   @@index([ownerId])
   @@index([currentLocation])
@@ -1670,6 +1675,8 @@ enum NotificationKind {
   CANDIDATE_JOINED
   REQUIREMENT_AUTO_STATUS
   COLLECTION_ESCALATED
+  VENDOR_TICKET_RAISED
+
   SLA_BREACHED
   INVOICE_OVERDUE
   WRITE_OFF_ASKED
@@ -2917,6 +2924,7 @@ model Vendor {
   requirements  VendorRequirement[]
   /// What this vendor is owed and has been paid, one row per placement (T-702, D-100).
   payouts       VendorPayout[]
+  tickets       VendorTicket[]
   /// Suspend and reinstate log (T-854, D-168).
   statusChanges VendorStatusChange[]
 
@@ -3190,6 +3198,7 @@ model VendorPayout {
   joining Joining             @relation(fields: [joiningId], references: [id])
   paidBy  User?               @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
   events  VendorPayoutEvent[]
+  tickets VendorTicket[]
 
   @@unique([joiningId], where: raw("\"status\" <> 'CANCELLED'"))
   @@index([vendorId, status])
@@ -3802,6 +3811,103 @@ model CollectionEscalationChange {
   @@index([changedById])
   @@map("collection_escalation_changes")
 }
+
+/// Matches `VENDOR_TICKET_KINDS` in @fa/shared (T-884, D-219).
+enum VendorTicketKind {
+  SUBMISSION
+  PAYOUT
+}
+
+/// Matches `VENDOR_TICKET_STATUSES` in @fa/shared (T-884, D-219).
+enum VendorTicketStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  REJECTED
+}
+
+/// A vendor's support or dispute ticket about one of its candidates or payouts (T-884, F-151, D-219).
+/// Raised from the vendor portal; staff review and resolve or reject it. Exactly one of `candidateId`
+/// (SUBMISSION) and `payoutId` (PAYOUT) is set, and `resolvedAt` / `resolvedById` / `resolutionNote`
+/// are set together exactly when the status is RESOLVED or REJECTED (CHECKs in the migration).
+model VendorTicket {
+  id             String             @id @default(uuid())
+  /// Human code, shown as VTK-0001.
+  code           Int                @unique @default(autoincrement())
+  vendorId       String
+  kind           VendorTicketKind
+  candidateId    String?
+  payoutId       String?
+  subject        String
+  description    String
+  status         VendorTicketStatus @default(OPEN)
+  resolutionNote String?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  vendor     Vendor                 @relation(fields: [vendorId], references: [id])
+  candidate  Candidate?             @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  payout     VendorPayout?          @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  resolvedBy User?                  @relation("VendorTicketResolvedBy", fields: [resolvedById], references: [id])
+  evidence   VendorTicketEvidence[]
+  changes    VendorTicketChange[]
+
+  /// One live ticket per candidate and per payout (D-220).
+  @@unique([candidateId], where: raw("\"status\" IN ('OPEN', 'IN_REVIEW')"))
+  @@unique([payoutId], where: raw("\"status\" IN ('OPEN', 'IN_REVIEW')"))
+  @@index([vendorId, createdAt])
+  @@index([status, createdAt])
+  @@index([candidateId])
+  @@index([payoutId])
+  @@index([resolvedById])
+  @@map("vendor_tickets")
+}
+
+/// A file a vendor or staff member attached to a ticket (T-884, D-220). The file lives under
+/// `UPLOAD_DIR` (D-023); `uploadedById` is null when the vendor added it.
+model VendorTicketEvidence {
+  id           String   @id @default(uuid())
+  ticketId     String
+  key          String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ticket     VendorTicket @relation(fields: [ticketId], references: [id])
+  uploadedBy User?        @relation("VendorTicketEvidenceBy", fields: [uploadedById], references: [id])
+
+  @@index([ticketId])
+  @@index([uploadedById])
+  @@map("vendor_ticket_evidence")
+}
+
+/// Audit log: one row per ticket step, raised (`fromStatus` null), taken into review and decided
+/// (T-884, D-221). `changedById` is null for the vendor's own raise. Append only.
+model VendorTicketChange {
+  id          String              @id @default(uuid())
+  ticketId    String
+  /// Null on the first row, when the vendor raises the ticket.
+  fromStatus  VendorTicketStatus?
+  toStatus    VendorTicketStatus
+  note        String?
+  changedById String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  ticket    VendorTicket @relation(fields: [ticketId], references: [id])
+  changedBy User?        @relation("VendorTicketChangeBy", fields: [changedById], references: [id])
+
+  @@index([ticketId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("vendor_ticket_changes")
+}
+
 
 /// The operational data that is deleted by age (T-869, D-207). Mirrors `RETENTION_CLASSES` in `@fa/shared`.
 enum RetentionClass {

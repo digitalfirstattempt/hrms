@@ -313,6 +313,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'vendor-ticket',
+    table: 'vendor_ticket_changes',
+    area: 'VENDORS',
+    actor: ACTOR,
+    action: `'Vendor ticket: ' || ${move('"fromStatus"', '"toStatus"')}`,
+    subject: through('vendor_tickets', 'ticketId', 'vendorId', 'vendors'),
+    detail: '"note"',
+  },
+  {
     key: 'contact-reversal',
     table: 'candidate_contact_reversals',
     area: 'PIPELINE',

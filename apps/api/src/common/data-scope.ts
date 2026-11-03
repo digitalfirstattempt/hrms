@@ -711,6 +711,34 @@ export function vendorPayoutPortalScope(
 }
 
 /**
+ * Vendor support tickets (T-884, D-219): the Owner sees every ticket, a Manager the tickets of the
+ * vendors they manage (`vendorScope`, so it moves with the vendor's manager), Accounts only payout
+ * tickets, a TL and a Recruiter none. A vendor reads its own through `vendorTicketPortalScope`.
+ */
+export function vendorTicketScope(user: Caller): Prisma.VendorTicketWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return { vendor: { ownerId: user.id } };
+    case 'ACCOUNTS':
+      return { kind: 'PAYOUT' };
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** One vendor's own tickets: the vendor id comes from the vendor session, never from the request. */
+export function vendorTicketPortalScope(
+  vendorId: string,
+): Prisma.VendorTicketWhereInput {
+  return { vendorId };
+}
+
+/**
  * The candidates one vendor submitted (T-701, D-040). The caller is the signed-in vendor, not a
  * staff user, so it is not a role case: the vendor id comes from the vendor session
  * (`@CurrentVendor()`), never from the request. Compose with `{ archivedAt: null }` like the others.
