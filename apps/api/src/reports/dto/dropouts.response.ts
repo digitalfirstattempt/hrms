@@ -65,6 +65,10 @@ export class NoShowSummary {
   @ApiProperty()
   cancelled: number;
 
+  /** Decided interviews never moved to a new time. */
+  @ApiProperty()
+  notRescheduledDecided: number;
+
   /** Decided interviews whose time was moved at least once. */
   @ApiProperty()
   rescheduledDecided: number;

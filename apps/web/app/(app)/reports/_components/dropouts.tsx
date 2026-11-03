@@ -79,7 +79,7 @@ export function DropoutsTab() {
                   </TableRow>
                   <TableRow>
                     <TableCell>Never moved</TableCell>
-                    <TableCell className="tabular text-right">{formatCell("COUNT", data.noShows.decided - data.noShows.rescheduledDecided)}</TableCell>
+                    <TableCell className="tabular text-right">{formatCell("COUNT", data.noShows.notRescheduledDecided)}</TableCell>
                     <TableCell className="tabular text-right">{percent(data.noShows.notRescheduledNoShowPercent)}</TableCell>
                   </TableRow>
                   {data.noShows.rounds.map((round) => (

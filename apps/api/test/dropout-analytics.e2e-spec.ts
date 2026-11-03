@@ -292,6 +292,7 @@ describe('No-show and dropout analytics (e2e, T-842)', () => {
       rescheduledNoShows: 1,
       rescheduledNoShowPercent: 50,
       notRescheduledNoShowPercent: 33.3,
+      notRescheduledDecided: 3,
       movesPerRescheduled: 1.5,
       rounds: [
         { round: 1, decided: 4, noShows: 2, noShowPercent: 50 },
@@ -319,6 +320,7 @@ describe('No-show and dropout analytics (e2e, T-842)', () => {
         decided: 4,
         noShows: 1,
         noShowPercent: 25,
+        notRescheduledDecided: 2,
         rescheduledDecided: 2,
         rescheduledNoShows: 1,
         notRescheduledNoShowPercent: 0,
@@ -370,5 +372,101 @@ describe('No-show and dropout analytics (e2e, T-842)', () => {
     );
     expect(edge.from).toBe('2019-04-01');
     expect(DROPOUT_MAX_DAYS).toBe(366);
+  });
+
+  it('counts by India day: the first and last second of the window are in, a second outside is out', async () => {
+    const q = { from: '2021-06-01', to: '2021-06-30' };
+    const jobE = await job('Edge', fx.manager.id);
+    const sub = await submit(fx.recruiter, jobE, 'INTERESTED');
+    const at = (iso: string) => new Date(iso);
+    await interview(sub, 1, 'NO_SHOW', [], at('2021-05-31T18:30:00Z'));
+    await interview(sub, 1, 'COMPLETED', [], at('2021-05-31T18:29:59Z'));
+    await interview(sub, 1, 'COMPLETED', [], at('2021-06-30T18:29:59Z'));
+    await interview(sub, 1, 'NO_SHOW', [], at('2021-06-30T18:30:00Z'));
+    // Cancelled counts as cancelled only, even when its log has a time move.
+    await interview(sub, 1, 'CANCELLED', [{}], at('2021-06-10T05:00:00Z'));
+    const reasonId = await reason('edge');
+    await submit(fx.recruiter, jobE, 'DROPPED', [
+      { from: 'SCREENING', at: at('2021-05-31T18:30:00Z') },
+    ]);
+    await submit(fx.recruiter, jobE, 'DROPPED', [
+      { from: 'SCREENING', at: at('2021-05-31T18:29:59Z') },
+    ]);
+    await submit(fx.recruiter, jobE, 'DROPPED', [
+      { from: 'CV_SUBMITTED', at: at('2021-06-30T18:29:59Z') },
+    ]);
+    await submit(fx.recruiter, jobE, 'DROPPED', [
+      { from: 'CV_SUBMITTED', at: at('2021-06-30T18:30:00Z') },
+    ]);
+    // Dropped in January, brought back and dropped again in June: a June drop only, from June's stage.
+    await submit(
+      fx.recruiter,
+      jobE,
+      'DROPPED',
+      [
+        { from: 'SCREENING', at: at('2021-01-15T05:00:00Z') },
+        { from: 'INTERESTED', at: at('2021-06-15T05:00:00Z') },
+      ],
+      reasonId,
+    );
+    // Archived submission, archived candidate and archived job: none of their rows count.
+    const archivedSub = await submit(fx.recruiter, jobE, 'DROPPED', [
+      { from: 'SCREENING', at: at('2021-06-12T05:00:00Z') },
+    ]);
+    await interview(archivedSub, 1, 'NO_SHOW', [], at('2021-06-12T05:00:00Z'));
+    await prisma.submission.update({
+      where: { id: archivedSub },
+      data: { archivedAt: new Date() },
+    });
+    const archivedCand = await submit(fx.recruiter, jobE, 'DROPPED', [
+      { from: 'SCREENING', at: at('2021-06-12T05:00:00Z') },
+    ]);
+    await interview(archivedCand, 1, 'NO_SHOW', [], at('2021-06-12T05:00:00Z'));
+    const { candidateId } = await prisma.submission.findUniqueOrThrow({
+      where: { id: archivedCand },
+      select: { candidateId: true },
+    });
+    await prisma.candidate.update({
+      where: { id: candidateId },
+      data: { archivedAt: new Date() },
+    });
+    const jobArchived = await job('Archived', fx.manager.id);
+    const archivedJobSub = await submit(fx.recruiter, jobArchived, 'DROPPED', [
+      { from: 'SCREENING', at: at('2021-06-12T05:00:00Z') },
+    ]);
+    await interview(
+      archivedJobSub,
+      1,
+      'NO_SHOW',
+      [],
+      at('2021-06-12T05:00:00Z'),
+    );
+    await prisma.requirement.update({
+      where: { id: jobArchived },
+      data: { archivedAt: new Date() },
+    });
+
+    const body = await dropouts(fx.boss, q);
+    expect(body.noShows).toMatchObject({
+      decided: 2,
+      noShows: 1,
+      noShowPercent: 50,
+      cancelled: 1,
+      rescheduledDecided: 0,
+      notRescheduledDecided: 2,
+    });
+    expect(body.dropped).toBe(3);
+    expect(body.leakage).toEqual([
+      { stage: 'INTERESTED', count: 1, percent: 33.3 },
+      { stage: 'CV_SUBMITTED', count: 1, percent: 33.3 },
+      { stage: 'SCREENING', count: 1, percent: 33.3 },
+    ]);
+    expect(body.reasons.find((r) => r.reasonId === reasonId)?.count).toBe(1);
+    // The January window does not count the candidate whose latest drop is in June.
+    const january = await dropouts(fx.boss, {
+      from: '2021-01-01',
+      to: '2021-01-31',
+    });
+    expect(january.dropped).toBe(0);
   });
 });

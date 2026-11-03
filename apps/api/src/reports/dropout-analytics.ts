@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { DROPOUT_MAX_DAYS, STAGES, type Stage } from '@fa/shared';
+import type { Prisma } from '../generated/prisma/client.js';
 import { daysBetween } from '../common/date-only.js';
 import { interviewScope, stageChangeScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
@@ -109,6 +110,7 @@ async function noShowSummary(
     noShows,
     noShowPercent: percentOf(noShows, decided),
     cancelled,
+    notRescheduledDecided: decided - rescheduledDecided,
     rescheduledDecided,
     rescheduledNoShows,
     rescheduledNoShowPercent: percentOf(rescheduledNoShows, rescheduledDecided),
@@ -132,44 +134,65 @@ async function noShowSummary(
 }
 
 /**
- * Candidates dropped in the window who are still dropped, each once, from the audit log of stage
- * moves (`toStage` DROPPED, the latest move in the window wins): the stage they dropped from is the
- * log row's `fromStage`, the reason is the submission's catalog reason (T-882). A candidate brought
- * back and dropped again is one drop; one brought back and left in the pipeline is none.
+ * Candidates whose latest drop is in the window and who are still dropped, each once, from the
+ * audit log of stage moves (`toStage` DROPPED): the stage they dropped from is that row's
+ * `fromStage`, the reason is the submission's catalog reason (T-882). A candidate is looked up by
+ * a drop in the window, then judged on their overall latest drop, so one dropped in January,
+ * brought back and dropped again in March counts in March only, with March's stage; one brought
+ * back and left in the pipeline is none.
  */
 async function dropouts(
   db: Db,
   user: Caller,
   range: ReportRange,
 ): Promise<Pick<Body, 'dropped' | 'reasons' | 'leakage'>> {
-  const changes = await db.submissionStageChange.findMany({
+  const drop: Prisma.SubmissionStageChangeWhereInput = {
+    toStage: 'DROPPED',
+    fromStage: { not: null },
+  };
+  const rows = await db.submissionStageChange.findMany({
     where: {
       AND: [
         stageChangeScope(user),
-        { toStage: 'DROPPED', fromStage: { not: null } },
-        { createdAt: instants(range) },
-        { submission: { AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }] } },
+        drop,
+        {
+          submission: {
+            AND: [
+              LIVE_SUBMISSION,
+              { stage: 'DROPPED' },
+              {
+                stageChanges: {
+                  some: { AND: [drop, { createdAt: instants(range) }] },
+                },
+              },
+            ],
+          },
+        },
       ],
     },
     select: {
       submissionId: true,
       fromStage: true,
+      createdAt: true,
       submission: {
         select: { rejectionReason: { select: { id: true, label: true } } },
       },
     },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   });
-  const latest = new Map<string, (typeof changes)[number]>();
-  for (const change of changes) {
-    if (!latest.has(change.submissionId))
-      latest.set(change.submissionId, change);
-  }
-  const dropped = latest.size;
+  const { gte, lt } = instants(range);
+  // Rows are newest first: the first row of a candidate is their latest drop.
+  const seen = new Set<string>();
+  const latest = rows.filter((row) => {
+    if (seen.has(row.submissionId)) return false;
+    seen.add(row.submissionId);
+    return row.createdAt >= gte && row.createdAt < lt;
+  });
+  const dropped = latest.length;
 
   const reasonCount = new Map<string | null, DropoutReason>();
   const stageCount = new Map<Stage, number>();
-  for (const change of latest.values()) {
+  for (const change of latest) {
     const reason = change.submission.rejectionReason;
     const key = reason?.id ?? null;
     const entry = reasonCount.get(key) ?? {

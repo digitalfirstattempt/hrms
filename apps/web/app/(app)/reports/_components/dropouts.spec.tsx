@@ -19,6 +19,7 @@ const body = {
     noShows: 2,
     noShowPercent: 40,
     cancelled: 1,
+    notRescheduledDecided: 3,
     rescheduledDecided: 2,
     rescheduledNoShows: 1,
     rescheduledNoShowPercent: 50,

@@ -29992,6 +29992,9 @@
           "cancelled": {
             "type": "number"
           },
+          "notRescheduledDecided": {
+            "type": "number"
+          },
           "rescheduledDecided": {
             "type": "number"
           },
@@ -30022,6 +30025,7 @@
           "noShows",
           "noShowPercent",
           "cancelled",
+          "notRescheduledDecided",
           "rescheduledDecided",
           "rescheduledNoShows",
           "rescheduledNoShowPercent",

@@ -8174,6 +8174,7 @@ export interface components {
             noShows: number;
             noShowPercent: number | null;
             cancelled: number;
+            notRescheduledDecided: number;
             rescheduledDecided: number;
             rescheduledNoShows: number;
             rescheduledNoShowPercent: number | null;
