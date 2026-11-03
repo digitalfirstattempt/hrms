@@ -27,7 +27,7 @@ describe("navForRole", () => {
     BOSS: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",
       "employees", "attendance", "tasks", "performance", "incentives", "invoices", "payments", "expenses", "payroll",
-      "announcements", "policies", "feedback", "chat", "reports", "ai",
+      "announcements", "policies", "feedback", "chat", "reports", "audit", "ai",
     ],
     MANAGER: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "joinings", "leads", "vendors",

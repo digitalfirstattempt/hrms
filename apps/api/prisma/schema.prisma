@@ -375,6 +375,7 @@ model SalaryChange {
 
   @@index([userId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("salary_changes")
 }
 
@@ -409,6 +410,7 @@ model UserChange {
   @@index([changedById])
   @@index([fromReportsToId])
   @@index([toReportsToId])
+  @@index([createdAt])
   @@map("user_changes")
 }
 
@@ -561,6 +563,7 @@ model EmployeeIdentityEvent {
 
   @@index([employeeId, createdAt])
   @@index([actorId])
+  @@index([createdAt])
   @@map("employee_identity_events")
 }
 
@@ -650,6 +653,7 @@ model ClientChange {
   @@index([fromManagerId])
   @@index([toManagerId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("client_changes")
 }
 
@@ -698,6 +702,7 @@ model ClientEscalationChange {
 
   @@index([escalationId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("client_escalation_changes")
 }
 
@@ -802,6 +807,7 @@ model RequirementChange {
 
   @@index([requirementId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("requirement_changes")
 }
 
@@ -842,6 +848,7 @@ model RequirementAssignmentChange {
   @@index([requirementId])
   @@index([userId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("requirement_assignment_changes")
 }
 
@@ -1050,6 +1057,7 @@ model SubmissionStageChange {
 
   @@index([submissionId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("submission_stage_changes")
 }
 
@@ -1088,6 +1096,7 @@ model StageChangeRequest {
   @@unique([submissionId], where: raw("\"status\" = 'PENDING'"))
   @@index([requestedById])
   @@index([status, createdAt])
+  @@index([createdAt])
   @@map("stage_change_requests")
 }
 
@@ -1108,6 +1117,7 @@ model StageRequestStatusChange {
 
   @@index([requestId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("stage_request_status_changes")
 }
 
@@ -1156,6 +1166,7 @@ model InterviewChange {
 
   @@index([interviewId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("interview_changes")
 }
 
@@ -1246,6 +1257,7 @@ model JoiningChange {
 
   @@index([joiningId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("joining_changes")
 }
 
@@ -1267,6 +1279,7 @@ model JoiningBillingChange {
 
   @@index([joiningId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("joining_billing_changes")
 }
 
@@ -1378,6 +1391,7 @@ model ExpenseStatusChange {
 
   @@index([expenseId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("expense_status_changes")
 }
 
@@ -1544,6 +1558,7 @@ model PolicyChange {
 
   @@index([policyId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("policy_changes")
 }
 
@@ -1837,6 +1852,7 @@ model DeductionComponentChange {
 
   @@index([componentId, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("deduction_component_changes")
 }
 
@@ -1887,6 +1903,7 @@ model DeductionOverrideChange {
 
   @@index([overrideId, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("deduction_override_changes")
 }
 
@@ -1972,6 +1989,7 @@ model EarningComponentChange {
 
   @@index([componentId, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("earning_component_changes")
 }
 
@@ -2056,6 +2074,7 @@ model EmployerContributionComponentChange {
 
   @@index([componentId, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("employer_contribution_component_changes")
 }
 
@@ -2099,6 +2118,7 @@ model PayslipVoid {
   voidedBy    User     @relation("PayslipVoidedBy", fields: [voidedById], references: [id])
 
   @@index([voidedById])
+  @@index([createdAt])
   @@map("payslip_voids")
 }
 
@@ -2431,6 +2451,7 @@ model LeavePolicyChange {
 
   @@index([subject, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("leave_policy_changes")
 }
 
@@ -2451,6 +2472,7 @@ model LeaveStatusChange {
 
   @@index([leaveRequestId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("leave_status_changes")
 }
 
@@ -2526,6 +2548,7 @@ model AppSettingChange {
 
   @@index([settingKey, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("app_setting_changes")
 }
 
@@ -2671,6 +2694,7 @@ model InvoiceVoid {
   voidedBy User    @relation("InvoiceVoidedBy", fields: [voidedById], references: [id])
 
   @@index([voidedById])
+  @@index([createdAt])
   @@map("invoice_voids")
 }
 
@@ -2769,6 +2793,7 @@ model PaymentReversal {
   reversedBy User    @relation("PaymentReversedBy", fields: [reversedById], references: [id])
 
   @@index([reversedById])
+  @@index([createdAt])
   @@map("payment_reversals")
 }
 
@@ -2851,6 +2876,7 @@ model VendorStatusChange {
 
   @@index([vendorId, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("vendor_status_changes")
 }
 
@@ -2978,6 +3004,7 @@ model PerformanceRewardStatusChange {
 
   @@index([rewardId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("performance_reward_status_changes")
 }
 
@@ -3050,6 +3077,7 @@ model ShiftChange {
   @@index([shiftId, createdAt])
   @@index([userId, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("shift_changes")
 }
 
@@ -3124,6 +3152,7 @@ model VendorPayoutEvent {
 
   @@index([payoutId])
   @@index([byId])
+  @@index([createdAt])
   @@map("vendor_payout_events")
 }
 
@@ -3241,6 +3270,7 @@ model IncentiveRuleChange {
 
   @@index([ruleId])
   @@index([changedById])
+  @@index([createdAt])
   @@map("incentive_rule_changes")
 }
 
@@ -3328,6 +3358,7 @@ model IncentiveEvent {
 
   @@index([incentiveId])
   @@index([byId])
+  @@index([createdAt])
   @@map("incentive_events")
 }
 
@@ -3375,6 +3406,7 @@ model DailyCountChange {
 
   @@index([dailyCountId, createdAt])
   @@index([changedById])
+  @@index([createdAt])
   @@map("daily_count_changes")
 }
 

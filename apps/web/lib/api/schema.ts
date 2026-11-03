@@ -4180,6 +4180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuditController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/leaderboard": {
         parameters: {
             query?: never;
@@ -8932,6 +8948,36 @@ export interface components {
              */
             time: string;
             recipientIds: string[];
+        };
+        AuditEventResponse: {
+            /** @description Source and record id, stable for the row. */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            area: "ACCESS" | "PEOPLE" | "CLIENTS" | "REQUIREMENTS" | "PIPELINE" | "INTERVIEWS" | "JOININGS" | "VENDORS" | "FINANCE" | "LEAVE" | "INCENTIVES" | "SETTINGS";
+            action: string;
+            /** @description Whose record it touched: a name or a candidate code. */
+            subject: string | null;
+            detail: string | null;
+            /** @description Null for a failed sign-in by an unknown email. */
+            actor: components["schemas"]["PersonSummary"] | null;
+        };
+        AuditEventPage: {
+            items: components["schemas"]["AuditEventResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /**
+             * Format: date
+             * @description First day read.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day read.
+             */
+            to: string;
         };
         PerformancePerson: {
             /** Format: uuid */
@@ -20523,6 +20569,43 @@ export interface operations {
             };
             /** @description This schedule was not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AuditController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description One area. Left out: every area except ACCESS (sign-ins). */
+                area?: "ACCESS" | "PEOPLE" | "CLIENTS" | "REQUIREMENTS" | "PIPELINE" | "INTERVIEWS" | "JOININGS" | "VENDORS" | "FINANCE" | "LEAVE" | "INCENTIVES" | "SETTINGS";
+                /** @description Who did it. */
+                actorId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventPage"];
+                };
+            };
+            /** @description Invalid dates or window too wide. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
