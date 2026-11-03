@@ -66,6 +66,19 @@ enum WriteOffStatus {
   CANCELLED
 }
 
+/// Matches `CLIENT_AGREEMENT_KINDS` in @fa/shared (T-832, D-225).
+enum ClientAgreementKind {
+  MSA
+  ADDENDUM
+}
+
+/// Matches `CLIENT_AGREEMENT_STATUSES` in @fa/shared (T-832, D-225).
+enum ClientAgreementStatus {
+  DRAFT
+  ACTIVE
+  TERMINATED
+}
+
 enum ClientFeeModel {
   PER_JOINING
   PER_SELECTION
@@ -228,11 +241,11 @@ model User {
   presence UserPresence? @relation("PresenceUser")
 
   // Session and login security (T-867, D-174).
-  sessions     UserSession[] @relation("SessionUser")
-  loginRecords LoginRecord[] @relation("LoginRecordUser")
-  retentionPoliciesSet       RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
-  retentionPolicyChanges     RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
-  retentionRuns              RetentionRun[]          @relation("RetentionRunBy")
+  sessions               UserSession[]           @relation("SessionUser")
+  loginRecords           LoginRecord[]           @relation("LoginRecordUser")
+  retentionPoliciesSet   RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
+  retentionPolicyChanges RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
+  retentionRuns          RetentionRun[]          @relation("RetentionRunBy")
 
   // Tasks, meetings and notifications (T-403).
   assignedTasks     Task[]            @relation("TaskAssignee")
@@ -241,31 +254,31 @@ model User {
   meetingInvites    MeetingAttendee[] @relation("MeetingAttendeeUser")
   notifications     Notification[]    @relation("NotificationRecipient")
 
-  managedClients                        Client[]                              @relation("ClientManager")
-  createdClients                        Client[]                              @relation("ClientCreatedBy")
-  createdRequirements                   Requirement[]                         @relation("RequirementCreatedBy")
-  requirementAssignments                RequirementAssignment[]               @relation("AssignmentUser")
-  assignmentsMade                       RequirementAssignment[]               @relation("AssignmentAssignedBy")
-  clientChangesMade                     ClientChange[]                        @relation("ClientChangeBy")
-  clientsHandedOver                     ClientChange[]                        @relation("ClientChangeFromManager")
-  clientsTakenOver                      ClientChange[]                        @relation("ClientChangeToManager")
-  assignmentChanges                     RequirementAssignmentChange[]         @relation("AssignmentChangeUser")
-  assignmentChangesMade                 RequirementAssignmentChange[]         @relation("AssignmentChangeBy")
-  requirementChangesMade                RequirementChange[]                   @relation("RequirementChangeBy")
-  vendorPublicationChangesMade          RequirementVendorPublicationChange[]  @relation("VendorPublicationChangeBy")
-  clientsArchived                       Client[]                              @relation("ClientArchivedBy")
-  clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
-  clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
-  clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
-  paymentCommitmentsMade                PaymentCommitment[]                   @relation("PaymentCommitmentCreatedBy")
-  paymentCommitmentsClosed              PaymentCommitment[]                   @relation("PaymentCommitmentClosedBy")
-  paymentCommitmentChangesMade          PaymentCommitmentChange[]             @relation("PaymentCommitmentChangeBy")
-  collectionEscalationsRaised           CollectionEscalation[]                @relation("CollectionEscalationRaisedBy")
-  collectionEscalationsResolved         CollectionEscalation[]                @relation("CollectionEscalationResolvedBy")
-  collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
-  vendorTicketsResolved                 VendorTicket[]                        @relation("VendorTicketResolvedBy")
-  vendorTicketChangesMade               VendorTicketChange[]                  @relation("VendorTicketChangeBy")
-  vendorTicketEvidenceAdded             VendorTicketEvidence[]                @relation("VendorTicketEvidenceBy")
+  managedClients                  Client[]                             @relation("ClientManager")
+  createdClients                  Client[]                             @relation("ClientCreatedBy")
+  createdRequirements             Requirement[]                        @relation("RequirementCreatedBy")
+  requirementAssignments          RequirementAssignment[]              @relation("AssignmentUser")
+  assignmentsMade                 RequirementAssignment[]              @relation("AssignmentAssignedBy")
+  clientChangesMade               ClientChange[]                       @relation("ClientChangeBy")
+  clientsHandedOver               ClientChange[]                       @relation("ClientChangeFromManager")
+  clientsTakenOver                ClientChange[]                       @relation("ClientChangeToManager")
+  assignmentChanges               RequirementAssignmentChange[]        @relation("AssignmentChangeUser")
+  assignmentChangesMade           RequirementAssignmentChange[]        @relation("AssignmentChangeBy")
+  requirementChangesMade          RequirementChange[]                  @relation("RequirementChangeBy")
+  vendorPublicationChangesMade    RequirementVendorPublicationChange[] @relation("VendorPublicationChangeBy")
+  clientsArchived                 Client[]                             @relation("ClientArchivedBy")
+  clientEscalationsRaised         ClientEscalation[]                   @relation("ClientEscalationRaisedBy")
+  clientEscalationsResolved       ClientEscalation[]                   @relation("ClientEscalationResolvedBy")
+  clientEscalationChangesMade     ClientEscalationChange[]             @relation("ClientEscalationChangeBy")
+  paymentCommitmentsMade          PaymentCommitment[]                  @relation("PaymentCommitmentCreatedBy")
+  paymentCommitmentsClosed        PaymentCommitment[]                  @relation("PaymentCommitmentClosedBy")
+  paymentCommitmentChangesMade    PaymentCommitmentChange[]            @relation("PaymentCommitmentChangeBy")
+  collectionEscalationsRaised     CollectionEscalation[]               @relation("CollectionEscalationRaisedBy")
+  collectionEscalationsResolved   CollectionEscalation[]               @relation("CollectionEscalationResolvedBy")
+  collectionEscalationChangesMade CollectionEscalationChange[]         @relation("CollectionEscalationChangeBy")
+  vendorTicketsResolved           VendorTicket[]                       @relation("VendorTicketResolvedBy")
+  vendorTicketChangesMade         VendorTicketChange[]                 @relation("VendorTicketChangeBy")
+  vendorTicketEvidenceAdded       VendorTicketEvidence[]               @relation("VendorTicketEvidenceBy")
 
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
@@ -276,6 +289,8 @@ model User {
   candidateContactsReversed             CandidateContactReversal[]            @relation("CandidateContactReversedBy")
   requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
   contactsArchived                      ClientContact[]                       @relation("ClientContactArchivedBy")
+  clientAgreementsArchived              ClientAgreement[]                     @relation("ClientAgreementArchivedBy")
+  clientAgreementVersionsUploaded       ClientAgreementVersion[]              @relation("ClientAgreementVersionUploadedBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
   ownedSubmissions                      Submission[]                          @relation("SubmissionOwner")
   stageChanges                          SubmissionStageChange[]               @relation("StageChangeBy")
@@ -641,6 +656,7 @@ model Client {
   archivedBy     User?              @relation("ClientArchivedBy", fields: [archivedById], references: [id])
   requirements   Requirement[]
   contacts       ClientContact[]
+  agreements     ClientAgreement[]
   invoices       Invoice[]
   changes        ClientChange[]
   escalations    ClientEscalation[]
@@ -761,51 +777,96 @@ model ClientContact {
   @@map("client_contacts")
 }
 
-/// A job opening for a client.
-model Requirement {
+/// A client's MSA or addendum (T-832, F-099, D-225). The files are its versions; "expired" follows `expiresOn` and is never stored (D-226).
+model ClientAgreement {
   id           String                @id @default(uuid())
-  /// Human code, shown as REQ-0001.
-  code         Int                   @unique @default(autoincrement())
   clientId     String
+  kind         ClientAgreementKind
   title        String
-  openings     Int                   @default(1)
-  status       RequirementStatus     @default(OPEN)
-  priority     RequirementPriority   @default(MEDIUM)
-  /// Free text, like clients.city.
-  location     String?
-  description  String?
-  /// This opening's fee in paise when it differs from the client's (D-012); null = the client's fee applies. CHECK >= 0 in the migration.
-  feePaise     Int?
-  /// What to do when as many candidates have Joined as there are openings (T-887, D-162).
-  filledRule   RequirementFilledRule @default(OFF)
-  /// Open it again by itself when a Joined candidate leaves or openings go up, if the rule put it on hold or closed it.
-  autoReopen   Boolean               @default(true)
-  /// Set while the current status was put there by the rule, never by a person; null otherwise. Only then may it reopen.
-  autoStatusAt DateTime?
-  /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
-  publishedToVendors Boolean @default(false)
-  createdById  String
+  status       ClientAgreementStatus @default(DRAFT)
+  effectiveOn  DateTime              @db.Date
+  expiresOn    DateTime?             @db.Date
   archivedAt   DateTime?
-  /// Who archived it, set with `archivedAt` (T-461, D-068).
   archivedById String?
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt
 
-  client             Client                        @relation(fields: [clientId], references: [id])
-  createdBy          User                          @relation("RequirementCreatedBy", fields: [createdById], references: [id])
-  archivedBy         User?                         @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
-  assignments        RequirementAssignment[]
-  submissions        Submission[]
+  client     Client                   @relation(fields: [clientId], references: [id])
+  archivedBy User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
+  versions   ClientAgreementVersion[]
+
+  @@index([clientId])
+  @@index([archivedById])
+  @@index([expiresOn])
+  @@map("client_agreements")
+}
+
+/// One uploaded file of an agreement. Versions are numbered from 1 and never replaced or deleted: the newest is current, the rest are history (T-832, D-225).
+model ClientAgreementVersion {
+  id           String   @id @default(uuid())
+  agreementId  String
+  version      Int
+  /// Storage key under `UPLOAD_DIR` (D-023). Never sent to the client.
+  fileKey      String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  uploadedAt   DateTime @default(now())
+
+  agreement  ClientAgreement @relation(fields: [agreementId], references: [id])
+  uploadedBy User            @relation("ClientAgreementVersionUploadedBy", fields: [uploadedById], references: [id])
+
+  @@unique([agreementId, version])
+  @@index([uploadedById])
+  @@map("client_agreement_versions")
+}
+
+/// A job opening for a client.
+model Requirement {
+  id                 String                @id @default(uuid())
+  /// Human code, shown as REQ-0001.
+  code               Int                   @unique @default(autoincrement())
+  clientId           String
+  title              String
+  openings           Int                   @default(1)
+  status             RequirementStatus     @default(OPEN)
+  priority           RequirementPriority   @default(MEDIUM)
+  /// Free text, like clients.city.
+  location           String?
+  description        String?
+  /// This opening's fee in paise when it differs from the client's (D-012); null = the client's fee applies. CHECK >= 0 in the migration.
+  feePaise           Int?
+  /// What to do when as many candidates have Joined as there are openings (T-887, D-162).
+  filledRule         RequirementFilledRule @default(OFF)
+  /// Open it again by itself when a Joined candidate leaves or openings go up, if the rule put it on hold or closed it.
+  autoReopen         Boolean               @default(true)
+  /// Set while the current status was put there by the rule, never by a person; null otherwise. Only then may it reopen.
+  autoStatusAt       DateTime?
+  /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
+  publishedToVendors Boolean               @default(false)
+  createdById        String
+  archivedAt         DateTime?
+  /// Who archived it, set with `archivedAt` (T-461, D-068).
+  archivedById       String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  client                   Client                               @relation(fields: [clientId], references: [id])
+  createdBy                User                                 @relation("RequirementCreatedBy", fields: [createdById], references: [id])
+  archivedBy               User?                                @relation("RequirementArchivedBy", fields: [archivedById], references: [id])
+  assignments              RequirementAssignment[]
+  submissions              Submission[]
   /// Vendors this requirement is shared with (T-705, D-051).
-  vendorAssignments  VendorRequirement[]
+  vendorAssignments        VendorRequirement[]
   /// Who was put on and taken off this requirement (T-208, D-062).
-  assignmentChanges  RequirementAssignmentChange[]
+  assignmentChanges        RequirementAssignmentChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
   vendorPublicationChanges RequirementVendorPublicationChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
-  changes            RequirementChange[]
+  changes                  RequirementChange[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
-  prescreenQuestions PrescreenQuestion[]
+  prescreenQuestions       PrescreenQuestion[]
 
   @@index([clientId])
   @@index([createdById])
@@ -3908,7 +3969,6 @@ model VendorTicketChange {
   @@map("vendor_ticket_changes")
 }
 
-
 /// The operational data that is deleted by age (T-869, D-207). Mirrors `RETENTION_CLASSES` in `@fa/shared`.
 enum RetentionClass {
   LOGIN_RECORDS
@@ -3979,7 +4039,6 @@ model RetentionRun {
   @@index([createdAt])
   @@map("retention_runs")
 }
-
 
 /// A request to write off part or all of what an issued invoice still owes (T-862, F-129, D-204). PENDING until
 /// one decision (APPROVED, REJECTED) or the requester's CANCELLED; the decision columns are all set when not

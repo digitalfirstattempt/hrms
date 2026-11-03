@@ -1,0 +1,116 @@
+import {
+  CLIENT_AGREEMENT_EXPIRY_STATES,
+  CLIENT_AGREEMENT_KINDS,
+  CLIENT_AGREEMENT_STATUSES,
+  type ClientAgreementExpiryState,
+  type ClientAgreementKind,
+  type ClientAgreementStatus,
+  type Page,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { ClientManager } from './client.response.js';
+
+/** One uploaded file of an agreement. The storage key is never sent. */
+export class ClientAgreementVersionResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ description: 'Numbered from 1. The highest is current.' })
+  version: number;
+
+  @ApiProperty()
+  fileName: string;
+
+  @ApiProperty()
+  mimeType: string;
+
+  @ApiProperty()
+  sizeBytes: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  uploadedAt: string;
+
+  @ApiProperty({ type: ClientManager })
+  uploadedBy: ClientManager;
+}
+
+export class ClientAgreementVersionPage implements Page<ClientAgreementVersionResponse> {
+  @ApiProperty({ type: [ClientAgreementVersionResponse] })
+  items: ClientAgreementVersionResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+export class ClientAgreementExpiry {
+  @ApiProperty({ enum: CLIENT_AGREEMENT_EXPIRY_STATES })
+  state: ClientAgreementExpiryState;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Whole India days to expiry; negative once expired; null with none.',
+  })
+  daysLeft: number | null;
+}
+
+/** An agreement, and the body of create, update and archive. */
+export class ClientAgreementResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ format: 'uuid' })
+  clientId: string;
+
+  @ApiProperty({ enum: CLIENT_AGREEMENT_KINDS })
+  kind: ClientAgreementKind;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty({ enum: CLIENT_AGREEMENT_STATUSES })
+  status: ClientAgreementStatus;
+
+  @ApiProperty({ type: String, format: 'date' })
+  effectiveOn: string;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  expiresOn: string | null;
+
+  @ApiProperty({ type: ClientAgreementExpiry })
+  expiry: ClientAgreementExpiry;
+
+  @ApiProperty({ description: 'How many files were uploaded.' })
+  versionCount: number;
+
+  @ApiProperty({
+    type: ClientAgreementVersionResponse,
+    nullable: true,
+    description: 'The current file. Null until one is uploaded.',
+  })
+  currentVersion: ClientAgreementVersionResponse | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  archivedAt: string | null;
+}
+
+export class ClientAgreementPage implements Page<ClientAgreementResponse> {
+  @ApiProperty({ type: [ClientAgreementResponse] })
+  items: ClientAgreementResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

@@ -6227,6 +6227,427 @@
         ]
       }
     },
+    "/clients/{clientId}/agreements": {
+      "get": {
+        "operationId": "ClientAgreementsController_list",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MSA",
+                "ADDENDUM"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "ACTIVE",
+                "TERMINATED"
+              ]
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "Also list archived agreements.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAgreementPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Client not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientAgreements"
+        ]
+      },
+      "post": {
+        "operationId": "ClientAgreementsController_create",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClientAgreementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAgreementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or expiry before effective date."
+          },
+          "404": {
+            "description": "Client not found, archived, or not yours."
+          }
+        },
+        "tags": [
+          "ClientAgreements"
+        ]
+      }
+    },
+    "/clients/{clientId}/agreements/{id}": {
+      "patch": {
+        "operationId": "ClientAgreementsController_update",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClientAgreementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAgreementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or expiry before effective date."
+          },
+          "404": {
+            "description": "Agreement not found, archived, or not yours."
+          }
+        },
+        "tags": [
+          "ClientAgreements"
+        ]
+      }
+    },
+    "/clients/{clientId}/agreements/{id}/archive": {
+      "post": {
+        "operationId": "ClientAgreementsController_archive",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAgreementResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Agreement not found, archived, or not yours."
+          }
+        },
+        "tags": [
+          "ClientAgreements"
+        ]
+      }
+    },
+    "/clients/{clientId}/agreements/{id}/versions": {
+      "get": {
+        "operationId": "ClientAgreementsController_versions",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAgreementVersionPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Agreement not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientAgreements"
+        ]
+      },
+      "post": {
+        "operationId": "ClientAgreementsController_upload",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A PDF, at most 2 MB. Becomes the next version.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAgreementVersionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Agreement not found, archived, or not yours."
+          }
+        },
+        "tags": [
+          "ClientAgreements"
+        ]
+      }
+    },
+    "/clients/{clientId}/agreements/{id}/versions/{version}/file": {
+      "get": {
+        "operationId": "ClientAgreementsController_download",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, not yours, or no such version."
+          }
+        },
+        "tags": [
+          "ClientAgreements"
+        ]
+      }
+    },
     "/clients/{clientId}/escalations": {
       "get": {
         "operationId": "ClientEscalationsController_list",
@@ -24403,6 +24824,271 @@
             "default": false
           }
         }
+      },
+      "ClientAgreementExpiry": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "OK",
+              "EXPIRING",
+              "EXPIRED"
+            ]
+          },
+          "daysLeft": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole India days to expiry; negative once expired; null with none."
+          }
+        },
+        "required": [
+          "state",
+          "daysLeft"
+        ]
+      },
+      "ClientAgreementVersionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "description": "Numbered from 1. The highest is current."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedAt",
+          "uploadedBy"
+        ]
+      },
+      "ClientAgreementResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MSA",
+              "ADDENDUM"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "TERMINATED"
+            ]
+          },
+          "effectiveOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "expiry": {
+            "$ref": "#/components/schemas/ClientAgreementExpiry"
+          },
+          "versionCount": {
+            "type": "number",
+            "description": "How many files were uploaded."
+          },
+          "currentVersion": {
+            "nullable": true,
+            "description": "The current file. Null until one is uploaded.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientAgreementVersionResponse"
+              }
+            ]
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "clientId",
+          "kind",
+          "title",
+          "status",
+          "effectiveOn",
+          "expiresOn",
+          "expiry",
+          "versionCount",
+          "currentVersion",
+          "archivedAt"
+        ]
+      },
+      "ClientAgreementPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientAgreementResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateClientAgreementDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MSA",
+              "ADDENDUM"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "Master services agreement 2026"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "TERMINATED"
+            ],
+            "default": "DRAFT"
+          },
+          "effectiveOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-04-01"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-03-31"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "effectiveOn"
+        ]
+      },
+      "UpdateClientAgreementDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MSA",
+              "ADDENDUM"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "Master services agreement 2026"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "TERMINATED"
+            ],
+            "default": "DRAFT"
+          },
+          "effectiveOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-04-01"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-03-31"
+          }
+        }
+      },
+      "ClientAgreementVersionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientAgreementVersionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
       },
       "ClientEscalationClient": {
         "type": "object",
