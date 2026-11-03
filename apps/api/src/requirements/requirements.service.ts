@@ -21,7 +21,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { applyFilledRule } from './filled-rule.js';
+import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import type { CreateRequirementDto } from './dto/create-requirement.dto.js';
@@ -63,7 +63,7 @@ const REQUIREMENT_SELECT = {
   filledRule: true,
   autoReopen: true,
   autoStatusAt: true,
-  _count: { select: { submissions: { where: { stage: 'JOINED' } } } },
+  _count: { select: { submissions: { where: JOINED_LIVE } } },
   location: true,
   description: true,
   createdAt: true,
@@ -276,7 +276,8 @@ export class RequirementsService {
         // A person's own status edit is theirs: the rule no longer owns it, so it never reopens it (D-162).
         data: {
           ...dto,
-          ...(dto.status !== undefined && dto.status !== before.status
+          ...((dto.status !== undefined && dto.status !== before.status) ||
+          dto.filledRule === 'OFF'
             ? { autoStatusAt: null }
             : {}),
         },
@@ -316,7 +317,7 @@ export class RequirementsService {
         dto.filledRule !== undefined ||
         dto.autoReopen !== undefined;
       if (ruleEdit && updated.status === before.status) {
-        await applyFilledRule(tx, id, caller.id);
+        await applyFilledRule(tx, id, caller.id, 'EDIT');
       }
     });
     return this.read(caller, id);

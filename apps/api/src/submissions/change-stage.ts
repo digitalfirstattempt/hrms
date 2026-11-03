@@ -71,6 +71,11 @@ export async function changeStage(
       where: { id: change.submissionId },
       select: { requirementId: true },
     });
-    await applyFilledRule(tx, requirementId, change.changedById);
+    await applyFilledRule(
+      tx,
+      requirementId,
+      change.changedById,
+      change.to === 'JOINED' ? 'JOINED' : 'LEFT_JOINED',
+    );
   }
 }

@@ -137,6 +137,10 @@ describe('Job auto-close and reopen (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.stageRequestStatusChange.deleteMany({
+      where: { request: { submission: mine } },
+    });
+    await prisma.stageChangeRequest.deleteMany({ where: { submission: mine } });
     await prisma.joining.deleteMany({ where: { submission: mine } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: mine },
@@ -337,5 +341,124 @@ describe('Job auto-close and reopen (e2e)', () => {
       { filledRule: 'CLOSE' },
     );
     expect(recruiter.status).toBe(403);
+  });
+
+  it('counts only live joiners: an archived candidate does not fill an opening', async () => {
+    const o = await org();
+    const created = await job(o, { filledRule: 'CLOSE', openings: 2 });
+    const first = await selected(o, created.id);
+    const second = await selected(o, created.id);
+    expect(await move(o.manager, first, 'JOINED')).toBe(200);
+    const { candidateId } = await prisma.submission.findUniqueOrThrow({
+      where: { id: first },
+      select: { candidateId: true },
+    });
+    // Archiving a candidate does not run the rule (D-162); it only stops counting.
+    await prisma.candidate.update({
+      where: { id: candidateId },
+      data: { archivedAt: new Date() },
+    });
+    expect(await read(o.manager, created.id)).toMatchObject({
+      joinedCount: 0,
+    });
+    expect(await move(o.manager, second, 'JOINED')).toBe(200);
+    expect(await read(o.manager, created.id)).toMatchObject({
+      status: 'OPEN',
+      joinedCount: 1,
+    });
+  });
+
+  it('a manual reopen of a filled job stays open through later moves and edits', async () => {
+    const o = await org();
+    const created = await job(o, { filledRule: 'CLOSE', openings: 1 });
+    const first = await selected(o, created.id);
+    expect(await move(o.manager, first, 'JOINED')).toBe(200);
+    expect((await read(o.manager, created.id)).status).toBe('CLOSED');
+    const reopened = await send(
+      'patch',
+      o.manager,
+      `/requirements/${created.id}`,
+      {
+        status: 'OPEN',
+      },
+    );
+    expect(reopened.body.status).toBe('OPEN');
+    // A non-rule edit and another candidate joining do not close it again.
+    const edited = await send(
+      'patch',
+      o.manager,
+      `/requirements/${created.id}`,
+      {
+        priority: 'HIGH',
+      },
+    );
+    expect(edited.status).toBe(200);
+    const second = await selected(o, created.id);
+    expect(await move(o.manager, second, 'JOINED')).toBe(200);
+    expect(await move(o.manager, second, 'DROPPED')).toBe(200);
+    expect(await read(o.manager, created.id)).toMatchObject({
+      status: 'OPEN',
+      joinedCount: 1,
+    });
+  });
+
+  it('switching the rule off hands the status to people: it no longer reopens', async () => {
+    const o = await org();
+    const created = await job(o, { filledRule: 'CLOSE', openings: 1 });
+    const s = await selected(o, created.id);
+    expect(await move(o.manager, s, 'JOINED')).toBe(200);
+    const off = await send('patch', o.manager, `/requirements/${created.id}`, {
+      filledRule: 'OFF',
+    });
+    expect(off.body).toMatchObject({ status: 'CLOSED', autoStatus: false });
+    expect(await move(o.manager, s, 'DROPPED')).toBe(200);
+    expect((await read(o.manager, created.id)).status).toBe('CLOSED');
+  });
+
+  it('two candidates joining at once fill the last two openings: closed once, one notice', async () => {
+    const o = await org();
+    const created = await job(o, { filledRule: 'CLOSE', openings: 2 });
+    const a = await selected(o, created.id);
+    const b = await selected(o, created.id);
+    const statuses = await Promise.all([
+      move(o.manager, a, 'JOINED'),
+      move(o.manager, b, 'JOINED'),
+    ]);
+    expect(statuses).toEqual([200, 200]);
+    expect(await read(o.manager, created.id)).toMatchObject({
+      status: 'CLOSED',
+      joinedCount: 2,
+    });
+    expect(
+      await prisma.requirementChange.count({
+        where: { requirementId: created.id },
+      }),
+    ).toBe(1);
+    expect(await autoNotices(o.recruiter)).toHaveLength(1);
+  });
+
+  it('closes when a Team Lead approves a Recruiter’s request to join', async () => {
+    const o = await org();
+    const created = await job(o, { filledRule: 'CLOSE', openings: 1 });
+    const s = await selected(o, created.id);
+    const asked = await send('post', o.recruiter, '/stage-change-requests', {
+      submissionId: s,
+      stage: 'JOINED',
+    });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    const approved = await send(
+      'post',
+      o.tl,
+      `/stage-change-requests/${asked.body.id}/approve`,
+    );
+    expect(approved.status).toBe(200);
+    expect(await read(o.manager, created.id)).toMatchObject({
+      status: 'CLOSED',
+      autoStatus: true,
+    });
+    const change = await prisma.requirementChange.findFirstOrThrow({
+      where: { requirementId: created.id },
+    });
+    expect(change.changedById).toBe(o.tl.id);
   });
 });

@@ -902,23 +902,23 @@ model CandidateNote {
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.
 model Submission {
-  id                String    @id @default(uuid())
-  candidateId       String
-  requirementId     String
+  id            String    @id @default(uuid())
+  candidateId   String
+  requirementId String
   /// Recruiter working this submission. Recruiter data scope filters on it.
-  ownerId           String
-  stage             Stage     @default(INTERESTED)
+  ownerId       String
+  stage         Stage     @default(INTERESTED)
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
-  archivedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  candidate        Candidate               @relation(fields: [candidateId], references: [id])
-  requirement      Requirement             @relation(fields: [requirementId], references: [id])
-  owner            User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
-  rejectionReason  RejectionReason?        @relation(fields: [rejectionReasonId], references: [id])
-  stageChanges     SubmissionStageChange[]
+  candidate     Candidate               @relation(fields: [candidateId], references: [id])
+  requirement   Requirement             @relation(fields: [requirementId], references: [id])
+  owner         User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
+  rejectionReason RejectionReason?      @relation(fields: [rejectionReasonId], references: [id])
+  stageChanges  SubmissionStageChange[]
   /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
   stageRequests    StageChangeRequest[]
   interviews       Interview[]
@@ -973,24 +973,24 @@ enum StageRequestStatus {
 /// A Recruiter's request to move a submission to Selected, Joined or Dropped (T-800, D-133). Nothing moves until
 /// the requester's direct line (or the Owner) approves; approving writes the normal `submission_stage_changes` row.
 model StageChangeRequest {
-  id                String             @id @default(uuid())
-  submissionId      String
+  id            String             @id @default(uuid())
+  submissionId  String
   /// The Recruiter who asked. The approver is their `reportsToId`, or the Owner.
-  requestedById     String
+  requestedById String
   /// The stage the submission was at when asked; approving is refused when it has moved since.
-  fromStage         Stage
-  toStage           Stage
+  fromStage     Stage
+  toStage       Stage
   /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
   rejectionReasonId String?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
-  status            StageRequestStatus @default(PENDING)
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  status        StageRequestStatus @default(PENDING)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
 
-  submission      Submission                 @relation(fields: [submissionId], references: [id])
-  requestedBy     User                       @relation("StageRequester", fields: [requestedById], references: [id])
-  rejectionReason RejectionReason?           @relation(fields: [rejectionReasonId], references: [id])
-  statusChanges   StageRequestStatusChange[]
+  submission    Submission                 @relation(fields: [submissionId], references: [id])
+  requestedBy   User                       @relation("StageRequester", fields: [requestedById], references: [id])
+  rejectionReason RejectionReason?         @relation(fields: [rejectionReasonId], references: [id])
+  statusChanges StageRequestStatusChange[]
 
   @@unique([submissionId], where: raw("\"status\" = 'PENDING'"))
   @@index([requestedById])
