@@ -5363,6 +5363,19 @@
             }
           },
           {
+            "name": "serviceType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECRUITMENT",
+                "PAYROLL_STAFFING",
+                "BOTH"
+              ]
+            }
+          },
+          {
             "name": "managerId",
             "required": false,
             "in": "query",
@@ -21239,6 +21252,14 @@
               "PER_SELECTION"
             ]
           },
+          "serviceType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING",
+              "BOTH"
+            ]
+          },
           "feePaise": {
             "type": "number",
             "nullable": true
@@ -21311,6 +21332,7 @@
           "state",
           "billingDays",
           "feeModel",
+          "serviceType",
           "feePaise",
           "targetJoinings",
           "closingDate",
@@ -21474,6 +21496,15 @@
             ],
             "default": "ACTIVE"
           },
+          "serviceType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING",
+              "BOTH"
+            ],
+            "default": "RECRUITMENT"
+          },
           "industry": {
             "type": "string",
             "nullable": true,
@@ -21566,6 +21597,15 @@
               "CLOSED"
             ],
             "default": "ACTIVE"
+          },
+          "serviceType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING",
+              "BOTH"
+            ],
+            "default": "RECRUITMENT"
           },
           "industry": {
             "type": "string",

@@ -414,6 +414,7 @@ describe('ClientsService queries and archive', () => {
     state: 'Karnataka',
     billingDays: 30,
     feeModel: 'PER_JOINING' as const,
+    serviceType: 'RECRUITMENT' as const,
     feePaise: 8000000,
     targetJoinings: 5,
     closingDate: new Date('2026-12-31T00:00:00.000Z'),

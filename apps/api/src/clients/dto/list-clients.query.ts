@@ -1,4 +1,9 @@
-import { CLIENT_STATUSES, type ClientStatus } from '@fa/shared';
+import {
+  CLIENT_SERVICE_TYPES,
+  CLIENT_STATUSES,
+  type ClientServiceType,
+  type ClientStatus,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
@@ -23,6 +28,11 @@ export class ListClientsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(CLIENT_STATUSES, { message: 'Choose a valid status.' })
   status?: ClientStatus;
+
+  @ApiPropertyOptional({ enum: CLIENT_SERVICE_TYPES })
+  @IsOptional()
+  @IsIn(CLIENT_SERVICE_TYPES, { message: 'Choose a valid service type.' })
+  serviceType?: ClientServiceType;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

@@ -35,6 +35,7 @@ const CLIENT_SELECT = {
   state: true,
   billingDays: true,
   feeModel: true,
+  serviceType: true,
   feePaise: true,
   targetJoinings: true,
   closingDate: true,
@@ -154,6 +155,7 @@ export class ClientsService {
       { archivedAt: null },
     ];
     if (query.status) filters.push({ status: query.status });
+    if (query.serviceType) filters.push({ serviceType: query.serviceType });
     if (query.managerId) filters.push({ managerId: query.managerId });
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;

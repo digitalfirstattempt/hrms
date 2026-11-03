@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner } from "@fa/shared";
 import { Building2, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -49,6 +49,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = CLIENT_STATUSES.find((s) => s === searchParams.get("status"));
+  const serviceType = CLIENT_SERVICE_TYPES.find((s) => s === searchParams.get("service"));
   const managerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
   // `"new"` = the add form; a client = its edit form.
@@ -58,11 +59,11 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const setOpenId = (id: string | null) => setParams({ open: id });
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, serviceType, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || managerId);
+  const filtered = Boolean(q || status || serviceType || managerId);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add client
@@ -85,6 +86,19 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
               {CLIENT_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
                   {CLIENT_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={serviceType ?? ALL} onValueChange={(v) => setParams({ service: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-52" aria-label="Filter by service">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All services</SelectItem>
+              {CLIENT_SERVICE_TYPES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {CLIENT_SERVICE_TYPE_LABEL[s]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -121,7 +135,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
             title={filtered ? "No clients match these filters" : "No clients yet"}
             hint={
               filtered
-                ? "Try another status, manager or search."
+                ? "Try another status, service, manager or search."
                 : canWrite
                   ? "Add your first client to start creating requirements and tracking joinings."
                   : "Clients show here once the Owner or a manager adds them."
@@ -155,6 +169,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                           <span className="font-mono">{clientCode(client.code)}</span>
                           {client.industry && ` · ${client.industry}`}
                         </span>
+                        <span className="block text-xs text-muted-foreground">{CLIENT_SERVICE_TYPE_LABEL[client.serviceType]}</span>
                       </button>
                       {client.contractEndsInDays !== null && (
                         <span className="mt-1 block">

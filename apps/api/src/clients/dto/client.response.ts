@@ -1,7 +1,9 @@
 import {
   CLIENT_FEE_MODELS,
+  CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
   type ClientFeeModel,
+  type ClientServiceType,
   type ClientStatus,
   type Page,
 } from '@fa/shared';
@@ -66,6 +68,9 @@ export class ClientResponse {
 
   @ApiProperty({ enum: CLIENT_FEE_MODELS })
   feeModel: ClientFeeModel;
+
+  @ApiProperty({ enum: CLIENT_SERVICE_TYPES })
+  serviceType: ClientServiceType;
 
   /** Integer paise. */
   @ApiProperty({ type: Number, nullable: true })
