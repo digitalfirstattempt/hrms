@@ -131,7 +131,7 @@ describe('Recruitment SLA (e2e)', () => {
     expect((await get(user, '/notifications/unread-count')).status).toBe(200);
     const res = await get(user, '/notifications?kind=SLA_BREACHED');
     expect(res.status).toBe(200);
-    return res.body.items as { message: string }[];
+    return res.body.items as { message: string; slaClock: string | null }[];
   };
 
   beforeAll(async () => {
@@ -352,6 +352,7 @@ describe('Recruitment SLA (e2e)', () => {
       'Interview feedback SLA breached, 6h over',
     );
     expect(forRecruiter[0].message).toContain('round 1');
+    expect(forRecruiter[0].slaClock).toBe('FEEDBACK');
     expect(await notices(o.tl)).toHaveLength(0);
   });
 });

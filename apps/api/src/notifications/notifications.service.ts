@@ -7,6 +7,7 @@ import {
   NOTIFICATION_KIND_LABEL,
   NOTIFICATION_KINDS,
   isRequiredNotificationKind,
+  slaClockOfKey,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -34,6 +35,7 @@ const NOTIFICATION_SELECT = {
   taskId: true,
   meetingId: true,
   month: true,
+  slaKey: true,
   readAt: true,
   createdAt: true,
 } satisfies Prisma.NotificationSelect;
@@ -43,8 +45,10 @@ type NotificationRow = Prisma.NotificationGetPayload<{
 }>;
 
 function toResponse(row: NotificationRow): NotificationResponse {
+  const { slaKey, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    slaClock: slaClockOfKey(slaKey),
     readAt: row.readAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };

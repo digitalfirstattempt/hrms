@@ -39,6 +39,12 @@ export const SLA_STATE_LABEL: Record<SlaState, string> = {
  */
 export const SLA_ESCALATION_MULTIPLE = 2;
 
+/** The clock a notice's `slaKey` (`level:clock:subject:start`) is about, or null for no key or one that names no clock. */
+export function slaClockOfKey(slaKey: string | null): SlaClock | null {
+  const clock = slaKey?.split(":")[1];
+  return SLA_CLOCKS.find((c) => c === clock) ?? null;
+}
+
 /** Who opens the SLA tracker: the roles that work submissions. The API narrows rows by `submissionScope`. */
 export const SLA_READ_ROLES = RECRUITING_ROLES;
 

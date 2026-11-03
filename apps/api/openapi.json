@@ -25210,6 +25210,16 @@
             "nullable": true,
             "description": "YYYY-MM of a reward notice"
           },
+          "slaClock": {
+            "type": "string",
+            "enum": [
+              "FEEDBACK",
+              "SHORTLIST",
+              "JOINING"
+            ],
+            "nullable": true,
+            "description": "The clock an SLA_BREACHED notice is about"
+          },
           "readAt": {
             "type": "string",
             "format": "date-time",
@@ -25227,6 +25237,7 @@
           "taskId",
           "meetingId",
           "month",
+          "slaClock",
           "readAt",
           "createdAt"
         ]

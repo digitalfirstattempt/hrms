@@ -8,7 +8,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
-/** One clock per list, most overdue first; `q` matches candidate, job or client (T-889, D-200). */
+/** One clock per list, oldest start first for feedback and by last update for the others (D-200); `q` matches candidate, job or client (T-889, D-200). */
 export class ListSlaQuery extends PaginationQuery {
   @ApiProperty({ enum: SLA_CLOCKS })
   @IsIn(SLA_CLOCKS, { message: 'Choose a valid SLA clock.' })

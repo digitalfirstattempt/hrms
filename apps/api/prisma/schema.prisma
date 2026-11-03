@@ -1714,7 +1714,7 @@ model Notification {
   interviewId String?
   /// `YYYY-MM` a reward notice is about, so it opens that month (T-436).
   month       String?
-  /// What an `SLA_BREACHED` notice is about: `<clock>:<interview or submission id>:<clock start>:<level>` (T-889, D-199). With `userId` it is unique, so a person hears of each breach once per level. Null on every other kind.
+  /// What an `SLA_BREACHED` notice is about: `<level>:<clock>:<interview or submission id>:<clock start>` (T-889, D-199). With `userId` it is unique, so a person hears of each breach once per level. Null on every other kind.
   slaKey      String?
   readAt      DateTime?
   createdAt   DateTime         @default(now())

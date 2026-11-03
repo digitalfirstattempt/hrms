@@ -221,7 +221,7 @@ export const APP_SETTINGS = {
     max: 180,
     label: "Joining SLA (days)",
     description:
-      "How long a selected candidate may take to join, counted from the day they were moved to Selected. Past it the placement shows as breached on the SLA tracker.",
+      "How long a selected candidate may take to join, in calendar time (Sundays and holidays count) from the moment they were moved to Selected. Past it the placement shows as breached on the SLA tracker.",
   },
   "sla.shortlistHours": {
     type: "integer",
