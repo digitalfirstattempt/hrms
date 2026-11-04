@@ -15,15 +15,13 @@ function setup(total = 3) {
     vendorPayout: { count: count() },
     clientEscalation: {
       count: count(),
-      findMany: vi
-        .fn()
-        .mockResolvedValue([
-          {
-            id: 'e1',
-            note: 'Two joiners did not report.',
-            client: { id: 'c1', name: 'Deepa Textiles' },
-          },
-        ]),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: 'e1',
+          note: 'Two joiners did not report.',
+          client: { id: 'c1', name: 'Deepa Textiles' },
+        },
+      ]),
     },
     $queryRaw: vi.fn().mockResolvedValue([{ total }]),
   };

@@ -10,6 +10,7 @@ import {
   VENDOR_TICKET_KINDS,
   VENDOR_TICKET_STATUSES,
   WRITE_OFF_STATUSES,
+  INVOICE_DRAFT_STATUSES,
   COMMITMENT_STATUSES,
   CLIENT_SERVICE_TYPES,
   IDENTITY_EVENT_KINDS,
@@ -81,6 +82,7 @@ import {
   VendorTicketKind,
   VendorTicketStatus,
   WriteOffStatus,
+  InvoiceDraftStatus,
   PaymentCommitmentStatus,
   ClientServiceType,
   ClientStatus,
@@ -152,11 +154,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['ClientStatus', ClientStatus, CLIENT_STATUSES],
     ['DataLogStatus', DataLogStatus, DATA_LOG_STATUSES],
     ['ClientAgreementKind', ClientAgreementKind, CLIENT_AGREEMENT_KINDS],
-    [
-      'ClientAgreementStatus',
-      ClientAgreementStatus,
-      CLIENT_AGREEMENT_STATUSES,
-    ],
+    ['ClientAgreementStatus', ClientAgreementStatus, CLIENT_AGREEMENT_STATUSES],
     ['ClientContactFunction', ClientContactFunction, CLIENT_CONTACT_FUNCTIONS],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
     ['PaymentCommitmentStatus', PaymentCommitmentStatus, COMMITMENT_STATUSES],
@@ -175,6 +173,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['VendorTicketStatus', VendorTicketStatus, VENDOR_TICKET_STATUSES],
 
     ['WriteOffStatus', WriteOffStatus, WRITE_OFF_STATUSES],
+    ['InvoiceDraftStatus', InvoiceDraftStatus, INVOICE_DRAFT_STATUSES],
     ['ClientServiceType', ClientServiceType, CLIENT_SERVICE_TYPES],
     ['EmployeeIdentityField', EmployeeIdentityField, IDENTITY_FIELDS],
     [
@@ -184,7 +183,11 @@ describe('Prisma enums match @fa/shared', () => {
     ],
     ['RequirementStatus', RequirementStatus, REQUIREMENT_STATUSES],
     ['RequirementPriority', RequirementPriority, REQUIREMENT_PRIORITIES],
-    ['RequirementApprovalStatus', RequirementApprovalStatus, REQUIREMENT_APPROVAL_STATUSES],
+    [
+      'RequirementApprovalStatus',
+      RequirementApprovalStatus,
+      REQUIREMENT_APPROVAL_STATUSES,
+    ],
     [
       'RequirementAssignmentAction',
       RequirementAssignmentAction,

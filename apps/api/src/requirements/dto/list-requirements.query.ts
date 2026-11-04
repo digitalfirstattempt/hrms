@@ -34,7 +34,9 @@ export class ListRequirementsQuery extends PaginationQuery {
 
   @ApiPropertyOptional({ enum: REQUIREMENT_APPROVAL_STATUSES })
   @IsOptional()
-  @IsIn(REQUIREMENT_APPROVAL_STATUSES, { message: 'Choose a valid approval status.' })
+  @IsIn(REQUIREMENT_APPROVAL_STATUSES, {
+    message: 'Choose a valid approval status.',
+  })
   approval?: RequirementApprovalStatus;
 
   /** Requirements whose location contains this text, ignoring case. Empty is no filter. */

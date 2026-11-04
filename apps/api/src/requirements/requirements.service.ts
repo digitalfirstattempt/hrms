@@ -545,7 +545,10 @@ export class RequirementsService {
     }
     const { count } = await tx.requirement.updateMany({
       where: { id, archivedAt: null, approvalStatus: before.approvalStatus },
-      data: { approvalStatus: to, approvalNote: to === 'REJECTED' ? note : null },
+      data: {
+        approvalStatus: to,
+        approvalNote: to === 'REJECTED' ? note : null,
+      },
     });
     if (count === 0) {
       throw new ConflictException(refusal);

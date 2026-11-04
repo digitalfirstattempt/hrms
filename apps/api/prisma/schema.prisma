@@ -64,6 +64,16 @@ enum CollectionEscalationStatus {
   RESOLVED
 }
 
+/// Matches `INVOICE_DRAFT_STATUSES` in @fa/shared (T-856, D-252).
+enum InvoiceDraftStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  ISSUED
+  CANCELLED
+}
+
 /// Matches `WRITE_OFF_STATUSES` in @fa/shared (T-862, D-204).
 enum WriteOffStatus {
   PENDING
@@ -300,6 +310,10 @@ model User {
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
   writeOffChangesMade                   InvoiceWriteOffChange[]               @relation("WriteOffChangeBy")
+  invoiceDraftsCreated                  InvoiceDraft[]                        @relation("InvoiceDraftCreatedBy")
+  invoiceDraftsDecided                  InvoiceDraft[]                        @relation("InvoiceDraftDecidedBy")
+  invoiceDraftsSubmitted                InvoiceDraft[]                        @relation("InvoiceDraftSubmittedBy")
+  invoiceDraftChangesMade               InvoiceDraftChange[]                  @relation("InvoiceDraftChangeBy")
   candidateNotesWritten                 CandidateNote[]                       @relation("CandidateNoteAuthor")
   candidateNotesArchived                CandidateNote[]                       @relation("CandidateNoteArchivedBy")
   candidateContactsLogged               CandidateContact[]                    @relation("CandidateContactBy")
@@ -688,6 +702,7 @@ model Client {
   contacts       ClientContact[]
   agreements     ClientAgreement[]
   invoices       Invoice[]
+  invoiceDrafts  InvoiceDraft[]
   receipts       Receipt[]
   changes        ClientChange[]
   escalations    ClientEscalation[]
@@ -1838,6 +1853,8 @@ enum NotificationKind {
   REQUIREMENT_APPROVAL_ASKED
   REQUIREMENT_APPROVAL_DECIDED
   VENDOR_DOCUMENT_DUE
+  INVOICE_APPROVAL_ASKED
+  INVOICE_APPROVAL_DECIDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -2855,6 +2872,7 @@ model Invoice {
   collectionEscalations CollectionEscalation[]
   notifications         Notification[]
   writeOffs             InvoiceWriteOff[]
+  draft                 InvoiceDraft?
 
   @@unique([financialYear, seq])
   @@index([clientId])
@@ -4324,4 +4342,69 @@ model InvoiceWriteOffChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("invoice_write_off_changes")
+}
+
+/// An invoice before it exists (T-856, F-123, D-252): the client, the chosen joinings or selected candidates and the
+/// optional dates and notes of the invoice to be raised. It has no number and no tax until it is issued; issuing runs the
+/// normal raise (`InvoicesService.raise`) and sets `invoiceId` in the same transaction. DRAFT or REJECTED can be edited and
+/// submitted, PENDING waits for the Owner or the client's Manager, APPROVED can be issued; ISSUED and CANCELLED are final.
+/// `joiningIds` / `submissionIds` are plain id lists (no foreign key): the raise re-checks every one. Decision columns are
+/// set by a decision and cleared by the next submit. Never deleted; every step also writes `invoice_draft_changes`.
+model InvoiceDraft {
+  id            String             @id @default(uuid())
+  /// Internal reference, shown as DRAFT-0001.
+  code          Int                @unique @default(autoincrement())
+  clientId      String
+  joiningIds    String[]
+  submissionIds String[]
+  invoiceDate   DateTime?          @db.Date
+  dueDate       DateTime?          @db.Date
+  notes         String?
+  status        InvoiceDraftStatus @default(DRAFT)
+  createdById   String
+  /// The submitter's id and time of the pending request.
+  submittedById String?
+  submittedAt   DateTime?
+  /// The last decision's note (a rejection's reason), who and when.
+  decisionNote  String?
+  decidedById   String?
+  decidedAt     DateTime?
+  /// The invoice this draft became (ISSUED only; CHECK).
+  invoiceId     String?            @unique
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  client      Client               @relation(fields: [clientId], references: [id])
+  createdBy   User                 @relation("InvoiceDraftCreatedBy", fields: [createdById], references: [id])
+  submittedBy User?                @relation("InvoiceDraftSubmittedBy", fields: [submittedById], references: [id])
+  decidedBy   User?                @relation("InvoiceDraftDecidedBy", fields: [decidedById], references: [id])
+  invoice     Invoice?             @relation(fields: [invoiceId], references: [id])
+  changes     InvoiceDraftChange[]
+
+  @@index([clientId])
+  @@index([status, createdAt])
+  @@index([createdById])
+  @@index([submittedById])
+  @@index([decidedById])
+  @@index([createdAt])
+  @@map("invoice_drafts")
+}
+
+/// Audit log: one row per draft step (created with `fromStatus` null, edited, submitted, approved, rejected, issued, cancelled). T-856, D-254.
+model InvoiceDraftChange {
+  id          String              @id @default(uuid())
+  draftId     String
+  fromStatus  InvoiceDraftStatus?
+  toStatus    InvoiceDraftStatus
+  note        String?
+  changedById String
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  draft     InvoiceDraft @relation(fields: [draftId], references: [id])
+  changedBy User         @relation("InvoiceDraftChangeBy", fields: [changedById], references: [id])
+
+  @@index([draftId, createdAt])
+  @@index([changedById])
+  @@map("invoice_draft_changes")
 }

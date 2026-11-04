@@ -1043,6 +1043,19 @@ export class InvoicesService {
   }
 
   /**
+   * Checks an invoice draft's client and candidates the way a raise does (scope, fee model, every id found), without
+   * the eligibility verdict: a draft can wait for a period to end, the issue settles it (T-856, D-252).
+   */
+  async assertDraftable(
+    caller: Caller,
+    dto: Pick<CheckEligibilityDto, 'clientId' | 'joiningIds' | 'submissionIds'>,
+    now: Date = new Date(),
+  ): Promise<void> {
+    const client = await this.clientForBilling(caller, dto.clientId);
+    await this.assess(caller, client, dto, indiaDay(now));
+  }
+
+  /**
    * Raises an invoice for the given joinings (client billed per joining, D-038) or selected
    * candidates (client billed per selection, D-052) of one client. Every one must have reached its
    * stage, be past its billing period, be on no live invoice and have an agreed fee. The fee per
@@ -1050,12 +1063,25 @@ export class InvoicesService {
    * CGST + SGST within the client's state and IGST between states (first two digits of the GSTINs).
    * The invoice and its lines are written together; the partial unique indexes on live lines settle
    * a race (409).
+   *
+   * With the Owner setting `invoices.requireApproval` on, only an approved draft raises (T-856, D-253):
+   * `fromDraft` is the draft's own step, run inside this transaction after the invoice row exists, so
+   * the number is given back if it fails. Without it the raise is refused.
    */
   async raise(
     caller: Caller,
     dto: CreateInvoiceDto,
     now: Date = new Date(),
+    fromDraft?: (
+      tx: Prisma.TransactionClient,
+      invoiceId: string,
+    ) => Promise<void>,
   ): Promise<InvoiceResponse> {
+    if (!fromDraft && (await this.settings.get('invoices.requireApproval'))) {
+      throw new ConflictException(
+        'Invoices need approval before they are issued. Make a draft, get it approved, then issue it.',
+      );
+    }
     const today = indiaDay(now);
     const company = await this.prisma.companySettings.findFirst({
       select: COMPANY_STATUTORY_SELECT,
@@ -1122,7 +1148,7 @@ export class InvoicesService {
       const row = await this.prisma.$transaction(async (tx) => {
         const seq = await this.nextSeq(tx, financialYear);
         await this.assertNotBackdated(tx, financialYear, invoiceDate);
-        return tx.invoice.create({
+        const created = await tx.invoice.create({
           data: {
             ...statutory,
             financialYear,
@@ -1161,6 +1187,8 @@ export class InvoicesService {
           },
           select: DETAIL_SELECT,
         });
+        await fromDraft?.(tx, created.id);
+        return created;
       });
       return toResponse(row, today, { receivedPaise: 0, tdsPaise: 0 });
     } catch (error) {
