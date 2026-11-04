@@ -1,8 +1,11 @@
 "use client";
 
+import { CLIENT_CONTACT_ESCALATION_LEVELS, CLIENT_CONTACT_FUNCTIONS, CLIENT_CONTACT_FUNCTION_LABEL, type ClientContactFunction } from "@fa/shared";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { useCreateContact, useUpdateContact, type ClientContact } from "./queries";
@@ -15,6 +18,8 @@ export function ContactForm({ clientId, contact, onDone }: { clientId: string; c
   const create = useCreateContact(clientId);
   const update = useUpdateContact(clientId);
   const save = contact ? update : create;
+  const [fn, setFn] = useState<ClientContactFunction>(contact?.function ?? "OTHER");
+  const [level, setLevel] = useState(String(contact?.escalationLevel ?? 1));
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -25,6 +30,8 @@ export function ContactForm({ clientId, contact, onDone }: { clientId: string; c
       designation: text("designation") || null,
       email: text("email") || null,
       phone: text("phone") || null,
+      function: fn,
+      escalationLevel: Number(level),
       isPrimary: form.get("isPrimary") === "on",
     };
     const onSuccess = (saved: ClientContact) => {
@@ -49,6 +56,34 @@ export function ContactForm({ clientId, contact, onDone }: { clientId: string; c
         </Field>
         <Field id="contact-email" name="email" label="Email">
           <Input id="contact-email" name="email" type="email" maxLength={254} defaultValue={contact?.email ?? ""} placeholder="deepa@example.test" />
+        </Field>
+        <Field id="contact-function" name="function" label="Function">
+          <Select value={fn} onValueChange={(v) => setFn(CLIENT_CONTACT_FUNCTIONS.find((f) => f === v) ?? "OTHER")}>
+            <SelectTrigger id="contact-function" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CLIENT_CONTACT_FUNCTIONS.map((f) => (
+                <SelectItem key={f} value={f}>
+                  {CLIENT_CONTACT_FUNCTION_LABEL[f]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field id="contact-level" name="escalationLevel" label="Escalation level">
+          <Select value={level} onValueChange={setLevel}>
+            <SelectTrigger id="contact-level" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CLIENT_CONTACT_ESCALATION_LEVELS.map((l) => (
+                <SelectItem key={l} value={String(l)}>
+                  {`Level ${l}${l === 1 ? " (first call)" : l === 3 ? " (last resort)" : ""}`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
       </div>
       <label className="flex cursor-pointer items-center gap-2 text-sm">

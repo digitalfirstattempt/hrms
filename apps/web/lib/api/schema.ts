@@ -6760,6 +6760,10 @@ export interface components {
             email: string | null;
             phone: string | null;
             isPrimary: boolean;
+            /** @enum {string} */
+            function: "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            /** @description 1 first call, 3 last resort (T-834). */
+            escalationLevel: number;
             /** Format: date-time */
             archivedAt: string | null;
             /** @description Who archived it (T-461). Null while active. */
@@ -6782,6 +6786,9 @@ export interface components {
             phone?: string | null;
             /** @default false */
             isPrimary: boolean;
+            /** @enum {string} */
+            function?: "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            escalationLevel?: number;
         };
         UpdateClientContactDto: {
             /** @example Deepa */
@@ -6794,6 +6801,9 @@ export interface components {
             phone?: string | null;
             /** @default false */
             isPrimary: boolean;
+            /** @enum {string} */
+            function?: "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            escalationLevel?: number;
         };
         ClientAgreementExpiry: {
             /** @enum {string} */
@@ -14810,6 +14820,8 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                /** @description primary: primary contact first, then name. escalation: by function, then escalation level, then name (the matrix, T-834). */
+                order?: "primary" | "escalation";
             };
             header?: never;
             path: {

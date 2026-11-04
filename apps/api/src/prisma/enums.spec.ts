@@ -2,6 +2,7 @@ import {
   ASSET_TYPES,
   CLIENT_AGREEMENT_KINDS,
   CLIENT_AGREEMENT_STATUSES,
+  CLIENT_CONTACT_FUNCTIONS,
   CLIENT_FEE_MODELS,
   COLLECTION_ESCALATION_STATUSES,
   VENDOR_TICKET_KINDS,
@@ -70,6 +71,7 @@ import {
   AssetType,
   ClientAgreementKind,
   ClientAgreementStatus,
+  ClientContactFunction,
   ClientFeeModel,
   CollectionEscalationStatus,
   VendorTicketKind,
@@ -151,6 +153,7 @@ describe('Prisma enums match @fa/shared', () => {
       ClientAgreementStatus,
       CLIENT_AGREEMENT_STATUSES,
     ],
+    ['ClientContactFunction', ClientContactFunction, CLIENT_CONTACT_FUNCTIONS],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
     ['PaymentCommitmentStatus', PaymentCommitmentStatus, COMMITMENT_STATUSES],
     [
