@@ -17,6 +17,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { ClientApproval } from "./client-approval";
 import { ClientApprovalBadge } from "./client-approval-badge";
 import { ClientAgreements } from "./client-agreements";
+import { ClientCommercialTerms } from "./client-commercial-terms";
 import { ClientContacts } from "./client-contacts";
 import { ClientEscalations } from "./client-escalations";
 import { ClientHistory } from "./client-history";
@@ -152,6 +153,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           ))}
         </dl>
         <ClientApproval client={client} canDecide={canWrite} />
+        <ClientCommercialTerms clientId={client.id} canWrite={canWrite} />
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />
         {canReadClientAgreements(me.role) && <ClientAgreements clientId={client.id} canWrite={canWrite} />}

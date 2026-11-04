@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPaise, formatPaiseFixed, paiseToRupeeInput, rupeeInputToPaise, strictRupeesToPaise } from "./money";
+import { basisPointsToPercentInput, formatPaise, formatPaiseFixed, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise, strictRupeesToPaise } from "./money";
 
 describe("formatPaise", () => {
   it("shows paise only when there are any", () => {
@@ -112,5 +112,19 @@ describe("strictRupeesToPaise", () => {
     expect(strictRupeesToPaise("450.")).toBeNull();
     expect(strictRupeesToPaise(".5")).toBeNull();
     expect(strictRupeesToPaise("450.123")).toBeNull();
+  });
+});
+
+describe("percent and basis points", () => {
+  it("round-trips typed percents", () => {
+    expect(percentInputToBasisPoints("8.33")).toBe(833);
+    expect(percentInputToBasisPoints("8.3%")).toBe(830);
+    expect(percentInputToBasisPoints("100")).toBe(10000);
+    expect(percentInputToBasisPoints("8.333")).toBeNull();
+    expect(percentInputToBasisPoints("")).toBeNull();
+    expect(basisPointsToPercentInput(833)).toBe("8.33");
+    expect(basisPointsToPercentInput(830)).toBe("8.3");
+    expect(basisPointsToPercentInput(1000)).toBe("10");
+    expect(basisPointsToPercentInput(5)).toBe("0.05");
   });
 });

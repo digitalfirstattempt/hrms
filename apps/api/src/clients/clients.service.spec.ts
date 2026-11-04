@@ -93,6 +93,7 @@ describe('ClientsService rules', () => {
   let update: ReturnType<typeof vi.fn>;
   let changeCreate: ReturnType<typeof vi.fn>;
   let queryRaw: ReturnType<typeof vi.fn>;
+  let snapshotCreate: ReturnType<typeof vi.fn>;
   let service: ClientsService;
 
   beforeEach(() => {
@@ -103,9 +104,24 @@ describe('ClientsService rules', () => {
     changeCreate = vi.fn();
     // The locked read inside `update`: the manager and status before the edit.
     queryRaw = vi.fn().mockResolvedValue([LOCKED]);
+    snapshotCreate = vi.fn();
     const tx = {
-      client: { create, update },
+      client: {
+        create,
+        update,
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          commercialModel: 'FLAT',
+          feePaise: null,
+          feeBasisPoints: null,
+          minFeePaise: null,
+          feeRules: null,
+        }),
+      },
       clientChange: { create: changeCreate },
+      clientCommercialSnapshot: {
+        aggregate: vi.fn().mockResolvedValue({ _max: { version: null } }),
+        create: snapshotCreate,
+      },
       $queryRaw: queryRaw,
     };
     const prisma = {
@@ -182,6 +198,29 @@ describe('ClientsService rules', () => {
         changedById: MANAGER.id,
       },
     });
+  });
+
+  it('writes the first commercial snapshot with the client, and another when the fee changes (T-893)', async () => {
+    userFindFirst.mockResolvedValueOnce({ id: MANAGER.id });
+    await service.create(MANAGER, { name: 'Deepa Textiles' });
+    expect(snapshotCreate).toHaveBeenCalledTimes(1);
+    expect(snapshotCreate.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        clientId: id(10),
+        version: 1,
+        model: 'FLAT',
+        changedById: MANAGER.id,
+      },
+    });
+
+    clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+    update.mockResolvedValueOnce({ ...row, feePaise: 500000 });
+    await service.update(BOSS, id(10), { feePaise: 500000 });
+    expect(snapshotCreate).toHaveBeenCalledTimes(2);
+
+    snapshotCreate.mockClear();
+    await service.update(BOSS, id(10), { city: 'Pune' });
+    expect(snapshotCreate).not.toHaveBeenCalled();
   });
 
   it('logs a changed manager and status with from and to, by the caller', async () => {

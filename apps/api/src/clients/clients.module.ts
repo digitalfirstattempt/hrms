@@ -4,6 +4,8 @@ import { FileStorageService } from '../common/file-storage.service.js';
 import { AllClientEscalationsController } from './all-client-escalations.controller.js';
 import { ClientAgreementsController } from './client-agreements.controller.js';
 import { ClientAgreementsService } from './client-agreements.service.js';
+import { ClientCommercialController } from './client-commercial.controller.js';
+import { ClientCommercialService } from './client-commercial.service.js';
 import { ClientContactsController } from './client-contacts.controller.js';
 import { ClientContactsService } from './client-contacts.service.js';
 import { ClientEscalationsController } from './client-escalations.controller.js';
@@ -15,6 +17,7 @@ import { ClientsService } from './clients.service.js';
   imports: [AppSettingsModule],
   controllers: [
     ClientsController,
+    ClientCommercialController,
     ClientContactsController,
     ClientAgreementsController,
     ClientEscalationsController,
@@ -22,6 +25,7 @@ import { ClientsService } from './clients.service.js';
   ],
   providers: [
     ClientsService,
+    ClientCommercialService,
     ClientContactsService,
     ClientEscalationsService,
     ClientAgreementsService,

@@ -13,6 +13,7 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { recordSnapshot } from './client-commercial.js';
 import { contractEndsInDays } from './contract-expiry.js';
 import type { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
@@ -239,6 +240,8 @@ export class ClientsService {
           changedById: caller.id,
         },
       });
+      // The starting terms are the first snapshot (D-268).
+      await recordSnapshot(tx, created.id, caller.id);
       return created;
     });
     return this.respond(row);
@@ -262,11 +265,12 @@ export class ClientsService {
         {
           managerId: string;
           status: ClientStatus;
+          feePaise: number | null;
           contractStartsOn: string | null;
           contractEndsOn: string | null;
         }[]
       >`
-        SELECT "managerId", "status", "contractStartsOn"::text AS "contractStartsOn",
+        SELECT "managerId", "status", "feePaise", "contractStartsOn"::text AS "contractStartsOn",
           "contractEndsOn"::text AS "contractEndsOn"
         FROM "clients"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
@@ -303,6 +307,10 @@ export class ClientsService {
         },
         select: CLIENT_SELECT,
       });
+      // The flat amount is part of the commercial terms: a new one is a snapshot too (D-268).
+      if (updated.feePaise !== before.feePaise) {
+        await recordSnapshot(tx, id, caller.id);
+      }
       // Only a different manager, status or contract date is a change worth a row (D-062, D-113).
       const startsOn = fromDbDate(updated.contractStartsOn);
       const endsOn = fromDbDate(updated.contractEndsOn);
