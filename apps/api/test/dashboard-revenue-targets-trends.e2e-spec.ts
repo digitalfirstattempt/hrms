@@ -236,12 +236,13 @@ describe('Dashboard revenue, targets and trends (e2e, T-808)', () => {
   /** Retries a comparison that reads shared data twice, in case another spec file writes in between. */
   async function settles(check: () => Promise<void>) {
     let last: unknown;
-    for (let attempt = 0; attempt < 5; attempt++) {
+    for (let attempt = 0; attempt < 10; attempt++) {
       try {
         await check();
         return;
       } catch (error) {
         last = error;
+        await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
       }
     }
     throw last;
@@ -515,25 +516,32 @@ describe('Dashboard revenue, targets and trends (e2e, T-808)', () => {
     });
 
     it('gives Accounts revenue by month, equal to the Client billing report, and no pipeline', async () => {
-      await settles(async () => {
-        const body = await trends(accounts);
-        expect(body.months).toHaveLength(6);
-        for (const [i, start] of starts.entries()) {
+      const billed = async (start: string) => {
+        const report = await get<ReportResponse>(
+          accounts,
+          '/reports/CLIENT_BILLING',
+          { from: start, to: monthEndOf(start), pageSize: 1 },
+        );
+        return report.totals[
+          report.columns.findIndex((c) => c.key === 'invoiced')
+        ];
+      };
+      // Accounts reads every client, so other spec files' invoices move the month totals. Read the
+      // report on both sides of the trend and compare only when it did not move in between, so a
+      // write that lands mid-read is retried instead of read as a difference.
+      for (const [i, start] of starts.entries()) {
+        await settles(async () => {
+          const before = await billed(start);
+          const body = await trends(accounts);
+          const after = await billed(start);
+          expect(body.months).toHaveLength(6);
           const month = body.months[i];
           expect(month.submissions).toBeUndefined();
           expect(month.joinings).toBeUndefined();
-          const report = await get<ReportResponse>(
-            accounts,
-            '/reports/CLIENT_BILLING',
-            { from: start, to: monthEndOf(start), pageSize: 1 },
-          );
-          const invoiced =
-            report.totals[
-              report.columns.findIndex((c) => c.key === 'invoiced')
-            ];
-          expect(month.revenuePaise).toBe(invoiced);
-        }
-      });
+          expect(after).toBe(before);
+          expect(month.revenuePaise).toBe(after);
+        });
+      }
     });
 
     it('gives the Owner the pipeline trend and no revenue (the revenue chart has it)', async () => {
