@@ -4100,6 +4100,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/{id}/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorStatementController_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/statement/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorStatementController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-tickets": {
         parameters: {
             query?: never;
@@ -9461,6 +9493,50 @@ export interface components {
             page: number;
             pageSize: number;
             totals: components["schemas"]["VendorPayoutTotals"];
+        };
+        VendorStatementLine: {
+            key: string;
+            /** @example 2026-11-03 */
+            date: string;
+            /** @enum {string} */
+            kind: "SUBMISSION" | "JOINING" | "EARNING" | "CANCELLATION" | "TDS" | "PAYMENT" | "TICKET";
+            candidate: components["schemas"]["VendorPayoutCandidate"] | null;
+            code: number | null;
+            detail: string | null;
+            amountPaise: number | null;
+            balancePaise: number;
+        };
+        VendorStatementVendor: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        VendorStatementTotals: {
+            submissionsCount: number;
+            joiningsCount: number;
+            ticketsCount: number;
+            openingPaise: number;
+            earningsPaise: number;
+            deductionsPaise: number;
+            paidPaise: number;
+            closingPaise: number;
+        };
+        VendorStatementForecast: {
+            count: number;
+            expectedPaise: number;
+            unpricedCount: number;
+        };
+        VendorStatementPage: {
+            items: components["schemas"]["VendorStatementLine"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            vendor: components["schemas"]["VendorStatementVendor"];
+            from: string | null;
+            to: string | null;
+            totals: components["schemas"]["VendorStatementTotals"];
+            forecast: components["schemas"]["VendorStatementForecast"];
         };
         TicketVendor: {
             /** Format: uuid */
@@ -21444,6 +21520,91 @@ export interface operations {
             };
             /** @description No valid vendor session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorStatementController_statement: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorStatementPage"];
+                };
+            };
+            /** @description A date is not valid, or to is before from. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorStatementController_export: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statement lines of the date range as a CSV attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A date is not valid, or the range has too many lines to export. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor was not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

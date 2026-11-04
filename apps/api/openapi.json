@@ -15445,6 +15445,177 @@
         ]
       }
     },
+    "/vendors/{id}/statement": {
+      "get": {
+        "operationId": "VendorStatementController_statement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorStatementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date is not valid, or to is before from."
+          },
+          "404": {
+            "description": "This vendor was not found."
+          }
+        },
+        "tags": [
+          "VendorStatement"
+        ]
+      }
+    },
+    "/vendors/{id}/statement/export": {
+      "get": {
+        "operationId": "VendorStatementController_export",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The statement lines of the date range as a CSV attachment.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date is not valid, or the range has too many lines to export."
+          },
+          "404": {
+            "description": "This vendor was not found."
+          }
+        },
+        "tags": [
+          "VendorStatement"
+        ]
+      }
+    },
     "/vendor-tickets": {
       "get": {
         "operationId": "VendorTicketsController_list",
@@ -34993,6 +35164,190 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "VendorStatementLine": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SUBMISSION",
+              "JOINING",
+              "EARNING",
+              "CANCELLATION",
+              "TDS",
+              "PAYMENT",
+              "TICKET"
+            ]
+          },
+          "candidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorPayoutCandidate"
+              }
+            ]
+          },
+          "code": {
+            "type": "integer",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "balancePaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "date",
+          "kind",
+          "candidate",
+          "code",
+          "detail",
+          "amountPaise",
+          "balancePaise"
+        ]
+      },
+      "VendorStatementVendor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "VendorStatementTotals": {
+        "type": "object",
+        "properties": {
+          "submissionsCount": {
+            "type": "integer"
+          },
+          "joiningsCount": {
+            "type": "integer"
+          },
+          "ticketsCount": {
+            "type": "integer"
+          },
+          "openingPaise": {
+            "type": "integer"
+          },
+          "earningsPaise": {
+            "type": "integer"
+          },
+          "deductionsPaise": {
+            "type": "integer"
+          },
+          "paidPaise": {
+            "type": "integer"
+          },
+          "closingPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "submissionsCount",
+          "joiningsCount",
+          "ticketsCount",
+          "openingPaise",
+          "earningsPaise",
+          "deductionsPaise",
+          "paidPaise",
+          "closingPaise"
+        ]
+      },
+      "VendorStatementForecast": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "expectedPaise": {
+            "type": "integer"
+          },
+          "unpricedCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "expectedPaise",
+          "unpricedCount"
+        ]
+      },
+      "VendorStatementPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorStatementLine"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/VendorStatementVendor"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true
+          },
+          "to": {
+            "type": "string",
+            "nullable": true
+          },
+          "totals": {
+            "$ref": "#/components/schemas/VendorStatementTotals"
+          },
+          "forecast": {
+            "$ref": "#/components/schemas/VendorStatementForecast"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "vendor",
+          "from",
+          "to",
+          "totals",
+          "forecast"
         ]
       },
       "TicketVendor": {

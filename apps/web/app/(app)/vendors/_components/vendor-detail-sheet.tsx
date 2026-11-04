@@ -1,12 +1,13 @@
 "use client";
 
 import { canWriteVendors, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
-import { Archive, Pencil } from "lucide-react";
+import { Archive, Pencil, ScrollText } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorCode } from "@/lib/codes";
@@ -122,16 +123,21 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           <VendorStatusBadge status={vendor.status} />
         </div>
         <SheetDescription>{vendor.city}</SheetDescription>
-        {canWrite && (
-          <div className="mt-2 flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(vendor)}>
-              <Pencil /> Edit
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
-              <Archive /> Archive
-            </Button>
-          </div>
-        )}
+        <div className="mt-2 flex gap-2">
+          <Link href={`/vendors/statement?vendor=${vendor.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <ScrollText /> Statement
+          </Link>
+          {canWrite && (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => onEdit(vendor)}>
+                <Pencil /> Edit
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+                <Archive /> Archive
+              </Button>
+            </>
+          )}
+        </div>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
         {vendor.archivedAt && (

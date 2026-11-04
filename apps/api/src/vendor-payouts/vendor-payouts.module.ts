@@ -17,5 +17,6 @@ import { VendorPortalPayoutsService } from './vendor-portal-payouts.service.js';
     VendorPortalPayoutsService,
     PayoutForecastService,
   ],
+  exports: [PayoutForecastService],
 })
 export class VendorPayoutsModule {}
