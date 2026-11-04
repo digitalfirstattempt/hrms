@@ -6,6 +6,7 @@ import {
   CLIENT_COMMERCIAL_MODELS,
   CLIENT_FEE_MODELS,
   COLLECTION_ESCALATION_STATUSES,
+  VENDOR_BROADCAST_KINDS,
   VENDOR_DOCUMENT_EVENT_KINDS,
   VENDOR_DOCUMENT_KINDS,
   VENDOR_TICKET_KINDS,
@@ -80,6 +81,7 @@ import {
   ClientFeeModel,
   CollectionEscalationStatus,
   VendorDocumentEventKind,
+  VendorBroadcastKind,
   VendorDocumentKind,
   VendorTicketKind,
   VendorTicketStatus,
@@ -166,6 +168,7 @@ describe('Prisma enums match @fa/shared', () => {
       CollectionEscalationStatus,
       COLLECTION_ESCALATION_STATUSES,
     ],
+    ['VendorBroadcastKind', VendorBroadcastKind, VENDOR_BROADCAST_KINDS],
     ['VendorDocumentKind', VendorDocumentKind, VENDOR_DOCUMENT_KINDS],
     [
       'VendorDocumentEventKind',

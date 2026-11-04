@@ -207,6 +207,13 @@ enum VendorJobResponseKind {
   DECLINED
 }
 
+/// Why vendors were told about a job (T-890, D-300). Matches VENDOR_BROADCAST_KINDS in @fa/shared.
+enum VendorBroadcastKind {
+  NEW_JOB
+  JOB_UPDATED
+  JOB_CLOSED
+}
+
 /// What happened to a person on a requirement. Matches REQUIREMENT_ASSIGNMENT_ACTIONS in @fa/shared.
 enum RequirementAssignmentAction {
   ASSIGNED
@@ -293,6 +300,8 @@ model User {
   sessions               UserSession[]           @relation("SessionUser")
   loginRecords           LoginRecord[]           @relation("LoginRecordUser")
   retentionPoliciesSet   RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
+  /// Broadcasts this person sent to vendors (T-890, D-300).
+  vendorBroadcastsSent   VendorBroadcast[]       @relation("VendorBroadcastsSent")
   retentionPolicyChanges RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
   retentionRuns          RetentionRun[]          @relation("RetentionRunBy")
   dataExportEvents       DataExportEvent[]       @relation("DataExportEventBy")
@@ -1073,6 +1082,8 @@ model Requirement {
   vendorAssignments        VendorRequirement[]
   /// What vendors answered: accepted, interested or declined (T-879, D-258).
   vendorResponses          VendorJobResponse[]
+  /// Notices sent to vendors about this job (T-890, D-300).
+  vendorBroadcasts         VendorBroadcast[]
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges        RequirementAssignmentChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
@@ -3310,6 +3321,8 @@ model Vendor {
   documents     VendorDocument[]
   /// Its answers to jobs (T-879, D-258).
   jobResponses  VendorJobResponse[]
+  /// The broadcasts it was sent (T-890, D-300).
+  broadcasts    VendorBroadcastRecipient[]
 
   @@index([ownerId])
   @@index([createdById])
@@ -3570,6 +3583,45 @@ model VendorJobResponse {
   @@unique([vendorId, requirementId])
   @@index([requirementId])
   @@map("vendor_job_responses")
+}
+
+/// One notice staff sent to a set of vendors about a job (T-890, F-157, D-300). `jobTitle` is the title when it was sent, so
+/// a later edit or closure never rewrites what vendors were told and the portal needs no join to the job. Never edited.
+model VendorBroadcast {
+  id            String              @id @default(uuid())
+  requirementId String
+  kind          VendorBroadcastKind
+  jobTitle      String
+  /// Optional words from staff; CHECK 1000 in the migration.
+  message       String?
+  sentById      String
+  createdAt     DateTime            @default(now())
+
+  requirement Requirement                @relation(fields: [requirementId], references: [id])
+  sentBy      User                       @relation("VendorBroadcastsSent", fields: [sentById], references: [id])
+  recipients  VendorBroadcastRecipient[]
+
+  @@index([requirementId])
+  @@index([sentById])
+  @@index([createdAt])
+  @@map("vendor_broadcasts")
+}
+
+/// One vendor's copy of a broadcast (T-890, D-301). The row is the delivery: it exists once the notice is sent and
+/// `seenAt` is set the first time the vendor opens it in the portal (null = sent, not yet seen).
+model VendorBroadcastRecipient {
+  id          String    @id @default(uuid())
+  broadcastId String
+  vendorId    String
+  seenAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  broadcast VendorBroadcast @relation(fields: [broadcastId], references: [id])
+  vendor    Vendor          @relation(fields: [vendorId], references: [id])
+
+  @@unique([broadcastId, vendorId])
+  @@index([vendorId, createdAt])
+  @@map("vendor_broadcast_recipients")
 }
 
 /// A named shift template (T-422, F-059, D-082): a label for a start and end that the Owner stamps onto people.

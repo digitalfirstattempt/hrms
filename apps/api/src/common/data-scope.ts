@@ -835,6 +835,27 @@ export function vendorRequirementScope(
 }
 
 /**
+ * Vendor broadcasts (T-890, D-301): the Owner sees all, a Manager the broadcasts about jobs of the
+ * clients they manage (`requirementScope`), everyone else none. Sending also needs the vendors in
+ * `vendorScope`, a separate check in the service.
+ */
+export function vendorBroadcastScope(
+  user: Caller,
+): Prisma.VendorBroadcastWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'MANAGER':
+      return { requirement: requirementScope(user) };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
  * Whose attendance and leave a caller sees (T-402, D-033). Everyone sees their own. A TL also their
  * direct reports; a Manager the chain below them (their reports, Accounts included, and their
  * reports' reports); the Owner everyone. Who may approve leave is a separate rule:

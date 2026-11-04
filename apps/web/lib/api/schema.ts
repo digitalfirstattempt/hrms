@@ -4564,6 +4564,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-broadcasts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorBroadcastsController_list"];
+        put?: never;
+        post: operations["VendorBroadcastsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-broadcasts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorBroadcastsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-broadcasts/{id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorBroadcastsController_recipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/broadcasts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalBroadcastsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/broadcasts/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPortalBroadcastsController_seen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-payouts": {
         parameters: {
             query?: never;
@@ -10665,6 +10745,72 @@ export interface components {
             /** @enum {string} */
             response: "ACCEPTED" | "INTERESTED" | "DECLINED";
             note?: string | null;
+        };
+        VendorBroadcastSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            requirementId: string;
+            jobTitle: string;
+            /** @enum {string} */
+            kind: "NEW_JOB" | "JOB_UPDATED" | "JOB_CLOSED";
+            message: string | null;
+            sentByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            recipientCount: number;
+            seenCount: number;
+        };
+        VendorBroadcastPage: {
+            items: components["schemas"]["VendorBroadcastSummary"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateVendorBroadcastDto: {
+            /** Format: uuid */
+            requirementId: string;
+            /** @enum {string} */
+            kind: "NEW_JOB" | "JOB_UPDATED" | "JOB_CLOSED";
+            vendorIds: string[];
+            message?: string | null;
+        };
+        VendorBroadcastRecipient: {
+            /** Format: uuid */
+            vendorId: string;
+            vendorCode: number;
+            vendorName: string;
+            /** @enum {string} */
+            delivery: "SENT" | "SEEN";
+            /** Format: date-time */
+            seenAt: string | null;
+        };
+        VendorBroadcastRecipientPage: {
+            items: components["schemas"]["VendorBroadcastRecipient"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PortalBroadcast: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "NEW_JOB" | "JOB_UPDATED" | "JOB_CLOSED";
+            jobTitle: string;
+            message: string | null;
+            /** Format: date-time */
+            sentAt: string;
+            /** Format: date-time */
+            seenAt: string | null;
+            /** Format: uuid */
+            requirementId: string | null;
+        };
+        PortalBroadcastPage: {
+            items: components["schemas"]["PortalBroadcast"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            unread: number;
         };
         VendorPayoutVendor: {
             /** Format: uuid */
@@ -24282,6 +24428,226 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or not shared with you. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorBroadcastsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                kind?: "NEW_JOB" | "JOB_UPDATED" | "JOB_CLOSED";
+                requirementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBroadcastPage"];
+                };
+            };
+            /** @description Your role may not use broadcasts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorBroadcastsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorBroadcastDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBroadcastSummary"];
+                };
+            };
+            /** @description The job state does not fit the kind, or a vendor cannot be sent it. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role may not use broadcasts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The job or a vendor is not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorBroadcastsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBroadcastSummary"];
+                };
+            };
+            /** @description Your role may not use broadcasts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorBroadcastsController_recipients: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                delivery?: "SENT" | "SEEN";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBroadcastRecipientPage"];
+                };
+            };
+            /** @description Your role may not use broadcasts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalBroadcastsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalBroadcastPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalBroadcastsController_seen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalBroadcast"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not sent to you. */
             404: {
                 headers: {
                     [name: string]: unknown;
