@@ -8,6 +8,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  createPaymentRow,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -82,7 +83,7 @@ describe('Accounting export (e2e)', () => {
       amountPaise: number,
       archivedAt: Date | null,
     ) =>
-      prisma.payment.create({
+      createPaymentRow(prisma, {
         data: {
           invoiceId: first.id,
           amountPaise,
@@ -101,6 +102,7 @@ describe('Accounting export (e2e)', () => {
   afterAll(async () => {
     const mine = { invoice: { clientId: { in: clientIds } } };
     await prisma.payment.deleteMany({ where: mine });
+    await prisma.receipt.deleteMany({ where: { clientId: { in: clientIds } } });
     await prisma.invoice.deleteMany({ where: { clientId: { in: clientIds } } });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     await prisma.user.deleteMany({

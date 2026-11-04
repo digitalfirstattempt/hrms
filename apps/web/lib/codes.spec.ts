@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidateCode, clientCode, incentiveCode, paymentCode, requirementCode, vendorCode, vendorPayoutCode } from "./codes";
+import { candidateCode, clientCode, incentiveCode, paymentCode, receiptCode, requirementCode, vendorCode, vendorPayoutCode } from "./codes";
 
 describe("candidateCode", () => {
   it("pads to four digits", () => {
@@ -59,5 +59,15 @@ describe("incentiveCode", () => {
   it("pads to four digits", () => {
     expect(incentiveCode(7)).toBe("INC-0007");
     expect(incentiveCode(12345)).toBe("INC-12345");
+  });
+});
+
+describe("receiptCode", () => {
+  it("pads to four digits", () => {
+    expect(receiptCode(7)).toBe("RCT-0007");
+  });
+
+  it("keeps a longer number whole", () => {
+    expect(receiptCode(12345)).toBe("RCT-12345");
   });
 });

@@ -9,3 +9,6 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: "Cash",
   OTHER: "Other",
 };
+
+/** Most invoices one allocation request may name (T-859, D-243). */
+export const MAX_RECEIPT_ALLOCATIONS = 50;

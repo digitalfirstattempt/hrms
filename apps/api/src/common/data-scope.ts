@@ -330,6 +330,11 @@ export function paymentScope(user: Caller): Prisma.PaymentWhereInput {
   return { invoice: invoiceScope(user) };
 }
 
+/** Receipts follow their client (`invoiceClientScope`, T-859, D-243). */
+export function receiptScope(user: Caller): Prisma.ReceiptWhereInput {
+  return { client: invoiceClientScope(user) };
+}
+
 /**
  * The submissions finance may bill (T-513, D-052: a candidate of a client billed per selection has
  * no joining to point at), by the client they were placed with. A finance-only view:

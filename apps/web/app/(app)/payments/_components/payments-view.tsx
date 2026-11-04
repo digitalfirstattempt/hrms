@@ -27,7 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { paymentCode } from "@/lib/codes";
+import { paymentCode, receiptCode } from "@/lib/codes";
 import { formatBusinessDate, monthRange } from "@/lib/datetime";
 import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
@@ -35,9 +35,13 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
+import { AllocateReceiptSheet } from "./allocate-receipt-sheet";
 import { MarkPayoutPaidSheet } from "./mark-payout-paid-sheet";
-import { useOwingInvoices, usePayableInvoice, usePayments, type OwingInvoice, type Payment, type VendorPayout } from "./queries";
+import { useOwingInvoices, usePayableInvoice, usePayments, type OwingInvoice, type Payment, type Receipt, type VendorPayout } from "./queries";
 import { RecordPaymentSheet, type PayableInvoice } from "./record-payment-sheet";
+import { RecordReceiptSheet } from "./record-receipt-sheet";
+import { ReceiptsTab } from "./receipts-tab";
+import { VoidReceiptDialog } from "./void-receipt-dialog";
 import { CancelPayoutDialog } from "./cancel-payout-dialog";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
 import { ReversePayoutDialog } from "./reverse-payout-dialog";
@@ -49,11 +53,12 @@ const ALL = "all";
 /** Standings that can still owe money. */
 const OWING_STANDINGS = ["OPEN", "PART_PAID", "OVERDUE"] as const;
 /** The tabs after the default one (`payments`), as they appear in `?tab=`. */
-const OTHER_TABS = ["outstanding", "vendors", "forecast"] as const;
+const OTHER_TABS = ["receipts", "outstanding", "vendors", "forecast"] as const;
 
 /**
- * Payments (T-502, D-039): what clients paid, and what they still owe. Four tabs: Payments (every
- * payment received, with its cash and TDS totals), Outstanding (invoices that still owe money, with
+ * Payments (T-502, D-039): what clients paid, and what they still owe. Five tabs: Payments (every
+ * payment, an allocation of a receipt to an invoice, with its cash and TDS totals), Receipts (what clients
+ * paid, with the unallocated balance and Allocate, T-859, D-243), Outstanding (invoices that still owe money, with
  * a Record button, and Remind on an overdue one, T-517) and Vendor payments (what vendors are owed
  * and were paid per placement, with Mark paid, Reverse and Cancel, T-514, T-765, D-100) and Payout forecast (estimates for selected candidates who have not joined, never payable, T-891, D-216). The Owner
  * and Accounts record, reverse, remind and cancel; a Manager reads their own clients' and vendors'. Search, filters, tab and page live in
@@ -79,6 +84,9 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
 
   const [recording, setRecording] = useState<PayableInvoice | "pick" | null>(null);
   const [reversing, setReversing] = useState<Payment | null>(null);
+  const [recordingReceipt, setRecordingReceipt] = useState(false);
+  const [allocating, setAllocating] = useState<Receipt | null>(null);
+  const [voiding, setVoiding] = useState<Receipt | null>(null);
   const [reminding, setReminding] = useState<OwingInvoice | null>(null);
   const [paying, setPaying] = useState<VendorPayout | null>(null);
   const [reversingPayout, setReversingPayout] = useState<VendorPayout | null>(null);
@@ -101,23 +109,33 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
         description={purpose}
         actions={
           canWrite && tab !== "vendors" && tab !== "forecast" && (
-            <Button onClick={() => setRecording("pick")}>
-              <Plus /> Record payment
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setRecordingReceipt(true)}>
+                <Plus /> Record receipt
+              </Button>
+              <Button onClick={() => setRecording("pick")}>
+                <Plus /> Record payment
+              </Button>
+            </>
           )
         }
       />
       <PaymentOverviewStrip />
-      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null, status: null })} className="mb-4">
-        <TabsList>
-          <TabsTrigger value="payments">Payments</TabsTrigger>
-          <TabsTrigger value="outstanding">Outstanding</TabsTrigger>
-          <TabsTrigger value="vendors">Vendor payments</TabsTrigger>
-          <TabsTrigger value="forecast">Payout forecast</TabsTrigger>
-        </TabsList>
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null, status: null, show: null })} className="mb-4">
+        <div className="max-w-full overflow-x-auto">
+          <TabsList>
+            <TabsTrigger value="payments">Payments</TabsTrigger>
+            <TabsTrigger value="receipts">Receipts</TabsTrigger>
+            <TabsTrigger value="outstanding">Outstanding</TabsTrigger>
+            <TabsTrigger value="vendors">Vendor payments</TabsTrigger>
+            <TabsTrigger value="forecast">Payout forecast</TabsTrigger>
+          </TabsList>
+        </div>
       </Tabs>
       {tab === "payments" ? (
         <PaymentsTab canWrite={canWrite} setParams={setParams} onReverse={setReversing} />
+      ) : tab === "receipts" ? (
+        <ReceiptsTab canWrite={canWrite} setParams={setParams} onAllocate={setAllocating} onVoid={setVoiding} />
       ) : tab === "outstanding" ? (
         <OutstandingTab canWrite={canWrite} setParams={setParams} onRecord={(invoice) => setRecording(invoice)} onRemind={setReminding} />
       ) : tab === "forecast" ? (
@@ -126,6 +144,16 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
         <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} setParams={setParams} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} />
       )}
       <RecordPaymentSheet open={sheetOpen} onOpenChange={(open) => !open && closeSheet()} invoice={sheetInvoice} />
+      <RecordReceiptSheet
+        open={recordingReceipt}
+        onOpenChange={setRecordingReceipt}
+        onRecorded={(receipt) => {
+          setParams({ tab: "receipts", page: null, q: null, show: null });
+          if (receipt.unallocatedPaise > 0) setAllocating(receipt);
+        }}
+      />
+      <AllocateReceiptSheet receipt={allocating} onOpenChange={(open) => !open && setAllocating(null)} />
+      <VoidReceiptDialog receipt={voiding} onOpenChange={(open) => !open && setVoiding(null)} />
       <ReversePaymentDialog payment={reversing} onOpenChange={(open) => !open && setReversing(null)} />
       <InvoiceEmailDialog invoice={reminding} kind="REMINDER" onOpenChange={(open) => !open && setReminding(null)} />
       <MarkPayoutPaidSheet payout={paying} onOpenChange={(open) => !open && setPaying(null)} />
@@ -212,7 +240,7 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
                   <TableCell className="min-w-48 max-w-72">
                     <span className="block font-medium whitespace-normal">{payment.invoice.client.name}</span>
                     <span className="block text-xs whitespace-normal text-muted-foreground">
-                      <span className="font-mono">{paymentCode(payment.code)}</span> · <span className="font-mono">{payment.invoice.number}</span>
+                      <span className="font-mono">{paymentCode(payment.code)}</span> · <span className="font-mono">{payment.invoice.number}</span> · from <span className="font-mono">{receiptCode(payment.receipt.code)}</span>
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{formatBusinessDate(payment.receivedOn)}</TableCell>

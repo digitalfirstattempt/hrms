@@ -3716,6 +3716,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReceiptsController_list"];
+        put?: never;
+        post: operations["ReceiptsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReceiptsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/receipts/{id}/allocate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReceiptsController_allocate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/receipts/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReceiptsController_void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors": {
         parameters: {
             query?: never;
@@ -9031,6 +9095,11 @@ export interface components {
             totalPaise: number;
             outstandingPaise: number;
         };
+        PaymentReceipt: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+        };
         PaymentReversalResponse: {
             reason: string;
             reversedBy: components["schemas"]["PersonSummary"];
@@ -9042,6 +9111,7 @@ export interface components {
             id: string;
             code: number;
             invoice: components["schemas"]["PaymentInvoice"];
+            receipt: components["schemas"]["PaymentReceipt"];
             amountPaise: number;
             tdsPaise: number;
             /** Format: date */
@@ -9086,6 +9156,69 @@ export interface components {
         };
         ReversePaymentDto: {
             /** @example Cheque bounced. */
+            reason: string;
+        };
+        ReceiptVoidResponse: {
+            reason: string;
+            voidedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            voidedAt: string;
+        };
+        ReceiptResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            client: components["schemas"]["PaymentClient"];
+            amountPaise: number;
+            allocatedPaise: number;
+            unallocatedPaise: number;
+            /** Format: date */
+            receivedOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference: string | null;
+            notes: string | null;
+            recordedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            voided: components["schemas"]["ReceiptVoidResponse"] | null;
+        };
+        ReceiptPage: {
+            items: components["schemas"]["ReceiptResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totalAmountPaise: number;
+            totalUnallocatedPaise: number;
+        };
+        AllocationItemDto: {
+            /** Format: uuid */
+            invoiceId: string;
+            /** @example 4500000 */
+            amountPaise: number;
+            tdsPaise?: number | null;
+        };
+        CreateReceiptDto: {
+            /** Format: uuid */
+            clientId: string;
+            /** @example 4500000 */
+            amountPaise: number;
+            /**
+             * Format: date
+             * @example 2026-10-13
+             */
+            receivedOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference?: string | null;
+            notes?: string | null;
+            allocations?: components["schemas"]["AllocationItemDto"][];
+        };
+        AllocateReceiptDto: {
+            allocations: components["schemas"]["AllocationItemDto"][];
+        };
+        VoidReceiptDto: {
+            /** @example Entered twice. */
             reason: string;
         };
         VendorAgreementResponse: {
@@ -20336,6 +20469,7 @@ export interface operations {
                 q?: string;
                 invoiceId?: string;
                 clientId?: string;
+                receiptId?: string;
                 method?: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
                 from?: string;
                 to?: string;
@@ -20486,6 +20620,199 @@ export interface operations {
                 content?: never;
             };
             /** @description This payment is already reversed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceiptsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+                from?: string;
+                to?: string;
+                unallocated?: boolean;
+                includeVoided?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPage"];
+                };
+            };
+        };
+    };
+    ReceiptsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReceiptDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptResponse"];
+                };
+            };
+            /** @description Invalid input, a date in the future, or an allocation over the receipt or an invoice. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This client was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An invoice is void. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceiptsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptResponse"];
+                };
+            };
+            /** @description This receipt was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceiptsController_allocate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllocateReceiptDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptResponse"];
+                };
+            };
+            /** @description More than the unallocated balance or an invoice still owes, or an invoice of another client. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This receipt or invoice was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The receipt is voided or an invoice is void. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReceiptsController_void: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidReceiptDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This receipt was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The receipt is already voided or still allocated. */
             409: {
                 headers: {
                     [name: string]: unknown;

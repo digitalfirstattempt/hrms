@@ -29,6 +29,11 @@ export function paymentCode(code: number) {
   return padded("PMT", code);
 }
 
+/** Receipt code, "RCT-0001" (T-859). */
+export function receiptCode(code: number) {
+  return padded("RCT", code);
+}
+
 /** Vendor code, "VEN-0001". */
 export function vendorCode(code: number) {
   return padded("VEN", code);

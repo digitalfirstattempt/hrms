@@ -13695,6 +13695,15 @@
             }
           },
           {
+            "name": "receiptId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "method",
             "required": false,
             "in": "query",
@@ -13891,6 +13900,271 @@
         },
         "tags": [
           "Payments"
+        ]
+      }
+    },
+    "/receipts": {
+      "get": {
+        "operationId": "ReceiptsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "unallocated",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "includeVoided",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Receipts"
+        ]
+      },
+      "post": {
+        "operationId": "ReceiptsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a date in the future, or an allocation over the receipt or an invoice."
+          },
+          "404": {
+            "description": "This client was not found."
+          },
+          "409": {
+            "description": "An invoice is void."
+          }
+        },
+        "tags": [
+          "Receipts"
+        ]
+      }
+    },
+    "/receipts/{id}": {
+      "get": {
+        "operationId": "ReceiptsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This receipt was not found."
+          }
+        },
+        "tags": [
+          "Receipts"
+        ]
+      }
+    },
+    "/receipts/{id}/allocate": {
+      "post": {
+        "operationId": "ReceiptsController_allocate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocateReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than the unallocated balance or an invoice still owes, or an invoice of another client."
+          },
+          "404": {
+            "description": "This receipt or invoice was not found."
+          },
+          "409": {
+            "description": "The receipt is voided or an invoice is void."
+          }
+        },
+        "tags": [
+          "Receipts"
+        ]
+      }
+    },
+    "/receipts/{id}/void": {
+      "post": {
+        "operationId": "ReceiptsController_void",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This receipt was not found."
+          },
+          "409": {
+            "description": "The receipt is already voided or still allocated."
+          }
+        },
+        "tags": [
+          "Receipts"
         ]
       }
     },
@@ -33464,6 +33738,22 @@
           "outstandingPaise"
         ]
       },
+      "PaymentReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ]
+      },
       "PaymentReversalResponse": {
         "type": "object",
         "properties": {
@@ -33496,6 +33786,9 @@
           },
           "invoice": {
             "$ref": "#/components/schemas/PaymentInvoice"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/PaymentReceipt"
           },
           "amountPaise": {
             "type": "number"
@@ -33546,6 +33839,7 @@
           "id",
           "code",
           "invoice",
+          "receipt",
           "amountPaise",
           "tdsPaise",
           "receivedOn",
@@ -33668,6 +33962,244 @@
           "reason": {
             "type": "string",
             "example": "Cheque bounced.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReceiptVoidResponse": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "voidedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "voidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "reason",
+          "voidedBy",
+          "voidedAt"
+        ]
+      },
+      "ReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "client": {
+            "$ref": "#/components/schemas/PaymentClient"
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "allocatedPaise": {
+            "type": "number"
+          },
+          "unallocatedPaise": {
+            "type": "number"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "voided": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptVoidResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "client",
+          "amountPaise",
+          "allocatedPaise",
+          "unallocatedPaise",
+          "receivedOn",
+          "method",
+          "reference",
+          "notes",
+          "recordedBy",
+          "createdAt",
+          "voided"
+        ]
+      },
+      "ReceiptPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totalAmountPaise": {
+            "type": "number"
+          },
+          "totalUnallocatedPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totalAmountPaise",
+          "totalUnallocatedPaise"
+        ]
+      },
+      "AllocationItemDto": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountPaise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 4500000
+          },
+          "tdsPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "invoiceId",
+          "amountPaise"
+        ]
+      },
+      "CreateReceiptDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountPaise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 4500000
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-13"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "allocations": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AllocationItemDto"
+            }
+          }
+        },
+        "required": [
+          "clientId",
+          "amountPaise",
+          "receivedOn",
+          "method"
+        ]
+      },
+      "AllocateReceiptDto": {
+        "type": "object",
+        "properties": {
+          "allocations": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AllocationItemDto"
+            }
+          }
+        },
+        "required": [
+          "allocations"
+        ]
+      },
+      "VoidReceiptDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Entered twice.",
             "maxLength": 500
           }
         },

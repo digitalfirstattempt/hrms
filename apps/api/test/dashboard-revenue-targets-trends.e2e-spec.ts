@@ -26,6 +26,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  createPaymentRow,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -141,7 +142,7 @@ describe('Dashboard revenue, targets and trends (e2e, T-808)', () => {
     receivedOn: string,
     extra: { tdsPaise?: number; archived?: boolean } = {},
   ) =>
-    prisma.payment.create({
+    createPaymentRow(prisma, {
       data: {
         invoiceId,
         amountPaise,
@@ -329,6 +330,7 @@ describe('Dashboard revenue, targets and trends (e2e, T-808)', () => {
     await prisma.payment.deleteMany({
       where: { invoice: { clientId: { in: clientIds } } },
     });
+    await prisma.receipt.deleteMany({ where: { clientId: { in: clientIds } } });
     await prisma.invoice.deleteMany({ where: { clientId: { in: clientIds } } });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     await prisma.performanceTarget.deleteMany({

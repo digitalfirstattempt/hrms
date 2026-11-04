@@ -23,6 +23,7 @@ import {
   meetingScope,
   offerLetterScope,
   paymentScope,
+  receiptScope,
   payslipScope,
   peopleScope,
   requirementScope,
@@ -54,6 +55,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  createPaymentRow,
   sessionFor,
   userIds,
   leaveFields,
@@ -474,7 +476,7 @@ describe('Data scope role matrix (e2e)', () => {
         },
       });
       return (
-        await prisma.payment.create({
+        await createPaymentRow(prisma, {
           data: {
             invoiceId: invoice.id,
             amountPaise: 10,
@@ -488,6 +490,17 @@ describe('Data scope role matrix (e2e)', () => {
     };
     f.paymentA = await paymentFor(clientA, boss.id);
     f.paymentB = await paymentFor(clientB, boss.id);
+    for (const [key, payment] of [
+      ['receiptA', f.paymentA],
+      ['receiptB', f.paymentB],
+    ] as const) {
+      f[key] = (
+        await prisma.payment.findUniqueOrThrow({
+          where: { id: payment },
+          select: { receiptId: true },
+        })
+      ).receiptId;
+    }
 
     // Leads: A is a TL A lead, B a Manager B lead.
     f.leadA = (
@@ -831,6 +844,7 @@ describe('Data scope role matrix (e2e)', () => {
     await prisma.lead.deleteMany(where('ownerId', userIds));
     await prisma.paymentReversal.deleteMany(where('reversedById', userIds));
     await prisma.payment.deleteMany(where('recordedById', userIds));
+    await prisma.receipt.deleteMany(where('recordedById', userIds));
     await prisma.invoiceVoid.deleteMany(where('voidedById', userIds));
     await prisma.invoiceLine.deleteMany({
       where: { invoice: { createdById: { in: userIds } } },
@@ -1346,6 +1360,11 @@ describe('Data scope role matrix (e2e)', () => {
           payments: { some: { id: { in: [fx.paymentA, fx.paymentB] } } },
         },
         data: { settledPaise: 10 },
+      });
+      // The payments are 10 paise each, fully allocated from their receipts.
+      await prisma.receipt.updateMany({
+        where: { id: { in: [fx.receiptA, fx.receiptB] } },
+        data: { allocatedPaise: 10 },
       });
     };
     listMatrix(
@@ -1914,6 +1933,21 @@ describe('Data scope role matrix (e2e)', () => {
         }),
     );
     add(
+      'receiptScope',
+      'receipt',
+      {
+        boss: ['receiptA', 'receiptB'],
+        mgrA: ['receiptA'],
+        mgrB: ['receiptB'],
+        acc: ['receiptA', 'receiptB'],
+      },
+      (u, ids) =>
+        prisma.receipt.findMany({
+          where: { AND: [receiptScope(u), { id: { in: ids } }] },
+          select: { id: true },
+        }),
+    );
+    add(
       'announcementScope',
       'ann',
       {
@@ -2162,6 +2196,7 @@ describe('Data scope role matrix (e2e)', () => {
         'invoiceClientSql',
         'invoiceScope',
         'paymentScope',
+        'receiptScope',
         'billableJoiningScope',
         'billableSubmissionScope',
         'announcementScope',
@@ -2271,6 +2306,7 @@ describe('Data scope role matrix (e2e)', () => {
         () => invoiceClientSql(stranger),
         () => invoiceScope(stranger),
         () => paymentScope(stranger),
+        () => receiptScope(stranger),
         () => billableJoiningScope(stranger),
         () => announcementScope(stranger),
         () => dailyFeedbackScope(stranger),

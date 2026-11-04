@@ -373,6 +373,8 @@ model User {
   leavePolicyChanges                    LeavePolicyChange[]                   @relation("LeavePolicyChangeBy")
   paymentsRecorded                      Payment[]                             @relation("PaymentRecordedBy")
   paymentsReversed                      PaymentReversal[]                     @relation("PaymentReversedBy")
+  receiptsRecorded                      Receipt[]                             @relation("ReceiptRecordedBy")
+  receiptsVoided                        Receipt[]                             @relation("ReceiptVoidedBy")
   vendorPayoutsPaid                     VendorPayout[]                        @relation("VendorPayoutPaidBy")
   incentiveRulesCreated                 IncentiveRule[]                       @relation("IncentiveRuleCreatedBy")
   incentiveRuleChanges                  IncentiveRuleChange[]                 @relation("IncentiveRuleChangeBy")
@@ -684,6 +686,7 @@ model Client {
   contacts       ClientContact[]
   agreements     ClientAgreement[]
   invoices       Invoice[]
+  receipts       Receipt[]
   changes        ClientChange[]
   escalations    ClientEscalation[]
   /// Incentive rules limited to this client (T-783, D-119).
@@ -2984,39 +2987,80 @@ enum PaymentMethod {
   OTHER
 }
 
-/// Money a client paid against one invoice (T-502, D-039). Several partial payments may settle an invoice.
-/// `tdsPaise` is tax the client withheld and paid to the tax office: it settles the invoice like cash
-/// but was not received. A wrong payment is reversed (archived with a `payment_reversals` row), never deleted.
+/// An allocation of a receipt to one invoice (T-502, D-039; T-859, D-243): the cash and the TDS of one
+/// receipt that settle one invoice. Several allocations settle an invoice, several split a receipt.
+/// `invoices.settledPaise` is the sum of its live allocations plus approved write-offs.
 model Payment {
   id           String        @id @default(uuid())
   /// Human code, shown as PMT-0001.
   code         Int           @unique @default(autoincrement())
   invoiceId    String
-  /// Cash received, integer paise, > 0 (CHECK).
+  /// The receipt the cash came in on. Same client as the invoice (checked by the API).
+  receiptId    String
+  /// Cash allocated to the invoice, integer paise, > 0 (CHECK).
   amountPaise  Int
-  /// TDS withheld by the client, integer paise, >= 0 (CHECK).
+  /// TDS withheld by the client on this invoice, integer paise, >= 0 (CHECK).
   tdsPaise     Int           @default(0)
-  /// Business date the money arrived.
+  /// Business date the money arrived (the receipt's date).
   receivedOn   DateTime      @db.Date
   method       PaymentMethod
   /// Cheque number, UTR or other reference.
   reference    String?
   notes        String?
   recordedById String
-  /// Set when the payment is reversed. Reversed payments no longer count.
+  /// Set when the allocation is reversed. Reversed allocations no longer count.
   archivedAt   DateTime?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
   invoice    Invoice          @relation(fields: [invoiceId], references: [id])
+  receipt    Receipt          @relation(fields: [receiptId], references: [id])
   recordedBy User             @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
   /// The reversal of this payment, when it was reversed.
   reversal   PaymentReversal?
 
   @@index([invoiceId])
+  @@index([receiptId])
   @@index([receivedOn])
   @@index([recordedById])
   @@map("payments")
+}
+
+/// Money a client paid (T-859, F-126, D-243): one amount, date and reference that is allocated to
+/// invoices of the same client through `payments`. Unallocated = `amountPaise` minus the live allocations.
+model Receipt {
+  id             String        @id @default(uuid())
+  /// Human code, shown as RCT-0001.
+  code           Int           @unique @default(autoincrement())
+  clientId       String
+  /// Cash received, integer paise, > 0 (CHECK).
+  amountPaise    Int
+  /// Sum of the live allocations, integer paise, kept in step with them under the receipt's row lock.
+  /// 0 <= allocatedPaise <= amountPaise (CHECK): a receipt is never allocated past what came in.
+  allocatedPaise Int           @default(0)
+  receivedOn     DateTime      @db.Date
+  method         PaymentMethod
+  /// Cheque number, UTR or other reference.
+  reference      String?
+  notes          String?
+  recordedById   String
+  /// Set with the three void columns when an unallocated receipt is voided (CHECK keeps them together).
+  archivedAt     DateTime?
+  voidReason     String?
+  voidedById     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  client      Client    @relation(fields: [clientId], references: [id])
+  recordedBy  User      @relation("ReceiptRecordedBy", fields: [recordedById], references: [id])
+  voidedBy    User?     @relation("ReceiptVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  allocations Payment[]
+
+  @@index([clientId])
+  @@index([receivedOn])
+  @@index([recordedById])
+  @@index([voidedById])
+  @@map("receipts")
 }
 
 /// Audit log: one row per reversed payment, with who, when (`createdAt`) and why (T-502, D-039).

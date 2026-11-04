@@ -144,7 +144,17 @@ describe('Finance reports (e2e, T-604)', () => {
             tdsPaise: p.tds ?? 0,
             receivedOn: toDbDate(today),
             method: 'BANK_TRANSFER' as const,
-            recordedById: createdById,
+            recordedBy: { connect: { id: createdById } },
+            receipt: {
+              create: {
+                clientId: owner.id,
+                amountPaise: p.cash,
+                allocatedPaise: p.reversed ? 0 : p.cash,
+                receivedOn: toDbDate(today),
+                method: 'BANK_TRANSFER' as const,
+                recordedById: createdById,
+              },
+            },
             ...(p.reversed && { archivedAt: new Date() }),
           })),
         },
@@ -274,6 +284,9 @@ describe('Finance reports (e2e, T-604)', () => {
   afterAll(async () => {
     await prisma.payment.deleteMany({
       where: { invoice: { clientId: { in: clientIds } } },
+    });
+    await prisma.receipt.deleteMany({
+      where: { clientId: { in: clientIds } },
     });
     await prisma.invoice.deleteMany({
       where: { clientId: { in: clientIds } },
