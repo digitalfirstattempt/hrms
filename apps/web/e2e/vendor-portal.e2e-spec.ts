@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
+import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs } from "./users";
 
 const PASSWORD = "vendor-e2e-password";
@@ -137,7 +138,7 @@ test("a Manager shares a requirement with a vendor; the vendor sees the job and 
     return (await response.json()) as { id: string };
   };
   const client = await post("/clients", { name: clientName });
-  await post("/requirements", { clientId: client.id, title, openings: 2, location: "Surat", description: "Field sales of fabrics.\nTwo years of experience." });
+  await createApprovedRequirement(page, { clientId: client.id, title, openings: 2, location: "Surat", description: "Field sales of fabrics.\nTwo years of experience." });
   const first = await createVendorWithLogin(page, "R1");
   const second = await createVendorWithLogin(page, "R2");
 
@@ -192,7 +193,7 @@ test("a vendor submits against an assigned requirement and downloads every JD as
   };
   const client = await post("/clients", { name: clientName });
   const jobs = [];
-  for (const title of titles) jobs.push(await post("/requirements", { clientId: client.id, title, openings: 1, location: "Surat", description: `Work for ${title}.` }));
+  for (const title of titles) jobs.push(await createApprovedRequirement(page, { clientId: client.id, title, openings: 1, location: "Surat", description: `Work for ${title}.` }));
   const vendor = await createVendorWithLogin(page, "Z1");
   for (const job of jobs) await post(`/vendors/${vendor.id}/requirements`, { requirementId: job.id });
 
@@ -241,7 +242,7 @@ test("a vendor with no assigned requirement gets no zip button and no picker; a 
   const some = await createVendorWithLogin(page, "E2");
   const client = (await (await page.request.post(`${API_URL}/clients`, { data: { name: `Deepa Textiles ${tag}` }, headers: WRITE_HEADERS })).json()) as { id: string };
   const title = `Sales executive ${tag}`;
-  const job = (await (await page.request.post(`${API_URL}/requirements`, { data: { clientId: client.id, title, openings: 1, location: "Surat" }, headers: WRITE_HEADERS })).json()) as { id: string };
+  const job = await createApprovedRequirement(page, { clientId: client.id, title, openings: 1, location: "Surat" });
   expect((await page.request.post(`${API_URL}/vendors/${some.id}/requirements`, { data: { requirementId: job.id }, headers: WRITE_HEADERS })).ok()).toBe(true);
 
   const { context: emptyContext, page: nothing } = await vendorPage(browser, empty);
@@ -275,9 +276,7 @@ test("with more than a page of assigned requirements the picker gets a search, a
   const titles = Array.from({ length: 101 }, (_, i) => `Picker ${tag} ${String(i + 1).padStart(3, "0")}`);
   // Oldest first, so the first title is the 101st newest: past the picker's page of 100.
   for (let at = 0; at < titles.length; at += 1) {
-    const created = await page.request.post(`${API_URL}/requirements`, { data: { clientId: client.id, title: titles[at], openings: 1, location: "Surat" }, headers: WRITE_HEADERS });
-    expect(created.ok(), titles[at]).toBe(true);
-    const { id } = (await created.json()) as { id: string };
+    const { id } = await createApprovedRequirement(page, { clientId: client.id, title: titles[at], openings: 1, location: "Surat" });
     const shared = await page.request.post(`${API_URL}/vendors/${vendor.id}/requirements`, { data: { requirementId: id }, headers: WRITE_HEADERS });
     expect(shared.ok(), titles[at]).toBe(true);
   }

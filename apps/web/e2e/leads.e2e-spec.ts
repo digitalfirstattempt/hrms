@@ -1,6 +1,7 @@
 import { STAGE_LABEL } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
+import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs } from "./users";
 
 /** Phone in its stored form, random so runs never collide on the unique phone. */
@@ -20,7 +21,7 @@ test("a Manager assigns a lead to an open requirement: it becomes a candidate at
   };
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
-  await post("/requirements", { clientId: client.id, title: requirementTitle, openings: 1 });
+  await createApprovedRequirement(page, { clientId: client.id, title: requirementTitle, openings: 1 });
   await post("/leads", { name: leadName, phone: randomPhone(), source: "NAUKRI" });
 
   await page.goto(`/leads?q=${encodeURIComponent(leadName)}`);
@@ -67,7 +68,7 @@ test("a Manager assigns several selected leads at once; a refused lead is named 
   };
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
-  await post("/requirements", { clientId: client.id, title: requirementTitle, openings: 3 });
+  await createApprovedRequirement(page, { clientId: client.id, title: requirementTitle, openings: 3 });
   for (const name of names) await post("/leads", { name, phone: randomPhone(), source: "NAUKRI" });
   // A lead whose phone a candidate already has: converting it is refused (D-025).
   const takenPhone = randomPhone();

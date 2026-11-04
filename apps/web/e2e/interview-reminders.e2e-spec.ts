@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
+import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs } from "./users";
 
 /** Phone in its stored form, random so runs never collide on the unique phone. */
@@ -18,7 +19,7 @@ test("an interview 20 minutes away shows one toast and one bell reminder, and a 
   };
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
-  const requirement = await post("/requirements", { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
+  const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
   const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await post("/interviews", { submissionId: submission.id, scheduledAt: new Date(Date.now() + 20 * 60_000).toISOString() });

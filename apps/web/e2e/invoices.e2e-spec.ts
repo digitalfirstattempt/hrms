@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { INVOICE_STANDING_LABEL, PAYMENT_METHOD_LABEL } from "@fa/shared";
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
+import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs } from "./users";
 
 /** First Attempt's own GSTIN and state: the same values every run, so specs running in parallel never fight over them. */
@@ -68,7 +69,7 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   };
   const me = await send("get", "/auth/me");
   const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, address: "7 Client Lane, Pune, Maharashtra 411002", feePaise: FEE, billingDays: 0, feeModel: "PER_JOINING" });
-  const requirement = await send("post", "/requirements", { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
+  const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await send("post", "/candidates", { name: candidateName, phone: randomPhone() });
   const submission = await send("post", "/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await send("post", `/submissions/${submission.id}/move`, { stage: "SELECTED" });
@@ -206,7 +207,7 @@ test("a selected candidate of a client billed per selection is invoiced once, be
   };
   const me = await send("get", "/auth/me");
   const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, address: "7 Client Lane, Pune, Maharashtra 411002", feePaise: FEE, billingDays: 0, feeModel: "PER_SELECTION" });
-  const requirement = await send("post", "/requirements", { clientId: client.id, title: `Store manager ${run}`, openings: 1 });
+  const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Store manager ${run}`, openings: 1 });
   const candidate = await send("post", "/candidates", { name: candidateName, phone: randomPhone() });
   const submission = await send("post", "/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await send("post", `/submissions/${submission.id}/move`, { stage: "SELECTED" });

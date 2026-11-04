@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
+import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs, userFor } from "./users";
 
 /** Phone in its stored form, random so runs never collide on the unique phone. */
@@ -20,7 +21,7 @@ test("at 375px a Recruiter sees a request's move, status and Cancel without scro
   await signInAs(page, "MANAGER");
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await send("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
-  const requirement = await send("/requirements", { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
+  const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const recruiter = userFor("RECRUITER");
 
   await signInAs(page, "BOSS");

@@ -1,6 +1,7 @@
 import { REQUIREMENT_STATUS_LABEL } from "@fa/shared";
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
+import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs, userFor } from "./users";
 
 /** Search params of the page's current URL, to check what a filter wrote to it. */
@@ -135,7 +136,7 @@ test("the requirement page groups its candidates by stage and opens from the she
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await send("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
   const title = `Telecaller ${run}`;
-  const requirement = await send("/requirements", { clientId: client.id, title, openings: 2 });
+  const requirement = await createApprovedRequirement(page, { clientId: client.id, title, openings: 2 });
   const phone = () => `9${Math.floor(Math.random() * 1_000_000_000).toString().padStart(9, "0")}`;
   const names = [`Deepa One ${run}`, `Deepa Two ${run}`];
   for (const name of names) {

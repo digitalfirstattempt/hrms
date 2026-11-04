@@ -467,6 +467,8 @@ export class RequirementsService {
   ): Promise<RequirementResponse> {
     await this.editable(caller, id);
     await this.prisma.$transaction(async (tx) => {
+      // Locked first, so the submitter read below is the one that put it in the state `stepApproval` then moves.
+      await this.lock(tx, id);
       const submitter = await tx.requirementApprovalChange.findFirst({
         where: { requirementId: id, toStatus: 'PENDING' },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -506,6 +508,15 @@ export class RequirementsService {
     return this.read(caller, id);
   }
 
+  /** Row lock: Prisma can't express FOR UPDATE. Two approval steps at once then run one after the other. */
+  private async lock(tx: Prisma.TransactionClient, id: string) {
+    const [row] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "requirements"
+      WHERE "id" = ${id} AND "archivedAt" IS NULL
+      FOR UPDATE`;
+    if (!row) throw new NotFoundException(NOT_FOUND);
+  }
+
   /**
    * One approval step: a guarded `updateMany` on the statuses allowed to move, plus the log row,
    * in the caller's transaction (409 when the status moved meanwhile). Returns the names the notices use.
@@ -519,6 +530,7 @@ export class RequirementsService {
     note: string | null,
     refusal: string,
   ) {
+    await this.lock(tx, id);
     const before = await tx.requirement.findFirst({
       where: { id, archivedAt: null },
       select: {
