@@ -6,7 +6,7 @@ import type { VendorCapsResponse } from './dto/vendor-caps.response.js';
 /**
  * The vendor's submission caps and what counts against them (T-880, F-147, D-246 to D-248).
  * A submission is open until it is Joined or Dropped; a job is active for a vendor while it holds an
- * open submission of that vendor on a job that is still open and not archived. Candidates a vendor
+ * open submission of that vendor on a job that is Open or On hold (a hold is not a release) and not archived. Candidates a vendor
  * submitted are the ones with `candidate.vendorId` (D-041), so staff and portal submissions count alike.
  */
 
@@ -19,7 +19,7 @@ function openOf(
     archivedAt: null,
     stage: { notIn: [...VENDOR_CAP_CLOSED_STAGES] },
     candidate: { vendorId },
-    requirement: { status: 'OPEN', archivedAt: null },
+    requirement: { status: { in: ['OPEN', 'ON_HOLD'] }, archivedAt: null },
     ...(requirementId ? { requirementId } : {}),
   };
 }

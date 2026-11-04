@@ -198,6 +198,19 @@ describe('Vendor submission caps (e2e)', () => {
     await submit(c.manager, await candidate(v), b).expect(201);
   });
 
+  it('an on-hold job keeps its active-job slot', async () => {
+    const v = await vendor('Hold', { maxActiveJobs: 1 });
+    const a = await job('Hold A');
+    const b = await job('Hold B');
+    await submit(c.manager, await candidate(v), a).expect(201);
+    await prisma.requirement.update({
+      where: { id: a },
+      data: { status: 'ON_HOLD' },
+    });
+    const refused = await submit(c.manager, await candidate(v), b);
+    expect(refused.status).toBe(409);
+  });
+
   it('parallel submits never pass the cap', async () => {
     const v = await vendor('Race', { maxOpenPerJob: 1 });
     const r = await job('Race job');
