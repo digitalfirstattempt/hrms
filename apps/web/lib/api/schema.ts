@@ -4228,6 +4228,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-payouts/{id}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPayoutsController_ledger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-payouts/{id}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_adjust"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-payouts/{id}/pay": {
         parameters: {
             query?: never;
@@ -9761,6 +9793,9 @@ export interface components {
             flatPaise: number | null;
             ctcPaise: number | null;
             amountPaise: number;
+            adjustmentPaise: number;
+            paidPaise: number;
+            outstandingPaise: number;
             /** @example 2026-12-03 */
             dueOn: string;
             /** @enum {string} */
@@ -9822,7 +9857,46 @@ export interface components {
             totals: components["schemas"]["PayoutForecastTotals"];
             note: string;
         };
+        VendorPayoutPaymentResponse: {
+            /** Format: uuid */
+            id: string;
+            amountPaise: number;
+            tdsPaise: number;
+            /** @example 2026-12-03 */
+            paidOn: string;
+            /** @enum {string} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER";
+            reference: string | null;
+            vendorInvoiceNo: string | null;
+            paidBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            reversedAt: string | null;
+            reversedBy: components["schemas"]["PersonSummary"] | null;
+            reversalReason: string | null;
+        };
+        VendorPayoutAdjustmentResponse: {
+            /** Format: uuid */
+            id: string;
+            amountPaise: number;
+            reason: string;
+            by: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VendorPayoutLedgerResponse: {
+            payments: components["schemas"]["VendorPayoutPaymentResponse"][];
+            adjustments: components["schemas"]["VendorPayoutAdjustmentResponse"][];
+        };
+        AdjustPayoutDto: {
+            /** @example -50000 */
+            amountPaise: number;
+            /** @example Replacement fee held back. */
+            reason: string;
+        };
         MarkPayoutPaidDto: {
+            amountPaise?: number | null;
             /**
              * Format: date
              * @example 2026-12-03
@@ -9837,6 +9911,8 @@ export interface components {
         ReversePayoutDto: {
             /** @example Paid to the wrong account. */
             reason: string;
+            /** Format: uuid */
+            paymentId?: string | null;
         };
         CancelPayoutDto: {
             /** @example Deepa left in the first week, before the payout fell due. */
@@ -9854,6 +9930,8 @@ export interface components {
             basisPoints: number | null;
             flatPaise: number | null;
             amountPaise: number;
+            adjustmentPaise: number;
+            paidPaise: number;
             /** @example 2026-12-03 */
             dueOn: string;
             /** @enum {string} */
@@ -9877,7 +9955,7 @@ export interface components {
             /** @example 2026-11-03 */
             date: string;
             /** @enum {string} */
-            kind: "SUBMISSION" | "JOINING" | "EARNING" | "CANCELLATION" | "TDS" | "PAYMENT" | "TICKET";
+            kind: "SUBMISSION" | "JOINING" | "EARNING" | "ADJUSTMENT" | "CANCELLATION" | "TDS" | "PAYMENT" | "TICKET";
             candidate: components["schemas"]["VendorPayoutCandidate"] | null;
             code: number | null;
             detail: string | null;
@@ -22201,6 +22279,80 @@ export interface operations {
             };
         };
     };
+    VendorPayoutsController_ledger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutLedgerResponse"];
+                };
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_adjust: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustPayoutDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutResponse"];
+                };
+            };
+            /** @description Invalid input or what is owed would not stay above what is paid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payout is paid or cancelled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorPayoutsController_markPaid: {
         parameters: {
             query?: never;
@@ -22224,7 +22376,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorPayoutResponse"];
                 };
             };
-            /** @description Invalid input, a date in the future or before the joining date, or TDS above the payout. */
+            /** @description Invalid input, a date in the future or before the joining date, an amount over what is owed, or TDS above the payment. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -22284,7 +22436,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The payout is not paid. */
+            /** @description No payment in force to reverse. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22330,7 +22482,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The payout is paid or cancelled. */
+            /** @description The payout has a payment or is cancelled. */
             409: {
                 headers: {
                     [name: string]: unknown;

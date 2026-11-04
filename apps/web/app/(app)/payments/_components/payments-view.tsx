@@ -44,6 +44,7 @@ import { ReceiptsTab } from "./receipts-tab";
 import { VoidReceiptDialog } from "./void-receipt-dialog";
 import { CancelPayoutDialog } from "./cancel-payout-dialog";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
+import { PayoutLedgerSheet } from "./payout-ledger-sheet";
 import { ReversePayoutDialog } from "./reverse-payout-dialog";
 import { PaymentOverviewStrip } from "./payment-overview-strip";
 import { PayoutForecastTab } from "./payout-forecast-tab";
@@ -60,7 +61,7 @@ const OTHER_TABS = ["receipts", "outstanding", "vendors", "forecast"] as const;
  * payment, an allocation of a receipt to an invoice, with its cash and TDS totals), Receipts (what clients
  * paid, with the unallocated balance and Allocate, T-859, D-243), Outstanding (invoices that still owe money, with
  * a Record button, and Remind on an overdue one, T-517) and Vendor payments (what vendors are owed
- * and were paid per placement, with Mark paid, Reverse and Cancel, T-514, T-765, D-100) and Payout forecast (estimates for selected candidates who have not joined, never payable, T-891, D-216). The Owner
+ * and were paid per placement, with Pay (all or part), Ledger, Reverse and Cancel, T-514, T-765, T-852, D-100) and Payout forecast (estimates for selected candidates who have not joined, never payable, T-891, D-216). The Owner
  * and Accounts record, reverse, remind and cancel; a Manager reads their own clients' and vendors'. Search, filters, tab and page live in
  * the URL; `?record=<invoice id>` opens the form for that invoice.
  */
@@ -91,6 +92,8 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
   const [paying, setPaying] = useState<VendorPayout | null>(null);
   const [reversingPayout, setReversingPayout] = useState<VendorPayout | null>(null);
   const [cancellingPayout, setCancellingPayout] = useState<VendorPayout | null>(null);
+  const [ledgerPayout, setLedgerPayout] = useState<VendorPayout | null>(null);
+  const [reversingPayment, setReversingPayment] = useState<{ id: string; amountPaise: number } | null>(null);
 
   // A link from an invoice (`?record=<id>`) opens the form for it once the invoice has loaded.
   const linked = usePayableInvoice(canWrite ? recordId : null);
@@ -141,7 +144,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
       ) : tab === "forecast" ? (
         <PayoutForecastTab setParams={setParams} />
       ) : (
-        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} setParams={setParams} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} />
+        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} setParams={setParams} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} onLedger={setLedgerPayout} />
       )}
       <RecordPaymentSheet open={sheetOpen} onOpenChange={(open) => !open && closeSheet()} invoice={sheetInvoice} />
       <RecordReceiptSheet
@@ -157,7 +160,24 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
       <ReversePaymentDialog payment={reversing} onOpenChange={(open) => !open && setReversing(null)} />
       <InvoiceEmailDialog invoice={reminding} kind="REMINDER" onOpenChange={(open) => !open && setReminding(null)} />
       <MarkPayoutPaidSheet payout={paying} onOpenChange={(open) => !open && setPaying(null)} />
-      <ReversePayoutDialog payout={reversingPayout} onOpenChange={(open) => !open && setReversingPayout(null)} />
+      <PayoutLedgerSheet
+        payout={ledgerPayout}
+        canWrite={canWriteVendorPayouts(me.role)}
+        onOpenChange={(open) => !open && setLedgerPayout(null)}
+        onReversePayment={(payout, payment) => {
+          setReversingPayment(payment);
+          setReversingPayout(payout);
+        }}
+      />
+      <ReversePayoutDialog
+        payout={reversingPayout}
+        payment={reversingPayment}
+        onOpenChange={(open) => {
+          if (open) return;
+          setReversingPayout(null);
+          setReversingPayment(null);
+        }}
+      />
       <CancelPayoutDialog payout={cancellingPayout} onOpenChange={(open) => !open && setCancellingPayout(null)} />
     </>
   );

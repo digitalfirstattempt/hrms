@@ -12,19 +12,19 @@ import { formatPaise } from "@/lib/money";
 import { useReversePayout, type VendorPayout } from "./queries";
 
 /**
- * "Reverse payment" of a vendor payout (T-514, D-100): confirms taking back a wrongly recorded payment, with the
+ * "Reverse payment" of a vendor payout (T-514, D-100, T-852): confirms taking back one wrongly recorded payment (the latest unless `payment` names another), with the
  * reason the audit row keeps. The payout is owed again (or cancelled, if the candidate has left Joined since). It
  * can't be undone; mark it paid again if the payment was right.
  */
-export function ReversePayoutDialog({ payout, onOpenChange }: { payout: VendorPayout | null; onOpenChange: (open: boolean) => void }) {
+export function ReversePayoutDialog({ payout, payment, onOpenChange }: { payout: VendorPayout | null; payment?: { id: string; amountPaise: number } | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={payout !== null} onOpenChange={onOpenChange}>
-      <DialogContent>{payout && <ReverseForm key={payout.id} payout={payout} onDone={() => onOpenChange(false)} />}</DialogContent>
+      <DialogContent>{payout && <ReverseForm key={`${payout.id}${payment?.id ?? ''}`} payout={payout} payment={payment ?? null} onDone={() => onOpenChange(false)} />}</DialogContent>
     </Dialog>
   );
 }
 
-function ReverseForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void }) {
+function ReverseForm({ payout, payment, onDone }: { payout: VendorPayout; payment: { id: string; amountPaise: number } | null; onDone: () => void }) {
   const reverse = useReversePayout();
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -38,10 +38,10 @@ function ReverseForm({ payout, onDone }: { payout: VendorPayout; onDone: () => v
     }
     setReasonError(null);
     reverse.mutate(
-      { id: payout.id, reason: reason.trim() },
+      { id: payout.id, reason: reason.trim(), paymentId: payment?.id },
       {
         onSuccess: (reversed) => {
-          toast.success(reversed.status === "CANCELLED" ? `${code} reversed and cancelled: the candidate is no longer at Joined.` : `${code} reversed. ${payout.vendor.name} is owed it again.`);
+          toast.success(reversed.status === "CANCELLED" ? `${code} reversed and cancelled: the candidate is no longer at Joined.` : `${code}: payment reversed. ${payout.vendor.name} is owed it again.`);
           onDone();
         },
       },
@@ -53,7 +53,7 @@ function ReverseForm({ payout, onDone }: { payout: VendorPayout; onDone: () => v
       <DialogHeader>
         <DialogTitle>Reverse payment of {code}?</DialogTitle>
         <DialogDescription>
-          The {formatPaise(payout.amountPaise)} paid to {payout.vendor.name} for {payout.candidate.name} is taken back, and the payout is owed again. This can&apos;t be undone.
+          {payment ? `The payment of ${formatPaise(payment.amountPaise)}` : "The latest payment"} to {payout.vendor.name} for {payout.candidate.name} is taken back, and that amount is owed again. This can&apos;t be undone.
         </DialogDescription>
       </DialogHeader>
       <Field id="reverse-payout-reason" name="reason" label="Reason" required error={reasonError}>

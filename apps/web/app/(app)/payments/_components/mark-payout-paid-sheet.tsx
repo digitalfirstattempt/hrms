@@ -15,17 +15,19 @@ import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useMarkPayoutPaid, type VendorPayout } from "./queries";
 
 /**
- * "Mark paid" (T-514, D-100): the one payment that settles a vendor payout, always its whole amount. It takes the
- * date paid, how, a reference, any TDS withheld and the vendor's own invoice number. The API refuses a date in the
- * future or before the joining, and TDS above the amount; the form only checks that the numbers are valid.
+ * "Record payment" (T-514, D-100, T-852, D-255): one payment against a vendor payout, by default all that is still
+ * owed; a smaller amount is a part payment and the payout stays due. It takes the amount, the date paid, how, a
+ * reference, any TDS withheld in this payment and the vendor's own invoice number. The API refuses a date in the
+ * future or before the joining, an amount over what is owed and TDS above the payment; the form only checks that
+ * the numbers are valid.
  */
 export function MarkPayoutPaidSheet({ payout, onOpenChange }: { payout: VendorPayout | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={payout !== null} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader>
-          <SheetTitle>Mark payout paid</SheetTitle>
-          <SheetDescription>Record the payment sent to the vendor. It is no longer owed once saved.</SheetDescription>
+          <SheetTitle>Record payment</SheetTitle>
+          <SheetDescription>Record money sent to the vendor. Pay all that is owed, or part of it and the rest later.</SheetDescription>
         </SheetHeader>
         {payout && <PayForm key={payout.id} payout={payout} onDone={() => onOpenChange(false)} />}
       </SheetContent>
@@ -37,6 +39,7 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
   const pay = useMarkPayoutPaid();
   const [method, setMethod] = useState<PaymentMethod>("BANK_TRANSFER");
   const [tdsError, setTdsError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState<string | null>(null);
   const today = todayInIndia();
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -49,10 +52,17 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
       return;
     }
     setTdsError(null);
+    const amountPaise = rupeeInputToPaise(text("amount"));
+    if (amountPaise === undefined || amountPaise === null || amountPaise <= 0) {
+      setAmountError("Enter the amount paid in rupees.");
+      return;
+    }
+    setAmountError(null);
     pay.mutate(
       {
         id: payout.id,
         body: {
+          amountPaise,
           paidOn: text("paidOn"),
           method,
           reference: text("reference") || null,
@@ -62,7 +72,7 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
       },
       {
         onSuccess: (paid) => {
-          toast.success(`${vendorPayoutCode(paid.code)} paid: ${formatPaise(paid.amountPaise)} to ${paid.vendor.name}.`);
+          toast.success(paid.status === "PAID" ? `${vendorPayoutCode(paid.code)} paid in full to ${paid.vendor.name}.` : `${vendorPayoutCode(paid.code)}: ${formatPaise(paid.outstandingPaise)} still owed to ${paid.vendor.name}.`);
           onDone();
         },
       },
@@ -75,13 +85,16 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
         <div className="grid gap-1 rounded-md border bg-primary-soft px-3 py-2 text-sm">
           <span className="flex flex-wrap items-baseline justify-between gap-2">
             <span className="min-w-0 truncate font-medium">{payout.vendor.name}</span>
-            <span className="tabular text-base font-semibold">{formatPaise(payout.amountPaise)}</span>
+            <span className="tabular text-base font-semibold">{formatPaise(payout.outstandingPaise)} owed</span>
           </span>
           <span className="text-xs text-muted-foreground">
             <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · {payout.candidate.name} · joined {formatBusinessDate(payout.joiningDate)} · due {formatBusinessDate(payout.dueOn)}
           </span>
         </div>
 
+        <Field id="amount" name="amount" label="Amount paid (₹)" required error={amountError} hint={`Up to ${formatPaise(payout.outstandingPaise)}. A smaller amount leaves the rest owed. Include any TDS.`}>
+          <Input id="amount" name="amount" inputMode="decimal" required autoComplete="off" className="tabular" defaultValue={(payout.outstandingPaise / 100).toFixed(2)} {...invalidProps("amount", amountError)} />
+        </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="paidOn" label="Date paid" required>
             <Input id="paidOn" name="paidOn" type="date" required defaultValue={today < payout.joiningDate ? payout.joiningDate : today} min={payout.joiningDate} max={today} />
@@ -102,7 +115,7 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
           </Field>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="tds" name="tdsPaise" label="TDS withheld (₹)" error={tdsError} hint="Tax you deducted and pay to the tax office for the vendor.">
+          <Field id="tds" name="tdsPaise" label="TDS withheld (₹)" error={tdsError} hint="Tax deducted from this payment, paid to the tax office.">
             <Input id="tds" name="tds" inputMode="decimal" placeholder="0" autoComplete="off" className="tabular" {...invalidProps("tds", tdsError)} />
           </Field>
           <Field id="vendorInvoiceNo" label="Vendor's invoice number">
@@ -119,7 +132,7 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
           Cancel
         </Button>
         <Button type="submit" disabled={pay.isPending}>
-          {pay.isPending ? "Saving…" : "Mark paid"}
+          {pay.isPending ? "Saving…" : "Record payment"}
         </Button>
       </SheetFooter>
     </Form>
