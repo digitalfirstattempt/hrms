@@ -1284,6 +1284,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/{candidateId}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidatePrivacyController_summary"];
+        put?: never;
+        post: operations["CandidatePrivacyController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/{candidateId}/consent/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidatePrivacyController_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/{candidateId}/privacy-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidatePrivacyController_listRequests"];
+        put?: never;
+        post: operations["CandidatePrivacyController_createRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/privacy/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PrivacyAdminController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/privacy/requests/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PrivacyAdminController_exportData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/privacy/requests/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PrivacyAdminController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/privacy/requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PrivacyAdminController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/privacy/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PrivacyAdminController_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leads": {
         parameters: {
             query?: never;
@@ -6493,6 +6621,170 @@ export interface components {
         ReverseCandidateContactDto: {
             /** @example Candidate asked to hear from us again. */
             reason: string;
+        };
+        PrivacyPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ConsentCurrentResponse: {
+            /** @enum {string} */
+            purpose: "PROCESSING" | "CLIENT_SHARING";
+            /** @enum {string|null} */
+            status: "GRANTED" | "WITHDRAWN" | null;
+            /**
+             * @description `VENDOR` when the answer is the vendor’s confirmation.
+             * @enum {string|null}
+             */
+            source: "VERBAL" | "WRITTEN" | "EMAIL" | "WHATSAPP" | "VENDOR" | null;
+            /** Format: date-time */
+            since: string | null;
+            note: string | null;
+            recordedBy: components["schemas"]["PrivacyPerson"] | null;
+        };
+        ConsentSummaryResponse: {
+            /**
+             * Format: date-time
+             * @description When a partner vendor confirmed the candidate agreed to be represented.
+             */
+            vendorConsentAt: string | null;
+            purposes: components["schemas"]["ConsentCurrentResponse"][];
+            erased: boolean;
+        };
+        ConsentEventResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            purpose: "PROCESSING" | "CLIENT_SHARING";
+            /** @enum {string} */
+            status: "GRANTED" | "WITHDRAWN";
+            /** @enum {string} */
+            source: "VERBAL" | "WRITTEN" | "EMAIL" | "WHATSAPP";
+            note: string | null;
+            recordedBy: components["schemas"]["PrivacyPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ConsentEventPage: {
+            items: components["schemas"]["ConsentEventResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateConsentDto: {
+            /** @enum {string} */
+            purpose: "PROCESSING" | "CLIENT_SHARING";
+            /** @enum {string} */
+            status: "GRANTED" | "WITHDRAWN";
+            /** @enum {string} */
+            source: "VERBAL" | "WRITTEN" | "EMAIL" | "WHATSAPP";
+            note?: string | null;
+        };
+        PrivacyRequestCandidate: {
+            /** Format: uuid */
+            id: string;
+            /** @example CAND-0001 */
+            code: string;
+            name: string;
+            erased: boolean;
+        };
+        PrivacyRequestResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "ACCESS" | "ERASURE";
+            /** @enum {string} */
+            status: "OPEN" | "COMPLETED" | "REJECTED";
+            note: string | null;
+            candidate: components["schemas"]["PrivacyRequestCandidate"];
+            requestedBy: components["schemas"]["PrivacyPerson"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            dueAt: string;
+            /** @description Open and past its due day. */
+            overdue: boolean;
+            resolvedBy: components["schemas"]["PrivacyPerson"] | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            resolutionNote: string | null;
+        };
+        PrivacyRequestPage: {
+            items: components["schemas"]["PrivacyRequestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreatePrivacyRequestDto: {
+            /** @enum {string} */
+            kind: "ACCESS" | "ERASURE";
+            note?: string | null;
+        };
+        DataExportProfile: {
+            /** @example CAND-0001 */
+            code: string;
+            name: string;
+            phone: string;
+            email: string | null;
+            currentCompany: string | null;
+            experienceMonths: number | null;
+            currentCtcPaise: number | null;
+            expectedCtcPaise: number | null;
+            noticePeriodDays: number | null;
+            currentLocation: string | null;
+            education: string | null;
+            notes: string | null;
+            resumeFileName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DataExportConsent: {
+            purpose: string;
+            status: string;
+            source: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DataExportNote: {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DataExportContact: {
+            channel: string;
+            outcome: string;
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CandidateDataExportResponse: {
+            /** Format: date-time */
+            exportedAt: string;
+            profile: components["schemas"]["DataExportProfile"];
+            consent: components["schemas"]["DataExportConsent"][];
+            notes: components["schemas"]["DataExportNote"][];
+            contacts: components["schemas"]["DataExportContact"][];
+        };
+        ResolvePrivacyRequestDto: {
+            note?: string | null;
+        };
+        PrivacyReviewResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example CAND-0001 */
+            code: string;
+            name: string;
+            owner: components["schemas"]["PrivacyPerson"];
+            /** Format: date-time */
+            lastChangedAt: string;
+        };
+        PrivacyReviewPage: {
+            items: components["schemas"]["PrivacyReviewResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /** @description The review period in days (the setting). */
+            days: number;
         };
         LeadCandidateSummary: {
             /** Format: uuid */
@@ -14263,6 +14555,403 @@ export interface operations {
             };
             /** @description Already reversed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatePrivacyController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentSummaryResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatePrivacyController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConsentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentEventResponse"];
+                };
+            };
+            /** @description A value is missing or not allowed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already recorded that way, or the candidate was erased. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatePrivacyController_events: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentEventPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatePrivacyController_listRequests: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatePrivacyController_createRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePrivacyRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestResponse"];
+                };
+            };
+            /** @description A value is missing or not allowed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An open request of that kind exists, or the candidate was erased. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrivacyAdminController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "OPEN" | "COMPLETED" | "REJECTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestPage"];
+                };
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrivacyAdminController_exportData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateDataExportResponse"];
+                };
+            };
+            /** @description Not an access request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such request. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The candidate was erased. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrivacyAdminController_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolvePrivacyRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestResponse"];
+                };
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such request. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already resolved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrivacyAdminController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolvePrivacyRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyRequestResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such request. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already resolved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrivacyAdminController_review: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyReviewPage"];
+                };
+            };
+            /** @description Only the Owner. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

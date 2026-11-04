@@ -349,6 +349,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'candidate-consent',
+    table: 'candidate_consent_events',
+    area: 'PIPELINE',
+    actor: '"recordedById"',
+    action: `'Candidate consent ' || lower("purpose"::text) || ': ' || lower("status"::text)`,
+    subject: `(SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId")`,
+    detail: '"note"',
+  },
+  {
     key: 'contact-reversal',
     table: 'candidate_contact_reversals',
     area: 'PIPELINE',

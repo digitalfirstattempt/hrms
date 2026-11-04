@@ -4645,6 +4645,529 @@
         ]
       }
     },
+    "/candidates/{candidateId}/consent": {
+      "get": {
+        "operationId": "CandidatePrivacyController_summary",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentSummaryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "CandidatePrivacy"
+        ]
+      },
+      "post": {
+        "operationId": "CandidatePrivacyController_record",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConsentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing or not allowed."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already recorded that way, or the candidate was erased."
+          }
+        },
+        "tags": [
+          "CandidatePrivacy"
+        ]
+      }
+    },
+    "/candidates/{candidateId}/consent/events": {
+      "get": {
+        "operationId": "CandidatePrivacyController_events",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentEventPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "CandidatePrivacy"
+        ]
+      }
+    },
+    "/candidates/{candidateId}/privacy-requests": {
+      "get": {
+        "operationId": "CandidatePrivacyController_listRequests",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "CandidatePrivacy"
+        ]
+      },
+      "post": {
+        "operationId": "CandidatePrivacyController_createRequest",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePrivacyRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing or not allowed."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "An open request of that kind exists, or the candidate was erased."
+          }
+        },
+        "tags": [
+          "CandidatePrivacy"
+        ]
+      }
+    },
+    "/privacy/requests": {
+      "get": {
+        "operationId": "PrivacyAdminController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "COMPLETED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner."
+          }
+        },
+        "tags": [
+          "PrivacyAdmin"
+        ]
+      }
+    },
+    "/privacy/requests/{id}/export": {
+      "get": {
+        "operationId": "PrivacyAdminController_exportData",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateDataExportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an access request."
+          },
+          "403": {
+            "description": "Only the Owner."
+          },
+          "404": {
+            "description": "No such request."
+          },
+          "409": {
+            "description": "The candidate was erased."
+          }
+        },
+        "tags": [
+          "PrivacyAdmin"
+        ]
+      }
+    },
+    "/privacy/requests/{id}/complete": {
+      "post": {
+        "operationId": "PrivacyAdminController_complete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolvePrivacyRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner."
+          },
+          "404": {
+            "description": "No such request."
+          },
+          "409": {
+            "description": "Already resolved."
+          }
+        },
+        "tags": [
+          "PrivacyAdmin"
+        ]
+      }
+    },
+    "/privacy/requests/{id}/reject": {
+      "post": {
+        "operationId": "PrivacyAdminController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolvePrivacyRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "403": {
+            "description": "Only the Owner."
+          },
+          "404": {
+            "description": "No such request."
+          },
+          "409": {
+            "description": "Already resolved."
+          }
+        },
+        "tags": [
+          "PrivacyAdmin"
+        ]
+      }
+    },
+    "/privacy/review": {
+      "get": {
+        "operationId": "PrivacyAdminController_review",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyReviewPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner."
+          }
+        },
+        "tags": [
+          "PrivacyAdmin"
+        ]
+      }
+    },
     "/leads": {
       "get": {
         "operationId": "LeadsController_list",
@@ -23978,6 +24501,618 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "PrivacyPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ConsentCurrentResponse": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "PROCESSING",
+              "CLIENT_SHARING"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "GRANTED",
+              "WITHDRAWN"
+            ],
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "VERBAL",
+              "WRITTEN",
+              "EMAIL",
+              "WHATSAPP",
+              "VENDOR"
+            ],
+            "nullable": true,
+            "description": "`VENDOR` when the answer is the vendor’s confirmation."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrivacyPerson"
+              }
+            ]
+          }
+        },
+        "required": [
+          "purpose",
+          "status",
+          "source",
+          "since",
+          "note",
+          "recordedBy"
+        ]
+      },
+      "ConsentSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "vendorConsentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When a partner vendor confirmed the candidate agreed to be represented."
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentCurrentResponse"
+            }
+          },
+          "erased": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "vendorConsentAt",
+          "purposes",
+          "erased"
+        ]
+      },
+      "ConsentEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "PROCESSING",
+              "CLIENT_SHARING"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "GRANTED",
+              "WITHDRAWN"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "VERBAL",
+              "WRITTEN",
+              "EMAIL",
+              "WHATSAPP"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PrivacyPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "status",
+          "source",
+          "note",
+          "recordedBy",
+          "createdAt"
+        ]
+      },
+      "ConsentEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsentEventResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateConsentDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "PROCESSING",
+              "CLIENT_SHARING"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "GRANTED",
+              "WITHDRAWN"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "VERBAL",
+              "WRITTEN",
+              "EMAIL",
+              "WHATSAPP"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          }
+        },
+        "required": [
+          "purpose",
+          "status",
+          "source"
+        ]
+      },
+      "PrivacyRequestCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "CAND-0001"
+          },
+          "name": {
+            "type": "string"
+          },
+          "erased": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "erased"
+        ]
+      },
+      "PrivacyRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ACCESS",
+              "ERASURE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "COMPLETED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/PrivacyRequestCandidate"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/PrivacyPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Open and past its due day."
+          },
+          "resolvedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrivacyPerson"
+              }
+            ]
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "resolutionNote": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "note",
+          "candidate",
+          "requestedBy",
+          "createdAt",
+          "dueAt",
+          "overdue",
+          "resolvedBy",
+          "resolvedAt",
+          "resolutionNote"
+        ]
+      },
+      "PrivacyRequestPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivacyRequestResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreatePrivacyRequestDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ACCESS",
+              "ERASURE"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "DataExportProfile": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "CAND-0001"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "integer",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedCtcPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "noticePeriodDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "education": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "resumeFileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "phone",
+          "email",
+          "currentCompany",
+          "experienceMonths",
+          "currentCtcPaise",
+          "expectedCtcPaise",
+          "noticePeriodDays",
+          "currentLocation",
+          "education",
+          "notes",
+          "resumeFileName",
+          "createdAt"
+        ]
+      },
+      "DataExportConsent": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "purpose",
+          "status",
+          "source",
+          "createdAt"
+        ]
+      },
+      "DataExportNote": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "body",
+          "createdAt"
+        ]
+      },
+      "DataExportContact": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "channel",
+          "outcome",
+          "note",
+          "createdAt"
+        ]
+      },
+      "CandidateDataExportResponse": {
+        "type": "object",
+        "properties": {
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/DataExportProfile"
+          },
+          "consent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportConsent"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportNote"
+            }
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportContact"
+            }
+          }
+        },
+        "required": [
+          "exportedAt",
+          "profile",
+          "consent",
+          "notes",
+          "contacts"
+        ]
+      },
+      "ResolvePrivacyRequestDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        }
+      },
+      "PrivacyReviewResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "CAND-0001"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PrivacyPerson"
+          },
+          "lastChangedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "owner",
+          "lastChangedAt"
+        ]
+      },
+      "PrivacyReviewPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivacyReviewResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number",
+            "description": "The review period in days (the setting)."
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "days"
         ]
       },
       "LeadCandidateSummary": {

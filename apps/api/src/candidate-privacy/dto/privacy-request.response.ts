@@ -1,0 +1,208 @@
+import {
+  PRIVACY_REQUEST_KINDS,
+  PRIVACY_REQUEST_STATUSES,
+  type Page,
+  type PrivacyRequestKind,
+  type PrivacyRequestStatus,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { PrivacyPerson } from './consent.response.js';
+
+export class PrivacyRequestCandidate {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: 'CAND-0001' })
+  code: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  erased: boolean;
+}
+
+export class PrivacyRequestResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: PRIVACY_REQUEST_KINDS })
+  kind: PrivacyRequestKind;
+
+  @ApiProperty({ enum: PRIVACY_REQUEST_STATUSES })
+  status: PrivacyRequestStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: PrivacyRequestCandidate })
+  candidate: PrivacyRequestCandidate;
+
+  @ApiProperty({ type: PrivacyPerson })
+  requestedBy: PrivacyPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  dueAt: string;
+
+  @ApiProperty({ description: 'Open and past its due day.' })
+  overdue: boolean;
+
+  @ApiProperty({ type: PrivacyPerson, nullable: true })
+  resolvedBy: PrivacyPerson | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  resolvedAt: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  resolutionNote: string | null;
+}
+
+export class PrivacyRequestPage implements Page<PrivacyRequestResponse> {
+  @ApiProperty({ type: [PrivacyRequestResponse] })
+  items: PrivacyRequestResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** A candidate nobody has touched for the review period (Owner's privacy review list). */
+export class PrivacyReviewResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: 'CAND-0001' })
+  code: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ type: PrivacyPerson })
+  owner: PrivacyPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  lastChangedAt: string;
+}
+
+export class PrivacyReviewPage implements Page<PrivacyReviewResponse> {
+  @ApiProperty({ type: [PrivacyReviewResponse] })
+  items: PrivacyReviewResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+
+  @ApiProperty({ description: 'The review period in days (the setting).' })
+  days: number;
+}
+
+export class DataExportContact {
+  @ApiProperty()
+  channel: string;
+
+  @ApiProperty()
+  outcome: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class DataExportNote {
+  @ApiProperty()
+  body: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class DataExportConsent {
+  @ApiProperty()
+  purpose: string;
+
+  @ApiProperty()
+  status: string;
+
+  @ApiProperty()
+  source: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class DataExportProfile {
+  @ApiProperty({ example: 'CAND-0001' })
+  code: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  phone: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  email: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentCompany: string | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  experienceMonths: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  currentCtcPaise: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  expectedCtcPaise: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  noticePeriodDays: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentLocation: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  education: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  notes: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  resumeFileName: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+/** Everything held about one candidate, for an access request (T-839, D-262). */
+export class CandidateDataExportResponse {
+  @ApiProperty({ type: String, format: 'date-time' })
+  exportedAt: string;
+
+  @ApiProperty({ type: DataExportProfile })
+  profile: DataExportProfile;
+
+  @ApiProperty({ type: [DataExportConsent] })
+  consent: DataExportConsent[];
+
+  @ApiProperty({ type: [DataExportNote] })
+  notes: DataExportNote[];
+
+  @ApiProperty({ type: [DataExportContact] })
+  contacts: DataExportContact[];
+}
