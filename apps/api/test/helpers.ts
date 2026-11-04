@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { Role } from '@fa/shared';
+import { APP_SETTINGS, type Role } from '@fa/shared';
 import request from 'supertest';
+import { AppSettingsService } from './../src/app-settings/app-settings.service.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
@@ -27,6 +28,20 @@ export type TestUser = {
  * worker with its own module instances, so files never share this list.
  */
 export const userIds: string[] = [];
+
+/**
+ * Override for `AppSettingsService` that always answers with the registry default. The Owner's
+ * settings are rows in the one shared database, so a spec that changes one (the assistant limits
+ * spec lowers `assistant.questionsPer10Min`) changes it for every spec running at that moment (T-961).
+ * A spec whose assertions rest on a default value boots with this: `bootApp({ overrides: [defaultAppSettings] })`.
+ */
+export const defaultAppSettings = {
+  provide: AppSettingsService,
+  useValue: {
+    get: (key: keyof typeof APP_SETTINGS) =>
+      Promise.resolve(APP_SETTINGS[key].default),
+  },
+};
 
 let app: INestApplication | undefined;
 let prisma: PrismaService | undefined;
