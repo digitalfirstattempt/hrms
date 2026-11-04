@@ -242,6 +242,7 @@ function billableJoining(
     joiningDate?: string;
     billingDays?: number | null;
     liveInvoiceNumber?: string;
+    clientStatus?: string;
   } = {},
 ) {
   const live = over.liveInvoiceNumber
@@ -265,6 +266,7 @@ function billableJoining(
           id: over.clientId ?? CLIENT,
           name: 'Deepa Textiles',
           gstin: SAME_STATE_GSTIN,
+          status: over.clientStatus ?? 'ACTIVE',
           feeModel: 'PER_JOINING',
           feePaise: over.clientFee ?? null,
           billingDays: over.billingDays === undefined ? 0 : over.billingDays,
@@ -297,6 +299,7 @@ function selectedSubmission(
         id: CLIENT,
         name: 'Deepa Textiles',
         gstin: SAME_STATE_GSTIN,
+        status: 'ACTIVE',
         feeModel: 'PER_SELECTION',
         feePaise: null,
         billingDays: 0,
@@ -342,6 +345,7 @@ function createdInvoice(args: CreateArgs) {
     notes: data.notes,
     createdBy: { id: ME, name: 'Deepa' },
     voided: null,
+    eligibilityOverride: null,
   };
 }
 
@@ -919,20 +923,20 @@ describe('InvoicesService.raise: refusing a joining', () => {
 
   it('refuses a joining of another client', async () => {
     const { run } = raiseWith(billableJoining(1, { clientId: id(77) }));
-    await expect(run()).rejects.toThrow(
-      new BadRequestException(
+    await expect(run()).rejects.toMatchObject({
+      status: 400,
+      message:
         'Deepa 1 was placed with another client. One invoice bills one client.',
-      ),
-    );
+    });
   });
 
   it('refuses a candidate who has not reached Joined', async () => {
     const { run } = raiseWith(billableJoining(1, { stage: 'SELECTED' }));
-    await expect(run()).rejects.toThrow(
-      new BadRequestException(
+    await expect(run()).rejects.toMatchObject({
+      status: 400,
+      message:
         'Deepa 1 has not joined. Move them to Joined in the pipeline first.',
-      ),
-    );
+    });
   });
 
   it('refuses a joining still inside its billing period, naming the day it ends', async () => {
@@ -940,11 +944,11 @@ describe('InvoicesService.raise: refusing a joining', () => {
     const { run } = raiseWith(
       billableJoining(1, { joiningDate: '2026-09-20', billingDays: 30 }),
     );
-    await expect(run()).rejects.toThrow(
-      new BadRequestException(
+    await expect(run()).rejects.toMatchObject({
+      status: 400,
+      message:
         'Deepa 1 can be billed from 20 Oct 2026, when the billing period ends.',
-      ),
-    );
+    });
   });
 
   it('bills a joining on the very day its billing period ends', async () => {
@@ -958,27 +962,29 @@ describe('InvoicesService.raise: refusing a joining', () => {
 
   it('refuses when no fee is agreed anywhere', async () => {
     const { run } = raiseWith(billableJoining(1, { fee: null }));
-    await expect(run()).rejects.toThrow(
-      new BadRequestException(
+    await expect(run()).rejects.toMatchObject({
+      status: 400,
+      message:
         'No fee is agreed for Deepa 1. Set one on the requirement or the client first.',
-      ),
-    );
+    });
   });
 
   it('refuses a zero fee', async () => {
     const { run } = raiseWith(billableJoining(1, { fee: 0 }));
-    await expect(run()).rejects.toThrow(
-      new BadRequestException('The agreed fee for Deepa 1 is zero.'),
-    );
+    await expect(run()).rejects.toMatchObject({
+      status: 400,
+      message: 'The agreed fee for Deepa 1 is zero.',
+    });
   });
 
   it('is 409 when the joining is already on a live invoice, naming it', async () => {
     const { run } = raiseWith(
       billableJoining(1, { liveInvoiceNumber: 'FA/26-27/0012' }),
     );
-    await expect(run()).rejects.toThrow(
-      new ConflictException('Deepa 1 is already billed on FA/26-27/0012.'),
-    );
+    await expect(run()).rejects.toMatchObject({
+      status: 409,
+      message: 'Deepa 1 is already billed on FA/26-27/0012.',
+    });
   });
 });
 
@@ -1017,11 +1023,11 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
     });
     await expect(
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
-    ).rejects.toThrow(
-      new BadRequestException(
+    ).rejects.toMatchObject({
+      status: 400,
+      message:
         'Deepa 5 is not selected. Move them to Selected in the pipeline first.',
-      ),
-    );
+    });
   });
 
   it('refuses a dropped candidate even with an old move to Selected in the log', async () => {
@@ -1057,11 +1063,11 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
     const prisma = raiseMock({ client, submissions: [sub] });
     await expect(
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
-    ).rejects.toThrow(
-      new BadRequestException(
+    ).rejects.toMatchObject({
+      status: 400,
+      message:
         'No fee is agreed for Deepa 5. Set one on the requirement or the client first.',
-      ),
-    );
+    });
   });
 
   it('refuses a selection with a zero fee', async () => {
@@ -1069,9 +1075,10 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
     const prisma = raiseMock({ client, submissions: [sub] });
     await expect(
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
-    ).rejects.toThrow(
-      new BadRequestException('The agreed fee for Deepa 5 is zero.'),
-    );
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'The agreed fee for Deepa 5 is zero.',
+    });
   });
 
   it('refuses a selection candidate placed with another client', async () => {
@@ -1080,11 +1087,11 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
     const prisma = raiseMock({ client, submissions: [sub] });
     await expect(
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
-    ).rejects.toThrow(
-      new BadRequestException(
+    ).rejects.toMatchObject({
+      status: 400,
+      message:
         'Deepa 5 was placed with another client. One invoice bills one client.',
-      ),
-    );
+    });
   });
 
   it('refuses a selection candidate still inside billing period', async () => {
@@ -1104,9 +1111,10 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
     const prisma = raiseMock({ client, submissions: [sub] });
     await expect(
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
-    ).rejects.toThrow(
-      new ConflictException('Deepa 5 is already billed on FA/26-27/0042.'),
-    );
+    ).rejects.toMatchObject({
+      status: 409,
+      message: 'Deepa 5 is already billed on FA/26-27/0042.',
+    });
   });
 
   it('is 409 when the selection joining is already billed on a live invoice', async () => {
@@ -1117,9 +1125,10 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
     const prisma = raiseMock({ client, submissions: [sub] });
     await expect(
       raiseService(prisma).raise(ACCOUNTS, dto, NOW),
-    ).rejects.toThrow(
-      new ConflictException('Deepa 5 is already billed on FA/26-27/0099.'),
-    );
+    ).rejects.toMatchObject({
+      status: 409,
+      message: 'Deepa 5 is already billed on FA/26-27/0099.',
+    });
   });
 });
 
@@ -1603,6 +1612,7 @@ describe('InvoicesService.findOne', () => {
       },
     ],
     voided: null,
+    eligibilityOverride: null,
   };
 
   beforeEach(() => {
@@ -2020,5 +2030,161 @@ describe('InvoicesService.accountingExport', () => {
     await result();
     const where = JSON.stringify(findMany.mock.calls[0][0].where);
     expect(where).toContain(ME);
+  });
+});
+
+describe('InvoicesService eligibility (T-855, D-240, D-241)', () => {
+  const dto = { clientId: CLIENT, joiningIds: [id(1)] };
+  const OWNER = { id: ME, role: 'BOSS' as const };
+  // 13 Sep + 60 days = 12 Nov: still inside the billing period on NOW (13 Oct).
+  const openPeriod = () =>
+    billableJoining(1, { joiningDate: '2026-09-13', billingDays: 60 });
+
+  it('lists what fails per candidate and says soft failures need the Owner', async () => {
+    const prisma = raiseMock({ joinings: [openPeriod()] });
+    const result = await raiseService(prisma).checkEligibility(
+      ACCOUNTS,
+      dto,
+      NOW,
+    );
+    expect(result).toMatchObject({
+      blocked: false,
+      needsOverride: true,
+      canOverride: false,
+      items: [
+        {
+          submissionId: id(1001),
+          candidateName: 'Deepa 1',
+          failures: [{ code: 'BILLING_PERIOD_OPEN', severity: 'SOFT' }],
+        },
+      ],
+    });
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('reports a candidate that passes with no failures, and an Owner as able to override', async () => {
+    const prisma = raiseMock({ joinings: [billableJoining(1)] });
+    const result = await raiseService(prisma).checkEligibility(OWNER, dto, NOW);
+    expect(result).toMatchObject({
+      blocked: false,
+      needsOverride: false,
+      canOverride: true,
+      items: [{ failures: [] }],
+    });
+  });
+
+  it('marks a hard failure as blocked, with every failure of the candidate', async () => {
+    const prisma = raiseMock({
+      joinings: [billableJoining(1, { stage: 'SELECTED', fee: null })],
+    });
+    const result = await raiseService(prisma).checkEligibility(OWNER, dto, NOW);
+    expect(result.blocked).toBe(true);
+    expect(result.items[0]?.failures.map((f) => f.code)).toEqual([
+      'NOT_CONFIRMED',
+      'FEE_NOT_AGREED',
+    ]);
+  });
+
+  it('refuses a soft failure without a reason, and says which', async () => {
+    const prisma = raiseMock({ joinings: [openPeriod()] });
+    await expect(
+      raiseService(prisma).raise(OWNER, dto, NOW),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: {
+        code: 'INVOICE_NOT_ELIGIBLE',
+        failures: [{ code: 'BILLING_PERIOD_OPEN' }],
+      },
+    });
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('lets the Owner bill past a soft failure with a reason and writes the audit row with the invoice', async () => {
+    const prisma = raiseMock({ joinings: [openPeriod()] });
+    await raiseService(prisma).raise(
+      OWNER,
+      { ...dto, overrideReason: 'Client agreed in writing to bill early.' },
+      NOW,
+    );
+    const data = written(prisma) as unknown as {
+      eligibilityOverride: { create: object };
+    };
+    expect(data.eligibilityOverride.create).toEqual({
+      reason: 'Client agreed in writing to bill early.',
+      failures: [
+        {
+          code: 'BILLING_PERIOD_OPEN',
+          message:
+            'Deepa 1 can be billed from 12 Nov 2026, when the billing period ends.',
+        },
+      ],
+      overriddenById: ME,
+    });
+  });
+
+  it('is 403 when anyone but the Owner gives an override reason', async () => {
+    const prisma = raiseMock({ joinings: [openPeriod()] });
+    await expect(
+      raiseService(prisma).raise(
+        ACCOUNTS,
+        { ...dto, overrideReason: 'Please.' },
+        NOW,
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('never overrides a hard failure, not even for the Owner', async () => {
+    const prisma = raiseMock({ joinings: [billableJoining(1, { fee: null })] });
+    await expect(
+      raiseService(prisma).raise(
+        OWNER,
+        { ...dto, overrideReason: 'Bill it anyway.' },
+        NOW,
+      ),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { failures: [{ code: 'FEE_NOT_AGREED', severity: 'HARD' }] },
+    });
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('treats a client on hold as a soft failure the Owner can override', async () => {
+    const prisma = raiseMock({
+      joinings: [billableJoining(1, { clientStatus: 'ON_HOLD' })],
+    });
+    await expect(
+      raiseService(prisma).raise(OWNER, dto, NOW),
+    ).rejects.toMatchObject({
+      response: { failures: [{ code: 'CLIENT_NOT_ACTIVE' }] },
+    });
+    await raiseService(prisma).raise(
+      OWNER,
+      { ...dto, overrideReason: 'On hold only for new jobs.' },
+      NOW,
+    );
+    expect(prisma.invoice.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes no audit row when the reason was not needed', async () => {
+    const prisma = raiseMock({ joinings: [billableJoining(1)] });
+    await raiseService(prisma).raise(
+      OWNER,
+      { ...dto, overrideReason: 'Not needed.' },
+      NOW,
+    );
+    expect(written(prisma)).not.toHaveProperty('eligibilityOverride');
+  });
+
+  it('flags a joining date still ahead, ahead of the billing period', async () => {
+    const prisma = raiseMock({
+      joinings: [
+        billableJoining(1, { joiningDate: '2026-10-20', billingDays: 30 }),
+      ],
+    });
+    const result = await raiseService(prisma).checkEligibility(OWNER, dto, NOW);
+    expect(result.items[0]?.failures.map((f) => f.code)).toEqual([
+      'JOINING_DATE_NOT_REACHED',
+    ]);
   });
 });

@@ -7,6 +7,8 @@ import { saveBlob } from "@/lib/save-blob";
 export type InvoiceSummary = components["schemas"]["InvoiceSummary"];
 export type Invoice = components["schemas"]["InvoiceResponse"];
 export type RaiseInvoiceBody = components["schemas"]["CreateInvoiceDto"];
+export type InvoiceEligibility = components["schemas"]["InvoiceEligibilityResponse"];
+export type EligibilityBody = components["schemas"]["CheckEligibilityDto"];
 export type BillableJoining = components["schemas"]["BillableJoiningResponse"];
 export type BillingDue = components["schemas"]["BillingDueResponse"];
 export type CompanySettings = components["schemas"]["CompanySettingsResponse"];
@@ -79,6 +81,15 @@ export function useBillableJoinings(params: BillableParams, enabled: boolean) {
     queryFn: () => unwrap(api.GET("/invoices/billable-joinings", { params: { query: params } })),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** What would stop the chosen candidates being billed now (`POST /invoices/eligibility`, T-855); reads only. */
+export function useInvoiceEligibility(body: EligibilityBody | null) {
+  return useQuery({
+    queryKey: [INVOICES, "eligibility", body],
+    queryFn: () => unwrap(api.POST("/invoices/eligibility", { body: body as EligibilityBody })),
+    enabled: body !== null,
   });
 }
 

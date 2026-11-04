@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,7 +9,9 @@ import {
 import {
   ACCOUNTING_EXPORT_MAX_DAYS,
   ACCOUNTING_EXPORT_MAX_ROWS,
+  INVOICE_NOT_ELIGIBLE,
   MAX_INVOICE_PAISE,
+  canOverrideEligibility,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -41,8 +44,11 @@ import type {
   BillingDuePage,
   BillingDueResponse,
 } from './dto/billing-due.response.js';
+import type { CheckEligibilityDto } from './dto/check-eligibility.dto.js';
 import type { CreateInvoiceDto } from './dto/create-invoice.dto.js';
+import type { InvoiceEligibilityResponse } from './dto/invoice-eligibility.response.js';
 import type {
+  InvoiceOverriddenFailure,
   InvoicePage,
   InvoiceResponse,
   InvoiceSummary,
@@ -53,6 +59,10 @@ import type { ListInvoicesQuery } from './dto/list-invoices.query.js';
 import type { ListReceivablesAgingQuery } from './dto/list-receivables-aging.query.js';
 import type { ReceivablesAgingPage } from './dto/receivables-aging.response.js';
 import { financialYearOf, invoiceNumber } from './invoice-number.js';
+import {
+  type EligibilityFailure,
+  evaluateEligibility,
+} from './invoice-eligibility.js';
 import { type BillableRef, billablePage } from './billable-page.js';
 import { billingDuePage } from './billing-due-page.js';
 import { receivablesAgingPage } from './receivables-aging.js';
@@ -155,6 +165,14 @@ const DETAIL_SELECT = {
       voidedBy: { select: PERSON_SELECT },
     },
   },
+  eligibilityOverride: {
+    select: {
+      reason: true,
+      failures: true,
+      createdAt: true,
+      overriddenBy: { select: PERSON_SELECT },
+    },
+  },
 } satisfies Prisma.InvoiceSelect;
 
 type DetailRow = Prisma.InvoiceGetPayload<{ select: typeof DETAIL_SELECT }>;
@@ -214,7 +232,29 @@ function toResponse(
           voidedAt: row.voided.createdAt.toISOString(),
         }
       : null,
+    eligibilityOverride: row.eligibilityOverride
+      ? {
+          reason: row.eligibilityOverride.reason,
+          overriddenBy: row.eligibilityOverride.overriddenBy,
+          overriddenAt: row.eligibilityOverride.createdAt.toISOString(),
+          failures: storedFailures(row.eligibilityOverride.failures),
+        }
+      : null,
   };
+}
+
+/** The overridden failures as stored (`[{ code, message }]`), read back with their shape checked. */
+function storedFailures(value: Prisma.JsonValue): InvoiceOverriddenFailure[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      return [];
+    }
+    const { code, message } = entry;
+    return typeof code === 'string' && typeof message === 'string'
+      ? [{ code, message }]
+      : [];
+  });
 }
 
 /** The job and the client with what billing needs, on a joining and on a selected submission. */
@@ -228,6 +268,7 @@ const BILLING_REQUIREMENT_SELECT = {
       id: true,
       name: true,
       gstin: true,
+      status: true,
       feeModel: true,
       feePaise: true,
       billingDays: true,
@@ -404,6 +445,14 @@ type RaiseLine = {
   joiningDate: Date | null;
   selectedOn: Date | null;
   feePaise: number;
+};
+
+/** A candidate's invoice line with the eligibility checks it failed (T-855). */
+type Assessed = {
+  submissionId: string;
+  candidateName: string;
+  line: RaiseLine;
+  failures: EligibilityFailure[];
 };
 
 @Injectable()
@@ -765,15 +814,16 @@ export class InvoicesService {
   }
 
   /**
-   * The lines for joinings (D-038): every joining must have joined, be past its billing period, be
-   * on no live invoice (nor its candidate on a live selection invoice) and have an agreed fee.
+   * The lines for joinings (D-038) with each one's eligibility failures (T-855, D-240): not joined,
+   * inside its billing period, no agreed fee, client on hold or closed, on a live invoice (or its
+   * candidate on a live selection invoice). A joining out of the caller's scope is 404.
    */
-  private async joiningLines(
+  private async assessJoinings(
     caller: Caller,
     client: { id: string },
     joiningIds: string[],
     today: string,
-  ): Promise<RaiseLine[]> {
+  ): Promise<Assessed[]> {
     const found = await this.prisma.joining.findMany({
       where: {
         AND: [{ id: { in: joiningIds } }, billableJoiningScope(caller)],
@@ -789,62 +839,51 @@ export class InvoicesService {
 
     return rows.map((row) => {
       const { candidate, requirement, stage, archivedAt } = row.submission;
-      const name = candidate.name;
-      if (requirement.clientId !== client.id) {
-        throw new BadRequestException(
-          `${name} was placed with another client. One invoice bills one client.`,
-        );
-      }
-      if (stage !== 'JOINED' || archivedAt) {
-        throw new BadRequestException(
-          `${name} has not joined. Move them to Joined in the pipeline first.`,
-        );
-      }
-      const from = billableFrom(row);
-      if (from > today) {
-        throw new BadRequestException(
-          `${name} can be billed from ${sentenceDay(from)}, when the billing period ends.`,
-        );
-      }
       const fee = feeFor(row);
-      if (fee === null) {
-        throw new BadRequestException(
-          `No fee is agreed for ${name}. Set one on the requirement or the client first.`,
-        );
-      }
-      if (fee <= 0) {
-        throw new BadRequestException(`The agreed fee for ${name} is zero.`);
-      }
+      const joiningDate = fromDbDate(row.joiningDate);
       const liveLine = row.invoiceLines[0] ?? row.submission.invoiceLines[0];
-      if (liveLine) {
-        throw new ConflictException(
-          `${name} is already billed on ${liveLine.invoice.number}.`,
-        );
-      }
       return {
-        joiningId: row.id,
-        submissionId: null,
-        candidateName: name,
-        requirementTitle: requirement.title,
-        joiningDate: row.joiningDate,
-        selectedOn: null,
-        feePaise: fee,
+        submissionId: row.submissionId,
+        candidateName: candidate.name,
+        failures: evaluateEligibility(
+          {
+            name: candidate.name,
+            sameClient: requirement.clientId === client.id,
+            confirmed: stage === 'JOINED' && !archivedAt,
+            kind: 'JOINING',
+            joiningDate,
+            billableFrom: billableFrom(row),
+            feePaise: fee,
+            clientStatus: requirement.client.status,
+            invoicedOn: liveLine?.invoice.number ?? null,
+          },
+          today,
+        ),
+        line: {
+          joiningId: row.id,
+          submissionId: null,
+          candidateName: candidate.name,
+          requirementTitle: requirement.title,
+          joiningDate: row.joiningDate,
+          selectedOn: null,
+          feePaise: fee ?? 0,
+        },
       };
     });
   }
 
   /**
-   * The lines for selected candidates (D-052): every submission must be at Selected (or Joined
-   * since), not archived, with a move to Selected in the stage log, be past its billing period
-   * counted from the day of the latest such move, be on no live invoice (nor its joining) and have
-   * an agreed fee.
+   * The lines for selected candidates (D-052) with their eligibility failures (T-855, D-240): not
+   * selected (no move to Selected in the stage log, archived or at another stage), inside the billing
+   * period counted from the latest move to Selected, no agreed fee, client on hold or closed, on a
+   * live invoice (or its joining on one).
    */
-  private async selectionLines(
+  private async assessSelections(
     caller: Caller,
     client: { id: string },
     submissionIds: string[],
     today: string,
-  ): Promise<RaiseLine[]> {
+  ): Promise<Assessed[]> {
     const found = await this.prisma.submission.findMany({
       where: {
         AND: [{ id: { in: submissionIds } }, billableSubmissionScope(caller)],
@@ -860,54 +899,147 @@ export class InvoicesService {
 
     return rows.map((row) => {
       const { candidate, requirement } = row;
-      const name = candidate.name;
-      if (requirement.clientId !== client.id) {
-        throw new BadRequestException(
-          `${name} was placed with another client. One invoice bills one client.`,
-        );
-      }
       const selected = selectedOn(row);
-      if (
-        selected === null ||
-        row.archivedAt ||
-        (row.stage !== 'SELECTED' && row.stage !== 'JOINED')
-      ) {
-        throw new BadRequestException(
-          `${name} is not selected. Move them to Selected in the pipeline first.`,
-        );
-      }
-      const from = selectionBillableFrom(row, selected);
-      if (from > today) {
-        throw new BadRequestException(
-          `${name} can be billed from ${sentenceDay(from)}, when the billing period ends.`,
-        );
-      }
       const fee = requirementFee(requirement);
-      if (fee === null) {
-        throw new BadRequestException(
-          `No fee is agreed for ${name}. Set one on the requirement or the client first.`,
-        );
-      }
-      if (fee <= 0) {
-        throw new BadRequestException(`The agreed fee for ${name} is zero.`);
-      }
       const liveLine =
         row.invoiceLines[0] ?? row.joining?.invoiceLines[0] ?? undefined;
-      if (liveLine) {
-        throw new ConflictException(
-          `${name} is already billed on ${liveLine.invoice.number}.`,
-        );
-      }
       return {
-        joiningId: null,
         submissionId: row.id,
-        candidateName: name,
-        requirementTitle: requirement.title,
-        joiningDate: null,
-        selectedOn: toDbDate(selected),
-        feePaise: fee,
+        candidateName: candidate.name,
+        failures: evaluateEligibility(
+          {
+            name: candidate.name,
+            sameClient: requirement.clientId === client.id,
+            confirmed:
+              selected !== null &&
+              !row.archivedAt &&
+              (row.stage === 'SELECTED' || row.stage === 'JOINED'),
+            kind: 'SELECTION',
+            joiningDate: null,
+            billableFrom:
+              selected === null ? null : selectionBillableFrom(row, selected),
+            feePaise: fee,
+            clientStatus: requirement.client.status,
+            invoicedOn: liveLine?.invoice.number ?? null,
+          },
+          today,
+        ),
+        line: {
+          joiningId: null,
+          submissionId: row.id,
+          candidateName: candidate.name,
+          requirementTitle: requirement.title,
+          joiningDate: null,
+          selectedOn: selected === null ? null : toDbDate(selected),
+          feePaise: fee ?? 0,
+        },
       };
     });
+  }
+
+  /** The client an invoice is for, in the caller's scope; 404 when it is not. */
+  private async clientForBilling(caller: Caller, clientId: string) {
+    const client = await this.prisma.client.findFirst({
+      where: { AND: [{ id: clientId }, invoiceClientScope(caller)] },
+      select: {
+        id: true,
+        name: true,
+        gstin: true,
+        address: true,
+        feeModel: true,
+        creditDays: true,
+      },
+    });
+    if (!client) throw new NotFoundException('This client was not found.');
+    return client;
+  }
+
+  /**
+   * Checks the chosen candidates are the kind the client is billed by (D-052), then runs the eligibility
+   * checks on each (T-855, D-240). Shared by the eligibility panel and the raise, so they cannot disagree.
+   */
+  private async assess(
+    caller: Caller,
+    client: Awaited<ReturnType<InvoicesService['clientForBilling']>>,
+    dto: Pick<CheckEligibilityDto, 'joiningIds' | 'submissionIds'>,
+    today: string,
+  ): Promise<Assessed[]> {
+    const joiningIds = dto.joiningIds ?? [];
+    const submissionIds = dto.submissionIds ?? [];
+    if (client.feeModel === 'PER_JOINING' && submissionIds.length > 0) {
+      throw new BadRequestException(
+        `${client.name} is billed per joining. Choose their joined candidates.`,
+      );
+    }
+    if (client.feeModel === 'PER_SELECTION' && joiningIds.length > 0) {
+      throw new BadRequestException(
+        `${client.name} is billed per selection. Choose their selected candidates.`,
+      );
+    }
+    if (joiningIds.length + submissionIds.length === 0) {
+      throw new BadRequestException('Choose at least one candidate to bill.');
+    }
+    return client.feeModel === 'PER_JOINING'
+      ? this.assessJoinings(caller, client, joiningIds, today)
+      : this.assessSelections(caller, client, submissionIds, today);
+  }
+
+  /**
+   * What would stop these candidates being billed now, for the invoice form's eligibility panel
+   * (T-855, F-122). Reads only; same scope and checks as `raise`.
+   */
+  async checkEligibility(
+    caller: Caller,
+    dto: CheckEligibilityDto,
+    now: Date = new Date(),
+  ): Promise<InvoiceEligibilityResponse> {
+    const client = await this.clientForBilling(caller, dto.clientId);
+    const assessed = await this.assess(caller, client, dto, indiaDay(now));
+    const failures = assessed.flatMap((item) => item.failures);
+    const blocked = failures.some((failure) => failure.severity === 'HARD');
+    return {
+      items: assessed.map(({ submissionId, candidateName, failures: own }) => ({
+        submissionId,
+        candidateName,
+        failures: own,
+      })),
+      blocked,
+      needsOverride: failures.length > 0 && !blocked,
+      canOverride: canOverrideEligibility(caller.role),
+    };
+  }
+
+  /**
+   * Lets the invoice through or refuses it (D-241). A hard failure refuses always; a soft one refuses
+   * unless the Owner gave a reason. Answers with the failures that were overridden, to be audited.
+   * The refusal carries every failure: `message` is the first, `code` is INVOICE_NOT_ELIGIBLE. An
+   * already-billed candidate is 409 (the live-line index would say so too), the rest 400.
+   */
+  private settleEligibility(
+    caller: Caller,
+    assessed: Assessed[],
+    overrideReason: string | null | undefined,
+  ): EligibilityFailure[] {
+    const failures = assessed.flatMap((item) => item.failures);
+    if (failures.length === 0) return [];
+    const hard = failures.find((failure) => failure.severity === 'HARD');
+    if (!hard && overrideReason) {
+      if (!canOverrideEligibility(caller.role)) {
+        throw new ForbiddenException(
+          'Only the Owner can bill past these checks.',
+        );
+      }
+      return failures;
+    }
+    const first = hard ?? failures[0];
+    const body = {
+      message: first?.message,
+      code: INVOICE_NOT_ELIGIBLE,
+      failures,
+    };
+    throw first?.code === 'ALREADY_INVOICED'
+      ? new ConflictException(body)
+      : new BadRequestException(body);
   }
 
   /**
@@ -933,37 +1065,11 @@ export class InvoicesService {
         "Set First Attempt's GSTIN and state before raising an invoice. The Owner can do this on the Invoices page.",
       );
     }
-    const client = await this.prisma.client.findFirst({
-      where: { AND: [{ id: dto.clientId }, invoiceClientScope(caller)] },
-      select: {
-        id: true,
-        name: true,
-        gstin: true,
-        address: true,
-        feeModel: true,
-        creditDays: true,
-      },
-    });
-    if (!client) throw new NotFoundException('This client was not found.');
+    const client = await this.clientForBilling(caller, dto.clientId);
     if (!client.gstin) {
       throw new BadRequestException(
         `Add ${client.name}'s GSTIN on the client before raising an invoice.`,
       );
-    }
-    const joiningIds = dto.joiningIds ?? [];
-    const submissionIds = dto.submissionIds ?? [];
-    if (client.feeModel === 'PER_JOINING' && submissionIds.length > 0) {
-      throw new BadRequestException(
-        `${client.name} is billed per joining. Choose their joined candidates.`,
-      );
-    }
-    if (client.feeModel === 'PER_SELECTION' && joiningIds.length > 0) {
-      throw new BadRequestException(
-        `${client.name} is billed per selection. Choose their selected candidates.`,
-      );
-    }
-    if (joiningIds.length + submissionIds.length === 0) {
-      throw new BadRequestException('Choose at least one candidate to bill.');
     }
 
     const invoiceDate = dto.invoiceDate ?? today;
@@ -983,10 +1089,13 @@ export class InvoicesService {
       );
     }
 
-    const lines =
-      client.feeModel === 'PER_JOINING'
-        ? await this.joiningLines(caller, client, joiningIds, today)
-        : await this.selectionLines(caller, client, submissionIds, today);
+    const assessed = await this.assess(caller, client, dto, today);
+    const overridden = this.settleEligibility(
+      caller,
+      assessed,
+      dto.overrideReason,
+    );
+    const lines = assessed.map((item) => item.line);
 
     const subtotalPaise = lines.reduce((sum, line) => sum + line.feePaise, 0);
     const interState = isInterState(company.gstin, client.gstin);
@@ -1035,6 +1144,20 @@ export class InvoicesService {
             notes: dto.notes ?? null,
             createdById: caller.id,
             lines: { create: lines },
+            ...(overridden.length > 0 && dto.overrideReason
+              ? {
+                  eligibilityOverride: {
+                    create: {
+                      reason: dto.overrideReason,
+                      failures: overridden.map(({ code, message }) => ({
+                        code,
+                        message,
+                      })),
+                      overriddenById: caller.id,
+                    },
+                  },
+                }
+              : {}),
           },
           select: DETAIL_SELECT,
         });

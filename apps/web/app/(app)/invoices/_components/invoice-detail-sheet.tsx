@@ -165,6 +165,21 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           )}
         </dl>
 
+        {invoice.eligibilityOverride && (
+          <section aria-label="Eligibility override" className="rounded-md bg-warning-soft px-3 py-2 text-sm">
+            <p className="font-medium">Raised past eligibility checks by {invoice.eligibilityOverride.overriddenBy.name}</p>
+            <p className="text-xs text-muted-foreground">{formatDateTime(invoice.eligibilityOverride.overriddenAt)}</p>
+            <p className="mt-1 break-words">“{invoice.eligibilityOverride.reason}”</p>
+            <ul className="mt-1 grid gap-0.5 text-xs">
+              {invoice.eligibilityOverride.failures.map((failure) => (
+                <li key={failure.message} className="break-words">
+                  {failure.message}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {invoice.voided && (
           <section aria-label="Void" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
             <p className="font-medium">Voided by {invoice.voided.voidedBy.name}</p>

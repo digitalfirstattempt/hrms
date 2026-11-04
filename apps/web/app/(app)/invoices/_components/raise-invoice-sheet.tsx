@@ -17,7 +17,8 @@ import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
-import { useBillableJoinings, useRaiseInvoice, type BillableJoining, type Invoice } from "./queries";
+import { EligibilityPanel } from "./eligibility-panel";
+import { useBillableJoinings, useInvoiceEligibility, useRaiseInvoice, type BillableJoining, type EligibilityBody, type Invoice } from "./queries";
 
 const PAGE_SIZE = 8;
 
@@ -67,6 +68,19 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
   const { data, isPending, error } = useBillableJoinings({ q: q || undefined, clientId: client?.id, page, pageSize: PAGE_SIZE }, true);
   useClampPage(data, setPage);
 
+  /** The Owner's reason to bill past soft eligibility failures (T-855, D-241). */
+  const [overrideReason, setOverrideReason] = useState("");
+  const eligibilityBody: EligibilityBody | null = client && pickedList.length > 0
+    ? {
+        clientId: client.id,
+        ...(client.feeModel === "PER_SELECTION"
+          ? { submissionIds: pickedList.map((joining) => joining.submissionId) }
+          : { joiningIds: pickedList.flatMap((joining) => (joining.joiningId ? [joining.joiningId] : [])) }),
+      }
+    : null;
+  const eligibility = useInvoiceEligibility(eligibilityBody).data;
+  const eligibilityOk = Boolean(eligibility) && !eligibility?.blocked && (!eligibility?.needsOverride || (eligibility.canOverride && overrideReason.trim() !== ""));
+
   const subtotal = pickedList.reduce((sum, joining) => sum + (joining.feePaise ?? 0), 0);
   const full = pickedList.length >= MAX_INVOICE_LINES;
 
@@ -82,16 +96,14 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!client) return;
+    if (!client || !eligibilityBody) return;
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? "").trim();
     raise.mutate(
       {
-        clientId: client.id,
         // A client is billed one way, so the ticked ones are all joinings or all selections.
-        ...(client.feeModel === "PER_SELECTION"
-          ? { submissionIds: pickedList.map((joining) => joining.submissionId) }
-          : { joiningIds: pickedList.flatMap((joining) => (joining.joiningId ? [joining.joiningId] : [])) }),
+        ...eligibilityBody,
+        overrideReason: eligibility?.needsOverride ? overrideReason.trim() : null,
         invoiceDate: value("invoiceDate") || null,
         dueDate: value("dueDate") || null,
         notes: value("notes") || null,
@@ -211,6 +223,8 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
           <Textarea id="notes" name="notes" maxLength={1000} placeholder="Payment details, purchase order number" />
         </Field>
 
+        <EligibilityPanel body={eligibilityBody} reason={overrideReason} onReason={setOverrideReason} />
+
         <div className="rounded-md bg-muted px-3 py-2 text-sm">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-muted-foreground">
@@ -228,7 +242,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={raise.isPending || pickedList.length === 0 || settingsMissing}>
+        <Button type="submit" disabled={raise.isPending || pickedList.length === 0 || settingsMissing || !eligibilityOk}>
           <FileText /> {raise.isPending ? "Raising…" : "Raise invoice"}
         </Button>
       </SheetFooter>
