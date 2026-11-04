@@ -1828,6 +1828,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/commercial-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCommercialController_get"];
+        put: operations["ClientCommercialController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/commercial-terms/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCommercialController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/commercial-terms/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCommercialController_quote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/contacts": {
         parameters: {
             query?: never;
@@ -7614,6 +7662,75 @@ export interface components {
              * @example 2027-03-31
              */
             contractEndsOn?: string | null;
+        };
+        FeeSlabBody: {
+            upToCtcPaise: number | null;
+            flatPaise: number | null;
+            basisPoints: number | null;
+        };
+        FeeMilestoneBody: {
+            label: string;
+            afterDays: number;
+            shareBasisPoints: number;
+        };
+        ClientCommercialResponse: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+            version: number;
+        };
+        FeeSlabDto: {
+            upToCtcPaise: number | null;
+            flatPaise: number | null;
+            basisPoints: number | null;
+        };
+        FeeMilestoneDto: {
+            label: string;
+            afterDays: number;
+            shareBasisPoints: number;
+        };
+        SetClientCommercialDto: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE";
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            slabs?: components["schemas"]["FeeSlabDto"][];
+            milestones?: components["schemas"]["FeeMilestoneDto"][];
+        };
+        ClientCommercialSnapshotResponse: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientCommercialSnapshotPage: {
+            items: components["schemas"]["ClientCommercialSnapshotResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FeeInstalmentBody: {
+            label: string;
+            afterDays: number;
+            amountPaise: number;
+        };
+        ClientFeeQuoteResponse: {
+            feePaise: number;
+            instalments: components["schemas"]["FeeInstalmentBody"][];
         };
         ClientContactResponse: {
             /** Format: uuid */
@@ -16678,6 +16795,143 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClientResponse"];
                 };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommercialResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetClientCommercialDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommercialResponse"];
+                };
+            };
+            /** @description The terms do not add up. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_history: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommercialSnapshotPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_quote: {
+        parameters: {
+            query: {
+                ctcPaise: number;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientFeeQuoteResponse"];
+                };
+            };
+            /** @description The terms cannot price this CTC. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your clients. */
             404: {

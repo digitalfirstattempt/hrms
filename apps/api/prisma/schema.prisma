@@ -100,6 +100,14 @@ enum ClientFeeModel {
   PER_SELECTION
 }
 
+/// How the placement fee is worked out (T-893, D-267). Matches `CLIENT_COMMERCIAL_MODELS` in @fa/shared.
+enum ClientCommercialModel {
+  FLAT
+  PERCENT_OF_CTC
+  SLAB
+  MILESTONE
+}
+
 /// Matches `CLIENT_SERVICE_TYPES` in @fa/shared (T-892, D-186).
 enum ClientServiceType {
   RECRUITMENT
@@ -296,6 +304,7 @@ model User {
   meetingInvites    MeetingAttendee[] @relation("MeetingAttendeeUser")
   notifications     Notification[]    @relation("NotificationRecipient")
 
+<<<<<<< HEAD
   managedClients                  Client[]                             @relation("ClientManager")
   createdClients                  Client[]                             @relation("ClientCreatedBy")
   createdRequirements             Requirement[]                        @relation("RequirementCreatedBy")
@@ -324,6 +333,66 @@ model User {
   vendorTicketsResolved           VendorTicket[]                       @relation("VendorTicketResolvedBy")
   vendorTicketChangesMade         VendorTicketChange[]                 @relation("VendorTicketChangeBy")
   vendorTicketEvidenceAdded       VendorTicketEvidence[]               @relation("VendorTicketEvidenceBy")
+||||||| 519707eb
+  managedClients                        Client[]                              @relation("ClientManager")
+  createdClients                        Client[]                              @relation("ClientCreatedBy")
+  createdRequirements                   Requirement[]                         @relation("RequirementCreatedBy")
+  requirementAssignments                RequirementAssignment[]               @relation("AssignmentUser")
+  assignmentsMade                       RequirementAssignment[]               @relation("AssignmentAssignedBy")
+  clientChangesMade                     ClientChange[]                        @relation("ClientChangeBy")
+  clientsHandedOver                     ClientChange[]                        @relation("ClientChangeFromManager")
+  clientsTakenOver                      ClientChange[]                        @relation("ClientChangeToManager")
+  assignmentChanges                     RequirementAssignmentChange[]         @relation("AssignmentChangeUser")
+  assignmentChangesMade                 RequirementAssignmentChange[]         @relation("AssignmentChangeBy")
+  requirementChangesMade                RequirementChange[]                   @relation("RequirementChangeBy")
+  vendorPublicationChangesMade          RequirementVendorPublicationChange[]  @relation("VendorPublicationChangeBy")
+  requirementApprovalChangesMade        RequirementApprovalChange[]           @relation("RequirementApprovalChangeBy")
+  clientsArchived                       Client[]                              @relation("ClientArchivedBy")
+  clientsApprovalDecided                Client[]                              @relation("ClientApprovalDecidedBy")
+  clientApprovalChangesMade             ClientApprovalChange[]                @relation("ClientApprovalChangeBy")
+  clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
+  clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
+  clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
+  paymentCommitmentsMade                PaymentCommitment[]                   @relation("PaymentCommitmentCreatedBy")
+  paymentCommitmentsClosed              PaymentCommitment[]                   @relation("PaymentCommitmentClosedBy")
+  paymentCommitmentChangesMade          PaymentCommitmentChange[]             @relation("PaymentCommitmentChangeBy")
+  collectionEscalationsRaised           CollectionEscalation[]                @relation("CollectionEscalationRaisedBy")
+  collectionEscalationsResolved         CollectionEscalation[]                @relation("CollectionEscalationResolvedBy")
+  collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
+  vendorTicketsResolved                 VendorTicket[]                        @relation("VendorTicketResolvedBy")
+  vendorTicketChangesMade               VendorTicketChange[]                  @relation("VendorTicketChangeBy")
+  vendorTicketEvidenceAdded             VendorTicketEvidence[]                @relation("VendorTicketEvidenceBy")
+=======
+  managedClients                        Client[]                              @relation("ClientManager")
+  createdClients                        Client[]                              @relation("ClientCreatedBy")
+  createdRequirements                   Requirement[]                         @relation("RequirementCreatedBy")
+  requirementAssignments                RequirementAssignment[]               @relation("AssignmentUser")
+  assignmentsMade                       RequirementAssignment[]               @relation("AssignmentAssignedBy")
+  clientChangesMade                     ClientChange[]                        @relation("ClientChangeBy")
+  clientsHandedOver                     ClientChange[]                        @relation("ClientChangeFromManager")
+  clientsTakenOver                      ClientChange[]                        @relation("ClientChangeToManager")
+  assignmentChanges                     RequirementAssignmentChange[]         @relation("AssignmentChangeUser")
+  assignmentChangesMade                 RequirementAssignmentChange[]         @relation("AssignmentChangeBy")
+  requirementChangesMade                RequirementChange[]                   @relation("RequirementChangeBy")
+  vendorPublicationChangesMade          RequirementVendorPublicationChange[]  @relation("VendorPublicationChangeBy")
+  requirementApprovalChangesMade        RequirementApprovalChange[]           @relation("RequirementApprovalChangeBy")
+  clientsArchived                       Client[]                              @relation("ClientArchivedBy")
+  clientsApprovalDecided                Client[]                              @relation("ClientApprovalDecidedBy")
+  clientApprovalChangesMade             ClientApprovalChange[]                @relation("ClientApprovalChangeBy")
+  clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
+  clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
+  clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
+  clientCommercialSnapshotsMade         ClientCommercialSnapshot[]            @relation("ClientCommercialSnapshotBy")
+  paymentCommitmentsMade                PaymentCommitment[]                   @relation("PaymentCommitmentCreatedBy")
+  paymentCommitmentsClosed              PaymentCommitment[]                   @relation("PaymentCommitmentClosedBy")
+  paymentCommitmentChangesMade          PaymentCommitmentChange[]             @relation("PaymentCommitmentChangeBy")
+  collectionEscalationsRaised           CollectionEscalation[]                @relation("CollectionEscalationRaisedBy")
+  collectionEscalationsResolved         CollectionEscalation[]                @relation("CollectionEscalationResolvedBy")
+  collectionEscalationChangesMade       CollectionEscalationChange[]          @relation("CollectionEscalationChangeBy")
+  vendorTicketsResolved                 VendorTicket[]                        @relation("VendorTicketResolvedBy")
+  vendorTicketChangesMade               VendorTicketChange[]                  @relation("VendorTicketChangeBy")
+  vendorTicketEvidenceAdded             VendorTicketEvidence[]                @relation("VendorTicketEvidenceBy")
+>>>>>>> t-893-commercial-model-config
 
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
@@ -691,7 +760,21 @@ model Client {
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
   serviceType         ClientServiceType    @default(RECRUITMENT)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
+<<<<<<< HEAD
   feePaise            Int?
+||||||| 519707eb
+  feePaise         Int?
+=======
+  feePaise         Int?
+  /// How the fee is worked out (T-893, D-267). FLAT = `feePaise`; the others read the three columns below. Written only with a `client_commercial_snapshots` row.
+  commercialModel  ClientCommercialModel @default(FLAT)
+  /// PERCENT_OF_CTC: the share of annual CTC in basis points (1 to 10000).
+  feeBasisPoints   Int?
+  /// Floor in paise for a percentage fee (PERCENT_OF_CTC, SLAB). Null = none.
+  minFeePaise      Int?
+  /// SLAB: `FeeSlab[]`; MILESTONE: `FeeMilestone[]` (see @fa/shared). Null for the other models. Checked by `commercialTermsError`.
+  feeRules         Json?
+>>>>>>> t-893-commercial-model-config
   /// Joinings the client expects under the agreement, shown as joined / target.
   targetJoinings      Int?
   /// Optional end date of the agreement.
@@ -714,6 +797,7 @@ model Client {
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
+<<<<<<< HEAD
   manager           User                   @relation("ClientManager", fields: [managerId], references: [id])
   createdBy         User                   @relation("ClientCreatedBy", fields: [createdById], references: [id])
   archivedBy        User?                  @relation("ClientArchivedBy", fields: [archivedById], references: [id])
@@ -727,6 +811,34 @@ model Client {
   receipts          Receipt[]
   changes           ClientChange[]
   escalations       ClientEscalation[]
+||||||| 519707eb
+  manager        User               @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy      User               @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy     User?              @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  approvalDecidedBy User?           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
+  approvalChanges ClientApprovalChange[]
+  requirements   Requirement[]
+  contacts       ClientContact[]
+  agreements     ClientAgreement[]
+  invoices       Invoice[]
+  receipts       Receipt[]
+  changes        ClientChange[]
+  escalations    ClientEscalation[]
+=======
+  manager        User               @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy      User               @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy     User?              @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  approvalDecidedBy User?           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
+  approvalChanges ClientApprovalChange[]
+  requirements   Requirement[]
+  contacts       ClientContact[]
+  agreements     ClientAgreement[]
+  invoices       Invoice[]
+  receipts       Receipt[]
+  changes        ClientChange[]
+  commercialSnapshots ClientCommercialSnapshot[]
+  escalations    ClientEscalation[]
+>>>>>>> t-893-commercial-model-config
   /// Incentive rules limited to this client (T-783, D-119).
   incentiveRules    IncentiveRule[]        @relation("IncentiveRuleClient")
 
@@ -737,6 +849,30 @@ model Client {
   @@index([approvalStatus])
   @@index([approvalDecidedById])
   @@map("clients")
+}
+
+/// The client's commercial terms as they stood after each change (T-893, D-268). Append-only: the rate a past placement was priced on is a row here, never recomputed from the live client.
+model ClientCommercialSnapshot {
+  id             String                @id @default(uuid())
+  clientId       String
+  /// 1, 2, 3 ... per client; unique with `clientId`.
+  version        Int
+  model          ClientCommercialModel
+  feePaise       Int?
+  feeBasisPoints Int?
+  minFeePaise    Int?
+  feeRules       Json?
+  changedById    String
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  client    Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  changedBy User   @relation("ClientCommercialSnapshotBy", fields: [changedById], references: [id])
+
+  @@unique([clientId, version])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("client_commercial_snapshots")
 }
 
 /// Audit log: one row per change of a client's manager or status, and the first row when it is created (T-208, D-062).

@@ -57,3 +57,18 @@ export function strictRupeesToPaise(input: string): number | null {
   const [, rupees = "0", fraction = ""] = match;
   return Number(rupees.replaceAll(",", "")) * 100 + Number(fraction.padEnd(2, "0"));
 }
+
+/** Typed percent to basis points without floating point: "8.33" → 833, "100" → 10000. Empty or not a percent with at most two decimals is `null`. */
+export function percentInputToBasisPoints(text: string): number | null {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text.replace(/[%\s]/g, ""));
+  if (!match) return null;
+  const [, whole = "0", fraction = ""] = match;
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+}
+
+/** Basis points as the percent text a user would type: 833 → "8.33", 1000 → "10". */
+export function basisPointsToPercentInput(basisPoints: number): string {
+  const whole = Math.trunc(basisPoints / 100);
+  const rest = basisPoints % 100;
+  return rest === 0 ? String(whole) : `${whole}.${String(rest).padStart(2, "0").replace(/0$/, "")}`;
+}

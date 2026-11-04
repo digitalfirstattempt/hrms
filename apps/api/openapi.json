@@ -6894,6 +6894,193 @@
         ]
       }
     },
+    "/clients/{clientId}/commercial-terms": {
+      "get": {
+        "operationId": "ClientCommercialController_get",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCommercialResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientCommercial"
+        ]
+      },
+      "put": {
+        "operationId": "ClientCommercialController_set",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetClientCommercialDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCommercialResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The terms do not add up."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientCommercial"
+        ]
+      }
+    },
+    "/clients/{clientId}/commercial-terms/history": {
+      "get": {
+        "operationId": "ClientCommercialController_history",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCommercialSnapshotPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientCommercial"
+        ]
+      }
+    },
+    "/clients/{clientId}/commercial-terms/quote": {
+      "get": {
+        "operationId": "ClientCommercialController_quote",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ctcPaise",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 2147483647,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientFeeQuoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The terms cannot price this CTC."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientCommercial"
+        ]
+      }
+    },
     "/clients/{clientId}/contacts": {
       "get": {
         "operationId": "ClientContactsController_list",
@@ -28099,6 +28286,320 @@
             "example": "2027-03-31"
           }
         }
+      },
+      "FeeSlabBody": {
+        "type": "object",
+        "properties": {
+          "upToCtcPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "flatPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "upToCtcPaise",
+          "flatPaise",
+          "basisPoints"
+        ]
+      },
+      "FeeMilestoneBody": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "afterDays": {
+            "type": "number"
+          },
+          "shareBasisPoints": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "afterDays",
+          "shareBasisPoints"
+        ]
+      },
+      "ClientCommercialResponse": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabBody"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneBody"
+            }
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "feePaise",
+          "feeBasisPoints",
+          "minFeePaise",
+          "slabs",
+          "milestones",
+          "version"
+        ]
+      },
+      "FeeSlabDto": {
+        "type": "object",
+        "properties": {
+          "upToCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "flatPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "upToCtcPaise",
+          "flatPaise",
+          "basisPoints"
+        ]
+      },
+      "FeeMilestoneDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "afterDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3650
+          },
+          "shareBasisPoints": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "label",
+          "afterDays",
+          "shareBasisPoints"
+        ]
+      },
+      "SetClientCommercialDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 10000
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabDto"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneDto"
+            }
+          }
+        },
+        "required": [
+          "model"
+        ]
+      },
+      "ClientCommercialSnapshotResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number"
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabBody"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneBody"
+            }
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "model",
+          "feePaise",
+          "feeBasisPoints",
+          "minFeePaise",
+          "slabs",
+          "milestones",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "ClientCommercialSnapshotPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientCommercialSnapshotResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "FeeInstalmentBody": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "afterDays": {
+            "type": "number"
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "afterDays",
+          "amountPaise"
+        ]
+      },
+      "ClientFeeQuoteResponse": {
+        "type": "object",
+        "properties": {
+          "feePaise": {
+            "type": "number"
+          },
+          "instalments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeInstalmentBody"
+            }
+          }
+        },
+        "required": [
+          "feePaise",
+          "instalments"
+        ]
       },
       "ClientContactResponse": {
         "type": "object",
