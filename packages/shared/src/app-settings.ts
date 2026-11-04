@@ -252,6 +252,15 @@ export const APP_SETTINGS = {
     description:
       "How long a selected candidate may take to join, in calendar time (Sundays and holidays count) from the moment they were moved to Selected. Past it the placement shows as breached on the SLA tracker.",
   },
+  "privacy.candidateRetentionDays": {
+    type: "integer",
+    default: 730,
+    min: 90,
+    max: 3650,
+    label: "Candidate review after (days)",
+    description:
+      "A candidate nobody has touched for this many days, with no consent recorded in that time, appears in the Owner's privacy review list. Nothing is deleted by itself: the Owner decides, case by case.",
+  },
   "sla.shortlistHours": {
     type: "integer",
     default: 72,

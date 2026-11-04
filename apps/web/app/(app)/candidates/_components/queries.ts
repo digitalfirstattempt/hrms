@@ -239,3 +239,47 @@ export function useReverseCandidateContact() {
       ]),
   });
 }
+
+export type ConsentSummary = components["schemas"]["ConsentSummaryResponse"];
+export type CreateConsentBody = components["schemas"]["CreateConsentDto"];
+export type CreatePrivacyRequestBody = components["schemas"]["CreatePrivacyRequestDto"];
+
+/** The newest consent answer per purpose (`GET /candidates/:id/consent`, T-839). */
+export function useCandidateConsent(id: string) {
+  return useQuery({
+    queryKey: [CANDIDATES, "consent", id],
+    queryFn: () => unwrap(api.GET("/candidates/{candidateId}/consent", { params: { path: { candidateId: id } } })),
+  });
+}
+
+/** Records consent given or withdrawn (`POST /candidates/:id/consent`). */
+export function useRecordConsent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: CreateConsentBody & { id: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/consent", { params: { path: { candidateId: id } }, body })),
+    onSuccess: (_event, { id }) => queryClient.invalidateQueries({ queryKey: [CANDIDATES, "consent", id] }),
+  });
+}
+
+/** The candidate's data subject requests, newest first (`GET /candidates/:id/privacy-requests`). */
+export function useCandidatePrivacyRequests(id: string) {
+  return useQuery({
+    queryKey: [CANDIDATES, "privacy-requests", id],
+    queryFn: () => unwrap(api.GET("/candidates/{candidateId}/privacy-requests", { params: { path: { candidateId: id } } })),
+  });
+}
+
+/** Logs a request to see or erase the data (`POST /candidates/:id/privacy-requests`). The Owner's queue refreshes. */
+export function useLogPrivacyRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: CreatePrivacyRequestBody & { id: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/privacy-requests", { params: { path: { candidateId: id } }, body })),
+    onSuccess: (_request, { id }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "privacy-requests", id] }),
+        queryClient.invalidateQueries({ queryKey: ["privacy"] }),
+      ]),
+  });
+}

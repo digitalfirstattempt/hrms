@@ -13,6 +13,7 @@ import { ShiftsModule } from './shifts/shifts.module.js';
 import { AppSettingsModule } from './app-settings/app-settings.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CandidatePrivacyModule } from './candidate-privacy/candidate-privacy.module.js';
 import { CandidatesModule } from './candidates/candidates.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { ClientsModule } from './clients/clients.module.js';
@@ -71,6 +72,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     RequirementsModule,
     PrescreeningModule,
     CandidatesModule,
+    CandidatePrivacyModule,
     LeadsModule,
     DataLogModule,
     SubmissionsModule,
