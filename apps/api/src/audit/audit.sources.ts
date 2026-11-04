@@ -122,6 +122,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: move('"fromStatus"', '"toStatus"'),
   },
   {
+    key: 'client-approval',
+    table: 'client_approval_changes',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `'Client approval ' || lower("toStatus"::text)`,
+    subject: lookup('clients', 'clientId'),
+    detail: `coalesce("reason", ${move('"fromStatus"', '"toStatus"')})`,
+  },
+  {
     key: 'escalation',
     table: 'client_escalation_changes',
     area: 'CLIENTS',

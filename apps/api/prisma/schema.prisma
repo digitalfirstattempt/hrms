@@ -39,6 +39,12 @@ enum ClientStatus {
   CLOSED
 }
 
+enum ClientApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum ClientEscalationStatus {
   OPEN
   RESOLVED
@@ -254,6 +260,8 @@ model User {
   requirementChangesMade                RequirementChange[]                   @relation("RequirementChangeBy")
   vendorPublicationChangesMade          RequirementVendorPublicationChange[]  @relation("VendorPublicationChangeBy")
   clientsArchived                       Client[]                              @relation("ClientArchivedBy")
+  clientsApprovalDecided                Client[]                              @relation("ClientApprovalDecidedBy")
+  clientApprovalChangesMade             ClientApprovalChange[]                @relation("ClientApprovalChangeBy")
   clientEscalationsRaised               ClientEscalation[]                    @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved             ClientEscalation[]                    @relation("ClientEscalationResolvedBy")
   clientEscalationChangesMade           ClientEscalationChange[]              @relation("ClientEscalationChangeBy")
@@ -627,6 +635,12 @@ model Client {
   /// The agreement's dates (T-773, D-113). The end is never before the start (CHECK) and drives the "Contract ends in N days" alert.
   contractStartsOn DateTime?         @db.Date
   contractEndsOn   DateTime?         @db.Date
+  /// Onboarding approval (T-831, F-098, D-222). New clients start PENDING; rows that existed before T-831 are APPROVED.
+  approvalStatus   ClientApprovalStatus @default(PENDING)
+  /// Who decided and when, and why when rejected. All null while PENDING (CHECK in the migration).
+  approvalDecidedById String?
+  approvalDecidedAt   DateTime?
+  approvalReason      String?
   /// The Manager who runs this client. Manager data scope filters on it.
   managerId        String
   createdById      String
@@ -639,6 +653,8 @@ model Client {
   manager        User               @relation("ClientManager", fields: [managerId], references: [id])
   createdBy      User               @relation("ClientCreatedBy", fields: [createdById], references: [id])
   archivedBy     User?              @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  approvalDecidedBy User?           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
+  approvalChanges ClientApprovalChange[]
   requirements   Requirement[]
   contacts       ClientContact[]
   invoices       Invoice[]
@@ -651,6 +667,8 @@ model Client {
   @@index([createdById])
   @@index([archivedById])
   @@index([status])
+  @@index([approvalStatus])
+  @@index([approvalDecidedById])
   @@map("clients")
 }
 
@@ -684,6 +702,27 @@ model ClientChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("client_changes")
+}
+
+/// Audit log of a client's approval decisions (T-831, D-224): one row per decision, never edited.
+model ClientApprovalChange {
+  id          String               @id @default(uuid())
+  clientId    String
+  fromStatus  ClientApprovalStatus
+  toStatus    ClientApprovalStatus
+  /// Required when `toStatus` is REJECTED (CHECK in the migration).
+  reason      String?
+  changedById String
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  client    Client @relation(fields: [clientId], references: [id])
+  changedBy User   @relation("ClientApprovalChangeBy", fields: [changedById], references: [id])
+
+  @@index([clientId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("client_approval_changes")
 }
 
 /// An issue at a client that needs immediate attention (T-784, F-078, D-115). Raised OPEN with a note,

@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -21,9 +22,11 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientsService } from './clients.service.js';
+import { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
 import { ClientChangePage } from './dto/client-change.response.js';
 import { ClientPage, ClientResponse } from './dto/client.response.js';
 import { CreateClientDto } from './dto/create-client.dto.js';
+import { DecideClientApprovalDto } from './dto/decide-client-approval.dto.js';
 import { ListClientsQuery } from './dto/list-clients.query.js';
 import { UpdateClientDto } from './dto/update-client.dto.js';
 
@@ -68,6 +71,36 @@ export class ClientsController {
     @Query() query: PaginationQuery,
   ): Promise<ClientChangePage> {
     return this.clients.changes(user, id, query);
+  }
+
+  /** Who approved or rejected the client, and why (T-831, D-224). Same roles as the client. */
+  @Get(':id/approval-changes')
+  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @ApiOkResponse({ type: ClientApprovalChangePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  approvalChanges(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<ClientApprovalChangePage> {
+    return this.clients.approvalChanges(user, id, query);
+  }
+
+  /** Approve or reject the client's onboarding: Owner, or the Manager who runs it (T-831, D-223). */
+  @Post(':id/approval')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ClientResponse })
+  @ApiBadRequestResponse({ description: 'A rejection without a reason.' })
+  @ApiForbiddenResponse({ description: 'TL and Accounts cannot decide.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  @ApiConflictResponse({ description: 'Already in that state.' })
+  decideApproval(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: DecideClientApprovalDto,
+  ): Promise<ClientResponse> {
+    return this.clients.decideApproval(user, id, body);
   }
 
   @Post()

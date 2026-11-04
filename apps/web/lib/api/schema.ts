@@ -1588,6 +1588,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{id}/approval-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_approvalChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientsController_decideApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{id}/archive": {
         parameters: {
             query?: never;
@@ -6465,6 +6497,15 @@ export interface components {
             contractEndsOn: string | null;
             /** @description Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set. */
             contractEndsInDays: number | null;
+            /**
+             * @description Onboarding approval (T-831). Clients that existed before it are APPROVED.
+             * @enum {string}
+             */
+            approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
+            approvalDecidedBy: components["schemas"]["ClientManager"] | null;
+            /** Format: date-time */
+            approvalDecidedAt: string | null;
+            approvalReason: string | null;
             manager: components["schemas"]["ClientManager"];
             primaryContact: components["schemas"]["ClientPrimaryContact"] | null;
             /** Format: date-time */
@@ -6506,6 +6547,30 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        ClientApprovalChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            fromStatus: "PENDING" | "APPROVED" | "REJECTED";
+            /** @enum {string} */
+            toStatus: "PENDING" | "APPROVED" | "REJECTED";
+            reason: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientApprovalChangePage: {
+            items: components["schemas"]["ClientApprovalChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        DecideClientApprovalDto: {
+            /** @enum {string} */
+            decision: "APPROVED" | "REJECTED";
+            /** @description Required when rejecting. */
+            reason?: string;
         };
         CreateClientDto: {
             /** @example Deepa Textiles Pvt Ltd */
@@ -14285,6 +14350,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "CLOSED";
+                approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
                 serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
                 managerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
@@ -14442,6 +14508,92 @@ export interface operations {
             };
             /** @description Not found or outside your clients. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_approvalChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientApprovalChangePage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_decideApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideClientApprovalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description A rejection without a reason. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TL and Accounts cannot decide. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already in that state. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

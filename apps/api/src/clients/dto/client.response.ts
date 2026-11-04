@@ -1,7 +1,9 @@
 import {
+  CLIENT_APPROVAL_STATUSES,
   CLIENT_FEE_MODELS,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
+  type ClientApprovalStatus,
   type ClientFeeModel,
   type ClientServiceType,
   type ClientStatus,
@@ -102,6 +104,24 @@ export class ClientResponse {
       'Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set.',
   })
   contractEndsInDays: number | null;
+
+  @ApiProperty({
+    enum: CLIENT_APPROVAL_STATUSES,
+    description:
+      'Onboarding approval (T-831). Clients that existed before it are APPROVED.',
+  })
+  approvalStatus: ClientApprovalStatus;
+
+  /** Who decided and when; null while PENDING and on clients approved before T-831. */
+  @ApiProperty({ type: ClientManager, nullable: true })
+  approvalDecidedBy: ClientManager | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  approvalDecidedAt: string | null;
+
+  /** Why it was rejected. */
+  @ApiProperty({ type: String, nullable: true })
+  approvalReason: string | null;
 
   @ApiProperty({ type: ClientManager })
   manager: ClientManager;

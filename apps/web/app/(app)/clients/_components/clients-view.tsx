@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner } from "@fa/shared";
+import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner } from "@fa/shared";
 import { Building2, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -17,6 +17,7 @@ import { clientCode } from "@/lib/codes";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { ClientApprovalBadge } from "./client-approval-badge";
 import { ClientDetailSheet } from "./client-detail-sheet";
 import { ClientFormSheet } from "./client-form-sheet";
 import { ClientStatusBadge } from "./client-status-badge";
@@ -49,6 +50,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = CLIENT_STATUSES.find((s) => s === searchParams.get("status"));
+  const approvalStatus = CLIENT_APPROVAL_STATUSES.find((s) => s === searchParams.get("approval"));
   const serviceType = CLIENT_SERVICE_TYPES.find((s) => s === searchParams.get("service"));
   const managerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
@@ -59,11 +61,11 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const setOpenId = (id: string | null) => setParams({ open: id });
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, serviceType, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, approvalStatus, serviceType, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || serviceType || managerId);
+  const filtered = Boolean(q || status || approvalStatus || serviceType || managerId);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add client
@@ -86,6 +88,19 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
               {CLIENT_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
                   {CLIENT_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={approvalStatus ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-48" aria-label="Filter by approval">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All approvals</SelectItem>
+              {CLIENT_APPROVAL_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {CLIENT_APPROVAL_STATUS_LABEL[s]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -135,7 +150,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
             title={filtered ? "No clients match these filters" : "No clients yet"}
             hint={
               filtered
-                ? "Try another status, service, manager or search."
+                ? "Try another status, approval, service, manager or search."
                 : canWrite
                   ? "Add your first client to start creating requirements and tracking joinings."
                   : "Clients show here once the Owner or a manager adds them."
@@ -153,6 +168,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Manager</TableHead>
                   <TableHead className="text-overline text-right uppercase">Fee</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
+                  <TableHead className="text-overline uppercase">Approval</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -201,6 +217,9 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                     </TableCell>
                     <TableCell>
                       <ClientStatusBadge status={client.status} />
+                    </TableCell>
+                    <TableCell>
+                      <ClientApprovalBadge status={client.approvalStatus} />
                     </TableCell>
                   </TableRow>
                 ))}

@@ -33,3 +33,23 @@ export const CLIENT_SERVICE_TYPE_LABEL: Record<ClientServiceType, string> = {
   PAYROLL_STAFFING: "Payroll Staffing",
   BOTH: "Both services",
 };
+
+/**
+ * Onboarding approval of a client (T-831, F-098, D-222). The API's Prisma enum
+ * `ClientApprovalStatus` uses this list. New clients start `PENDING`; the Owner or the client's
+ * Manager decides `APPROVED` or `REJECTED` (a rejection needs a reason).
+ */
+export const CLIENT_APPROVAL_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
+export type ClientApprovalStatus = (typeof CLIENT_APPROVAL_STATUSES)[number];
+
+/** What a decision can set; `PENDING` is only the starting state. */
+export const CLIENT_APPROVAL_DECISIONS = ["APPROVED", "REJECTED"] as const;
+export type ClientApprovalDecision = (typeof CLIENT_APPROVAL_DECISIONS)[number];
+
+export const CLIENT_APPROVAL_STATUS_LABEL: Record<ClientApprovalStatus, string> = {
+  PENDING: "Pending approval",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+};
+
+export const CLIENT_APPROVAL_REASON_MAX = 1000;

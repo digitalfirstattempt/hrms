@@ -14,10 +14,12 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { contractEndsInDays } from './contract-expiry.js';
+import type { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
 import type { ClientPage, ClientResponse } from './dto/client.response.js';
 import type { CreateClientDto } from './dto/create-client.dto.js';
 import type { ClientSort, ListClientsQuery } from './dto/list-clients.query.js';
+import type { DecideClientApprovalDto } from './dto/decide-client-approval.dto.js';
 import type { UpdateClientDto } from './dto/update-client.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
@@ -42,6 +44,10 @@ const CLIENT_SELECT = {
   closingDate: true,
   contractStartsOn: true,
   contractEndsOn: true,
+  approvalStatus: true,
+  approvalDecidedBy: { select: { id: true, name: true } },
+  approvalDecidedAt: true,
+  approvalReason: true,
   manager: { select: { id: true, name: true } },
   contacts: {
     where: { isPrimary: true, archivedAt: null },
@@ -120,6 +126,7 @@ function toResponse(
     closingDate,
     contractStartsOn,
     contractEndsOn,
+    approvalDecidedAt,
     archivedAt,
     createdAt,
     ...fields
@@ -130,6 +137,7 @@ function toResponse(
     contractStartsOn: fromDbDate(contractStartsOn),
     contractEndsOn: fromDbDate(contractEndsOn),
     contractEndsInDays: contractEndsInDays(row, today, alertDays),
+    approvalDecidedAt: approvalDecidedAt?.toISOString() ?? null,
     primaryContact: contacts[0] ?? null,
     archivedAt: archivedAt?.toISOString() ?? null,
     createdAt: createdAt.toISOString(),
@@ -156,6 +164,9 @@ export class ClientsService {
       { archivedAt: null },
     ];
     if (query.status) filters.push({ status: query.status });
+    if (query.approvalStatus) {
+      filters.push({ approvalStatus: query.approvalStatus });
+    }
     if (query.serviceType) filters.push({ serviceType: query.serviceType });
     if (query.managerId) filters.push({ managerId: query.managerId });
     if (query.q) {
@@ -319,6 +330,100 @@ export class ClientsService {
       return updated;
     });
     return this.respond(row);
+  }
+
+  /**
+   * Approves or rejects a client's onboarding (T-831, F-098, D-222). Owner, or the Manager who runs
+   * the client (`editable` applies the scope). A rejection needs a reason; deciding the status the
+   * client already has is a 409, and so is a decision that lost a race with another one. The
+   * decision and its trail row (D-224) are written together.
+   */
+  async decideApproval(
+    caller: Caller,
+    id: string,
+    dto: DecideClientApprovalDto,
+  ): Promise<ClientResponse> {
+    await this.editable(caller, id);
+    const reason = dto.reason || null;
+    if (dto.decision === 'REJECTED' && !reason) {
+      throw new BadRequestException('Say why the client is rejected.');
+    }
+    const row = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.client.findFirst({
+        where: { id, archivedAt: null },
+        select: { approvalStatus: true },
+      });
+      if (!before) throw new NotFoundException(NOT_FOUND);
+      if (before.approvalStatus === dto.decision) {
+        throw new ConflictException(
+          `This client is already ${dto.decision === 'APPROVED' ? 'approved' : 'rejected'}.`,
+        );
+      }
+      // Compare-and-set on the status read above, so two decisions at once log one `from` each.
+      const { count } = await tx.client.updateMany({
+        where: { id, archivedAt: null, approvalStatus: before.approvalStatus },
+        data: {
+          approvalStatus: dto.decision,
+          approvalDecidedById: caller.id,
+          approvalDecidedAt: new Date(),
+          approvalReason: dto.decision === 'REJECTED' ? reason : null,
+        },
+      });
+      if (count === 0) throw new ConflictException(CHANGED);
+      await tx.clientApprovalChange.create({
+        data: {
+          clientId: id,
+          fromStatus: before.approvalStatus,
+          toStatus: dto.decision,
+          reason: dto.decision === 'REJECTED' ? reason : null,
+          changedById: caller.id,
+        },
+      });
+      return tx.client.findUniqueOrThrow({
+        where: { id },
+        select: CLIENT_SELECT,
+      });
+    });
+    return this.respond(row);
+  }
+
+  /** The approval trail of one client in scope, newest first, paginated (D-224). */
+  async approvalChanges(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<ClientApprovalChangePage> {
+    const client = await this.prisma.client.findFirst({
+      where: { AND: [{ id }, clientScope(caller)] },
+      select: { id: true },
+    });
+    if (!client) throw new NotFoundException(NOT_FOUND);
+    const where: Prisma.ClientApprovalChangeWhereInput = { clientId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.clientApprovalChange.findMany({
+        where,
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          reason: true,
+          changedBy: PERSON,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.clientApprovalChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, ...row }) => ({
+        ...row,
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /** The manager and status log of one client in scope, newest first, paginated (D-062). */

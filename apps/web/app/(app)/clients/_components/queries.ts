@@ -12,6 +12,8 @@ export type ClientContact = components["schemas"]["ClientContactResponse"];
 export type CreateContactBody = components["schemas"]["CreateClientContactDto"];
 export type UpdateContactBody = components["schemas"]["UpdateClientContactDto"];
 export type ClientChange = components["schemas"]["ClientChangeResponse"];
+export type ClientApprovalChange = components["schemas"]["ClientApprovalChangeResponse"];
+export type DecideApprovalBody = components["schemas"]["DecideClientApprovalDto"];
 export type ClientEscalation = components["schemas"]["ClientEscalationResponse"];
 
 /**
@@ -151,6 +153,24 @@ export function useResolveEscalation(clientId: string) {
   return useMutation({
     mutationFn: ({ id, note }: { id: string; note: string }) =>
       unwrap(api.POST("/clients/{clientId}/escalations/{id}/resolve", { params: { path: { clientId, id } }, body: { note } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+/** One page of a client's approval decisions, newest first (`GET /clients/:id/approval-changes`, D-224). */
+export function useClientApprovalChanges(id: string, page: number) {
+  return useQuery({
+    queryKey: [CLIENTS, "approval-changes", id, page],
+    queryFn: () => unwrap(api.GET("/clients/{id}/approval-changes", { params: { path: { id }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Approves or rejects a client's onboarding (`POST /clients/:id/approval`, D-223). */
+export function useDecideApproval(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DecideApprovalBody) => unwrap(api.POST("/clients/{id}/approval", { params: { path: { id } }, body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
   });
 }
