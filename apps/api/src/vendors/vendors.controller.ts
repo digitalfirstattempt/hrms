@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
   Post,
@@ -25,6 +26,7 @@ import {
   ApiOkResponse,
   ApiProduces,
 } from '@nestjs/swagger';
+import { VENDOR_DOCUMENT_KINDS, type VendorDocumentKind } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -52,9 +54,18 @@ import {
   VendorPage,
   VendorResponse,
 } from './dto/vendor.response.js';
+import {
+  SetVendorDocumentScheduleDto,
+  VendorDocumentNoteDto,
+} from './dto/vendor-document.dto.js';
+import {
+  VendorDocumentEventPage,
+  VendorDocumentResponse,
+} from './dto/vendor-document.response.js';
 import { VendorStatusChangeDto } from './dto/vendor-status-change.dto.js';
 import { VendorStatusChangePage } from './dto/vendor-status-change.response.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
+import { VendorDocumentsService } from './vendor-documents.service.js';
 import { VendorRequirementsService } from './vendor-requirements.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorCapsResponse } from './dto/vendor-caps.response.js';
@@ -72,6 +83,7 @@ export class VendorsController {
     private readonly vendors: VendorsService,
     private readonly performance: VendorPerformanceService,
     private readonly agreements: VendorAgreementService,
+    private readonly documents: VendorDocumentsService,
     private readonly sharedRequirements: VendorRequirementsService,
   ) {}
 
@@ -215,6 +227,86 @@ export class VendorsController {
     @Query() query: PaginationQuery,
   ): Promise<VendorStatusChangePage> {
     return this.vendors.statusChanges(user, id, query);
+  }
+
+  /** The vendor's bank, GST, PAN and agreement documents with their review state (T-885, D-249). */
+  @Get(':id/documents')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: [VendorDocumentResponse] })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  listDocuments(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<VendorDocumentResponse[]> {
+    return this.documents.list(user, id);
+  }
+
+  /** The log of re-verifications, reported changes and schedule changes of the vendor's documents, latest first. */
+  @Get(':id/documents/events')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: VendorDocumentEventPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  documentEvents(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorDocumentEventPage> {
+    return this.documents.events(user, id, query);
+  }
+
+  /** Marks the document re-verified today: its review clock restarts and a waiting change clears. */
+  @Post(':id/documents/:kind/verify')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorDocumentResponse })
+  @ApiConflictResponse({ description: 'The document has expired.' })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived, or outside your vendors.',
+  })
+  verifyDocument(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind', new ParseEnumPipe(VENDOR_DOCUMENT_KINDS))
+    kind: VendorDocumentKind,
+    @Body() body: VendorDocumentNoteDto,
+  ): Promise<VendorDocumentResponse> {
+    return this.documents.verify(user, id, kind, body);
+  }
+
+  /** Records that the document's detail changed (a new bank account): it is due for review today. */
+  @Post(':id/documents/:kind/change')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorDocumentResponse })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived, or outside your vendors.',
+  })
+  reportDocumentChange(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind', new ParseEnumPipe(VENDOR_DOCUMENT_KINDS))
+    kind: VendorDocumentKind,
+    @Body() body: VendorDocumentNoteDto,
+  ): Promise<VendorDocumentResponse> {
+    return this.documents.reportChange(user, id, kind, body);
+  }
+
+  /** Sets the document's review interval and/or expiry day. */
+  @Put(':id/documents/:kind/schedule')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: VendorDocumentResponse })
+  @ApiBadRequestResponse({ description: 'Neither field was given.' })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived, or outside your vendors.',
+  })
+  setDocumentSchedule(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('kind', new ParseEnumPipe(VENDOR_DOCUMENT_KINDS))
+    kind: VendorDocumentKind,
+    @Body() body: SetVendorDocumentScheduleDto,
+  ): Promise<VendorDocumentResponse> {
+    return this.documents.setSchedule(user, id, kind, body);
   }
 
   /** Uploads the signed agreement (T-704, D-050), replacing the current one. */

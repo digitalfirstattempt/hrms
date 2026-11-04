@@ -5,7 +5,8 @@ import {
   type VendorStatus,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /** Allowed `sort` values. A leading `-` sorts descending. */
@@ -34,6 +35,15 @@ export class ListVendorsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(VENDOR_SPECIALTIES, { message: 'Choose a valid specialty.' })
   specialty?: VendorSpecialty;
+
+  /** `true`: only vendors with a document due for re-verification or expired (T-885, D-249). */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean({ message: 'Review due must be true or false.' })
+  reviewDue?: boolean;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

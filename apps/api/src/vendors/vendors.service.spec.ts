@@ -10,6 +10,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery } from './dto/list-vendors.query.js';
+import type { VendorDocumentsService } from './vendor-documents.service.js';
 import {
   LOGIN_EMAIL_TAKEN,
   LOGIN_EXISTS,
@@ -132,11 +133,18 @@ describe('VendorsService', () => {
     findMany: vi.fn(),
     count: vi.fn(),
   };
+  // How many documents are due per vendor (T-885): none unless a test says so.
+  const vendorDocument = { groupBy: vi.fn() };
+  const documents = {
+    ensure: vi.fn().mockResolvedValue(undefined),
+    flagChanged: vi.fn().mockResolvedValue(undefined),
+  };
   const queryRaw = vi.fn();
   const tx = { vendor, vendorUser, vendorStatusChange, $queryRaw: queryRaw };
   const prisma = {
     vendor,
     vendorPayout,
+    vendorDocument,
     user,
     vendorUser,
     vendorStatusChange,
@@ -150,7 +158,11 @@ describe('VendorsService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vendorPayout.groupBy.mockResolvedValue([]);
-    service = new VendorsService(prisma);
+    vendorDocument.groupBy.mockResolvedValue([]);
+    service = new VendorsService(
+      prisma,
+      documents as unknown as VendorDocumentsService,
+    );
   });
 
   const query = (extra: Partial<ListVendorsQuery> = {}) =>
@@ -179,6 +191,20 @@ describe('VendorsService', () => {
     expect(vendor.count).toHaveBeenCalledWith({ where: args.where });
     expect(args.select._count).toEqual({
       select: { candidates: { where: { archivedAt: null } } },
+    });
+  });
+
+  it('reviewDue keeps vendors with a document due today and counts them (D-249)', async () => {
+    vendor.findMany.mockResolvedValue([row]);
+    vendor.count.mockResolvedValue(1);
+    vendorDocument.groupBy.mockResolvedValue([
+      { vendorId: row.id, _count: { _all: 2 } },
+    ]);
+    const page = await service.list(boss, query({ reviewDue: true }));
+    expect(page.items[0].documentsDueCount).toBe(2);
+    const where = vendor.findMany.mock.calls[0][0].where;
+    expect(where.AND[1]).toEqual({
+      documents: { some: { dueOn: { lte: expect.any(Date) } } },
     });
   });
 
@@ -269,6 +295,27 @@ describe('VendorsService', () => {
       expect(vendor.update.mock.calls[0][0].data).toMatchObject({
         ownerId: 'mgr-2',
       });
+    });
+
+    it('makes the GST document due when the GSTIN changes, in the same transaction (D-250)', async () => {
+      queryRaw.mockResolvedValue([{ ownerId: manager.id, gstin: null }]);
+      await service.update(manager, 'v-1', { gstin: '29ABCDE1234F1Z5' });
+      expect(documents.flagChanged).toHaveBeenCalledWith(
+        tx,
+        'v-1',
+        'GST',
+        manager.id,
+        expect.stringContaining('29ABCDE1234F1Z5'),
+      );
+    });
+
+    it('leaves the GST document alone when the GSTIN is unchanged or not in the body', async () => {
+      queryRaw.mockResolvedValue([
+        { ownerId: manager.id, gstin: '29ABCDE1234F1Z5' },
+      ]);
+      await service.update(manager, 'v-1', { gstin: '29ABCDE1234F1Z5' });
+      await service.update(manager, 'v-1', { city: 'Delhi' });
+      expect(documents.flagChanged).not.toHaveBeenCalled();
     });
 
     it('locks the vendor row before it writes', async () => {

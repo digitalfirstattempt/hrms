@@ -139,6 +139,10 @@ export class VendorResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   maxOpenPerJob: number | null;
 
+  /** How many of its four documents are due for re-verification or expired today (T-885, D-249). */
+  @ApiProperty({ type: 'integer' })
+  documentsDueCount: number;
+
   /** The signed agreement (PDF), or null when none is uploaded. */
   @ApiProperty({ type: VendorAgreementResponse, nullable: true })
   agreement: VendorAgreementResponse | null;

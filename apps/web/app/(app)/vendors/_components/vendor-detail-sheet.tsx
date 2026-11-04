@@ -19,6 +19,7 @@ import { formatReplacementDays, formatSourcingCapacity } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
 import { VendorCapsSection } from "./vendor-caps-section";
 import { VendorAgreement } from "./vendor-agreement";
+import { VendorDocuments } from "./vendor-documents";
 import { VendorLogin } from "./vendor-login";
 import { VendorPayouts } from "./vendor-payouts";
 import { VendorRequirements } from "./vendor-requirements";
@@ -157,6 +158,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         <VendorCapsSection vendor={vendor} />
         <VendorPayouts vendorId={vendor.id} />
         <VendorAgreement vendor={vendor} canWrite={canWrite} />
+        <VendorDocuments vendor={vendor} canWrite={canWrite} />
         {/* Shared jobs name their clients, and Accounts has no requirements to see: Owner and Managers only. */}
         {canWriteVendors(me.role) && <VendorRequirements vendor={vendor} canWrite={canWrite} />}
         <VendorLogin vendor={vendor} canWrite={canWrite} />
