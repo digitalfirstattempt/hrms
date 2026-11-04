@@ -5,11 +5,14 @@ import {
 } from '@nestjs/common';
 import {
   commercialTermsError,
+  isStaffingFeeModel,
   quoteFee,
+  staffingFee,
   type CommercialTerms,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
+import { monthEndOf, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -18,6 +21,7 @@ import type {
   ClientCommercialResponse,
   ClientCommercialSnapshotPage,
   ClientFeeQuoteResponse,
+  ClientStaffingQuoteResponse,
 } from './dto/client-commercial.response.js';
 import type { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
@@ -29,19 +33,27 @@ const TERMS_SELECT = {
   feePaise: true,
   feeBasisPoints: true,
   minFeePaise: true,
+  feeBase: true,
   feeRules: true,
 } satisfies Prisma.ClientSelect;
 
 /** Only the fields the model reads are kept, so a stale slab list cannot ride along on a FLAT fee. */
 function normalise(dto: SetClientCommercialDto): CommercialTerms {
   const { model } = dto;
-  const flat = model === 'FLAT' || model === 'MILESTONE';
+  const flat =
+    model === 'FLAT' ||
+    model === 'MILESTONE' ||
+    model === 'PER_HEAD' ||
+    model === 'RETAINER';
+  const rate =
+    model === 'PERCENT_OF_CTC' || model === 'MARKUP' || model === 'COST_PLUS';
+  const staffingBase = model === 'MARKUP' || model === 'COST_PLUS';
   return {
     model,
     feePaise: flat ? (dto.feePaise ?? null) : null,
-    feeBasisPoints:
-      model === 'PERCENT_OF_CTC' ? (dto.feeBasisPoints ?? null) : null,
+    feeBasisPoints: rate ? (dto.feeBasisPoints ?? null) : null,
     minFeePaise: dto.minFeePaise ?? null,
+    feeBase: staffingBase ? (dto.feeBase ?? null) : null,
     slabs: model === 'SLAB' ? (dto.slabs ?? []) : [],
     milestones: model === 'MILESTONE' ? (dto.milestones ?? []) : [],
   };
@@ -108,6 +120,7 @@ export class ClientCommercialService {
           feePaise: next.feePaise,
           feeBasisPoints: next.feeBasisPoints,
           minFeePaise: next.minFeePaise,
+          feeBase: next.feeBase,
           feeRules: rulesJson(next) ?? Prisma.DbNull,
         },
       });
@@ -133,6 +146,7 @@ export class ClientCommercialService {
           feePaise: true,
           feeBasisPoints: true,
           minFeePaise: true,
+          feeBase: true,
           feeRules: true,
           createdAt: true,
           changedBy: { select: { id: true, name: true } },
@@ -152,6 +166,7 @@ export class ClientCommercialService {
           feePaise: row.feePaise,
           feeBasisPoints: row.feeBasisPoints,
           minFeePaise: row.minFeePaise,
+          feeBase: row.feeBase,
           slabs: terms.slabs,
           milestones: terms.milestones,
           changedBy: row.changedBy,
@@ -178,6 +193,71 @@ export class ClientCommercialService {
       );
     }
     return quote;
+  }
+
+  /**
+   * What the saved staffing terms charge for `month` (T-894, F-161, D-306): head count from the
+   * client's deployments (T-897), costs from those people's live payslips. A person counts if they
+   * were deployed and not on hold on any day of the month; a person without a payslip adds nothing
+   * to the costs, which `payslipCount` shows. 400 when the terms are not a priceable staffing model.
+   */
+  async staffingQuote(
+    caller: Caller,
+    clientId: string,
+    month: string,
+  ): Promise<ClientStaffingQuoteResponse> {
+    const { version: _version, ...terms } = await this.get(caller, clientId);
+    if (!isStaffingFeeModel(terms.model)) {
+      throw new BadRequestException(
+        'Set a payroll staffing fee model first.',
+      );
+    }
+    const first = toDbDate(`${month}-01`);
+    const last = toDbDate(monthEndOf(`${month}-01`));
+    const deployed = await this.prisma.employeeDeployment.findMany({
+      where: {
+        clientId,
+        status: { not: 'ON_HOLD' },
+        startsOn: { lte: last },
+        OR: [{ endsOn: null }, { endsOn: { gte: first } }],
+      },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    const payslips = await this.prisma.payslip.findMany({
+      where: {
+        userId: { in: deployed.map((d) => d.userId) },
+        month: first,
+        weekStart: null,
+        archivedAt: null,
+      },
+      select: {
+        grossPaise: true,
+        earningsPaise: true,
+        unpaidLeavePaise: true,
+        employerContributionsPaise: true,
+      },
+    });
+    const costs = payslips.reduce(
+      (sum, p) => ({
+        grossPaise:
+          sum.grossPaise + p.grossPaise + p.earningsPaise - p.unpaidLeavePaise,
+        employerContributionsPaise:
+          sum.employerContributionsPaise + p.employerContributionsPaise,
+      }),
+      { grossPaise: 0, employerContributionsPaise: 0 },
+    );
+    const quote = staffingFee(terms, deployed.length, costs);
+    if (!quote) {
+      throw new BadRequestException('These terms cannot price this month.');
+    }
+    return {
+      month,
+      headcount: deployed.length,
+      payslipCount: payslips.length,
+      ...costs,
+      ...quote,
+    };
   }
 
   private async visible(caller: Caller, clientId: string) {

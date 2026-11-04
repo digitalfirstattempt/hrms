@@ -4,14 +4,46 @@
  * model decides whether it, a share of the candidate's annual CTC, a CTC band or instalments is
  * charged. Money is paise, rates are basis points (10000 = 100%).
  */
-export const CLIENT_COMMERCIAL_MODELS = ["FLAT", "PERCENT_OF_CTC", "SLAB", "MILESTONE"] as const;
+export const CLIENT_COMMERCIAL_MODELS = [
+  "FLAT",
+  "PERCENT_OF_CTC",
+  "SLAB",
+  "MILESTONE",
+  "PER_HEAD",
+  "RETAINER",
+  "MARKUP",
+  "COST_PLUS",
+] as const;
 export type ClientCommercialModel = (typeof CLIENT_COMMERCIAL_MODELS)[number];
+
+/**
+ * The payroll staffing models (T-894, F-161, D-306): they price a month of deployed people, not one
+ * placement. `quoteFee` never prices them; `staffingFee` does.
+ */
+export const STAFFING_FEE_MODELS = ["PER_HEAD", "RETAINER", "MARKUP", "COST_PLUS"] as const;
+export type StaffingFeeModel = (typeof STAFFING_FEE_MODELS)[number];
+
+export const isStaffingFeeModel = (model: ClientCommercialModel): model is StaffingFeeModel =>
+  (STAFFING_FEE_MODELS as readonly string[]).includes(model);
+
+/** What a MARKUP or COST_PLUS percentage is taken of. The API's Prisma enum `StaffingFeeBase` uses this list. */
+export const STAFFING_FEE_BASES = ["GROSS_PAY", "EMPLOYER_COST"] as const;
+export type StaffingFeeBase = (typeof STAFFING_FEE_BASES)[number];
+
+export const STAFFING_FEE_BASE_LABEL: Record<StaffingFeeBase, string> = {
+  GROSS_PAY: "Gross pay",
+  EMPLOYER_COST: "Gross pay plus employer contributions",
+};
 
 export const CLIENT_COMMERCIAL_MODEL_LABEL: Record<ClientCommercialModel, string> = {
   FLAT: "Flat per placement",
   PERCENT_OF_CTC: "Percentage of annual CTC",
   SLAB: "Slab by annual CTC",
   MILESTONE: "Milestone instalments",
+  PER_HEAD: "Per head, per month",
+  RETAINER: "Fixed monthly retainer",
+  MARKUP: "Percentage markup",
+  COST_PLUS: "Cost plus margin",
 };
 
 /** Most bands or instalments one client may have. */
@@ -44,6 +76,8 @@ export interface CommercialTerms {
   feePaise: number | null;
   feeBasisPoints: number | null;
   minFeePaise: number | null;
+  /** MARKUP and COST_PLUS only: what the percentage is taken of. */
+  feeBase: StaffingFeeBase | null;
   slabs: FeeSlab[];
   milestones: FeeMilestone[];
 }
@@ -74,6 +108,7 @@ function share(paise: number, basisPoints: number): number {
  * add up to the fee exactly: the last one takes the rounding remainder.
  */
 export function quoteFee(terms: CommercialTerms, ctcPaise: number): FeeQuote | null {
+  if (isStaffingFeeModel(terms.model)) return null;
   const fee = baseFee(terms, ctcPaise);
   if (fee === null) return null;
   if (terms.model !== "MILESTONE") {
@@ -91,6 +126,11 @@ export function quoteFee(terms: CommercialTerms, ctcPaise: number): FeeQuote | n
 function baseFee(terms: CommercialTerms, ctcPaise: number): number | null {
   const min = terms.minFeePaise ?? 0;
   switch (terms.model) {
+    case "PER_HEAD":
+    case "RETAINER":
+    case "MARKUP":
+    case "COST_PLUS":
+      return null;
     case "FLAT":
     case "MILESTONE":
       return terms.feePaise;
@@ -106,15 +146,70 @@ function baseFee(terms: CommercialTerms, ctcPaise: number): number | null {
   }
 }
 
+/** What one client's deployed people cost for a month, all in paise. */
+export interface StaffingCosts {
+  /** Gross pay: salary and earnings less unpaid leave. */
+  grossPaise: number;
+  /** The agency's own statutory share on top of gross pay. */
+  employerContributionsPaise: number;
+}
+
+export interface StaffingFeeQuote {
+  /** The base the percentage was taken of; 0 for PER_HEAD and RETAINER. */
+  basePaise: number;
+  /** The service fee: head count times the rate, the retainer, the markup or the margin. */
+  feePaise: number;
+  /** COST_PLUS only: the employer cost passed through at cost; 0 for the others. */
+  passThroughPaise: number;
+  /** What the client is charged: `feePaise + passThroughPaise`. */
+  totalPaise: number;
+}
+
+/**
+ * The monthly fee for `headcount` deployed people (T-894, F-161, D-306), or null when the terms are
+ * not a staffing model or lack their rate or base. PER_HEAD is the rate times head count and
+ * RETAINER the rate whatever the head count. MARKUP is a share of the chosen base and leaves the
+ * costs to the payroll invoice. COST_PLUS is the same share as the margin and also passes the whole
+ * employer cost through. Shares round to the nearest paisa. Minimum billing and effective dates are
+ * separate (T-895, T-896).
+ */
+export function staffingFee(terms: CommercialTerms, headcount: number, costs: StaffingCosts): StaffingFeeQuote | null {
+  const { model, feePaise, feeBasisPoints, feeBase } = terms;
+  const employerCost = costs.grossPaise + costs.employerContributionsPaise;
+  if (model === "PER_HEAD" || model === "RETAINER") {
+    if (feePaise === null) return null;
+    const fee = model === "PER_HEAD" ? feePaise * headcount : feePaise;
+    return { basePaise: 0, feePaise: fee, passThroughPaise: 0, totalPaise: fee };
+  }
+  if (model !== "MARKUP" && model !== "COST_PLUS") return null;
+  if (feeBasisPoints === null || feeBase === null) return null;
+  const basePaise = feeBase === "GROSS_PAY" ? costs.grossPaise : employerCost;
+  const fee = share(basePaise, feeBasisPoints);
+  const passThroughPaise = model === "COST_PLUS" ? employerCost : 0;
+  return { basePaise, feePaise: fee, passThroughPaise, totalPaise: fee + passThroughPaise };
+}
+
 /**
  * Why the terms are not usable, or null when they are. The API rejects a request with this message;
  * the web form shows it before saving.
  */
 export function commercialTermsError(terms: CommercialTerms): string | null {
-  const { model, feePaise, feeBasisPoints, minFeePaise, slabs, milestones } = terms;
+  const { model, feePaise, feeBasisPoints, minFeePaise, feeBase, slabs, milestones } = terms;
   // FLAT may stay unset: that is every client before a fee is agreed (D-012).
   if (model === "FLAT" && feePaise !== null && feePaise <= 0) return "Set a fee amount above zero.";
   if (model === "MILESTONE" && (feePaise === null || feePaise <= 0)) return "Set a fee amount above zero.";
+  if ((model === "PER_HEAD" || model === "RETAINER") && (feePaise === null || feePaise <= 0)) {
+    return model === "PER_HEAD" ? "Set the monthly fee per head above zero." : "Set the monthly retainer above zero.";
+  }
+  if (model === "MARKUP" || model === "COST_PLUS") {
+    if (feeBasisPoints === null || feeBasisPoints < 1 || feeBasisPoints > BASIS) {
+      return "Set a percentage between 0.01% and 100%.";
+    }
+    if (feeBase === null) return "Choose what the percentage is taken of.";
+  }
+  if (feeBase !== null && model !== "MARKUP" && model !== "COST_PLUS") {
+    return "A calculation base applies to markup and cost-plus only.";
+  }
   if (model === "PERCENT_OF_CTC") {
     if (feeBasisPoints === null || feeBasisPoints < 1 || feeBasisPoints > BASIS) {
       return "Set a percentage between 0.01% and 100%.";
@@ -142,7 +237,7 @@ export function commercialTermsError(terms: CommercialTerms): string | null {
       return "Instalment shares must add up to 100%.";
     }
   }
-  if (minFeePaise !== null && (model === "FLAT" || model === "MILESTONE")) {
+  if (minFeePaise !== null && model !== "PERCENT_OF_CTC" && model !== "SLAB") {
     return "A minimum fee applies to percentage and slab models only.";
   }
   return null;

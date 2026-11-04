@@ -1,7 +1,9 @@
 import {
   CLIENT_COMMERCIAL_MODELS,
+  STAFFING_FEE_BASES,
   type ClientCommercialModel,
   type Page,
+  type StaffingFeeBase,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientManager } from './client.response.js';
@@ -39,17 +41,20 @@ export class ClientCommercialResponse {
   @ApiProperty({ enum: CLIENT_COMMERCIAL_MODELS })
   model: ClientCommercialModel;
 
-  /** FLAT and MILESTONE: the fee in paise (D-012's `clients.feePaise`). */
+  /** FLAT, MILESTONE, PER_HEAD and RETAINER: the amount in paise (D-012's `clients.feePaise`). */
   @ApiProperty({ type: Number, nullable: true })
   feePaise: number | null;
 
-  /** PERCENT_OF_CTC: the share of annual CTC in basis points. */
+  /** PERCENT_OF_CTC: the share of annual CTC; MARKUP and COST_PLUS: the share of the base, in basis points. */
   @ApiProperty({ type: Number, nullable: true })
   feeBasisPoints: number | null;
 
   /** Floor in paise for a percentage fee. */
   @ApiProperty({ type: Number, nullable: true })
   minFeePaise: number | null;
+
+  @ApiProperty({ enum: STAFFING_FEE_BASES, nullable: true })
+  feeBase: StaffingFeeBase | null;
 
   @ApiProperty({ type: [FeeSlabBody] })
   slabs: FeeSlabBody[];
@@ -81,6 +86,9 @@ export class ClientCommercialSnapshotResponse {
 
   @ApiProperty({ type: Number, nullable: true })
   minFeePaise: number | null;
+
+  @ApiProperty({ enum: STAFFING_FEE_BASES, nullable: true })
+  feeBase: StaffingFeeBase | null;
 
   @ApiProperty({ type: [FeeSlabBody] })
   slabs: FeeSlabBody[];
@@ -127,4 +135,37 @@ export class ClientFeeQuoteResponse {
 
   @ApiProperty({ type: [FeeInstalmentBody] })
   instalments: FeeInstalmentBody[];
+}
+
+/** What the saved staffing terms charge for one month of the client's deployed people (T-894, D-306). */
+export class ClientStaffingQuoteResponse {
+  @ApiProperty({ type: String, example: '2026-10' })
+  month: string;
+
+  /** People deployed to the client on any day of the month, not on hold. */
+  @ApiProperty()
+  headcount: number;
+
+  /** Of those, how many have a payslip for the month. Costs cover only these. */
+  @ApiProperty()
+  payslipCount: number;
+
+  @ApiProperty({ type: Number })
+  grossPaise: number;
+
+  @ApiProperty({ type: Number })
+  employerContributionsPaise: number;
+
+  /** The base the percentage was taken of; 0 for PER_HEAD and RETAINER. */
+  @ApiProperty({ type: Number })
+  basePaise: number;
+
+  @ApiProperty({ type: Number })
+  feePaise: number;
+
+  @ApiProperty({ type: Number })
+  passThroughPaise: number;
+
+  @ApiProperty({ type: Number })
+  totalPaise: number;
 }

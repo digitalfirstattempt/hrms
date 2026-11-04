@@ -1,0 +1,338 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { ROLES } from '@fa/shared';
+import request from 'supertest';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
+
+const MONTH = '2031-03';
+const MONTH_DATE = new Date('2031-03-01T00:00:00.000Z');
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+describe('Payroll staffing fee models (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  const http = () => request(app.getHttpServer());
+
+  /** Sign in first; a supertest request is a thenable, so it is wrapped. */
+  type Pending = { expect: (status: number) => request.Test };
+  const pending = (test: request.Test): Pending => ({
+    expect: (status) => test.expect(status),
+  });
+
+  async function get(user: TestUser, path: string): Promise<Pending> {
+    const cookie = await sessionFor(user);
+    return pending(http().get(`/api/v1${path}`).set('Cookie', cookie));
+  }
+
+  async function put(
+    user: TestUser,
+    path: string,
+    body: object,
+  ): Promise<Pending> {
+    const cookie = await sessionFor(user);
+    return pending(
+      http()
+        .put(`/api/v1${path}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send(body),
+    );
+  }
+
+  async function org() {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const otherManager = await createDeepa('MANAGER', boss.id);
+    const tl = await createDeepa('TL', manager.id);
+    const accounts = await createDeepa('ACCOUNTS', manager.id);
+    const recruiter = await createDeepa('RECRUITER', tl.id);
+    return { boss, manager, otherManager, tl, accounts, recruiter };
+  }
+
+  async function seedClient(manager: TestUser) {
+    return prisma.client.create({
+      data: {
+        name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
+        serviceType: 'PAYROLL_STAFFING',
+        managerId: manager.id,
+        createdById: manager.id,
+      },
+      select: { id: true },
+    });
+  }
+
+  async function deploy(
+    clientId: string,
+    userId: string,
+    createdById: string,
+    extra: object = {},
+  ) {
+    await prisma.employeeDeployment.create({
+      data: {
+        clientId,
+        userId,
+        createdById,
+        site: 'Pune plant',
+        startsOn: day('2031-01-01'),
+        ...extra,
+      },
+    });
+  }
+
+  async function payslip(
+    userId: string,
+    generatedById: string,
+    extra: object = {},
+  ) {
+    await prisma.payslip.create({
+      data: {
+        userId,
+        generatedById,
+        month: MONTH_DATE,
+        grossPaise: 3_000_000,
+        ...extra,
+      },
+    });
+  }
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+  });
+
+  afterAll(async () => {
+    const owned = {
+      OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
+    };
+    await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.employeeDeploymentChange.deleteMany({
+      where: { deployment: { client: owned } },
+    });
+    await prisma.employeeDeployment.deleteMany({ where: { client: owned } });
+    await prisma.clientCommercialSnapshot.deleteMany({
+      where: { client: owned },
+    });
+    await prisma.clientChange.deleteMany({ where: { client: owned } });
+    await prisma.client.deleteMany({ where: owned });
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  it('saves each staffing model, drops fields it does not use and keeps every version', async () => {
+    const { manager } = await org();
+    const client = await seedClient(manager);
+    const base = `/clients/${client.id}/commercial-terms`;
+
+    const perHead = await put(manager, base, {
+      model: 'PER_HEAD',
+      feePaise: 150000,
+      feeBasisPoints: 500,
+      feeBase: 'GROSS_PAY',
+      minFeePaise: 9,
+    }).then((r) => r.expect(400));
+    expect(perHead.body.message).toMatch(/minimum/);
+
+    const saved = await put(manager, base, {
+      model: 'PER_HEAD',
+      feePaise: 150000,
+      feeBasisPoints: 500,
+      feeBase: 'GROSS_PAY',
+    }).then((r) => r.expect(200));
+    // The percentage and the base belong to other models and are dropped.
+    expect(saved.body).toMatchObject({
+      model: 'PER_HEAD',
+      feePaise: 150000,
+      feeBasisPoints: null,
+      feeBase: null,
+      version: 1,
+    });
+
+    await put(manager, base, { model: 'RETAINER', feePaise: 5000000 }).then(
+      (r) => r.expect(200),
+    );
+    await put(manager, base, {
+      model: 'MARKUP',
+      feePaise: 77,
+      feeBasisPoints: 800,
+      feeBase: 'GROSS_PAY',
+    }).then((r) => r.expect(200));
+    const costPlus = await put(manager, base, {
+      model: 'COST_PLUS',
+      feeBasisPoints: 1000,
+      feeBase: 'EMPLOYER_COST',
+    }).then((r) => r.expect(200));
+    expect(costPlus.body).toMatchObject({
+      model: 'COST_PLUS',
+      feePaise: null,
+      feeBasisPoints: 1000,
+      feeBase: 'EMPLOYER_COST',
+      version: 4,
+    });
+
+    const history = await get(manager, `${base}/history`).then((r) =>
+      r.expect(200),
+    );
+    expect(
+      history.body.items.map(
+        (i: { version: number; model: string; feeBase: string | null }) => [
+          i.version,
+          i.model,
+          i.feeBase,
+        ],
+      ),
+    ).toEqual([
+      [4, 'COST_PLUS', 'EMPLOYER_COST'],
+      [3, 'MARKUP', 'GROSS_PAY'],
+      [2, 'RETAINER', null],
+      [1, 'PER_HEAD', null],
+    ]);
+    // A placement quote does not price a staffing model.
+    await get(manager, `${base}/quote?ctcPaise=100`).then((r) => r.expect(400));
+  });
+
+  it('rejects staffing terms that do not add up', async () => {
+    const { manager } = await org();
+    const client = await seedClient(manager);
+    const base = `/clients/${client.id}/commercial-terms`;
+    const bad = [
+      { model: 'PER_HEAD' },
+      { model: 'RETAINER', feePaise: 0 },
+      { model: 'MARKUP', feeBase: 'GROSS_PAY' },
+      { model: 'MARKUP', feeBasisPoints: 500 },
+      { model: 'COST_PLUS', feeBasisPoints: 10001, feeBase: 'GROSS_PAY' },
+      { model: 'COST_PLUS', feeBasisPoints: 500, feeBase: 'NOPE' },
+    ];
+    for (const body of bad) {
+      await put(manager, base, body).then((r) => r.expect(400));
+    }
+    const history = await get(manager, `${base}/history`).then((r) =>
+      r.expect(200),
+    );
+    expect(history.body.total).toBe(0);
+  });
+
+  it('prices a month from the deployed head count and their payslips', async () => {
+    const { boss, manager, accounts } = await org();
+    const client = await seedClient(manager);
+    const base = `/clients/${client.id}/commercial-terms`;
+    const a = await createDeepa('RECRUITER', manager.id);
+    const b = await createDeepa('RECRUITER', manager.id);
+    const onHold = await createDeepa('RECRUITER', manager.id);
+    const ended = await createDeepa('RECRUITER', manager.id);
+    const notYet = await createDeepa('RECRUITER', manager.id);
+    await deploy(client.id, a.id, manager.id);
+    await deploy(client.id, b.id, manager.id);
+    await deploy(client.id, onHold.id, manager.id, { status: 'ON_HOLD' });
+    // Left before the month: not counted. Left inside it: counted.
+    await deploy(client.id, ended.id, manager.id, {
+      status: 'ENDED',
+      endsOn: day('2031-02-28'),
+    });
+    await deploy(client.id, notYet.id, manager.id, {
+      startsOn: day('2031-04-01'),
+    });
+    await payslip(a.id, accounts.id, {
+      earningsPaise: 500_000,
+      unpaidLeavePaise: 100_000,
+      employerContributionsPaise: 400_000,
+    });
+    await payslip(b.id, accounts.id, { employerContributionsPaise: 360_000 });
+    // A voided payslip and a weekly one are not costs of the month.
+    await payslip(a.id, accounts.id, { archivedAt: new Date() });
+    await payslip(b.id, accounts.id, {
+      weekStart: day('2031-03-03'),
+      month: MONTH_DATE,
+    });
+    const quote = (u: TestUser) =>
+      get(u, `${base}/staffing-quote?month=${MONTH}`);
+
+    // gross = 3.0M + 0.5M - 0.1M + 3.0M = 6.4M; contributions = 0.76M.
+    await put(manager, base, { model: 'PER_HEAD', feePaise: 150000 }).then(
+      (r) => r.expect(200),
+    );
+    let res = await quote(boss).then((r) => r.expect(200));
+    expect(res.body).toMatchObject({
+      month: MONTH,
+      headcount: 2,
+      payslipCount: 2,
+      grossPaise: 6_400_000,
+      employerContributionsPaise: 760_000,
+      feePaise: 300000,
+      passThroughPaise: 0,
+      totalPaise: 300000,
+    });
+
+    await put(manager, base, { model: 'RETAINER', feePaise: 5000000 }).then(
+      (r) => r.expect(200),
+    );
+    res = await quote(accounts).then((r) => r.expect(200));
+    expect(res.body).toMatchObject({ headcount: 2, feePaise: 5000000 });
+
+    await put(manager, base, {
+      model: 'MARKUP',
+      feeBasisPoints: 800,
+      feeBase: 'EMPLOYER_COST',
+    }).then((r) => r.expect(200));
+    res = await quote(manager).then((r) => r.expect(200));
+    expect(res.body).toMatchObject({
+      basePaise: 7_160_000,
+      feePaise: 572_800,
+      totalPaise: 572_800,
+    });
+
+    await put(manager, base, {
+      model: 'COST_PLUS',
+      feeBasisPoints: 1000,
+      feeBase: 'GROSS_PAY',
+    }).then((r) => r.expect(200));
+    res = await quote(manager).then((r) => r.expect(200));
+    expect(res.body).toMatchObject({
+      basePaise: 6_400_000,
+      feePaise: 640_000,
+      passThroughPaise: 7_160_000,
+      totalPaise: 7_800_000,
+    });
+
+    // A month with no deployments still prices: an empty head count.
+    res = await get(boss, `${base}/staffing-quote?month=2030-01`).then((r) =>
+      r.expect(200),
+    );
+    expect(res.body).toMatchObject({ headcount: 0, payslipCount: 0 });
+  });
+
+  it('refuses a placement model, a bad month, TL and Recruiter, and another Manager', async () => {
+    const { boss, manager, otherManager, tl, accounts, recruiter } =
+      await org();
+    const client = await seedClient(manager);
+    const base = `/clients/${client.id}/commercial-terms`;
+    const path = `${base}/staffing-quote?month=${MONTH}`;
+
+    await get(boss, path).then((r) => r.expect(400));
+    await put(manager, base, { model: 'RETAINER', feePaise: 100 }).then((r) =>
+      r.expect(200),
+    );
+    await get(boss, `${base}/staffing-quote?month=2031-13`).then((r) =>
+      r.expect(400),
+    );
+    await get(boss, `${base}/staffing-quote`).then((r) => r.expect(400));
+    for (const user of [tl, recruiter]) {
+      await get(user, path).then((r) => r.expect(403));
+    }
+    for (const user of [boss, manager, accounts]) {
+      await get(user, path).then((r) => r.expect(200));
+    }
+    await get(otherManager, path).then((r) => r.expect(404));
+  });
+});

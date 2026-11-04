@@ -113,6 +113,16 @@ enum ClientCommercialModel {
   PERCENT_OF_CTC
   SLAB
   MILESTONE
+  PER_HEAD
+  RETAINER
+  MARKUP
+  COST_PLUS
+}
+
+/// What a MARKUP or COST_PLUS percentage is taken of (T-894, D-306). Matches `STAFFING_FEE_BASES` in @fa/shared.
+enum StaffingFeeBase {
+  GROSS_PAY
+  EMPLOYER_COST
 }
 
 /// Matches `CLIENT_SERVICE_TYPES` in @fa/shared (T-892, D-186).
@@ -715,10 +725,12 @@ model Client {
   feePaise            Int?
   /// How the fee is worked out (T-893, D-267). FLAT = `feePaise`; the others read the three columns below. Written only with a `client_commercial_snapshots` row.
   commercialModel  ClientCommercialModel @default(FLAT)
-  /// PERCENT_OF_CTC: the share of annual CTC in basis points (1 to 10000).
+  /// PERCENT_OF_CTC: the share of annual CTC; MARKUP and COST_PLUS: the share of `feeBase`, in basis points (1 to 10000).
   feeBasisPoints   Int?
   /// Floor in paise for a percentage fee (PERCENT_OF_CTC, SLAB). Null = none.
   minFeePaise      Int?
+  /// MARKUP and COST_PLUS (T-894, D-306): what `feeBasisPoints` is taken of. Null for every other model. PER_HEAD and RETAINER keep their amount in `feePaise`.
+  feeBase          StaffingFeeBase?
   /// SLAB: `FeeSlab[]`; MILESTONE: `FeeMilestone[]` (see @fa/shared). Null for the other models. Checked by `commercialTermsError`.
   feeRules         Json?
   /// Joinings the client expects under the agreement, shown as joined / target.
@@ -780,6 +792,7 @@ model ClientCommercialSnapshot {
   feePaise       Int?
   feeBasisPoints Int?
   minFeePaise    Int?
+  feeBase        StaffingFeeBase?
   feeRules       Json?
   changedById    String
   createdAt      DateTime              @default(now())

@@ -18,10 +18,12 @@ import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientCommercialService } from './client-commercial.service.js';
 import { ClientFeeQuoteQuery } from './dto/client-fee-quote.query.js';
+import { ClientStaffingQuoteQuery } from './dto/client-staffing-quote.query.js';
 import {
   ClientCommercialResponse,
   ClientCommercialSnapshotPage,
   ClientFeeQuoteResponse,
+  ClientStaffingQuoteResponse,
 } from './dto/client-commercial.response.js';
 import { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
 
@@ -82,5 +84,22 @@ export class ClientCommercialController {
     @Query() query: ClientFeeQuoteQuery,
   ): Promise<ClientFeeQuoteResponse> {
     return this.commercial.quote(user, clientId, query.ctcPaise);
+  }
+
+  /**
+   * The monthly fee the saved payroll staffing terms charge for the client's deployed people
+   * (T-894, D-306). Payroll costs are sensitive, so TL gets 403 like the deployments list.
+   */
+  @Get('staffing-quote')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: ClientStaffingQuoteResponse })
+  @ApiBadRequestResponse({ description: 'The terms are not a staffing model.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  staffingQuote(
+    @CurrentUser() user: SessionUser,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Query() query: ClientStaffingQuoteQuery,
+  ): Promise<ClientStaffingQuoteResponse> {
+    return this.commercial.staffingQuote(user, clientId, query.month);
   }
 }

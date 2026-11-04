@@ -7252,6 +7252,51 @@
         ]
       }
     },
+    "/clients/{clientId}/commercial-terms/staffing-quote": {
+      "get": {
+        "operationId": "ClientCommercialController_staffingQuote",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientStaffingQuoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The terms are not a staffing model."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientCommercial"
+        ]
+      }
+    },
     "/clients/{clientId}/contacts": {
       "get": {
         "operationId": "ClientContactsController_list",
@@ -28776,7 +28821,11 @@
               "FLAT",
               "PERCENT_OF_CTC",
               "SLAB",
-              "MILESTONE"
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
             ]
           },
           "feePaise": {
@@ -28789,6 +28838,14 @@
           },
           "minFeePaise": {
             "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
             "nullable": true
           },
           "slabs": {
@@ -28812,6 +28869,7 @@
           "feePaise",
           "feeBasisPoints",
           "minFeePaise",
+          "feeBase",
           "slabs",
           "milestones",
           "version"
@@ -28878,7 +28936,11 @@
               "FLAT",
               "PERCENT_OF_CTC",
               "SLAB",
-              "MILESTONE"
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
             ]
           },
           "feePaise": {
@@ -28895,6 +28957,15 @@
             "type": "number",
             "nullable": true,
             "maximum": 2147483647
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true,
+            "description": "MARKUP and COST_PLUS: what the percentage is taken of."
           },
           "slabs": {
             "type": "array",
@@ -28929,7 +29000,11 @@
               "FLAT",
               "PERCENT_OF_CTC",
               "SLAB",
-              "MILESTONE"
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
             ]
           },
           "feePaise": {
@@ -28942,6 +29017,14 @@
           },
           "minFeePaise": {
             "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
             "nullable": true
           },
           "slabs": {
@@ -28971,6 +29054,7 @@
           "feePaise",
           "feeBasisPoints",
           "minFeePaise",
+          "feeBase",
           "slabs",
           "milestones",
           "changedBy",
@@ -29038,6 +29122,50 @@
         "required": [
           "feePaise",
           "instalments"
+        ]
+      },
+      "ClientStaffingQuoteResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "headcount": {
+            "type": "number"
+          },
+          "payslipCount": {
+            "type": "number"
+          },
+          "grossPaise": {
+            "type": "number"
+          },
+          "employerContributionsPaise": {
+            "type": "number"
+          },
+          "basePaise": {
+            "type": "number"
+          },
+          "feePaise": {
+            "type": "number"
+          },
+          "passThroughPaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "headcount",
+          "payslipCount",
+          "grossPaise",
+          "employerContributionsPaise",
+          "basePaise",
+          "feePaise",
+          "passThroughPaise",
+          "totalPaise"
         ]
       },
       "ClientContactResponse": {

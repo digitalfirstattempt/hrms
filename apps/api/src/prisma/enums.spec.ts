@@ -5,6 +5,7 @@ import {
   CLIENT_CONTACT_FUNCTIONS,
   CLIENT_COMMERCIAL_MODELS,
   CLIENT_FEE_MODELS,
+  STAFFING_FEE_BASES,
   COLLECTION_ESCALATION_STATUSES,
   VENDOR_DOCUMENT_EVENT_KINDS,
   VENDOR_DOCUMENT_KINDS,
@@ -78,6 +79,7 @@ import {
   ClientContactFunction,
   ClientCommercialModel,
   ClientFeeModel,
+  StaffingFeeBase,
   CollectionEscalationStatus,
   VendorDocumentEventKind,
   VendorDocumentKind,
@@ -160,6 +162,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['ClientContactFunction', ClientContactFunction, CLIENT_CONTACT_FUNCTIONS],
     ['ClientCommercialModel', ClientCommercialModel, CLIENT_COMMERCIAL_MODELS],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
+    ['StaffingFeeBase', StaffingFeeBase, STAFFING_FEE_BASES],
     ['PaymentCommitmentStatus', PaymentCommitmentStatus, COMMITMENT_STATUSES],
     [
       'CollectionEscalationStatus',

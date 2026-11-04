@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_COMMERCIAL_MODEL_LABEL, quoteFee, type CommercialTerms } from "@fa/shared";
+import { CLIENT_COMMERCIAL_MODEL_LABEL, isStaffingFeeModel, quoteFee, STAFFING_FEE_BASE_LABEL, type CommercialTerms } from "@fa/shared";
 import { History, Pencil } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -10,12 +10,14 @@ import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDateTimeWithYear } from "@/lib/datetime";
+import { MonthSwitch } from "@/components/patterns/month-switch";
+import { currentMonthInIndia, formatDateTimeWithYear } from "@/lib/datetime";
+import { useCurrentUser } from "@/lib/session";
 import { basisPointsToPercentInput, formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { CommercialForm } from "./commercial-form";
-import { useClientCommercial, useCommercialHistory, type ClientCommercial, type ClientCommercialSnapshot } from "./commercial-queries";
+import { useClientCommercial, useCommercialHistory, useStaffingQuote, type ClientCommercial, type ClientCommercialSnapshot } from "./commercial-queries";
 
-type Terms = Pick<ClientCommercial, "model" | "feePaise" | "feeBasisPoints" | "minFeePaise" | "slabs" | "milestones">;
+type Terms = Pick<ClientCommercial, "model" | "feePaise" | "feeBasisPoints" | "minFeePaise" | "feeBase" | "slabs" | "milestones">;
 
 const percent = (bps: number) => `${basisPointsToPercentInput(bps)}%`;
 
@@ -25,6 +27,14 @@ function TermLines({ terms }: { terms: Terms }) {
   return (
     <ul className="grid gap-0.5 text-sm">
       {terms.model === "FLAT" && <li>{terms.feePaise === null ? "No fee agreed yet" : `${formatPaise(terms.feePaise)} per placement`}</li>}
+      {terms.model === "PER_HEAD" && terms.feePaise !== null && <li>{formatPaise(terms.feePaise)} per head, per month</li>}
+      {terms.model === "RETAINER" && terms.feePaise !== null && <li>{formatPaise(terms.feePaise)} a month, whatever the head count</li>}
+      {(terms.model === "MARKUP" || terms.model === "COST_PLUS") && terms.feeBasisPoints !== null && terms.feeBase !== null && (
+        <li>
+          {percent(terms.feeBasisPoints)} {terms.model === "MARKUP" ? "markup" : "margin"} on {STAFFING_FEE_BASE_LABEL[terms.feeBase].toLowerCase()}
+          {terms.model === "COST_PLUS" && ", employer cost passed through"}
+        </li>
+      )}
       {terms.model === "PERCENT_OF_CTC" && terms.feeBasisPoints !== null && <li>{percent(terms.feeBasisPoints)} of annual CTC</li>}
       {terms.model === "SLAB" &&
         terms.slabs.map((s, i) => (
@@ -73,6 +83,46 @@ function TryCtc({ terms }: { terms: CommercialTerms }) {
   );
 }
 
+/** The month's fee for the people deployed to this client: the API's `staffingFee` over their payslips (T-894, D-306). */
+function TryMonth({ clientId }: { clientId: string }) {
+  const [month, setMonth] = useState(currentMonthInIndia());
+  const { data, isPending, error } = useStaffingQuote(clientId, month, true);
+  return (
+    <div className="grid gap-2">
+      <MonthSwitch month={month} onChange={setMonth} />
+      {error ? (
+        <LoadError error={error} compact />
+      ) : isPending ? (
+        <Skeleton className="h-10" />
+      ) : (
+        <dl className="tabular grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 text-sm" aria-live="polite">
+          <dt className="text-muted-foreground">People deployed</dt>
+          <dd>
+            {data.headcount}
+            {data.headcount > data.payslipCount && <span className="text-muted-foreground"> ({data.payslipCount} with a payslip)</span>}
+          </dd>
+          {data.basePaise > 0 && (
+            <>
+              <dt className="text-muted-foreground">Calculated on</dt>
+              <dd>{formatPaise(data.basePaise)}</dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">Service fee</dt>
+          <dd>{formatPaise(data.feePaise)}</dd>
+          {data.passThroughPaise > 0 && (
+            <>
+              <dt className="text-muted-foreground">Employer cost at cost</dt>
+              <dd>{formatPaise(data.passThroughPaise)}</dd>
+            </>
+          )}
+          <dt className="font-medium">Month total</dt>
+          <dd className="font-medium">{formatPaise(data.totalPaise)}</dd>
+        </dl>
+      )}
+    </div>
+  );
+}
+
 function Version({ snapshot }: { snapshot: ClientCommercialSnapshot }) {
   return (
     <li className="grid gap-1 rounded-md border px-3 py-2 text-xs">
@@ -112,6 +162,7 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
   const { data, isPending, error } = useClientCommercial(clientId);
   const [editing, setEditing] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
+  const { role } = useCurrentUser();
 
   return (
     <section aria-labelledby="client-commercial" className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -135,7 +186,12 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
         <div className="grid gap-3 rounded-xl border bg-card p-3">
           <p className="text-sm font-medium">{CLIENT_COMMERCIAL_MODEL_LABEL[data.model]}</p>
           <TermLines terms={data} />
-          {data.model !== "FLAT" || data.feePaise !== null ? <TryCtc terms={data} /> : null}
+          {isStaffingFeeModel(data.model) ? (
+            // The month's costs come from payslips: the Owner, Managers and Accounts only, like the API.
+            role === "BOSS" || role === "MANAGER" || role === "ACCOUNTS" ? <TryMonth clientId={clientId} /> : null
+          ) : data.model !== "FLAT" || data.feePaise !== null ? (
+            <TryCtc terms={data} />
+          ) : null}
           {data.version > 0 && (
             <>
               <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showVersions} onClick={() => setShowVersions((v) => !v)}>
