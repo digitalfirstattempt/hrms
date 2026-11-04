@@ -19,7 +19,10 @@ import type { Caller, Db } from './report-metrics.js';
  * query, so a Manager's numbers cover the clients they manage and Accounts' every client.
  */
 
-const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const });
+export const contains = (q: string) => ({
+  contains: q,
+  mode: 'insensitive' as const,
+});
 
 /** `CLI-0001`: the client code column, zero padded to four digits. */
 function clientCode(code: number): string {
@@ -27,7 +30,9 @@ function clientCode(code: number): string {
 }
 
 /** Payouts that count in the window: due in it, not cancelled. */
-function payoutsInWindow(f: ReportFilters): Prisma.VendorPayoutWhereInput {
+export function payoutsInWindow(
+  f: ReportFilters,
+): Prisma.VendorPayoutWhereInput {
   return {
     status: { not: 'CANCELLED' },
     dueOn: { gte: toDbDate(f.from), lte: toDbDate(f.to) },
@@ -121,6 +126,24 @@ export function marginBasisPoints(
   );
 }
 
+/** The six money cells every profitability row shows: invoiced, written off, revenue, cost, profit, margin (T-964). */
+export function profitFigures(
+  invoicedPaise: number,
+  writtenOffPaise: number,
+  costPaise: number,
+): ReportCell[] {
+  const revenue = invoicedPaise - writtenOffPaise;
+  const profit = revenue - costPaise;
+  return [
+    invoicedPaise,
+    writtenOffPaise,
+    revenue,
+    costPaise,
+    profit,
+    marginBasisPoints(revenue, profit),
+  ];
+}
+
 /** Invoiced, written off, revenue, vendor payouts, profit and margin for one slice. */
 async function profitCells(
   db: Db,
@@ -139,18 +162,11 @@ async function profitCells(
     }),
     writtenOffPaise(db, user, f, 'clientId' in slice ? slice.clientId : null),
   ]);
-  const invoicedPaise = invoiced._sum.subtotalPaise ?? 0;
-  const revenue = invoicedPaise - writtenOff;
-  const cost = payouts._sum.amountPaise ?? 0;
-  const profit = revenue - cost;
-  return [
-    invoicedPaise,
+  return profitFigures(
+    invoiced._sum.subtotalPaise ?? 0,
     writtenOff,
-    revenue,
-    cost,
-    profit,
-    marginBasisPoints(revenue, profit),
-  ];
+    payouts._sum.amountPaise ?? 0,
+  );
 }
 
 export const clientProfitability: RunnableReport = {
