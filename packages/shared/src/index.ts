@@ -11,6 +11,7 @@ export * from "./client-escalations.js";
 export * from "./deployments.js";
 export * from "./candidate-notes.js";
 export * from "./candidate-privacy.js";
+export * from "./candidate-import.js";
 export * from "./requirements.js";
 export * from "./interviews.js";
 export * from "./employees.js";

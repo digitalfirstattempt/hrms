@@ -1332,6 +1332,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidateImportController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidateImportController_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidates/{candidateId}/consent": {
         parameters: {
             query?: never;
@@ -7093,6 +7125,48 @@ export interface components {
         ReverseCandidateContactDto: {
             /** @example Candidate asked to hear from us again. */
             reason: string;
+        };
+        CandidateImportPreviewResponse: {
+            /** @enum {string} */
+            format: "CSV" | "XLSX";
+            headers: string[];
+            sample: string[][];
+            /** @example 120 */
+            rowCount: number;
+            /**
+             * @example {
+             *       "name": "Full Name",
+             *       "phone": "Mobile"
+             *     }
+             */
+            suggestedMapping: {
+                [key: string]: string;
+            };
+        };
+        CandidateImportRejected: {
+            /** @example 4 */
+            row: number;
+            /** @example Deepa */
+            name: string;
+            /** @example 98765 43210 */
+            phone: string;
+            /** @example A candidate with this phone number already exists. */
+            reason: string;
+            /** @enum {string} */
+            code: "INVALID" | "INVALID_PHONE" | "PHONE_TAKEN" | "EMAIL_TAKEN" | "DUPLICATE_IN_FILE";
+            cells: string[];
+        };
+        CandidateImportResponse: {
+            validateOnly: boolean;
+            /** @example 120 */
+            total: number;
+            /** @example 118 */
+            imported: number;
+            /** @example 118 */
+            valid: number;
+            /** @example 40 */
+            consentRecorded: number;
+            rejected: components["schemas"]["CandidateImportRejected"][];
         };
         PrivacyPerson: {
             /** Format: uuid */
@@ -15473,6 +15547,79 @@ export interface operations {
             };
             /** @description Already reversed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateImportController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateImportPreviewResponse"];
+                };
+            };
+            /** @description No file, an unreadable file, too large or too many rows. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateImportController_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. `mapping` names the file column for each candidate field; `validateOnly=true` checks the rows without adding any. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    mapping: string;
+                    consentSource?: string;
+                    /** @enum {string} */
+                    validateOnly?: "true" | "false";
+                };
+            };
+        };
+        responses: {
+            /** @description Good rows are added as candidates you own; the rest are listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateImportResponse"];
+                };
+            };
+            /** @description No file, an unreadable file, a bad mapping, or a missing consent source. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
