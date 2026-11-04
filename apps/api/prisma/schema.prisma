@@ -3115,6 +3115,10 @@ model Vendor {
   preferredCities     String[]          @default([])
   /// Candidates a month the vendor says it can source (T-876); null = not stated. CHECK 1..10000 in the migration.
   sourcingCapacity    Int?
+  /// Most jobs the vendor may have open submissions on at once (T-880, D-246); null = no limit. CHECK 1..1000 in the migration.
+  maxActiveJobs       Int?
+  /// Most open submissions the vendor may hold on one job (T-880, D-246); null = no limit. CHECK 1..1000 in the migration.
+  maxOpenPerJob       Int?
   // Signed agreement (T-704, D-050): one PDF, an upload replaces it. All five set together or all null
   // (CHECK vendors_agreement_complete); the key is server-made under UPLOAD_DIR (D-023).
   agreementKey        String?

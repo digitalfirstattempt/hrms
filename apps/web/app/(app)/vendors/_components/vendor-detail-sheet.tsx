@@ -17,6 +17,7 @@ import { useCurrentUser } from "@/lib/session";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { formatReplacementDays, formatSourcingCapacity } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
+import { VendorCapsSection } from "./vendor-caps-section";
 import { VendorAgreement } from "./vendor-agreement";
 import { VendorLogin } from "./vendor-login";
 import { VendorPayouts } from "./vendor-payouts";
@@ -153,6 +154,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
             </div>
           ))}
         </dl>
+        <VendorCapsSection vendor={vendor} />
         <VendorPayouts vendorId={vendor.id} />
         <VendorAgreement vendor={vendor} canWrite={canWrite} />
         {/* Shared jobs name their clients, and Accounts has no requirements to see: Owner and Managers only. */}

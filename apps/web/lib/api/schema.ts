@@ -3828,6 +3828,22 @@ export interface paths {
         patch: operations["VendorsController_update"];
         trace?: never;
     };
+    "/vendors/{id}/caps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_caps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{id}/archive": {
         parameters: {
             query?: never;
@@ -3982,6 +3998,22 @@ export interface paths {
         get: operations["VendorPortalController_list"];
         put?: never;
         post: operations["VendorPortalController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalController_limits"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9266,6 +9298,8 @@ export interface components {
             specialties: ("BFSI" | "BPO" | "IT" | "SALES")[];
             preferredCities: string[];
             sourcingCapacity: number | null;
+            maxActiveJobs: number | null;
+            maxOpenPerJob: number | null;
             agreement: components["schemas"]["VendorAgreementResponse"] | null;
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
@@ -9314,6 +9348,19 @@ export interface components {
             pageSize: number;
             totals: components["schemas"]["VendorPerformanceTotals"];
         };
+        VendorUsedJobResponse: {
+            /** Format: uuid */
+            requirementId: string;
+            code: number;
+            title: string;
+            openSubmissions: number;
+        };
+        VendorCapsResponse: {
+            maxActiveJobs: number | null;
+            maxOpenPerJob: number | null;
+            activeJobs: number;
+            jobs: components["schemas"]["VendorUsedJobResponse"][];
+        };
         CreateVendorDto: {
             /** @example Deepa Staffing Services */
             name: string;
@@ -9357,6 +9404,10 @@ export interface components {
             preferredCities?: string[];
             /** @example 40 */
             sourcingCapacity?: number | null;
+            /** @example 5 */
+            maxActiveJobs?: number | null;
+            /** @example 10 */
+            maxOpenPerJob?: number | null;
             /** @enum {string} */
             status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
@@ -9405,6 +9456,10 @@ export interface components {
             preferredCities?: string[];
             /** @example 40 */
             sourcingCapacity?: number | null;
+            /** @example 5 */
+            maxActiveJobs?: number | null;
+            /** @example 10 */
+            maxOpenPerJob?: number | null;
             /** @enum {string} */
             status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
@@ -20997,6 +21052,34 @@ export interface operations {
             };
         };
     };
+    VendorsController_caps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorCapsResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorsController_archive: {
         parameters: {
             query?: never;
@@ -21490,6 +21573,32 @@ export interface operations {
             };
         };
     };
+    VendorPortalController_limits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorCapsResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorPortalController_submitToRequirement: {
         parameters: {
             query?: never;
@@ -21534,7 +21643,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Already in the pipeline for this requirement, or submissions are not available right now. */
+            /** @description Already in the pipeline for this requirement, a submission limit is reached, or submissions are not available right now. */
             409: {
                 headers: {
                     [name: string]: unknown;

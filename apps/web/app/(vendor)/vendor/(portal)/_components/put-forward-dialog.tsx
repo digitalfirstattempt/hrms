@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/api/errors";
 import { type Answers, answersBody, blankQuestion, type Choice, RequirementAnswers } from "./requirement-answers";
-import { usePutForward, type VendorSubmission } from "./queries";
+import { usePutForward, useSubmissionLimits, type VendorSubmission } from "./queries";
+import { capReached, formatCapUse } from "@/lib/vendor-caps";
 
 /**
  * "Put forward" for a candidate that is saved but in no requirement yet (T-881, D-180): pick an assigned requirement and
@@ -27,6 +28,8 @@ function PutForwardForm({ submission, onDone }: { submission: VendorSubmission; 
   const [answers, setAnswers] = useState<Answers>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [questionError, setQuestionError] = useState<string | null>(null);
+  const limits = useSubmissionLimits().data;
+  const chosen = requirement ? limits?.jobs.find((j) => j.requirementId === requirement.id) : undefined;
 
   const onSubmit = () => {
     if (!requirement) {
@@ -57,6 +60,21 @@ function PutForwardForm({ submission, onDone }: { submission: VendorSubmission; 
       </DialogHeader>
       <div className="grid min-w-0 gap-4">
         <RequirementAnswers value={requirement} onChange={setRequirement} answers={answers} onAnswers={setAnswers} questionError={questionError} />
+        {limits && (limits.maxActiveJobs !== null || limits.maxOpenPerJob !== null) && (
+          <p className="text-sm text-muted-foreground">
+            {limits.maxActiveJobs !== null && (
+              <span className={capReached(limits.activeJobs, limits.maxActiveJobs) ? "text-danger" : undefined}>
+                Jobs you have candidates on: <span className="tabular">{formatCapUse(limits.activeJobs, limits.maxActiveJobs)}</span>.{" "}
+              </span>
+            )}
+            {limits.maxOpenPerJob !== null && (
+              <span className={capReached(chosen?.openSubmissions ?? 0, limits.maxOpenPerJob) ? "text-danger" : undefined}>
+                {requirement ? "Open candidates on this job" : "Open candidates allowed per job"}:{" "}
+                <span className="tabular">{requirement ? formatCapUse(chosen?.openSubmissions ?? 0, limits.maxOpenPerJob) : limits.maxOpenPerJob}</span>.
+              </span>
+            )}
+          </p>
+        )}
         {problem && (
           <p role="alert" className="text-sm text-danger">
             {problem}

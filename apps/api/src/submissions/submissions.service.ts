@@ -33,6 +33,7 @@ import {
   changeStage,
 } from './change-stage.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
+import { assertWithinVendorCaps } from '../vendors/vendor-caps.js';
 import { NO_JOINING_DATE, NO_SUBMISSION } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
@@ -197,6 +198,7 @@ export class SubmissionsService {
    * to do it inside the caller's transaction (assigning a lead to a requirement, T-309, D-054),
    * and a `note` to put on the first log row. `screened` is for `createScreened` only: every other
    * caller is refused (400) on a requirement with required pre-screening questions (D-161).
+   * A vendor's candidate is also held to the vendor's caps (409, T-880, D-246).
    * `requirementChecked` skips the requirement scope for the vendor portal's published jobs only (T-848, D-210).
    */
   async create(
@@ -215,9 +217,15 @@ export class SubmissionsService {
           { archivedAt: null },
         ],
       },
-      select: { id: true },
+      select: { id: true, vendorId: true },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
+    // A vendor's caps are checked under a row lock that must last until the insert commits (D-247).
+    if (candidate.vendorId && db === this.prisma) {
+      return this.prisma.$transaction((tx) =>
+        this.create(caller, dto, tx, note, screened, requirementChecked),
+      );
+    }
     const requirement = await db.requirement.findFirst({
       where: {
         AND: [
@@ -254,6 +262,9 @@ export class SubmissionsService {
       select: { id: true },
     });
     if (existing) throw new ConflictException(ALREADY_SUBMITTED);
+    if (candidate.vendorId) {
+      await assertWithinVendorCaps(db, candidate.vendorId, requirement.id);
+    }
 
     try {
       const row = await db.submission.create({

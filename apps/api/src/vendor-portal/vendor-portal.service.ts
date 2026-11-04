@@ -22,6 +22,8 @@ import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
+import type { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
+import { vendorCaps } from '../vendors/vendor-caps.js';
 import { visibleTo } from './vendor-portal-requirements.service.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
@@ -272,6 +274,11 @@ export class VendorPortalService {
       );
     });
     return this.findOwn(vendor, id);
+  }
+
+  /** The vendor's own caps and usage, for the submit screen (T-880, D-248). */
+  limits(vendor: VendorSession): Promise<VendorCapsResponse> {
+    return vendorCaps(this.prisma, vendor.id);
   }
 
   /**

@@ -14524,6 +14524,39 @@
         ]
       }
     },
+    "/vendors/{id}/caps": {
+      "get": {
+        "operationId": "VendorsController_caps",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCapsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
     "/vendors/{id}/archive": {
       "post": {
         "operationId": "VendorsController_archive",
@@ -15148,6 +15181,30 @@
         ]
       }
     },
+    "/vendor-portal/submissions/limits": {
+      "get": {
+        "operationId": "VendorPortalController_limits",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCapsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
     "/vendor-portal/submissions/{id}/submit": {
       "post": {
         "operationId": "VendorPortalController_submitToRequirement",
@@ -15192,7 +15249,7 @@
             "description": "Not found or not your submission."
           },
           "409": {
-            "description": "Already in the pipeline for this requirement, or submissions are not available right now."
+            "description": "Already in the pipeline for this requirement, a submission limit is reached, or submissions are not available right now."
           }
         },
         "tags": [
@@ -34370,6 +34427,14 @@
             "type": "integer",
             "nullable": true
           },
+          "maxActiveJobs": {
+            "type": "integer",
+            "nullable": true
+          },
+          "maxOpenPerJob": {
+            "type": "integer",
+            "nullable": true
+          },
           "agreement": {
             "nullable": true,
             "type": "object",
@@ -34443,6 +34508,8 @@
           "specialties",
           "preferredCities",
           "sourcingCapacity",
+          "maxActiveJobs",
+          "maxOpenPerJob",
           "agreement",
           "status",
           "suspension",
@@ -34602,6 +34669,58 @@
           "totals"
         ]
       },
+      "VendorUsedJobResponse": {
+        "type": "object",
+        "properties": {
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "openSubmissions": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requirementId",
+          "code",
+          "title",
+          "openSubmissions"
+        ]
+      },
+      "VendorCapsResponse": {
+        "type": "object",
+        "properties": {
+          "maxActiveJobs": {
+            "type": "integer",
+            "nullable": true
+          },
+          "maxOpenPerJob": {
+            "type": "integer",
+            "nullable": true
+          },
+          "activeJobs": {
+            "type": "integer"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorUsedJobResponse"
+            }
+          }
+        },
+        "required": [
+          "maxActiveJobs",
+          "maxOpenPerJob",
+          "activeJobs",
+          "jobs"
+        ]
+      },
       "CreateVendorDto": {
         "type": "object",
         "properties": {
@@ -34705,6 +34824,20 @@
             "minimum": 1,
             "maximum": 10000,
             "example": 40
+          },
+          "maxActiveJobs": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 5
+          },
+          "maxOpenPerJob": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 10
           },
           "status": {
             "type": "string",
@@ -34829,6 +34962,20 @@
             "minimum": 1,
             "maximum": 10000,
             "example": 40
+          },
+          "maxActiveJobs": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 5
+          },
+          "maxOpenPerJob": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 10
           },
           "status": {
             "type": "string",

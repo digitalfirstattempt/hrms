@@ -59,6 +59,14 @@ export function useVendor(id: string) {
   });
 }
 
+/** The vendor's submission caps and what it holds against them (`GET /vendors/:id/caps`, T-880). */
+export function useVendorCaps(id: string) {
+  return useQuery({
+    queryKey: [VENDORS, "caps", id],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/caps", { params: { path: { id } } })),
+  });
+}
+
 /**
  * Active Managers the Owner can hand a vendor to (`GET /employees?role=MANAGER`, active only).
  * One page of `MAX_PAGE_SIZE` covers the agency; only the Owner calls it.

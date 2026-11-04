@@ -26,6 +26,7 @@ import type { VendorSession } from '../auth/vendor-session.js';
 import { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { UploadedResume } from '../candidates/resume-file.js';
 import { ResumeUploadInterceptor } from '../candidates/resume-upload.interceptor.js';
+import { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
 import { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
@@ -54,6 +55,14 @@ export class VendorPortalController {
     @Query() query: ListVendorSubmissionsQuery,
   ): Promise<VendorSubmissionPage> {
     return this.portal.list(vendor, query);
+  }
+
+  /** The vendor's own submission caps and what it holds against them (T-880, D-246). */
+  @Get('limits')
+  @ApiOkResponse({ type: VendorCapsResponse })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  limits(@CurrentVendor() vendor: VendorSession): Promise<VendorCapsResponse> {
+    return this.portal.limits(vendor);
   }
 
   /** Adds a candidate. Upload the resume with `PUT /:id/resume`, then `POST /:id/submit`. */
@@ -86,7 +95,7 @@ export class VendorPortalController {
   @ApiNotFoundResponse({ description: 'Not found or not your submission.' })
   @ApiConflictResponse({
     description:
-      'Already in the pipeline for this requirement, or submissions are not available right now.',
+      'Already in the pipeline for this requirement, a submission limit is reached, or submissions are not available right now.',
   })
   submitToRequirement(
     @CurrentVendor() vendor: VendorSession,

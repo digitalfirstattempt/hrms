@@ -35,6 +35,8 @@ import type {
   ResetVendorLoginDto,
 } from './dto/vendor-login.dto.js';
 import { isAgreementMimeType } from './agreement-file.js';
+import { vendorCaps } from './vendor-caps.js';
+import type { VendorCapsResponse } from './dto/vendor-caps.response.js';
 import type {
   VendorAgreementResponse,
   VendorPage,
@@ -81,6 +83,8 @@ const VENDOR_SELECT = {
   specialties: true,
   preferredCities: true,
   sourcingCapacity: true,
+  maxActiveJobs: true,
+  maxOpenPerJob: true,
   agreementFileName: true,
   agreementMimeType: true,
   agreementSizeBytes: true,
@@ -329,6 +333,16 @@ export class VendorsService {
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return this.respond(row);
+  }
+
+  /** The vendor's submission caps and usage (T-880), for a vendor in the caller's scope. */
+  async caps(caller: Caller, id: string): Promise<VendorCapsResponse> {
+    const vendor = await this.prisma.vendor.findFirst({
+      where: { AND: [{ id }, vendorScope(caller)] },
+      select: { id: true },
+    });
+    if (!vendor) throw new NotFoundException(NOT_FOUND);
+    return vendorCaps(this.prisma, id);
   }
 
   async create(caller: Caller, dto: CreateVendorDto): Promise<VendorResponse> {
