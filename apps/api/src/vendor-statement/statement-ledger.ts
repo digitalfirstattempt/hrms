@@ -26,7 +26,7 @@ function byDay(a: LedgerLine, b: LedgerLine): number {
  * The statement of a date range (T-853, D-238) from every line a vendor has: the opening balance is
  * the money lines before `from`, the lines of the range come back oldest first each with the
  * balance after it, and the totals are over the whole range. `from` or `to` null leaves that end
- * open. Money lines are earnings (positive) and cancellations, TDS and payments (negative).
+ * open. Money lines are earnings (positive), adjustments (either way) and cancellations, TDS and payments (negative).
  */
 export function buildLedger(
   lines: LedgerLine[],
@@ -68,6 +68,10 @@ export function buildLedger(
         break;
       case 'EARNING':
         totals.earningsPaise += amount;
+        break;
+      case 'ADJUSTMENT':
+        if (amount >= 0) totals.earningsPaise += amount;
+        else totals.deductionsPaise -= amount;
         break;
       case 'CANCELLATION':
       case 'TDS':

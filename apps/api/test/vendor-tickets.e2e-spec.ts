@@ -213,6 +213,12 @@ describe('Vendor tickets (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.vendorPayoutPayment.deleteMany({
+      where: { payout: { vendorId: { in: vendorIds } } },
+    });
+    await prisma.vendorPayoutAdjustment.deleteMany({
+      where: { payout: { vendorId: { in: vendorIds } } },
+    });
     await prisma.vendorPayout.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });

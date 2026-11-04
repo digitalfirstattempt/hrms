@@ -129,8 +129,8 @@ async function raisePayout(
 
 /**
  * Cancels the payout of this submission's joining that is still `DUE`, with the reason and one
- * CANCELLED audit row. A paid payout stays paid (recovery happens outside the system, D-100). The
- * guarded update (`status DUE`) makes a payout that was paid in the meantime a 409, never a
+ * CANCELLED audit row. A paid payout stays paid and so does one with a part payment (recovery happens
+ * outside the system, D-100, D-255). The guarded update (`status DUE`, nothing paid) makes a payout that was paid in the meantime a 409, never a
  * cancelled payout that carries a payment.
  */
 async function cancelDuePayout(
@@ -138,12 +138,16 @@ async function cancelDuePayout(
   move: StageMove,
 ): Promise<void> {
   const payout = await tx.vendorPayout.findFirst({
-    where: { joining: { submissionId: move.submissionId }, status: 'DUE' },
+    where: {
+      joining: { submissionId: move.submissionId },
+      status: 'DUE',
+      paidPaise: 0,
+    },
     select: { id: true },
   });
   if (!payout) return;
   const { count } = await tx.vendorPayout.updateMany({
-    where: { id: payout.id, status: 'DUE' },
+    where: { id: payout.id, status: 'DUE', paidPaise: 0 },
     data: { status: 'CANCELLED', cancelledReason: LEFT_JOINED_REASON },
   });
   if (count === 0) throw new ConflictException(PAYOUT_CHANGED);

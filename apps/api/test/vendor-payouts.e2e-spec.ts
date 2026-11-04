@@ -233,6 +233,12 @@ describe('Vendor payouts (e2e)', () => {
     await prisma.vendorPayoutEvent.deleteMany({
       where: { payout: { vendorId: { in: vendorIds } } },
     });
+    await prisma.vendorPayoutPayment.deleteMany({
+      where: { payout: { vendorId: { in: vendorIds } } },
+    });
+    await prisma.vendorPayoutAdjustment.deleteMany({
+      where: { payout: { vendorId: { in: vendorIds } } },
+    });
     await prisma.vendorPayout.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
@@ -624,6 +630,7 @@ describe('Vendor payouts (e2e)', () => {
         where: { id: row?.id },
         data: {
           status: 'PAID',
+          paidPaise: row?.amountPaise,
           paidOn: new Date('2026-12-04T00:00:00.000Z'),
           method: 'BANK_TRANSFER',
           tdsPaise: 0,
@@ -758,6 +765,8 @@ describe('Vendor payouts (e2e)', () => {
         basisPoints: 833,
         flatPaise: null,
         amountPaise: 4_998_000,
+        adjustmentPaise: 0,
+        paidPaise: 0,
         dueOn: '2026-12-03',
         status: 'DUE',
         paidOn: null,
@@ -931,7 +940,7 @@ describe('Vendor payouts (e2e)', () => {
         ],
         [
           { tdsPaise: 4_998_001 },
-          "The TDS can't be more than the payout of ₹49,980.",
+          "The TDS can't be more than the payment of ₹49,980.",
         ],
       ] as const;
       for (const [body, sentence] of bad) {
@@ -1212,7 +1221,7 @@ describe('Vendor payouts (e2e)', () => {
         const res = await cancel(c.accounts, p.payoutId, { reason: 'Left.' });
         expect(res.status).toBe(409);
         expect(res.body.message).toBe(
-          "This payout is paid, so it can't be cancelled.",
+          "This payout has a payment, so it can't be cancelled. Reverse the payments first.",
         );
         expect(await owed(p.vendorId)).toEqual({ due: 0, paid: 4_998_000 });
         expect(

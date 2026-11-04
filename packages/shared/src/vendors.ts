@@ -53,9 +53,20 @@ export const VENDOR_PAYOUT_STATUS_LABEL: Record<VendorPayoutStatus, string> = {
 
 /**
  * What a payout's audit row records (T-702, D-100). `DUE_MOVED` (T-764): the due day of a `DUE` payout followed a
- * moved joining date. The API's Prisma enum `VendorPayoutEventKind` uses this list.
+ * moved joining date. T-852 (D-255): `PART_PAID` is a payment that leaves something owed, `PAID` the one that settles
+ * it; `PART_REVERSED` reverses a payment and leaves others live (`REVERSED` puts the payout back to nothing paid);
+ * `ADJUSTED` is an adjustment. The API's Prisma enum `VendorPayoutEventKind` uses this list.
  */
-export const VENDOR_PAYOUT_EVENT_KINDS = ["CREATED", "PAID", "REVERSED", "CANCELLED", "DUE_MOVED"] as const;
+export const VENDOR_PAYOUT_EVENT_KINDS = [
+  "CREATED",
+  "PAID",
+  "REVERSED",
+  "CANCELLED",
+  "DUE_MOVED",
+  "PART_PAID",
+  "PART_REVERSED",
+  "ADJUSTED",
+] as const;
 export type VendorPayoutEventKind = (typeof VENDOR_PAYOUT_EVENT_KINDS)[number];
 
 /** Most days after joining a payout can fall due (ten years, like the replacement period); the database CHECK holds the same bound. */
@@ -66,6 +77,11 @@ export const MAX_PAYOUT_BASIS_POINTS = 10_000;
 
 /** Largest amount a payout, flat amount or offered CTC can be, in paise (the `Int` column limit, as invoices). */
 export const MAX_PAYOUT_PAISE = 2_147_483_647;
+
+/** What is still owed on a payout (T-852, D-255): the amount plus its adjustments, less the payments in force. */
+export function payoutOutstandingPaise(p: { amountPaise: number; adjustmentPaise: number; paidPaise: number }): number {
+  return p.amountPaise + p.adjustmentPaise - p.paidPaise;
+}
 
 /** Roles that read vendor payouts: the Owner and Accounts all of them, a Manager their own vendors' (D-100). */
 export const VENDOR_PAYOUT_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];

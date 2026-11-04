@@ -15865,6 +15865,88 @@
         ]
       }
     },
+    "/vendor-payouts/{id}/ledger": {
+      "get": {
+        "operationId": "VendorPayoutsController_ledger",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutLedgerResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/{id}/adjust": {
+      "post": {
+        "operationId": "VendorPayoutsController_adjust",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustPayoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or what is owed would not stay above what is paid."
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "The payout is paid or cancelled."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
     "/vendor-payouts/{id}/pay": {
       "post": {
         "operationId": "VendorPayoutsController_markPaid",
@@ -15900,7 +15982,7 @@
             }
           },
           "400": {
-            "description": "Invalid input, a date in the future or before the joining date, or TDS above the payout."
+            "description": "Invalid input, a date in the future or before the joining date, an amount over what is owed, or TDS above the payment."
           },
           "404": {
             "description": "This vendor payout was not found."
@@ -15955,7 +16037,7 @@
             "description": "This vendor payout was not found."
           },
           "409": {
-            "description": "The payout is not paid."
+            "description": "No payment in force to reverse."
           }
         },
         "tags": [
@@ -16004,7 +16086,7 @@
             "description": "This vendor payout was not found."
           },
           "409": {
-            "description": "The payout is paid or cancelled."
+            "description": "The payout has a payment or is cancelled."
           }
         },
         "tags": [
@@ -36038,6 +36120,15 @@
           "amountPaise": {
             "type": "integer"
           },
+          "adjustmentPaise": {
+            "type": "integer"
+          },
+          "paidPaise": {
+            "type": "integer"
+          },
+          "outstandingPaise": {
+            "type": "integer"
+          },
           "dueOn": {
             "type": "string",
             "example": "2026-12-03"
@@ -36115,6 +36206,9 @@
           "flatPaise",
           "ctcPaise",
           "amountPaise",
+          "adjustmentPaise",
+          "paidPaise",
+          "outstandingPaise",
           "dueOn",
           "status",
           "paidOn",
@@ -36305,9 +36399,161 @@
           "note"
         ]
       },
+      "VendorPayoutPaymentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "tdsPaise": {
+            "type": "integer"
+          },
+          "paidOn": {
+            "type": "string",
+            "example": "2026-12-03"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "vendorInvoiceNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reversedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reversedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "reversalReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "amountPaise",
+          "tdsPaise",
+          "paidOn",
+          "method",
+          "reference",
+          "vendorInvoiceNo",
+          "paidBy",
+          "createdAt",
+          "reversedAt",
+          "reversedBy",
+          "reversalReason"
+        ]
+      },
+      "VendorPayoutAdjustmentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "amountPaise",
+          "reason",
+          "by",
+          "createdAt"
+        ]
+      },
+      "VendorPayoutLedgerResponse": {
+        "type": "object",
+        "properties": {
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorPayoutPaymentResponse"
+            }
+          },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorPayoutAdjustmentResponse"
+            }
+          }
+        },
+        "required": [
+          "payments",
+          "adjustments"
+        ]
+      },
+      "AdjustPayoutDto": {
+        "type": "object",
+        "properties": {
+          "amountPaise": {
+            "type": "integer",
+            "example": -50000,
+            "minimum": -2147483647,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "example": "Replacement fee held back.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "amountPaise",
+          "reason"
+        ]
+      },
       "MarkPayoutPaidDto": {
         "type": "object",
         "properties": {
+          "amountPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
           "paidOn": {
             "type": "string",
             "format": "date",
@@ -36352,6 +36598,11 @@
             "type": "string",
             "example": "Paid to the wrong account.",
             "maxLength": 500
+          },
+          "paymentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "required": [
@@ -36406,6 +36657,12 @@
           "amountPaise": {
             "type": "integer"
           },
+          "adjustmentPaise": {
+            "type": "integer"
+          },
+          "paidPaise": {
+            "type": "integer"
+          },
           "dueOn": {
             "type": "string",
             "example": "2026-12-03"
@@ -36455,6 +36712,8 @@
           "basisPoints",
           "flatPaise",
           "amountPaise",
+          "adjustmentPaise",
+          "paidPaise",
           "dueOn",
           "status",
           "paidOn",
@@ -36510,6 +36769,7 @@
               "SUBMISSION",
               "JOINING",
               "EARNING",
+              "ADJUSTMENT",
               "CANCELLATION",
               "TDS",
               "PAYMENT",

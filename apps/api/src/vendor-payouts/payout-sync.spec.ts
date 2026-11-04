@@ -150,9 +150,10 @@ describe('syncVendorPayout', () => {
     expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
       joining: { submissionId: 's-1' },
       status: 'DUE',
+      paidPaise: 0,
     });
     expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith({
-      where: { id: 'p-1', status: 'DUE' },
+      where: { id: 'p-1', status: 'DUE', paidPaise: 0 },
       data: { status: 'CANCELLED', cancelledReason: LEFT_JOINED_REASON },
     });
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({

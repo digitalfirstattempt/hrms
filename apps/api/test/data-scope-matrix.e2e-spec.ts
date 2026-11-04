@@ -854,6 +854,12 @@ describe('Data scope role matrix (e2e)', () => {
     await prisma.vendorPayoutEvent.deleteMany({
       where: { payout: { joining: { createdById: { in: userIds } } } },
     });
+    await prisma.vendorPayoutPayment.deleteMany({
+      where: { payout: { joining: { createdById: { in: userIds } } } },
+    });
+    await prisma.vendorPayoutAdjustment.deleteMany({
+      where: { payout: { joining: { createdById: { in: userIds } } } },
+    });
     await prisma.vendorPayout.deleteMany({
       where: { joining: { createdById: { in: userIds } } },
     });
@@ -1185,10 +1191,14 @@ describe('Data scope role matrix (e2e)', () => {
       await prisma.vendorPayoutEvent.deleteMany({
         where: { payoutId: { in: ids } },
       });
+      await prisma.vendorPayoutPayment.deleteMany({
+        where: { payoutId: { in: ids } },
+      });
       await prisma.vendorPayout.updateMany({
         where: { id: { in: ids } },
         data: {
           status: 'DUE',
+          paidPaise: 0,
           paidOn: null,
           method: null,
           tdsPaise: null,

@@ -73,7 +73,7 @@ async function readAll<T extends { id: string }>(
 }
 
 /**
- * Vendor statement (T-853, F-120, D-237 to D-239): read-only. One vendor's submissions, joinings,
+ * Vendor statement (T-853, F-120, D-237 to D-239; part payments and adjustments T-852, D-255): read-only. One vendor's submissions, joinings,
  * payouts and tickets as dated lines with a running balance of what is owed to it, over a date
  * range. Nothing is stored: the payouts (`vendor_payouts`, the one definition of what is owed),
  * their cancellation events, the tickets and the vendor's submissions and joinings are read as
@@ -203,11 +203,29 @@ export class VendorStatementService {
             id: true,
             code: true,
             amountPaise: true,
+            adjustmentPaise: true,
             status: true,
-            paidOn: true,
-            tdsPaise: true,
-            reference: true,
             cancelledReason: true,
+            payments: {
+              where: { reversedAt: null },
+              orderBy: [{ paidOn: 'asc' }, { id: 'asc' }],
+              select: {
+                id: true,
+                amountPaise: true,
+                tdsPaise: true,
+                paidOn: true,
+                reference: true,
+              },
+            },
+            adjustments: {
+              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+              select: {
+                id: true,
+                amountPaise: true,
+                reason: true,
+                createdAt: true,
+              },
+            },
             updatedAt: true,
             joining: {
               select: {
@@ -307,6 +325,16 @@ export class VendorStatementService {
         kind: 'EARNING',
         amountPaise: p.amountPaise,
       });
+      for (const adjustment of p.adjustments) {
+        lines.push({
+          ...base,
+          key: `ADJUSTMENT:${adjustment.id}`,
+          date: indiaDay(adjustment.createdAt),
+          kind: 'ADJUSTMENT',
+          detail: adjustment.reason,
+          amountPaise: adjustment.amountPaise,
+        });
+      }
       if (p.status === 'CANCELLED') {
         lines.push({
           ...base,
@@ -314,27 +342,27 @@ export class VendorStatementService {
           date: indiaDay(p.events[0]?.createdAt ?? p.updatedAt),
           kind: 'CANCELLATION',
           detail: p.cancelledReason,
-          amountPaise: -p.amountPaise,
+          amountPaise: -(p.amountPaise + p.adjustmentPaise),
         });
-      } else if (p.status === 'PAID' && p.paidOn) {
-        const paidOn = fromDbDate(p.paidOn);
-        const tds = p.tdsPaise ?? 0;
-        if (tds > 0) {
+      }
+      for (const payment of p.payments) {
+        const paidOn = fromDbDate(payment.paidOn) as string;
+        if (payment.tdsPaise > 0) {
           lines.push({
             ...base,
-            key: `TDS:${p.id}`,
+            key: `TDS:${payment.id}`,
             date: paidOn,
             kind: 'TDS',
-            amountPaise: -tds,
+            amountPaise: -payment.tdsPaise,
           });
         }
         lines.push({
           ...base,
-          key: `PAYMENT:${p.id}`,
+          key: `PAYMENT:${payment.id}`,
           date: paidOn,
           kind: 'PAYMENT',
-          detail: p.reference,
-          amountPaise: -(p.amountPaise - tds),
+          detail: payment.reference,
+          amountPaise: -(payment.amountPaise - payment.tdsPaise),
         });
       }
     }

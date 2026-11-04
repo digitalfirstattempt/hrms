@@ -135,13 +135,14 @@ async function profitCells(
     }),
     db.vendorPayout.aggregate({
       where: { AND: [payoutsInWindow(f), payoutSlice(slice)] },
-      _sum: { amountPaise: true },
+      _sum: { amountPaise: true, adjustmentPaise: true },
     }),
     writtenOffPaise(db, user, f, 'clientId' in slice ? slice.clientId : null),
   ]);
   const invoicedPaise = invoiced._sum.subtotalPaise ?? 0;
   const revenue = invoicedPaise - writtenOff;
-  const cost = payouts._sum.amountPaise ?? 0;
+  const cost =
+    (payouts._sum.amountPaise ?? 0) + (payouts._sum.adjustmentPaise ?? 0);
   const profit = revenue - cost;
   return [
     invoicedPaise,

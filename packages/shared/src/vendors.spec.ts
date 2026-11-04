@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canWriteVendorPayouts,
   canWriteVendors,
+  payoutOutstandingPaise,
   VENDOR_PAYOUT_EVENT_KINDS,
   VENDOR_PAYOUT_KIND_LABEL,
   VENDOR_PAYOUT_KINDS,
@@ -34,7 +35,7 @@ describe("vendors shared logic", () => {
   it("defines the payout kinds, statuses and events with a label for each", () => {
     expect(VENDOR_PAYOUT_KINDS).toEqual(["PERCENT_OF_CTC", "FLAT"]);
     expect(VENDOR_PAYOUT_STATUSES).toEqual(["DUE", "PAID", "CANCELLED"]);
-    expect(VENDOR_PAYOUT_EVENT_KINDS).toEqual(["CREATED", "PAID", "REVERSED", "CANCELLED", "DUE_MOVED"]);
+    expect(VENDOR_PAYOUT_EVENT_KINDS).toEqual(["CREATED", "PAID", "REVERSED", "CANCELLED", "DUE_MOVED", "PART_PAID", "PART_REVERSED", "ADJUSTED"]);
     for (const kind of VENDOR_PAYOUT_KINDS) expect(VENDOR_PAYOUT_KIND_LABEL[kind]).toBeTruthy();
     for (const status of VENDOR_PAYOUT_STATUSES) expect(VENDOR_PAYOUT_STATUS_LABEL[status]).toBeTruthy();
   });
@@ -47,5 +48,12 @@ describe("vendors shared logic", () => {
     expect(canWriteVendorPayouts("MANAGER")).toBe(false);
     expect(canWriteVendorPayouts("TL")).toBe(false);
     expect(canWriteVendorPayouts("RECRUITER")).toBe(false);
+  });
+});
+
+describe("payoutOutstandingPaise", () => {
+  it("is the amount plus adjustments less the payments in force", () => {
+    expect(payoutOutstandingPaise({ amountPaise: 5_000_000, adjustmentPaise: -500_000, paidPaise: 1_000_000 })).toBe(3_500_000);
+    expect(payoutOutstandingPaise({ amountPaise: 5_000_000, adjustmentPaise: 100_000, paidPaise: 5_100_000 })).toBe(0);
   });
 });

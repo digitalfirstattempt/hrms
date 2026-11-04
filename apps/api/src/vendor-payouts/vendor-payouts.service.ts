@@ -17,13 +17,16 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { MAX_PAYOUT_PAISE, payoutOutstandingPaise } from '@fa/shared';
 import { standingOf } from '../invoices/gst.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ListVendorPayoutsQuery } from './dto/list-vendor-payouts.query.js';
+import type { AdjustPayoutDto } from './dto/adjust-payout.dto.js';
 import type { MarkPayoutPaidDto } from './dto/mark-payout-paid.dto.js';
 import type {
   VendorPayoutInvoice,
+  VendorPayoutLedgerResponse,
   VendorPayoutPage,
   VendorPayoutResponse,
 } from './dto/vendor-payout.response.js';
@@ -33,6 +36,31 @@ import { payoutTotals } from './payout-totals.js';
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This vendor payout was not found.';
+
+type LockedPayout = {
+  status: 'DUE' | 'PAID' | 'CANCELLED';
+  amountPaise: number;
+  adjustmentPaise: number;
+  paidPaise: number;
+};
+
+/**
+ * Locks one payout row and reads its money (`FOR UPDATE`; Prisma can't express it). Every write of a
+ * payout's payments, adjustments, `paidPaise` and `adjustmentPaise` goes through it, and only one
+ * payout is ever locked, after the submission row where both are needed (`reverse`), the order
+ * `syncVendorPayout` takes. The payout is read again here, so no decision rests on a stale read.
+ */
+async function lockPayout(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<LockedPayout> {
+  const rows = await tx.$queryRaw<LockedPayout[]>`
+    SELECT "status", "amountPaise", "adjustmentPaise", "paidPaise"
+    FROM "vendor_payouts" WHERE "id" = ${id} FOR UPDATE`;
+  const row = rows[0];
+  if (!row) throw new NotFoundException(NOT_FOUND);
+  return row;
+}
 
 /** The client invoice line in force for a placement, if its invoice is one the caller may read. */
 function invoiceLineSelect(caller: Caller) {
@@ -81,6 +109,8 @@ function payoutSelect(caller: Caller) {
     flatPaise: true,
     ctcPaise: true,
     amountPaise: true,
+    adjustmentPaise: true,
+    paidPaise: true,
     dueOn: true,
     status: true,
     paidOn: true,
@@ -120,12 +150,14 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     dueOn: fromDbDate(dueOn),
     paidOn: fromDbDate(paidOn),
     invoice,
+    outstandingPaise:
+      fields.status === 'CANCELLED' ? 0 : payoutOutstandingPaise(fields),
     createdAt: createdAt.toISOString(),
   };
 }
 
 /**
- * Vendor payouts as staff read and settle them (T-702, T-514, D-100): the Owner and Accounts
+ * Vendor payouts as staff read and settle them (T-702, T-514, D-100; part payments and adjustments T-852, D-255): the Owner and Accounts
  * every payout, a Manager those of the vendors they manage (`vendorPayoutScope`). The rows are
  * raised and cancelled by `payout-sync.ts` when a candidate moves to or from Joined; the Owner and
  * Accounts mark one paid, reverse a payment and cancel a due one by hand here. Every status change is a guarded update on
@@ -152,6 +184,7 @@ export class VendorPayoutsService {
         OR: [
           { vendor: { name: contains } },
           { joining: { submission: { candidate: { name: contains } } } },
+          { payments: { some: { reference: contains, reversedAt: null } } },
         ],
       });
     }
@@ -181,10 +214,13 @@ export class VendorPayoutsService {
   }
 
   /**
-   * Records the payment of a `DUE` payout: its whole amount, on `paidOn`, with the TDS withheld.
-   * 404 outside the caller's scope, 400 for a date in the future or before the joining date or
-   * TDS above the amount, 409 when it is already paid or cancelled (also when that happened a
-   * moment ago). Paying takes it off what is owed to the vendor (the `DUE` sum).
+   * Records one payment against a `DUE` payout (T-514, T-852, D-255): by default what is still owed,
+   * or `amountPaise` of it (a part payment; the payout stays `DUE`). The payout row is locked first,
+   * so two payments at once can never pay more than is owed. The payment that makes the payments
+   * equal what the payout owes marks it `PAID` and copies its date, method and reference onto the
+   * payout, with the TDS of every payment added up.
+   * 404 outside the caller's scope, 400 for a date in the future or before the joining date, an amount over
+   * what is owed or TDS over the amount, 409 when it is paid or cancelled (also a moment ago).
    */
   async markPaid(
     caller: Caller,
@@ -198,11 +234,7 @@ export class VendorPayoutsService {
     }
     const payout = await this.prisma.vendorPayout.findFirst({
       where: { AND: [{ id }, vendorPayoutScope(caller)] },
-      select: {
-        status: true,
-        amountPaise: true,
-        joining: { select: { joiningDate: true } },
-      },
+      select: { status: true, joining: { select: { joiningDate: true } } },
     });
     if (!payout) throw new NotFoundException(NOT_FOUND);
     if (payout.status === 'PAID') {
@@ -219,33 +251,72 @@ export class VendorPayoutsService {
         `The date paid can't be before the joining date (${sentenceDay(joiningDay)}).`,
       );
     }
-    const tdsPaise = dto.tdsPaise ?? 0;
-    if (tdsPaise > payout.amountPaise) {
-      throw new BadRequestException(
-        `The TDS can't be more than the payout of ${formatRupees(payout.amountPaise)}.`,
-      );
-    }
     await this.prisma.$transaction(async (tx) => {
-      // Only a payout still due changes, so a second payment or a cancel racing this one is a 409.
-      const { count } = await tx.vendorPayout.updateMany({
-        where: { id, status: 'DUE' },
+      const locked = await lockPayout(tx, id);
+      if (locked.status !== 'DUE') throw new ConflictException(PAYOUT_CHANGED);
+      const owed = payoutOutstandingPaise(locked);
+      if (owed <= 0) {
+        throw new BadRequestException('Nothing is owed on this payout.');
+      }
+      const amountPaise = dto.amountPaise ?? owed;
+      if (amountPaise > owed) {
+        throw new BadRequestException(
+          `The payment can't be more than the ${formatRupees(owed)} still owed on this payout.`,
+        );
+      }
+      const tdsPaise = dto.tdsPaise ?? 0;
+      if (tdsPaise > amountPaise) {
+        throw new BadRequestException(
+          `The TDS can't be more than the payment of ${formatRupees(amountPaise)}.`,
+        );
+      }
+      await tx.vendorPayoutPayment.create({
         data: {
+          payoutId: id,
+          amountPaise,
+          tdsPaise,
+          paidOn: toDbDate(dto.paidOn),
+          method: dto.method,
+          reference: dto.reference ?? null,
+          vendorInvoiceNo: dto.vendorInvoiceNo ?? null,
+          paidById: caller.id,
+        },
+        select: { id: true },
+      });
+      const paidPaise = locked.paidPaise + amountPaise;
+      const settled = paidPaise === locked.amountPaise + locked.adjustmentPaise;
+      let data: Prisma.VendorPayoutUncheckedUpdateInput = { paidPaise };
+      if (settled) {
+        const tds = await tx.vendorPayoutPayment.aggregate({
+          where: { payoutId: id, reversedAt: null },
+          _sum: { tdsPaise: true },
+        });
+        data = {
+          paidPaise,
           status: 'PAID',
           paidOn: toDbDate(dto.paidOn),
           method: dto.method,
           reference: dto.reference ?? null,
-          tdsPaise,
+          tdsPaise: tds._sum.tdsPaise ?? 0,
           vendorInvoiceNo: dto.vendorInvoiceNo ?? null,
           paidById: caller.id,
-        },
+        };
+      }
+      // Only a payout still due changes, so a cancel racing this one is a 409.
+      await tx.vendorPayout.update({
+        where: { id },
+        data,
+        select: { id: true },
       });
-      if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
       await tx.vendorPayoutEvent.create({
         data: {
           payoutId: id,
-          kind: 'PAID',
+          kind: settled ? 'PAID' : 'PART_PAID',
           fromStatus: 'DUE',
-          toStatus: 'PAID',
+          toStatus: settled ? 'PAID' : 'DUE',
+          note: settled
+            ? null
+            : `${formatRupees(amountPaise)}${dto.reference ? `, ref ${dto.reference}` : ''}`,
           byId: caller.id,
         },
         select: { id: true },
@@ -255,29 +326,34 @@ export class VendorPayoutsService {
   }
 
   /**
-   * Reverses a recorded payment (D-100: a mistake is reversed and recorded again): the payout is
-   * `DUE` again, its payment columns cleared, and a REVERSED event keeps the reason. When the
-   * candidate is no longer at Joined (they left after the payment), the payout is cancelled
-   * instead of owed, as leaving Joined does to a payout still due. The submission row is locked
-   * first, so a stage move at the same moment either is seen here or sees the payout due again.
-   * 404 outside the caller's scope, 409 when it is not paid (also when reversed a moment ago).
+   * Reverses one payment (D-100: a mistake is reversed and recorded again; T-852, D-255): the latest
+   * payment in force, or the one `paymentId` names. It stays on record with who and why and counts for
+   * nothing. A `PAID` payout is `DUE` again with its summary cleared. When nothing remains paid and the
+   * candidate is no longer at Joined (they left after the payment), the payout is cancelled instead
+   * of owed, as leaving Joined does to a payout still due. The submission row is locked first, then
+   * the payout row (the order a stage move takes), so a stage move at the same moment either is seen
+   * here or sees the payout due again.
+   * 404 outside the caller's scope or for another payout's payment, 409 when there is no payment in force
+   * (also when reversed a moment ago).
    */
   async reverse(
     caller: Caller,
     id: string,
     reason: string,
     now: Date = new Date(),
+    paymentId?: string | null,
   ): Promise<VendorPayoutResponse> {
     const payout = await this.prisma.vendorPayout.findFirst({
       where: { AND: [{ id }, vendorPayoutScope(caller)] },
       select: {
         status: true,
+        paidPaise: true,
         joiningId: true,
         joining: { select: { submissionId: true } },
       },
     });
     if (!payout) throw new NotFoundException(NOT_FOUND);
-    if (payout.status !== 'PAID') {
+    if (payout.status === 'CANCELLED' || payout.paidPaise === 0) {
       throw new ConflictException(
         'This payout is not paid, so there is no payment to reverse.',
       );
@@ -287,9 +363,36 @@ export class VendorPayoutsService {
       await tx.$queryRaw`
         SELECT "id" FROM "submissions"
         WHERE "id" = ${payout.joining.submissionId} FOR UPDATE`;
-      const { count } = await tx.vendorPayout.updateMany({
-        where: { id, status: 'PAID' },
+      const locked = await lockPayout(tx, id);
+      const payment = await tx.vendorPayoutPayment.findFirst({
+        where: paymentId
+          ? { id: paymentId, payoutId: id }
+          : { payoutId: id, reversedAt: null },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, amountPaise: true, reversedAt: true },
+      });
+      if (!payment) {
+        if (paymentId)
+          throw new NotFoundException('This payment was not found.');
+        throw new ConflictException(PAYOUT_CHANGED);
+      }
+      if (payment.reversedAt) {
+        throw new ConflictException('This payment is already reversed.');
+      }
+      const marked = await tx.vendorPayoutPayment.updateMany({
+        where: { id: payment.id, reversedAt: null },
         data: {
+          reversedAt: new Date(),
+          reversedById: caller.id,
+          reversalReason: reason,
+        },
+      });
+      if (marked.count === 0) throw new ConflictException(PAYOUT_CHANGED);
+      const paidPaise = locked.paidPaise - payment.amountPaise;
+      const { count } = await tx.vendorPayout.updateMany({
+        where: { id, status: locked.status, paidPaise: locked.paidPaise },
+        data: {
+          paidPaise,
           status: 'DUE',
           paidOn: null,
           method: null,
@@ -303,14 +406,15 @@ export class VendorPayoutsService {
       await tx.vendorPayoutEvent.create({
         data: {
           payoutId: id,
-          kind: 'REVERSED',
-          fromStatus: 'PAID',
+          kind: paidPaise === 0 ? 'REVERSED' : 'PART_REVERSED',
+          fromStatus: locked.status,
           toStatus: 'DUE',
           note: reason,
           byId: caller.id,
         },
         select: { id: true },
       });
+      if (paidPaise > 0) return;
       const stillJoined = await tx.joining.count({
         where: { AND: [{ id: payout.joiningId }, JOINED_JOINING] },
       });
@@ -336,11 +440,130 @@ export class VendorPayoutsService {
   }
 
   /**
+   * Adds a signed adjustment to a `DUE` payout (T-852, F-119, D-255): what it owes becomes the amount plus
+   * every adjustment. The payout row is locked first, and what is owed must stay above what is paid
+   * (reverse a payment first to go lower). A paid payout is not adjusted: reverse its payment first.
+   * 404 outside the caller's scope, 400 when owed would reach what is paid or pass the limit, 409 when
+   * the payout is paid or cancelled.
+   */
+  async adjust(
+    caller: Caller,
+    id: string,
+    dto: AdjustPayoutDto,
+    now: Date = new Date(),
+  ): Promise<VendorPayoutResponse> {
+    const payout = await this.prisma.vendorPayout.findFirst({
+      where: { AND: [{ id }, vendorPayoutScope(caller)] },
+      select: { status: true },
+    });
+    if (!payout) throw new NotFoundException(NOT_FOUND);
+    if (payout.status !== 'DUE') {
+      throw new ConflictException(
+        payout.status === 'PAID'
+          ? 'This payout is paid, so it is not adjusted. Reverse the payment first.'
+          : "This payout is cancelled, so it can't be adjusted.",
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await lockPayout(tx, id);
+      if (locked.status !== 'DUE') throw new ConflictException(PAYOUT_CHANGED);
+      const adjustmentPaise = locked.adjustmentPaise + dto.amountPaise;
+      const owes = locked.amountPaise + adjustmentPaise;
+      if (owes <= locked.paidPaise) {
+        throw new BadRequestException(
+          `This adjustment would leave ${formatRupees(Math.max(owes, 0))} owed, which is not more than the ${formatRupees(locked.paidPaise)} already paid. Reverse a payment first.`,
+        );
+      }
+      if (owes > MAX_PAYOUT_PAISE) {
+        throw new BadRequestException('The payout would be too large.');
+      }
+      await tx.vendorPayoutAdjustment.create({
+        data: {
+          payoutId: id,
+          amountPaise: dto.amountPaise,
+          reason: dto.reason,
+          byId: caller.id,
+        },
+        select: { id: true },
+      });
+      await tx.vendorPayout.update({
+        where: { id },
+        data: { adjustmentPaise },
+        select: { id: true },
+      });
+      await tx.vendorPayoutEvent.create({
+        data: {
+          payoutId: id,
+          kind: 'ADJUSTED',
+          fromStatus: 'DUE',
+          toStatus: 'DUE',
+          note: `${dto.amountPaise < 0 ? '-' : '+'}${formatRupees(Math.abs(dto.amountPaise))}: ${dto.reason}`,
+          byId: caller.id,
+        },
+        select: { id: true },
+      });
+    });
+    return this.findOne(caller, id, indiaDay(now));
+  }
+
+  /** The payments and adjustments of one payout in the caller's scope, oldest first; 404 outside it. */
+  async ledger(
+    caller: Caller,
+    id: string,
+  ): Promise<VendorPayoutLedgerResponse> {
+    const payout = await this.prisma.vendorPayout.findFirst({
+      where: { AND: [{ id }, vendorPayoutScope(caller)] },
+      select: {
+        payments: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            amountPaise: true,
+            tdsPaise: true,
+            paidOn: true,
+            method: true,
+            reference: true,
+            vendorInvoiceNo: true,
+            paidBy: { select: PERSON_SELECT },
+            createdAt: true,
+            reversedAt: true,
+            reversedBy: { select: PERSON_SELECT },
+            reversalReason: true,
+          },
+        },
+        adjustments: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            amountPaise: true,
+            reason: true,
+            by: { select: PERSON_SELECT },
+            createdAt: true,
+          },
+        },
+      },
+    });
+    if (!payout) throw new NotFoundException(NOT_FOUND);
+    return {
+      payments: payout.payments.map((p) => ({
+        ...p,
+        paidOn: fromDbDate(p.paidOn) as string,
+        createdAt: p.createdAt.toISOString(),
+        reversedAt: p.reversedAt?.toISOString() ?? null,
+      })),
+      adjustments: payout.adjustments.map((a) => ({
+        ...a,
+        createdAt: a.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  /**
    * Cancels a `DUE` payout by hand (T-765, D-100: an early leaver still at Joined): it is no longer
-   * owed, keeps the reason, and a CANCELLED event records who and why. A paid payout is never
-   * cancelled (recovery happens outside the system); reverse the payment first if it was a mistake.
-   * 404 outside the caller's scope, 409 when it is paid or cancelled (also when that happened a
-   * moment ago: a payment, a cancel or a stage move racing this one).
+   * owed, keeps the reason, and a CANCELLED event records who and why. A payout with a payment is never
+   * cancelled (recovery happens outside the system); reverse its payments first if it was a mistake.
+   * 404 outside the caller's scope, 409 when it is paid, part paid or cancelled (also when that happened
+   * a moment ago: a payment, a cancel or a stage move racing this one).
    */
   async cancel(
     caller: Caller,
@@ -350,21 +573,21 @@ export class VendorPayoutsService {
   ): Promise<VendorPayoutResponse> {
     const payout = await this.prisma.vendorPayout.findFirst({
       where: { AND: [{ id }, vendorPayoutScope(caller)] },
-      select: { status: true },
+      select: { status: true, paidPaise: true },
     });
     if (!payout) throw new NotFoundException(NOT_FOUND);
-    if (payout.status === 'PAID') {
+    if (payout.status === 'PAID' || payout.paidPaise > 0) {
       throw new ConflictException(
-        "This payout is paid, so it can't be cancelled.",
+        "This payout has a payment, so it can't be cancelled. Reverse the payments first.",
       );
     }
     if (payout.status === 'CANCELLED') {
       throw new ConflictException('This payout is already cancelled.');
     }
     await this.prisma.$transaction(async (tx) => {
-      // Only a payout still due changes, so a payment or a second cancel racing this one is a 409.
+      // Only a payout still due and unpaid changes, so a payment or a second cancel racing this one is a 409.
       const { count } = await tx.vendorPayout.updateMany({
-        where: { id, status: 'DUE' },
+        where: { id, status: 'DUE', paidPaise: 0 },
         data: { status: 'CANCELLED', cancelledReason: reason },
       });
       if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
