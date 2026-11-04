@@ -30,8 +30,9 @@ import type {
   VendorPayoutPage,
   VendorPayoutResponse,
 } from './dto/vendor-payout.response.js';
+import { commissionOf, eligibilityWhere } from './commission-engine.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
-import { payoutTotals } from './payout-totals.js';
+import { commissionTotals, payoutTotals } from './payout-totals.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
@@ -91,7 +92,9 @@ function payoutSelect(caller: Caller) {
   return {
     id: true,
     code: true,
-    vendor: { select: { id: true, code: true, name: true } },
+    vendor: {
+      select: { id: true, code: true, name: true, replacementDays: true },
+    },
     joining: {
       select: {
         joiningDate: true,
@@ -129,7 +132,14 @@ type PayoutRow = Prisma.VendorPayoutGetPayload<{
 }>;
 
 function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
-  const { joining, dueOn, paidOn, createdAt, ...fields } = row;
+  const { joining, dueOn, paidOn, createdAt, vendor, ...fields } = row;
+  const { replacementDays, ...vendorSummary } = vendor;
+  const joiningDate = fromDbDate(joining.joiningDate);
+  const dueDay = fromDbDate(dueOn);
+  const commission = commissionOf(
+    { ...fields, dueOn: dueDay, joiningDate, replacementDays },
+    today,
+  );
   const line = joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
   let invoice: VendorPayoutInvoice | null = null;
   if (line) {
@@ -145,13 +155,15 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
   }
   return {
     ...fields,
+    vendor: vendorSummary,
     candidate: joining.submission.candidate,
-    joiningDate: fromDbDate(joining.joiningDate),
-    dueOn: fromDbDate(dueOn),
+    joiningDate,
+    dueOn: dueDay,
     paidOn: fromDbDate(paidOn),
     invoice,
     outstandingPaise:
       fields.status === 'CANCELLED' ? 0 : payoutOutstandingPaise(fields),
+    ...commission,
     createdAt: createdAt.toISOString(),
   };
 }
@@ -173,10 +185,14 @@ export class VendorPayoutsService {
     query: ListVendorPayoutsQuery,
     now: Date = new Date(),
   ): Promise<VendorPayoutPage> {
+    const today = indiaDay(now);
     const filters: Prisma.VendorPayoutWhereInput[] = [
       vendorPayoutScope(caller),
     ];
     if (query.vendorId) filters.push({ vendorId: query.vendorId });
+    if (query.eligibility) {
+      filters.push(eligibilityWhere(query.eligibility, today));
+    }
     if (query.status) filters.push({ status: query.status });
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
@@ -189,7 +205,7 @@ export class VendorPayoutsService {
       });
     }
     const where: Prisma.VendorPayoutWhereInput = { AND: filters };
-    const [rows, total, totals] = await this.prisma.$transaction(
+    const [rows, total, totals, commission] = await this.prisma.$transaction(
       async (tx) =>
         Promise.all([
           tx.vendorPayout.findMany({
@@ -200,16 +216,17 @@ export class VendorPayoutsService {
           }),
           tx.vendorPayout.count({ where }),
           payoutTotals(tx, where),
+          commissionTotals(tx, where, today),
         ]),
       READ_TRANSACTION,
     );
-    const today = indiaDay(now);
     return {
       items: rows.map((row) => toResponse(row, today)),
       total,
       page: query.page,
       pageSize: query.pageSize,
       totals,
+      commission,
     };
   }
 

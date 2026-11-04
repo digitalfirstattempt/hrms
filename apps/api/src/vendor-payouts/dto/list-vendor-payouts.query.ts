@@ -1,4 +1,9 @@
-import { VENDOR_PAYOUT_STATUSES, type VendorPayoutStatus } from '@fa/shared';
+import {
+  VENDOR_COMMISSION_ELIGIBILITIES,
+  VENDOR_PAYOUT_STATUSES,
+  type VendorCommissionEligibility,
+  type VendorPayoutStatus,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
@@ -17,4 +22,12 @@ export class ListVendorPayoutsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(VENDOR_PAYOUT_STATUSES, { message: 'Choose a valid status.' })
   status?: VendorPayoutStatus;
+
+  /** Commission eligibility today (T-849, F-116, D-297); combines with `status` by AND. */
+  @ApiPropertyOptional({ enum: VENDOR_COMMISSION_ELIGIBILITIES })
+  @IsOptional()
+  @IsIn(VENDOR_COMMISSION_ELIGIBILITIES, {
+    message: 'Choose a valid eligibility.',
+  })
+  eligibility?: VendorCommissionEligibility;
 }

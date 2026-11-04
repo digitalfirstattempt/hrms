@@ -1,5 +1,7 @@
 import {
   INVOICE_STANDINGS,
+  VENDOR_COMMISSION_ELIGIBILITIES,
+  type VendorCommissionEligibility,
   PAYMENT_METHODS,
   type InvoiceStanding,
   VENDOR_PAYOUT_KINDS,
@@ -162,8 +164,35 @@ export class VendorPayoutResponse {
   @ApiProperty({ type: VendorPayoutInvoice, nullable: true })
   invoice: VendorPayoutInvoice | null;
 
+  /** Whether the commission can be paid today (T-849, D-297); worked out on read, never stored. */
+  @ApiProperty({ enum: VENDOR_COMMISSION_ELIGIBILITIES })
+  eligibility: VendorCommissionEligibility;
+
+  /** `YYYY-MM-DD`: joining date plus the vendor's replacement days; null when none is agreed. Shown, it never blocks payment. */
+  @ApiProperty({ type: String, nullable: true, example: '2027-02-01' })
+  replacementEndsOn: string | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+}
+
+/** What the payouts a list matches come to by eligibility (T-849, D-297); cancelled and settled ones count in neither. */
+export class VendorPayoutCommission {
+  /** `DUE` payouts whose due day has come. */
+  @ApiProperty({ type: 'integer' })
+  eligibleCount: number;
+
+  /** What is still owed on them, integer paise. */
+  @ApiProperty({ type: 'integer' })
+  eligiblePaise: number;
+
+  /** `DUE` payouts whose due day is after today. */
+  @ApiProperty({ type: 'integer' })
+  upcomingCount: number;
+
+  /** What is still owed on them, integer paise. */
+  @ApiProperty({ type: 'integer' })
+  upcomingPaise: number;
 }
 
 export class VendorPayoutPage implements Page<VendorPayoutResponse> {
@@ -182,6 +211,10 @@ export class VendorPayoutPage implements Page<VendorPayoutResponse> {
   /** Over every payout the filters match, not just this page. */
   @ApiProperty({ type: VendorPayoutTotals })
   totals: VendorPayoutTotals;
+
+  /** Over the same matches: what can be paid now and what is coming. */
+  @ApiProperty({ type: VendorPayoutCommission })
+  commission: VendorPayoutCommission;
 }
 
 /**

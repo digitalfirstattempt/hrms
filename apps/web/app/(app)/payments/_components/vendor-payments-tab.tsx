@@ -1,6 +1,13 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL, VENDOR_PAYOUT_STATUSES, VENDOR_PAYOUT_STATUS_LABEL } from "@fa/shared";
+import {
+  DEFAULT_PAGE_SIZE,
+  PAYMENT_METHOD_LABEL,
+  VENDOR_COMMISSION_ELIGIBILITIES,
+  VENDOR_COMMISSION_ELIGIBILITY_LABEL,
+  VENDOR_PAYOUT_STATUSES,
+  VENDOR_PAYOUT_STATUS_LABEL,
+} from "@fa/shared";
 import { Ban, Check, Handshake, ListChecks, X } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
@@ -8,6 +15,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { PayoutTiles } from "@/components/patterns/payout-tiles";
 import { SearchBox } from "@/components/patterns/search-box";
+import { StatCard } from "@/components/patterns/stat-card";
 import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -52,14 +60,19 @@ export function VendorPaymentsTab({
   const { searchParams, page } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_PAYOUT_STATUSES.find((s) => s === searchParams.get("status"));
-  const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, page, pageSize: DEFAULT_PAGE_SIZE });
+  const eligibility = VENDOR_COMMISSION_ELIGIBILITIES.find((e) => e === searchParams.get("eligibility"));
+  const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, eligibility, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
-  const filtered = Boolean(q || status);
+  const filtered = Boolean(q || status || eligibility);
   const today = todayInIndia();
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PayoutTiles totals={data?.totals} error={Boolean(error)} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <StatCard label={data ? `Eligible to pay now (${data.commission.eligibleCount})` : "Eligible to pay now"} value={data && formatPaise(data.commission.eligiblePaise)} error={Boolean(error)} />
+        <StatCard label={data ? `Coming up (${data.commission.upcomingCount})` : "Coming up"} value={data && formatPaise(data.commission.upcomingPaise)} error={Boolean(error)} />
+      </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search vendor or candidate" label="Search vendor payments" />
         <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
@@ -71,6 +84,19 @@ export function VendorPaymentsTab({
             {VENDOR_PAYOUT_STATUSES.map((s) => (
               <SelectItem key={s} value={s}>
                 {VENDOR_PAYOUT_STATUS_LABEL[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={eligibility ?? ALL} onValueChange={(v) => setParams({ eligibility: v === ALL ? null : v, page: null })}>
+          <SelectTrigger className="w-full sm:w-44" aria-label="Filter by eligibility">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All eligibility</SelectItem>
+            {VENDOR_COMMISSION_ELIGIBILITIES.map((e) => (
+              <SelectItem key={e} value={e}>
+                {VENDOR_COMMISSION_ELIGIBILITY_LABEL[e]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -89,7 +115,7 @@ export function VendorPaymentsTab({
         <EmptyState
           icon={Handshake}
           title={filtered ? "No vendor payouts match these filters" : "No vendor payouts yet"}
-          hint={filtered ? "Try another status or search." : "A payout is raised when a candidate a vendor sent is marked Joined."}
+          hint={filtered ? "Try another status, eligibility or search." : "A payout is raised when a candidate a vendor sent is marked Joined."}
         />
       ) : (
         <div className="rounded-xl border bg-card">
@@ -137,6 +163,12 @@ export function VendorPaymentsTab({
                         {formatBusinessDate(payout.paidOn)} · {PAYMENT_METHOD_LABEL[payout.method]}
                         {payout.reference && ` · ${payout.reference}`}
                       </span>
+                    )}
+                    {payout.status === "DUE" && (
+                      <span className={cn("mt-1 block text-xs", payout.eligibility === "ELIGIBLE" ? "font-medium text-success" : "text-muted-foreground")}>{VENDOR_COMMISSION_ELIGIBILITY_LABEL[payout.eligibility]}</span>
+                    )}
+                    {payout.status === "DUE" && payout.replacementEndsOn && payout.replacementEndsOn >= today && (
+                      <span className="mt-1 block text-xs text-muted-foreground">Replacement period to {formatBusinessDate(payout.replacementEndsOn)}</span>
                     )}
                     {payout.status === "DUE" && payout.paidPaise > 0 && <span className="mt-1 block text-xs text-muted-foreground">Part paid {formatPaise(payout.paidPaise)}</span>}
                     {payout.cancelledReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.cancelledReason}</span>}

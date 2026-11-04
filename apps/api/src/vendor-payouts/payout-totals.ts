@@ -1,6 +1,10 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromDbDate } from '../common/date-only.js';
-import type { VendorPayoutTotals } from './dto/vendor-payout.response.js';
+import { toDbDate } from '../common/date-only.js';
+import type {
+  VendorPayoutCommission,
+  VendorPayoutTotals,
+} from './dto/vendor-payout.response.js';
 
 type Sums = {
   amountPaise: number | null;
@@ -76,4 +80,31 @@ export async function payoutTotalsByVendor(
     totals.set(group.vendorId, entry);
   }
   return totals;
+}
+
+/**
+ * What the `DUE` payouts `where` matches can be paid now and what is coming (T-849, D-297): split at the due
+ * day, each with what is still owed on it. Database sums over the same matches as the list's totals.
+ */
+export async function commissionTotals(
+  db: Db,
+  where: Prisma.VendorPayoutWhereInput,
+  today: string,
+): Promise<VendorPayoutCommission> {
+  const day = toDbDate(today);
+  const [eligible, upcoming] = await Promise.all(
+    [{ lte: day }, { gt: day }].map((dueOn) =>
+      db.vendorPayout.aggregate({
+        where: { AND: [where, { status: 'DUE', dueOn }] },
+        _count: { _all: true },
+        _sum: { amountPaise: true, adjustmentPaise: true, paidPaise: true },
+      }),
+    ),
+  );
+  return {
+    eligibleCount: eligible._count._all,
+    eligiblePaise: owedOf(eligible._sum),
+    upcomingCount: upcoming._count._all,
+    upcomingPaise: owedOf(upcoming._sum),
+  };
 }
