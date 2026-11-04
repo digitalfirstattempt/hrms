@@ -26,3 +26,5 @@ apps/web/playwright-report/
 
 # Supabase CLI local state (holds project ids)
 supabase/.temp/
+# Backup files (BACKUP_DIR, D-265)
+backups/

@@ -50,6 +50,7 @@ const through = (
   `(SELECT g."${field}" FROM "${via}" x JOIN "${target}" g ON g."id" = x."${viaCol}" WHERE x."id" = t."${col}")`;
 
 const ACTOR = '"changedById"';
+const ACTOR_CREATED = '"createdById"';
 
 /**
  * Every table that records who changed, approved or accessed what. A new log table adds one entry
@@ -482,6 +483,33 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: `'Policy edited'`,
     subject: lookup('policies', 'policyId', 'title'),
     detail: `'Version ' || "toVersion"`,
+  },
+  {
+    key: 'data-export',
+    table: 'data_export_events',
+    area: 'ACCESS',
+    actor: ACTOR_CREATED,
+    action: `'Data exported'`,
+    subject: null,
+    detail: `${words('"dataset"')} || ': ' || "rowCount" || ' rows'`,
+  },
+  {
+    key: 'data-backup',
+    table: 'data_backups',
+    area: 'SETTINGS',
+    actor: ACTOR_CREATED,
+    action: `CASE "status" WHEN 'FAILED' THEN 'Backup failed' ELSE 'Backup taken' END`,
+    subject: null,
+    detail: `coalesce("rowCount"::text || ' rows in ' || "tableCount" || ' tables', "error")`,
+  },
+  {
+    key: 'restore-test',
+    table: 'restore_tests',
+    area: 'SETTINGS',
+    actor: ACTOR_CREATED,
+    action: `CASE "result" WHEN 'PASSED' THEN 'Restore test passed' ELSE 'Restore test failed' END`,
+    subject: null,
+    detail: `"tablesChecked" || ' tables checked'`,
   },
   {
     key: 'tax',

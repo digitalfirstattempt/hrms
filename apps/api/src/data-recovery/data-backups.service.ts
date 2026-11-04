@@ -1,0 +1,309 @@
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DATA_BACKUP_STALE_MINUTES, type DataBackupStatus } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  RestoreTestDone,
+  fileSha256,
+  restoreInScratch,
+  writeBackup,
+  type TableManifest,
+} from './backup-file.js';
+import type {
+  DataBackupPage,
+  DataBackupResponse,
+  RestoreTestPage,
+  RestoreTestResponse,
+} from './dto/data-recovery.response.js';
+
+type Caller = Pick<SessionUser, 'id'>;
+
+const LONG_TRANSACTION = {
+  isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+  timeout: 600_000,
+  maxWait: 10_000,
+} as const;
+
+const BACKUP_SELECT = {
+  id: true,
+  status: true,
+  fileName: true,
+  sizeBytes: true,
+  tableCount: true,
+  rowCount: true,
+  error: true,
+  createdAt: true,
+  finishedAt: true,
+  createdBy: { select: { name: true } },
+  tests: {
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    take: 1,
+    select: { result: true, createdAt: true },
+  },
+} satisfies Prisma.DataBackupSelect;
+
+type BackupRow = Prisma.DataBackupGetPayload<{ select: typeof BACKUP_SELECT }>;
+
+function backupResponse(row: BackupRow): DataBackupResponse {
+  const [test] = row.tests;
+  return {
+    id: row.id,
+    status: row.status,
+    fileName: row.fileName,
+    sizeBytes: row.sizeBytes,
+    tableCount: row.tableCount,
+    rowCount: row.rowCount,
+    error: row.error,
+    byName: row.createdBy.name,
+    createdAt: row.createdAt.toISOString(),
+    finishedAt: row.finishedAt?.toISOString() ?? null,
+    lastTest: test
+      ? { result: test.result, at: test.createdAt.toISOString() }
+      : null,
+  };
+}
+
+/**
+ * Backups and restore tests (T-868, F-135, D-265, D-266). The Owner starts a backup: every table is read under one
+ * repeatable-read snapshot into a gzip file in `BACKUP_DIR` (`backup-file.ts`) and a `data_backups` row keeps its size,
+ * SHA-256 and a per-table manifest. The file never leaves the server through the API. A restore test reads that file back
+ * into scratch tables of a transaction that is always rolled back, then compares each table with the manifest.
+ */
+@Injectable()
+export class DataBackupsService {
+  private readonly logger = new Logger(DataBackupsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
+
+  async list(query: PaginationQuery): Promise<DataBackupPage> {
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.dataBackup.findMany({
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        select: BACKUP_SELECT,
+        ...pageArgs(query),
+      }),
+      this.prisma.dataBackup.count(),
+    ]);
+    return {
+      items: rows.map(backupResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** Takes a backup now. 409 while another is running. A run that fails is returned as a FAILED row with a sentence, not a 500. */
+  async run(caller: Caller): Promise<DataBackupResponse> {
+    const started = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('data_backup'))`;
+      const since = new Date(Date.now() - DATA_BACKUP_STALE_MINUTES * 60_000);
+      const running = await tx.dataBackup.findFirst({
+        where: {
+          status: 'RUNNING' satisfies DataBackupStatus,
+          createdAt: { gt: since },
+        },
+        select: { id: true },
+      });
+      if (running) {
+        throw new ConflictException(
+          'A backup is already running. Wait for it to finish.',
+        );
+      }
+      return tx.dataBackup.create({
+        data: { status: 'RUNNING', createdById: caller.id },
+        select: { id: true },
+      });
+    });
+
+    const dir = this.config.getOrThrow<string>('BACKUP_DIR');
+    const fileName = `backup-${new Date().toISOString().replaceAll(':', '-')}-${started.id.slice(0, 8)}.ndjson.gz`;
+    const path = join(dir, fileName);
+    const partial = `${path}.part`;
+    try {
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      const manifest = await this.prisma.$transaction(
+        (tx) => writeBackup(tx, partial),
+        LONG_TRANSACTION,
+      );
+      await rename(partial, path);
+      const [sha256, { size }] = await Promise.all([
+        fileSha256(path),
+        stat(path),
+      ]);
+      await this.prisma.dataBackup.update({
+        where: { id: started.id },
+        data: {
+          status: 'DONE',
+          fileName,
+          sizeBytes: size,
+          sha256,
+          tableCount: manifest.length,
+          rowCount: manifest.reduce((sum, t) => sum + t.rows, 0),
+          tables: manifest,
+          finishedAt: new Date(),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Backup ${started.id} failed`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      await rm(partial, { force: true });
+      await this.prisma.dataBackup.update({
+        where: { id: started.id },
+        data: {
+          status: 'FAILED',
+          error:
+            'The backup could not be written. The server log has the reason.',
+          finishedAt: new Date(),
+        },
+      });
+    }
+    return this.one(started.id);
+  }
+
+  async tests(query: PaginationQuery): Promise<RestoreTestPage> {
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.restoreTest.findMany({
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          backupId: true,
+          result: true,
+          tablesChecked: true,
+          rowsRestored: true,
+          problems: true,
+          createdAt: true,
+          backup: { select: { createdAt: true } },
+          createdBy: { select: { name: true } },
+        },
+        ...pageArgs(query),
+      }),
+      this.prisma.restoreTest.count(),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        backupId: r.backupId,
+        backupCreatedAt: r.backup.createdAt.toISOString(),
+        result: r.result,
+        tablesChecked: r.tablesChecked,
+        rowsRestored: r.rowsRestored,
+        problems: r.problems,
+        byName: r.createdBy.name,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** Restore-tests one finished backup. 404 for an unknown id, 409 for a backup that is not finished. A bad file is a FAILED test, not an error. */
+  async test(caller: Caller, backupId: string): Promise<RestoreTestResponse> {
+    const backup = await this.prisma.dataBackup.findUnique({
+      where: { id: backupId },
+      select: {
+        id: true,
+        status: true,
+        fileName: true,
+        sha256: true,
+        tables: true,
+        createdAt: true,
+      },
+    });
+    if (!backup) throw new NotFoundException('There is no such backup.');
+    if (backup.status !== 'DONE' || !backup.fileName || !backup.sha256) {
+      throw new ConflictException('Only a finished backup can be tested.');
+    }
+    const manifest = backup.tables as TableManifest[];
+    const path = join(
+      this.config.getOrThrow<string>('BACKUP_DIR'),
+      backup.fileName,
+    );
+
+    let rowsRestored = 0;
+    let problems: string[] = [];
+    const sha = await fileSha256(path).catch(() => null);
+    if (sha === null) {
+      problems = ['The backup file is missing from the backup folder.'];
+    } else if (sha !== backup.sha256) {
+      problems = [
+        'The backup file has changed since it was written: its hash differs.',
+      ];
+    } else {
+      try {
+        await this.prisma.$transaction(
+          (tx) => restoreInScratch(tx, path, manifest),
+          LONG_TRANSACTION,
+        );
+      } catch (error) {
+        if (error instanceof RestoreTestDone) {
+          rowsRestored = error.rowsRestored;
+          problems = error.problems;
+        } else {
+          this.logger.error(
+            `Restore test of ${backup.id} failed`,
+            error instanceof Error ? error.stack : String(error),
+          );
+          problems = [
+            'The file could not be read back. The server log has the reason.',
+          ];
+        }
+      }
+    }
+    const test = await this.prisma.restoreTest.create({
+      data: {
+        backupId: backup.id,
+        result: problems.length === 0 ? 'PASSED' : 'FAILED',
+        tablesChecked: manifest.length,
+        rowsRestored,
+        problems,
+        createdById: caller.id,
+      },
+      select: {
+        id: true,
+        backupId: true,
+        result: true,
+        tablesChecked: true,
+        rowsRestored: true,
+        problems: true,
+        createdAt: true,
+        createdBy: { select: { name: true } },
+      },
+    });
+    return {
+      id: test.id,
+      backupId: test.backupId,
+      backupCreatedAt: backup.createdAt.toISOString(),
+      result: test.result,
+      tablesChecked: test.tablesChecked,
+      rowsRestored: test.rowsRestored,
+      problems: test.problems,
+      byName: test.createdBy.name,
+      createdAt: test.createdAt.toISOString(),
+    };
+  }
+
+  private async one(id: string): Promise<DataBackupResponse> {
+    return backupResponse(
+      await this.prisma.dataBackup.findUniqueOrThrow({
+        where: { id },
+        select: BACKUP_SELECT,
+      }),
+    );
+  }
+}

@@ -43,6 +43,7 @@ import { PerformanceModule } from './performance/performance.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { AuditModule } from './audit/audit.module.js';
+import { DataRecoveryModule } from './data-recovery/data-recovery.module.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { ScheduledReportsModule } from './scheduled-reports/scheduled-reports.module.js';
 import { PrescreeningModule } from './prescreening/prescreening.module.js';
@@ -114,6 +115,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     ReportsModule,
     ScheduledReportsModule,
     AuditModule,
+    DataRecoveryModule,
     RetentionModule,
     PerformanceModule,
     DailyCountsModule,

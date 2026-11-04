@@ -18345,6 +18345,302 @@
         ]
       }
     },
+    "/data-recovery/exports/{dataset}": {
+      "get": {
+        "operationId": "DataRecoveryController_exportCsv",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dataset",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "CANDIDATES",
+                "SUBMISSIONS",
+                "JOININGS",
+                "INVOICES"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every row of the dataset in the window as a CSV attachment. An export is recorded.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The dates are not valid, or the export has too many rows."
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          },
+          "404": {
+            "description": "There is no such dataset."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      }
+    },
+    "/data-recovery/exports": {
+      "get": {
+        "operationId": "DataRecoveryController_exportHistory",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      }
+    },
+    "/data-recovery/backups": {
+      "get": {
+        "operationId": "DataRecoveryController_backupList",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataBackupPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      },
+      "post": {
+        "operationId": "DataRecoveryController_runBackup",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataBackupResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          },
+          "409": {
+            "description": "A backup is already running."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      }
+    },
+    "/data-recovery/restore-tests": {
+      "get": {
+        "operationId": "DataRecoveryController_testList",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreTestPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      }
+    },
+    "/data-recovery/backups/{id}/restore-tests": {
+      "post": {
+        "operationId": "DataRecoveryController_runTest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreTestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          },
+          "404": {
+            "description": "There is no such backup."
+          },
+          "409": {
+            "description": "The backup is not finished."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      }
+    },
     "/retention/policies": {
       "get": {
         "operationId": "RetentionController_policies",
@@ -38720,6 +39016,278 @@
           "pageSize",
           "from",
           "to"
+        ]
+      },
+      "DataExportResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "CANDIDATES",
+              "SUBMISSIONS",
+              "JOININGS",
+              "INVOICES"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "rowCount": {
+            "type": "number"
+          },
+          "byName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "dataset",
+          "from",
+          "to",
+          "rowCount",
+          "byName",
+          "createdAt"
+        ]
+      },
+      "DataExportPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "LastRestoreTestResponse": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "PASSED",
+              "FAILED"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "result",
+          "at"
+        ]
+      },
+      "DataBackupResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "DONE",
+              "FAILED"
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The file name inside the server’s backup folder."
+          },
+          "sizeBytes": {
+            "type": "number",
+            "nullable": true
+          },
+          "tableCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "rowCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "byName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastTest": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastRestoreTestResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "fileName",
+          "sizeBytes",
+          "tableCount",
+          "rowCount",
+          "error",
+          "byName",
+          "createdAt",
+          "finishedAt",
+          "lastTest"
+        ]
+      },
+      "DataBackupPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataBackupResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RestoreTestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupCreatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "PASSED",
+              "FAILED"
+            ]
+          },
+          "tablesChecked": {
+            "type": "number",
+            "description": "Tables compared with the backup’s manifest."
+          },
+          "rowsRestored": {
+            "type": "number",
+            "description": "Rows read back into the scratch tables."
+          },
+          "problems": {
+            "description": "One sentence per table or file problem; empty when it passed.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "byName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "backupId",
+          "backupCreatedAt",
+          "result",
+          "tablesChecked",
+          "rowsRestored",
+          "problems",
+          "byName",
+          "createdAt"
+        ]
+      },
+      "RestoreTestPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestoreTestResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "RetentionLastRunResponse": {

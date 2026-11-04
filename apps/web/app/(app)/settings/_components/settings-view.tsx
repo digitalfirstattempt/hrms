@@ -13,6 +13,7 @@ import { EmployerContributionsSection } from "./employer-contributions-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
 import { NotificationPreferencesSection } from "./notification-preferences-section";
+import { DataRecoverySection } from "./data-recovery-section";
 import { RetentionSection } from "./retention-section";
 import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
@@ -44,6 +45,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
   { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
   { id: "retention", label: "Data retention", node: <RetentionSection /> },
+  { id: "recovery", label: "Data export and recovery", node: <DataRecoverySection /> },
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
 ];
 
