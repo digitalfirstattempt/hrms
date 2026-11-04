@@ -16,6 +16,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  defaultAppSettings,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -181,7 +182,11 @@ describe('AI suggestions and team report (e2e, T-810)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp({
-      overrides: [{ provide: ASSISTANT_MODEL, useValue: model }],
+      overrides: [
+        { provide: ASSISTANT_MODEL, useValue: model },
+        // The limit is the default of 20, whatever another spec has set in the shared database.
+        defaultAppSettings,
+      ],
     }));
     await fixture();
   });
