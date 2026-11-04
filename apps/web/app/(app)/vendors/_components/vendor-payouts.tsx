@@ -47,11 +47,18 @@ export function VendorPayouts({ vendorId }: { vendorId: string }) {
                   <VendorPayoutStatusBadge status={payout.status} />
                 </div>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="tabular text-base font-semibold">{formatPaise(payout.amountPaise)}</span>
+                  <span className="tabular text-base font-semibold">{formatPaise(payout.amountPaise + payout.adjustmentPaise)}</span>
                   <span className="text-xs text-muted-foreground">
                     {payout.status === "PAID" && payout.paidOn ? `Paid ${formatBusinessDate(payout.paidOn)}` : `Due ${formatBusinessDate(payout.dueOn)}`}
                   </span>
                 </div>
+                {(payout.adjustmentPaise !== 0 || (payout.status === "DUE" && payout.paidPaise > 0)) && (
+                  <p className="text-xs text-muted-foreground tabular">
+                    {payout.adjustmentPaise !== 0 && `${formatPaise(payout.amountPaise)} ${payout.adjustmentPaise < 0 ? "−" : "+"} ${formatPaise(Math.abs(payout.adjustmentPaise))} adjusted`}
+                    {payout.adjustmentPaise !== 0 && payout.status === "DUE" && payout.paidPaise > 0 && " · "}
+                    {payout.status === "DUE" && payout.paidPaise > 0 && `${formatPaise(payout.paidPaise)} paid so far`}
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground">
                   <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · Joined {formatBusinessDate(payout.joiningDate)} ·{" "}
                   {describePayoutTerms({ kind: payout.kind, basisPoints: payout.basisPoints, flatPaise: payout.flatPaise, days: null })}

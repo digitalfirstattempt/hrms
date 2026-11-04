@@ -957,13 +957,17 @@ describe('VendorsService', () => {
           vendorId: row.id,
           status: 'DUE',
           _count: { _all: 2 },
-          _sum: { amountPaise: 9_996_000 },
+          _sum: { amountPaise: 9_996_000, adjustmentPaise: 0, paidPaise: 0 },
         },
         {
           vendorId: row.id,
           status: 'PAID',
           _count: { _all: 1 },
-          _sum: { amountPaise: 4_998_000 },
+          _sum: {
+            amountPaise: 4_998_000,
+            adjustmentPaise: 0,
+            paidPaise: 4_998_000,
+          },
         },
       ]);
       const page = await service.list(boss, query());

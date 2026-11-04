@@ -17,14 +17,14 @@ export class VendorPayoutTotals {
   @ApiProperty({ type: 'integer' })
   dueCount: number;
 
-  /** The sum of the `DUE` payouts, integer paise: what is owed to the vendor. */
+  /** What is still owed on the `DUE` payouts (amount plus adjustments less payments), integer paise: what is owed to the vendor. */
   @ApiProperty({ type: 'integer' })
   duePaise: number;
 
   @ApiProperty({ type: 'integer' })
   paidCount: number;
 
-  /** The sum of the `PAID` payouts, integer paise (before TDS). */
+  /** The payments in force on `DUE` and `PAID` payouts, integer paise (before TDS). */
   @ApiProperty({ type: 'integer' })
   paidPaise: number;
 
@@ -113,8 +113,21 @@ export class VendorPayoutResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   ctcPaise: number | null;
 
+  /** The commission as it was raised. What is owed is this plus `adjustmentPaise`. */
   @ApiProperty({ type: 'integer' })
   amountPaise: number;
+
+  /** The adjustments added up (T-852), signed paise; 0 for none. */
+  @ApiProperty({ type: 'integer' })
+  adjustmentPaise: number;
+
+  /** The payments in force added up (T-852), gross paise (TDS included). */
+  @ApiProperty({ type: 'integer' })
+  paidPaise: number;
+
+  /** Still owed: `amountPaise + adjustmentPaise - paidPaise`; 0 once `PAID`. */
+  @ApiProperty({ type: 'integer' })
+  outstandingPaise: number;
 
   /** `YYYY-MM-DD`: the joining date plus the vendor's payout days at the time. */
   @ApiProperty({ example: '2026-12-03' })
@@ -123,7 +136,7 @@ export class VendorPayoutResponse {
   @ApiProperty({ enum: VENDOR_PAYOUT_STATUSES })
   status: VendorPayoutStatus;
 
-  /** `YYYY-MM-DD`; set once paid. */
+  /** `YYYY-MM-DD`; set once paid in full (the date of the last payment). */
   @ApiProperty({ type: String, nullable: true })
   paidOn: string | null;
 
@@ -203,6 +216,14 @@ export class PortalPayoutResponse {
   @ApiProperty({ type: 'integer' })
   amountPaise: number;
 
+  /** Adjustments added up, signed paise. */
+  @ApiProperty({ type: 'integer' })
+  adjustmentPaise: number;
+
+  /** Payments in force added up, gross paise. */
+  @ApiProperty({ type: 'integer' })
+  paidPaise: number;
+
   @ApiProperty({ example: '2026-12-03' })
   dueOn: string;
 
@@ -241,4 +262,73 @@ export class PortalPayoutPage implements Page<PortalPayoutResponse> {
   /** Over all the vendor's payouts, whatever page is shown. */
   @ApiProperty({ type: VendorPayoutTotals })
   totals: VendorPayoutTotals;
+}
+
+/** One payment against a payout (T-852, D-255). */
+export class VendorPayoutPaymentResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Gross paise, TDS included. */
+  @ApiProperty({ type: 'integer' })
+  amountPaise: number;
+
+  @ApiProperty({ type: 'integer' })
+  tdsPaise: number;
+
+  /** `YYYY-MM-DD`. */
+  @ApiProperty({ example: '2026-12-03' })
+  paidOn: string;
+
+  @ApiProperty({ enum: PAYMENT_METHODS })
+  method: PaymentMethod;
+
+  @ApiProperty({ type: String, nullable: true })
+  reference: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  vendorInvoiceNo: string | null;
+
+  @ApiProperty({ type: PersonSummary })
+  paidBy: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+
+  /** Set once reversed; a reversed payment counts for nothing. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  reversedAt: string | null;
+
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  reversedBy: PersonSummary | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  reversalReason: string | null;
+}
+
+/** One adjustment to a payout (T-852, D-255): a deduction is negative, an addition positive. */
+export class VendorPayoutAdjustmentResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ type: 'integer' })
+  amountPaise: number;
+
+  @ApiProperty()
+  reason: string;
+
+  @ApiProperty({ type: PersonSummary })
+  by: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+/** The payments and adjustments of one payout, oldest first (T-852, D-255). Reversed payments are included. */
+export class VendorPayoutLedgerResponse {
+  @ApiProperty({ type: [VendorPayoutPaymentResponse] })
+  payments: VendorPayoutPaymentResponse[];
+
+  @ApiProperty({ type: [VendorPayoutAdjustmentResponse] })
+  adjustments: VendorPayoutAdjustmentResponse[];
 }

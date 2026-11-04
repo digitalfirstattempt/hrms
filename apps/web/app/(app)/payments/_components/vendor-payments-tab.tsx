@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL, VENDOR_PAYOUT_STATUSES, VENDOR_PAYOUT_STATUS_LABEL } from "@fa/shared";
-import { Ban, Check, Handshake, X } from "lucide-react";
+import { Ban, Check, Handshake, ListChecks, X } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
@@ -31,7 +31,8 @@ const STICKY_ACTION =
  * "Vendor payments" on the Payments page (T-514, D-100): one row per placement a vendor is paid for, latest due day
  * first, with what is owed and paid over every match (the API's `totals`). The client invoice that billed the
  * placement shows beside it with its standing; the payout never waits for it. The Owner and Accounts mark a due
- * payout paid or cancel it (T-765) and reverse a payment; a Manager reads their own vendors'.
+ * payout paid (all or part, T-852), open its ledger of payments and adjustments, cancel an unpaid one (T-765) and
+ * reverse a payment; a Manager reads their own vendors'.
  */
 export function VendorPaymentsTab({
   canWrite,
@@ -39,12 +40,14 @@ export function VendorPaymentsTab({
   onPay,
   onReverse,
   onCancel,
+  onLedger,
 }: {
   canWrite: boolean;
   setParams: SetParams;
   onPay: (payout: VendorPayout) => void;
   onReverse: (payout: VendorPayout) => void;
   onCancel: (payout: VendorPayout) => void;
+  onLedger: (payout: VendorPayout) => void;
 }) {
   const { searchParams, page } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -118,7 +121,13 @@ export function VendorPaymentsTab({
                   <TableCell className="whitespace-nowrap">{formatBusinessDate(payout.joiningDate)}</TableCell>
                   <TableCell className={cn("whitespace-nowrap", payout.status === "DUE" && payout.dueOn < today && "font-medium text-danger")}>{formatBusinessDate(payout.dueOn)}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    <span className="block font-medium tabular">{formatPaise(payout.amountPaise)}</span>
+                    <span className="block font-medium tabular">{formatPaise(payout.amountPaise + payout.adjustmentPaise)}</span>
+                    {payout.adjustmentPaise !== 0 && (
+                      <span className="block text-xs text-muted-foreground tabular">
+                        {formatPaise(payout.amountPaise)} {payout.adjustmentPaise < 0 ? "−" : "+"} {formatPaise(Math.abs(payout.adjustmentPaise))}
+                      </span>
+                    )}
+                    {payout.status === "DUE" && payout.paidPaise > 0 && <span className="block text-xs text-muted-foreground tabular">{formatPaise(payout.outstandingPaise)} owed</span>}
                     {payout.tdsPaise !== null && payout.tdsPaise > 0 && <span className="block text-xs text-muted-foreground tabular">TDS {formatPaise(payout.tdsPaise)}</span>}
                   </TableCell>
                   <TableCell className="min-w-32">
@@ -129,6 +138,7 @@ export function VendorPaymentsTab({
                         {payout.reference && ` · ${payout.reference}`}
                       </span>
                     )}
+                    {payout.status === "DUE" && payout.paidPaise > 0 && <span className="mt-1 block text-xs text-muted-foreground">Part paid {formatPaise(payout.paidPaise)}</span>}
                     {payout.cancelledReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.cancelledReason}</span>}
                   </TableCell>
                   <TableCell className="min-w-32">
@@ -143,20 +153,28 @@ export function VendorPaymentsTab({
                   </TableCell>
                   {canWrite && (
                     <TableCell className={cn("text-right", STICKY_ACTION)}>
-                      {payout.status === "DUE" ? (
-                        <div className="flex justify-end gap-1">
-                          <Button variant="outline" size="sm" onClick={() => onPay(payout)} aria-label={`Mark ${vendorPayoutCode(payout.code)} to ${payout.vendor.name} paid`}>
-                            <Check /> Mark paid
+                      <div className="flex justify-end gap-1">
+                        {payout.status === "DUE" && (
+                          <Button variant="outline" size="sm" onClick={() => onPay(payout)} aria-label={`Record a payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <Check /> Pay
                           </Button>
+                        )}
+                        {payout.status !== "CANCELLED" && (
+                          <Button variant="ghost" size="sm" onClick={() => onLedger(payout)} aria-label={`Payments and adjustments of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <ListChecks /> Ledger
+                          </Button>
+                        )}
+                        {payout.status === "DUE" && payout.paidPaise === 0 && (
                           <Button variant="ghost" size="sm" onClick={() => onCancel(payout)} aria-label={`Cancel ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <X /> Cancel
                           </Button>
-                        </div>
-                      ) : payout.status === "PAID" ? (
-                        <Button variant="ghost" size="sm" onClick={() => onReverse(payout)} aria-label={`Reverse the payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
-                          <Ban /> Reverse
-                        </Button>
-                      ) : null}
+                        )}
+                        {payout.paidPaise > 0 && (
+                          <Button variant="ghost" size="sm" onClick={() => onReverse(payout)} aria-label={`Reverse the latest payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <Ban /> Reverse
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   )}
                 </TableRow>

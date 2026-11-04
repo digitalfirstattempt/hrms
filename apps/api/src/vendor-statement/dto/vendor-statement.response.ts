@@ -54,11 +54,11 @@ export class VendorStatementTotals {
   @ApiProperty({ type: 'integer' })
   openingPaise: number;
 
-  /** Commission raised in the range. */
+  /** Commission raised in the range, plus additions made to payouts. */
   @ApiProperty({ type: 'integer' })
   earningsPaise: number;
 
-  /** Cancelled payouts and TDS withheld in the range, as a positive sum. */
+  /** Cancelled payouts, deductions from payouts and TDS withheld in the range, as a positive sum. */
   @ApiProperty({ type: 'integer' })
   deductionsPaise: number;
 

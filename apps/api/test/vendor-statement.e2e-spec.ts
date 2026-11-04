@@ -149,6 +149,7 @@ describe('Vendor statement (e2e)', () => {
           status: p.status,
           ...(p.status === 'PAID'
             ? {
+                paidPaise: p.amountPaise,
                 paidOn: toDbDate(p.paidOn as string),
                 method: 'BANK_TRANSFER' as const,
                 reference: `UTR-${run}`,
@@ -163,6 +164,20 @@ describe('Vendor statement (e2e)', () => {
         select: { id: true },
       });
       payoutId = payout.id;
+      if (p.status === 'PAID') {
+        await prisma.vendorPayoutPayment.create({
+          data: {
+            payoutId,
+            amountPaise: p.amountPaise,
+            tdsPaise: p.tdsPaise ?? 0,
+            paidOn: toDbDate(p.paidOn as string),
+            method: 'BANK_TRANSFER',
+            reference: `UTR-${run}`,
+            paidById: boss.id,
+          },
+          select: { id: true },
+        });
+      }
       if (p.cancelledAt) {
         await prisma.vendorPayoutEvent.create({
           data: {
@@ -265,6 +280,12 @@ describe('Vendor statement (e2e)', () => {
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendorPayoutEvent.deleteMany({
+      where: { payout: { joiningId: { in: joiningIds } } },
+    });
+    await prisma.vendorPayoutPayment.deleteMany({
+      where: { payout: { joiningId: { in: joiningIds } } },
+    });
+    await prisma.vendorPayoutAdjustment.deleteMany({
       where: { payout: { joiningId: { in: joiningIds } } },
     });
     await prisma.vendorPayout.deleteMany({

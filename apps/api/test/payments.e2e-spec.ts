@@ -211,6 +211,12 @@ describe('Payments (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.vendorPayoutPayment.deleteMany({
+      where: { payout: { vendorId: { in: vendorIds } } },
+    });
+    await prisma.vendorPayoutAdjustment.deleteMany({
+      where: { payout: { vendorId: { in: vendorIds } } },
+    });
     await prisma.vendorPayout.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });

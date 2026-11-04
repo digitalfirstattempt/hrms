@@ -5,9 +5,12 @@
  *
  * - `SUBMISSION`, `JOINING`, `TICKET`: facts with no amount.
  * - `EARNING`: the commission raised for a placement (the payout amount), dated at the joining.
+ * - `ADJUSTMENT`: a signed correction to a payout (T-852, D-255), dated when it was made; an addition counts
+ *   with the earnings, a deduction with the deductions.
  * - `CANCELLATION`: a cancelled payout taken back off, dated when it was cancelled.
  * - `TDS`: tax withheld from a paid payout, dated at the payment.
- * - `PAYMENT`: the payout paid, net of TDS, dated at the payment.
+ * - `PAYMENT`: one payment against a payout (part or whole), net of TDS, dated at the payment. A reversed
+ *   payment is not a line.
  *
  * The running balance is what is owed to the vendor: earnings less cancellations, TDS and payments.
  */
@@ -15,6 +18,7 @@ export const VENDOR_STATEMENT_LINE_KINDS = [
   "SUBMISSION",
   "JOINING",
   "EARNING",
+  "ADJUSTMENT",
   "CANCELLATION",
   "TDS",
   "PAYMENT",
@@ -27,6 +31,7 @@ export const VENDOR_STATEMENT_LINE_KIND_LABEL: Record<VendorStatementLineKind, s
   SUBMISSION: "Submitted",
   JOINING: "Joined",
   EARNING: "Earning",
+  ADJUSTMENT: "Adjustment",
   CANCELLATION: "Cancelled payout",
   TDS: "TDS withheld",
   PAYMENT: "Payment",

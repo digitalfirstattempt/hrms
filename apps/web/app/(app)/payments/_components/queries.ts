@@ -18,6 +18,9 @@ export type PayoutForecastParams = NonNullable<operations["VendorPayoutsControll
 export type VendorPayoutParams = NonNullable<operations["VendorPayoutsController_list"]["parameters"]["query"]>;
 export type PaymentOverview = components["schemas"]["PaymentOverviewResponse"];
 export type MarkPayoutPaidBody = components["schemas"]["MarkPayoutPaidDto"];
+export type VendorPayoutLedger = components["schemas"]["VendorPayoutLedgerResponse"];
+export type VendorPayoutPayment = components["schemas"]["VendorPayoutPaymentResponse"];
+export type AdjustPayoutBody = components["schemas"]["AdjustPayoutDto"];
 
 const PAYMENTS = "payments";
 /** The invoices module's key prefix: a payment changes an invoice's outstanding amount, so both refresh. */
@@ -165,12 +168,30 @@ export function useMarkPayoutPaid() {
   });
 }
 
-/** Reverses a vendor payout's payment (`POST /vendor-payouts/:id/reverse`): it is owed again, or cancelled if the candidate left. */
+/** Reverses one payment of a vendor payout (`POST /vendor-payouts/:id/reverse`, the latest unless `paymentId`): it is owed again, or cancelled if the candidate left. */
 export function useReversePayout() {
   const refresh = useRefreshPayouts();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      unwrap(api.POST("/vendor-payouts/{id}/reverse", { params: { path: { id } }, body: { reason } })),
+    mutationFn: ({ id, reason, paymentId }: { id: string; reason: string; paymentId?: string }) =>
+      unwrap(api.POST("/vendor-payouts/{id}/reverse", { params: { path: { id } }, body: { reason, paymentId } })),
+    onSuccess: refresh,
+  });
+}
+
+/** The payments and adjustments of one payout (`GET /vendor-payouts/:id/ledger`, T-852); `id` null waits. */
+export function usePayoutLedger(id: string | null) {
+  return useQuery({
+    queryKey: [PAYMENTS, "payout-ledger", id],
+    queryFn: () => unwrap(api.GET("/vendor-payouts/{id}/ledger", { params: { path: { id: id as string } } })),
+    enabled: id !== null,
+  });
+}
+
+/** Adds a signed adjustment to a due payout (`POST /vendor-payouts/:id/adjust`, T-852). */
+export function useAdjustPayout() {
+  const refresh = useRefreshPayouts();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: AdjustPayoutBody }) => unwrap(api.POST("/vendor-payouts/{id}/adjust", { params: { path: { id } }, body })),
     onSuccess: refresh,
   });
 }

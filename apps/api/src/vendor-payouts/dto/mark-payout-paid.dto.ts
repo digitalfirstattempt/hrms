@@ -19,11 +19,25 @@ import {
 import { trim, trimOrNull } from '../../common/text.js';
 
 /**
- * `POST /vendor-payouts/:id/pay` (T-514, D-100): the one payment that settles a payout, always
- * its whole amount (no instalments). Who paid is the session user, never the body. The TDS
- * withheld may not pass the payout's amount.
+ * `POST /vendor-payouts/:id/pay` (T-514, D-100, T-852, D-255): one payment against a payout. With no
+ * `amountPaise` it pays what is still owed; a smaller amount is a part payment and the payout stays
+ * `DUE` until the payments add up to what it owes. Who paid is the session user, never the body. The
+ * TDS withheld may not pass this payment's amount.
  */
 export class MarkPayoutPaidDto {
+  /** Gross paise of this payment, TDS included; at most what is still owed. Leave out to pay all of it. */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: MAX_PAYOUT_PAISE,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the amount in whole paise.' })
+  @Min(1, { message: 'The amount must be more than zero.' })
+  @Max(MAX_PAYOUT_PAISE, { message: 'The amount is too large.' })
+  amountPaise?: number | null;
+
   /** Business date the money was sent, `YYYY-MM-DD`; not in the future and not before the joining date. */
   @ApiProperty({ type: String, format: 'date', example: '2026-12-03' })
   @Transform(trim)
@@ -48,7 +62,7 @@ export class MarkPayoutPaidDto {
   @MaxLength(100)
   reference?: string | null;
 
-  /** Tax withheld from the vendor (TDS), integer paise, at most the payout's amount. Leave out for none. */
+  /** Tax withheld from the vendor (TDS) in this payment, integer paise, at most the payment's amount. Leave out for none. */
   @ApiPropertyOptional({
     type: Number,
     nullable: true,

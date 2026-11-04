@@ -232,6 +232,12 @@ describe('Vendor payout forecast (e2e)', () => {
       select: { id: true },
     });
     const joiningIds = joinings.map((j) => j.id);
+    await prisma.vendorPayoutPayment.deleteMany({
+      where: { payout: { joiningId: { in: joiningIds } } },
+    });
+    await prisma.vendorPayoutAdjustment.deleteMany({
+      where: { payout: { joiningId: { in: joiningIds } } },
+    });
     await prisma.vendorPayout.deleteMany({
       where: { joiningId: { in: joiningIds } },
     });

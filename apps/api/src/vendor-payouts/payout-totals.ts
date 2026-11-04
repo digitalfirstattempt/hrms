@@ -2,13 +2,27 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { fromDbDate } from '../common/date-only.js';
 import type { VendorPayoutTotals } from './dto/vendor-payout.response.js';
 
+type Sums = {
+  amountPaise: number | null;
+  adjustmentPaise: number | null;
+  paidPaise: number | null;
+};
+
+/** Owed over a group of payouts: amounts plus adjustments less payments. */
+function owedOf(sum: Sums): number {
+  return (
+    (sum.amountPaise ?? 0) + (sum.adjustmentPaise ?? 0) - (sum.paidPaise ?? 0)
+  );
+}
+
 type Db = Pick<Prisma.TransactionClient, 'vendorPayout'>;
 
 /**
- * What is owed and what has been paid over the payouts `where` matches (T-702, D-100): the `DUE`
- * rows' count and sum (the one definition of "owed to a vendor"), the `PAID` rows' count and sum,
- * and the earliest due day of the `DUE` ones. A cancelled payout counts in neither. Database
- * sums, never added up from a page.
+ * What is owed and what has been paid over the payouts `where` matches (T-702, D-100, T-852, D-255):
+ * the `DUE` rows' count and what is still owed on them (amount plus adjustments less payments, the one
+ * definition of "owed to a vendor"), the count of `PAID` rows, the payments in force on `DUE` and `PAID`
+ * rows (gross, before TDS), and the earliest due day of the `DUE` ones. A cancelled payout counts in
+ * none. Database sums, never added up from a page.
  */
 export async function payoutTotals(
   db: Db,
@@ -18,16 +32,16 @@ export async function payoutTotals(
     by: ['status'],
     where,
     _count: { _all: true },
-    _sum: { amountPaise: true },
+    _sum: { amountPaise: true, adjustmentPaise: true, paidPaise: true },
     _min: { dueOn: true },
   });
   const due = groups.find((g) => g.status === 'DUE');
   const paid = groups.find((g) => g.status === 'PAID');
   return {
     dueCount: due?._count._all ?? 0,
-    duePaise: due?._sum.amountPaise ?? 0,
+    duePaise: due ? owedOf(due._sum) : 0,
     paidCount: paid?._count._all ?? 0,
-    paidPaise: paid?._sum.amountPaise ?? 0,
+    paidPaise: (due?._sum.paidPaise ?? 0) + (paid?._sum.paidPaise ?? 0),
     nextDueOn: due?._min.dueOn ? fromDbDate(due._min.dueOn) : null,
   };
 }
@@ -43,7 +57,7 @@ export async function payoutTotalsByVendor(
     by: ['vendorId', 'status'],
     where: { vendorId: { in: vendorIds }, status: { in: ['DUE', 'PAID'] } },
     _count: { _all: true },
-    _sum: { amountPaise: true },
+    _sum: { amountPaise: true, adjustmentPaise: true, paidPaise: true },
   });
   for (const group of groups) {
     const entry = totals.get(group.vendorId) ?? {
@@ -52,14 +66,13 @@ export async function payoutTotalsByVendor(
       paidCount: 0,
       paidPaise: 0,
     };
-    const paise = group._sum.amountPaise ?? 0;
     if (group.status === 'DUE') {
       entry.dueCount = group._count._all;
-      entry.duePaise = paise;
+      entry.duePaise = owedOf(group._sum);
     } else {
       entry.paidCount = group._count._all;
-      entry.paidPaise = paise;
     }
+    entry.paidPaise += group._sum.paidPaise ?? 0;
     totals.set(group.vendorId, entry);
   }
   return totals;

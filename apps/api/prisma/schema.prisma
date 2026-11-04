@@ -135,6 +135,9 @@ enum VendorPayoutEventKind {
   REVERSED
   CANCELLED
   DUE_MOVED
+  PART_PAID
+  PART_REVERSED
+  ADJUSTED
 }
 
 enum RequirementStatus {
@@ -388,6 +391,9 @@ model User {
   incentivesPaid                        Incentive[]                           @relation("IncentivePaidBy")
   incentiveEvents                       IncentiveEvent[]                      @relation("IncentiveEventBy")
   vendorPayoutEvents                    VendorPayoutEvent[]                   @relation("VendorPayoutEventBy")
+  vendorPayoutPayments                  VendorPayoutPayment[]                 @relation("VendorPayoutPaymentBy")
+  vendorPayoutPaymentReversals          VendorPayoutPayment[]                 @relation("VendorPayoutPaymentReversedBy")
+  vendorPayoutAdjustments               VendorPayoutAdjustment[]              @relation("VendorPayoutAdjustmentBy")
   ownedLeads                            Lead[]                                @relation("LeadOwner")
   ownedVendors                          Vendor[]                              @relation("VendorOwner")
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
@@ -3481,6 +3487,12 @@ model VendorPayout {
   ctcPaise        Int?
   /// Integer paise, rounded half up (`payoutAmountPaise`). CHECK >= 0.
   amountPaise     Int
+  /// Sum of the payout's adjustments (T-852, D-255), signed paise. What is owed is `amountPaise + adjustmentPaise`.
+  /// Kept in step with `vendor_payout_adjustments` under the payout row lock.
+  adjustmentPaise Int                @default(0)
+  /// Sum of the live payments (T-852), gross paise (TDS included). Kept in step with `vendor_payout_payments`
+  /// under the payout row lock; the payout is `PAID` exactly when it equals the amount owed (CHECK).
+  paidPaise       Int                @default(0)
   /// Joining date + the vendor's payout days when the row was raised.
   dueOn           DateTime           @db.Date
   status          VendorPayoutStatus @default(DUE)
@@ -3501,8 +3513,10 @@ model VendorPayout {
   vendor  Vendor              @relation(fields: [vendorId], references: [id])
   joining Joining             @relation(fields: [joiningId], references: [id])
   paidBy  User?               @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
-  events  VendorPayoutEvent[]
-  tickets VendorTicket[]
+  events      VendorPayoutEvent[]
+  tickets     VendorTicket[]
+  payments    VendorPayoutPayment[]
+  adjustments VendorPayoutAdjustment[]
 
   @@unique([joiningId], where: raw("\"status\" <> 'CANCELLED'"))
   @@index([vendorId, status])
@@ -3534,6 +3548,56 @@ model VendorPayoutEvent {
   @@index([byId])
   @@index([createdAt])
   @@map("vendor_payout_events")
+}
+
+/// One payment against a vendor payout (T-852, F-119, D-255): a part payment or the last one. `amountPaise` is gross
+/// (TDS included), 1 or more; `tdsPaise` is 0 to the amount. A reversal keeps the row (`reversedAt`, who, why) and takes
+/// it out of `vendor_payouts.paidPaise`. References are not unique: one bank transfer may settle several payouts.
+model VendorPayoutPayment {
+  id              String        @id @default(uuid())
+  payoutId        String
+  amountPaise     Int
+  tdsPaise        Int           @default(0)
+  paidOn          DateTime      @db.Date
+  method          PaymentMethod
+  reference       String?
+  vendorInvoiceNo String?
+  paidById        String
+  reversedAt      DateTime?
+  reversedById    String?
+  reversalReason  String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  payout     VendorPayout @relation(fields: [payoutId], references: [id])
+  paidBy     User         @relation("VendorPayoutPaymentBy", fields: [paidById], references: [id])
+  reversedBy User?        @relation("VendorPayoutPaymentReversedBy", fields: [reversedById], references: [id])
+
+  @@index([payoutId, createdAt])
+  @@index([paidById])
+  @@index([reversedById])
+  @@index([reference])
+  @@map("vendor_payout_payments")
+}
+
+/// A signed correction to what a vendor payout owes (T-852, F-119, D-255): a deduction (negative) or an addition
+/// (positive), with a reason and who. Append-only; a mistake is corrected by another adjustment.
+model VendorPayoutAdjustment {
+  id          String   @id @default(uuid())
+  payoutId    String
+  /// Signed integer paise, never 0.
+  amountPaise Int
+  reason      String
+  byId        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  payout VendorPayout @relation(fields: [payoutId], references: [id])
+  by     User         @relation("VendorPayoutAdjustmentBy", fields: [byId], references: [id])
+
+  @@index([payoutId, createdAt])
+  @@index([byId])
+  @@map("vendor_payout_adjustments")
 }
 
 /// How an incentive rule works out an amount (T-783, D-119). Matches `INCENTIVE_RULE_KINDS` in @fa/shared.

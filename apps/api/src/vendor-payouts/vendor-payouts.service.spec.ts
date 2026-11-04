@@ -13,6 +13,14 @@ const NOW = new Date('2026-10-13T06:00:00Z');
 const ACCOUNTS = { id: ME, role: 'ACCOUNTS' as const };
 const dto = { paidOn: '2026-10-13', method: 'UPI' as const };
 
+/** The row `lockPayout` reads: ₹49,980 owed, nothing paid. */
+const LOCKED = {
+  status: 'DUE',
+  amountPaise: 4_998_000,
+  adjustmentPaise: 0,
+  paidPaise: 0,
+};
+
 /** A prisma whose `findFirst` answers `payout` and whose transaction runs on `tx`. */
 function prismaWith(payout: object | null, tx: object = {}) {
   return {
@@ -28,7 +36,6 @@ function service(prisma: object) {
 /** A due payout of ₹49,980 for a candidate who joined on 1 Oct 2026. */
 const DUE = {
   status: 'DUE',
-  amountPaise: 4_998_000,
   joining: { joiningDate: new Date('2026-10-01T00:00:00.000Z') },
 };
 
@@ -72,7 +79,7 @@ describe('VendorPayoutsService.markPaid', () => {
     );
   });
 
-  it('refuses a date before the joining and TDS above the amount, naming them', async () => {
+  it('refuses a date before the joining', async () => {
     await expect(
       service(prismaWith(DUE)).markPaid(
         ACCOUNTS,
@@ -85,31 +92,105 @@ describe('VendorPayoutsService.markPaid', () => {
         "The date paid can't be before the joining date (1 Oct 2026).",
       ),
     );
+  });
+
+  /** A transaction whose payout row lock answers `locked`. */
+  function lockedTx(locked: object) {
+    return {
+      $queryRaw: vi.fn().mockResolvedValue([locked]),
+      vendorPayout: { update: vi.fn(), updateMany: vi.fn() },
+      vendorPayoutPayment: {
+        create: vi.fn(),
+        aggregate: vi.fn().mockResolvedValue({ _sum: { tdsPaise: 0 } }),
+      },
+      vendorPayoutEvent: { create: vi.fn() },
+    };
+  }
+
+  it('refuses TDS above the payment and an amount above what is owed, naming them', async () => {
     await expect(
-      service(prismaWith(DUE)).markPaid(
+      service(prismaWith(DUE, lockedTx(LOCKED))).markPaid(
         ACCOUNTS,
         PAYOUT,
-        { ...dto, tdsPaise: 4_998_001 },
+        { ...dto, amountPaise: 1_000_000, tdsPaise: 1_000_001 },
         NOW,
       ),
     ).rejects.toThrow(
       new BadRequestException(
-        "The TDS can't be more than the payout of ₹49,980.",
+        "The TDS can't be more than the payment of ₹10,000.",
+      ),
+    );
+    await expect(
+      service(
+        prismaWith(DUE, lockedTx({ ...LOCKED, paidPaise: 1_000_000 })),
+      ).markPaid(ACCOUNTS, PAYOUT, { ...dto, amountPaise: 3_998_001 }, NOW),
+    ).rejects.toThrow(
+      new BadRequestException(
+        "The payment can't be more than the ₹39,980 still owed on this payout.",
       ),
     );
   });
 
-  it('writes no audit row when the payout changed after it was read', async () => {
-    const tx = {
-      vendorPayout: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
-      vendorPayoutEvent: { create: vi.fn() },
-    };
+  it('a part payment keeps the payout due and writes a PART_PAID event', async () => {
+    const tx = lockedTx(LOCKED);
+    const prisma = prismaWith(DUE, tx);
+    prisma.vendorPayout.findFirst
+      .mockResolvedValueOnce(DUE)
+      .mockResolvedValueOnce(null);
+    await expect(
+      service(prisma).markPaid(
+        ACCOUNTS,
+        PAYOUT,
+        { ...dto, amountPaise: 1_000_000 },
+        NOW,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.vendorPayout.update).toHaveBeenCalledWith({
+      where: { id: PAYOUT },
+      data: { paidPaise: 1_000_000 },
+      select: { id: true },
+    });
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: 'PART_PAID', toStatus: 'DUE' }),
+      }),
+    );
+  });
+
+  it('the payment that covers what is owed marks the payout paid', async () => {
+    const tx = lockedTx({ ...LOCKED, paidPaise: 1_000_000 });
+    tx.vendorPayoutPayment.aggregate.mockResolvedValue({
+      _sum: { tdsPaise: 40_000 },
+    });
+    const prisma = prismaWith(DUE, tx);
+    prisma.vendorPayout.findFirst
+      .mockResolvedValueOnce(DUE)
+      .mockResolvedValueOnce(null);
+    await expect(
+      service(prisma).markPaid(ACCOUNTS, PAYOUT, dto, NOW),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.vendorPayout.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'PAID',
+          paidPaise: 4_998_000,
+          tdsPaise: 40_000,
+        }),
+      }),
+    );
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: 'PAID', toStatus: 'PAID' }),
+      }),
+    );
+  });
+
+  it('writes nothing when the payout is no longer due under the lock', async () => {
+    const tx = lockedTx({ ...LOCKED, status: 'CANCELLED' });
     await expect(
       service(prismaWith(DUE, tx)).markPaid(ACCOUNTS, PAYOUT, dto, NOW),
     ).rejects.toThrow(new ConflictException(PAYOUT_CHANGED));
-    expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: PAYOUT, status: 'DUE' } }),
-    );
+    expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
     expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
   });
 });
@@ -117,25 +198,42 @@ describe('VendorPayoutsService.markPaid', () => {
 describe('VendorPayoutsService.reverse', () => {
   const PAID = {
     status: 'PAID',
+    paidPaise: 4_998_000,
     joiningId: 'j',
     joining: { submissionId: 's' },
   };
 
-  function txWith(stillJoined: number) {
+  /** The submission lock first, then the payout lock (the order a stage move takes). */
+  function txWith(stillJoined: number, locked: object, payments = 1) {
     return {
-      $queryRaw: vi.fn().mockResolvedValue([]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([locked]),
       vendorPayout: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         update: vi.fn(),
+      },
+      vendorPayoutPayment: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue(
+            payments
+              ? { id: 'pay', amountPaise: 4_998_000, reversedAt: null }
+              : null,
+          ),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       vendorPayoutEvent: { create: vi.fn() },
       joining: { count: vi.fn().mockResolvedValue(stillJoined) },
     };
   }
 
-  it('is a 409 for a payout that is not paid', async () => {
+  const LOCKED_PAID = { ...LOCKED, status: 'PAID', paidPaise: 4_998_000 };
+
+  it('is a 409 for a payout with nothing paid', async () => {
     await expect(
-      service(prismaWith({ ...PAID, status: 'DUE' })).reverse(
+      service(prismaWith({ ...PAID, status: 'DUE', paidPaise: 0 })).reverse(
         ACCOUNTS,
         PAYOUT,
         'Wrong account.',
@@ -145,7 +243,7 @@ describe('VendorPayoutsService.reverse', () => {
   });
 
   it('cancels the payout when its candidate is no longer at Joined', async () => {
-    const tx = txWith(0);
+    const tx = txWith(0, LOCKED_PAID);
     // The re-read after the write is the second findFirst; stop there.
     const prisma = prismaWith(PAID, tx);
     prisma.vendorPayout.findFirst
@@ -154,7 +252,7 @@ describe('VendorPayoutsService.reverse', () => {
     await expect(
       service(prisma).reverse(ACCOUNTS, PAYOUT, 'Wrong account.', NOW),
     ).rejects.toThrow(NotFoundException);
-    expect(tx.$queryRaw).toHaveBeenCalledOnce();
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
     expect(tx.vendorPayout.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: { status: 'CANCELLED', cancelledReason: LEFT_JOINED_REASON },
@@ -175,7 +273,7 @@ describe('VendorPayoutsService.reverse', () => {
   });
 
   it('leaves the payout due when its candidate is still at Joined', async () => {
-    const tx = txWith(1);
+    const tx = txWith(1, LOCKED_PAID);
     const prisma = prismaWith(PAID, tx);
     prisma.vendorPayout.findFirst
       .mockResolvedValueOnce(PAID)
@@ -185,6 +283,125 @@ describe('VendorPayoutsService.reverse', () => {
     ).rejects.toThrow(NotFoundException);
     expect(tx.vendorPayout.update).not.toHaveBeenCalled();
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledOnce();
+  });
+
+  it('reversing one of two payments is a PART_REVERSED and never cancels', async () => {
+    const tx = txWith(0, {
+      ...LOCKED_PAID,
+      paidPaise: 6_000_000,
+      amountPaise: 6_000_000,
+    });
+    tx.vendorPayoutPayment.findFirst.mockResolvedValue({
+      id: 'pay',
+      amountPaise: 1_000_000,
+      reversedAt: null,
+    });
+    const prisma = prismaWith({ ...PAID, paidPaise: 6_000_000 }, tx);
+    prisma.vendorPayout.findFirst
+      .mockResolvedValueOnce({ ...PAID, paidPaise: 6_000_000 })
+      .mockResolvedValueOnce(null);
+    await expect(
+      service(prisma).reverse(ACCOUNTS, PAYOUT, 'Wrong account.', NOW),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ paidPaise: 5_000_000, status: 'DUE' }),
+      }),
+    );
+    expect(tx.vendorPayout.update).not.toHaveBeenCalled();
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kind: 'PART_REVERSED',
+          fromStatus: 'PAID',
+          toStatus: 'DUE',
+        }),
+      }),
+    );
+  });
+
+  it('is a 404 for a payment of another payout', async () => {
+    const tx = txWith(1, LOCKED_PAID, 0);
+    await expect(
+      service(prismaWith(PAID, tx)).reverse(
+        ACCOUNTS,
+        PAYOUT,
+        'Wrong account.',
+        NOW,
+        '3b7f0c1e-9a2d-4e6b-8d1f-5a4c3b2e1d0f',
+      ),
+    ).rejects.toThrow(new NotFoundException('This payment was not found.'));
+  });
+});
+
+describe('VendorPayoutsService.adjust', () => {
+  const adjustTx = (locked: object) => ({
+    $queryRaw: vi.fn().mockResolvedValue([locked]),
+    vendorPayout: { update: vi.fn() },
+    vendorPayoutAdjustment: { create: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn() },
+  });
+
+  it('is a 404 outside the scope and a 409 for a paid or cancelled payout', async () => {
+    const body = { amountPaise: -100, reason: 'Held back.' };
+    await expect(
+      service(prismaWith(null)).adjust(ACCOUNTS, PAYOUT, body, NOW),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      service(prismaWith({ status: 'PAID' })).adjust(
+        ACCOUNTS,
+        PAYOUT,
+        body,
+        NOW,
+      ),
+    ).rejects.toThrow(ConflictException);
+    await expect(
+      service(prismaWith({ status: 'CANCELLED' })).adjust(
+        ACCOUNTS,
+        PAYOUT,
+        body,
+        NOW,
+      ),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('refuses an adjustment that takes what is owed down to what is paid', async () => {
+    const tx = adjustTx({ ...LOCKED, paidPaise: 1_000_000 });
+    await expect(
+      service(prismaWith({ status: 'DUE' }, tx)).adjust(
+        ACCOUNTS,
+        PAYOUT,
+        { amountPaise: -3_998_000, reason: 'Held back.' },
+        NOW,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(tx.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+  });
+
+  it('adds the adjustment, moves the sum and writes an ADJUSTED event', async () => {
+    const tx = adjustTx(LOCKED);
+    const prisma = prismaWith({ status: 'DUE' }, tx);
+    prisma.vendorPayout.findFirst
+      .mockResolvedValueOnce({ status: 'DUE' })
+      .mockResolvedValueOnce(null);
+    await expect(
+      service(prisma).adjust(
+        ACCOUNTS,
+        PAYOUT,
+        { amountPaise: -50_000, reason: 'Held back.' },
+        NOW,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.vendorPayout.update).toHaveBeenCalledWith({
+      where: { id: PAYOUT },
+      data: { adjustmentPaise: -50_000 },
+      select: { id: true },
+    });
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: 'ADJUSTED' }),
+      }),
+    );
   });
 });
 
@@ -196,17 +413,19 @@ describe('VendorPayoutsService.cancel', () => {
       service(prismaWith(null)).cancel(ACCOUNTS, PAYOUT, REASON, NOW),
     ).rejects.toThrow(NotFoundException);
     await expect(
-      service(prismaWith({ status: 'PAID' })).cancel(
+      service(prismaWith({ status: 'PAID', paidPaise: 100 })).cancel(
         ACCOUNTS,
         PAYOUT,
         REASON,
         NOW,
       ),
     ).rejects.toThrow(
-      new ConflictException("This payout is paid, so it can't be cancelled."),
+      new ConflictException(
+        "This payout has a payment, so it can't be cancelled. Reverse the payments first.",
+      ),
     );
     await expect(
-      service(prismaWith({ status: 'CANCELLED' })).cancel(
+      service(prismaWith({ status: 'CANCELLED', paidPaise: 0 })).cancel(
         ACCOUNTS,
         PAYOUT,
         REASON,
@@ -222,16 +441,16 @@ describe('VendorPayoutsService.cancel', () => {
       vendorPayout: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       vendorPayoutEvent: { create: vi.fn() },
     };
-    const prisma = prismaWith({ status: 'DUE' }, tx);
+    const prisma = prismaWith({ status: 'DUE', paidPaise: 0 }, tx);
     // The re-read after the write is the second findFirst; stop there.
     prisma.vendorPayout.findFirst
-      .mockResolvedValueOnce({ status: 'DUE' })
+      .mockResolvedValueOnce({ status: 'DUE', paidPaise: 0 })
       .mockResolvedValueOnce(null);
     await expect(
       service(prisma).cancel(ACCOUNTS, PAYOUT, REASON, NOW),
     ).rejects.toThrow(NotFoundException);
     expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith({
-      where: { id: PAYOUT, status: 'DUE' },
+      where: { id: PAYOUT, status: 'DUE', paidPaise: 0 },
       data: { status: 'CANCELLED', cancelledReason: REASON },
     });
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
@@ -254,7 +473,7 @@ describe('VendorPayoutsService.cancel', () => {
       vendorPayoutEvent: { create: vi.fn() },
     };
     await expect(
-      service(prismaWith({ status: 'DUE' }, tx)).cancel(
+      service(prismaWith({ status: 'DUE', paidPaise: 0 }, tx)).cancel(
         ACCOUNTS,
         PAYOUT,
         REASON,

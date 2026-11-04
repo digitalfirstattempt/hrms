@@ -195,6 +195,7 @@ describe('Client profitability report (e2e, T-835)', () => {
         status,
         ...(status === 'PAID'
           ? {
+              paidPaise: amountPaise,
               paidOn: toDbDate(today),
               method: 'BANK_TRANSFER' as const,
               tdsPaise: 0,
@@ -275,6 +276,12 @@ describe('Client profitability report (e2e, T-835)', () => {
       select: { id: true },
     });
     const joiningIds = joinings.map((j) => j.id);
+    await prisma.vendorPayoutPayment.deleteMany({
+      where: { payout: { joiningId: { in: joiningIds } } },
+    });
+    await prisma.vendorPayoutAdjustment.deleteMany({
+      where: { payout: { joiningId: { in: joiningIds } } },
+    });
     await prisma.vendorPayout.deleteMany({
       where: { joiningId: { in: joiningIds } },
     });

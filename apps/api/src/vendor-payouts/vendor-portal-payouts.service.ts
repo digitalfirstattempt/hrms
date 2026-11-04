@@ -30,6 +30,8 @@ const PORTAL_SELECT = {
   basisPoints: true,
   flatPaise: true,
   amountPaise: true,
+  adjustmentPaise: true,
+  paidPaise: true,
   dueOn: true,
   status: true,
   paidOn: true,
