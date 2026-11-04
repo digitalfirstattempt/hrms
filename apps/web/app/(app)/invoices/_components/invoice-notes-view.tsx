@@ -1,0 +1,339 @@
+"use client";
+
+import { useState } from "react";
+import {
+  DEFAULT_PAGE_SIZE,
+  INVOICE_NOTE_KINDS,
+  INVOICE_NOTE_KIND_LABEL,
+  INVOICE_NOTE_REASONS,
+  INVOICE_NOTE_REASON_LABEL,
+  INVOICE_NOTE_TEXT_MAX,
+  ROLE_LABEL,
+  canAccess,
+  canWriteInvoiceNote,
+  findNavItem,
+  reasonsForKind,
+  type InvoiceNoteKind,
+  type InvoiceNoteReason,
+} from "@fa/shared";
+import { FileDiff, Lock } from "lucide-react";
+import { toast } from "sonner";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { LoadError } from "@/components/patterns/load-error";
+import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
+import { SearchBox } from "@/components/patterns/search-box";
+import { StatCard } from "@/components/patterns/stat-card";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
+import { formatPaise, rupeeInputToPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
+import { useCurrentUser } from "@/lib/session";
+import { useInvoiceNotes, useInvoices, useRaiseInvoiceNote } from "./queries";
+import { InvoicesViewSwitch } from "./view-switch";
+
+const ALL = "all";
+
+/**
+ * Credit and debit notes (T-858, F-125, D-285 to D-287): the statutory papers that correct an issued invoice.
+ * Same roles and scope as Invoices (the API enforces them); the Owner and Accounts raise a note, nobody edits or
+ * deletes one. Kind, reason, search and page live in the URL.
+ */
+export function InvoiceNotesView() {
+  const me = useCurrentUser();
+  const item = findNavItem("invoices", me.role);
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
+  return <InvoiceNotesList />;
+}
+
+function InvoiceNotesList() {
+  const me = useCurrentUser();
+  const [raising, setRaising] = useState(false);
+  const { searchParams, page, setParams } = useListParams();
+  const q = searchParams.get("q") ?? "";
+  const kind = INVOICE_NOTE_KINDS.find((k) => k === searchParams.get("kind"));
+  const reason = INVOICE_NOTE_REASONS.find((r) => r === searchParams.get("reason"));
+  const { data, isPending, error, isFetching } = useInvoiceNotes({ q: q || undefined, kind, reason, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+  const filtered = Boolean(q || kind || reason);
+
+  return (
+    <>
+      <PageHeader
+        title="Credit & debit notes"
+        description="Corrections, replacements and cancellations against issued invoices. A credit note lowers what an invoice owes; a debit note is recorded and leaves the invoice as it is."
+        actions={<InvoicesViewSwitch current="notes" />}
+      />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Credit notes" value={data ? String(data.creditCount) : undefined} error={Boolean(error)} />
+          <StatCard label="Credited" value={data ? formatPaise(data.creditPaise) : undefined} error={Boolean(error)} />
+          <StatCard label="Debit notes" value={data ? String(data.debitCount) : undefined} error={Boolean(error)} />
+          <StatCard label="Debited" value={data ? formatPaise(data.debitPaise) : undefined} error={Boolean(error)} />
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search client, invoice or note number" label="Search notes" />
+          <Select value={kind ?? ALL} onValueChange={(v) => setParams({ kind: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by kind">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Credit and debit</SelectItem>
+              {INVOICE_NOTE_KINDS.map((k) => (
+                <SelectItem key={k} value={k}>
+                  {INVOICE_NOTE_KIND_LABEL[k]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={reason ?? ALL} onValueChange={(v) => setParams({ reason: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by reason">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All reasons</SelectItem>
+              {INVOICE_NOTE_REASONS.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {INVOICE_NOTE_REASON_LABEL[r]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {canWriteInvoiceNote(me.role) && (
+            <Button type="button" className="sm:ml-auto" onClick={() => setRaising(true)}>
+              <FileDiff /> Raise note
+            </Button>
+          )}
+        </div>
+
+        {error ? (
+          <LoadError error={error} />
+        ) : isPending ? (
+          <div className="grid gap-2 rounded-xl border bg-card p-4">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-10" />
+            ))}
+          </div>
+        ) : data.items.length === 0 ? (
+          <EmptyState
+            icon={FileDiff}
+            title={filtered ? "No notes match these filters" : "No credit or debit notes yet"}
+            hint={filtered ? "Try another filter or search." : "A note raised against an invoice shows here."}
+          />
+        ) : (
+          <div className="rounded-xl border bg-card">
+            <Table aria-busy={isFetching}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-overline uppercase">Note</TableHead>
+                  <TableHead className="text-overline uppercase">Invoice</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Amount</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">What it corrects</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.items.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="min-w-36">
+                      <span className="block font-mono text-xs">{row.number}</span>
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        <StatusBadge tone={row.kind === "CREDIT" ? "success" : "warning"}>{INVOICE_NOTE_KIND_LABEL[row.kind]}</StatusBadge>
+                        <StatusBadge>{INVOICE_NOTE_REASON_LABEL[row.reason]}</StatusBadge>
+                      </span>
+                      <span className="mt-1 block text-xs whitespace-normal break-words text-muted-foreground md:hidden">{row.description}</span>
+                    </TableCell>
+                    <TableCell className="min-w-36 max-w-56">
+                      <span className="block font-medium whitespace-normal">{row.clientName}</span>
+                      <span className="block font-mono text-xs text-muted-foreground">{row.invoiceNumber}</span>
+                      <span className="block text-xs text-muted-foreground">owes {formatPaise(row.outstandingPaise)}</span>
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap tabular">
+                      <span className="block font-medium">{formatPaise(row.totalPaise)}</span>
+                      <span className="block text-xs text-muted-foreground">{formatPaise(row.subtotalPaise)} + tax</span>
+                    </TableCell>
+                    <TableCell className="hidden max-w-72 md:table-cell">
+                      <span className="block break-words whitespace-pre-line">{row.description}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {row.createdBy.name} · {formatBusinessDate(row.noteDate)} · {formatDateTimeWithYear(row.createdAt)}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div className="border-t px-4 py-3">
+              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+            </div>
+          </div>
+        )}
+      </div>
+      <Dialog open={raising} onOpenChange={setRaising}>
+        <DialogContent>{raising && <RaiseForm onDone={() => setRaising(false)} />}</DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function RaiseForm({ onDone }: { onDone: () => void }) {
+  const raise = useRaiseInvoiceNote();
+  const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<{ id: string; number: string; client: string; outstandingPaise: number } | null>(null);
+  const [kind, setKind] = useState<InvoiceNoteKind>("CREDIT");
+  const [reason, setReason] = useState<InvoiceNoteReason>("CORRECTION");
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const term = search.trim();
+  const found = useInvoices({ q: term, page: 1, pageSize: 5 });
+  const matches = term.length >= 2 ? (found.data?.items ?? []) : [];
+  const whole = reason === "CANCELLATION";
+
+  const changeKind = (next: InvoiceNoteKind) => {
+    setKind(next);
+    if (!reasonsForKind(next).includes(reason)) setReason("CORRECTION");
+  };
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!picked) return;
+    const data = new FormData(event.currentTarget);
+    let amountPaise: number | undefined;
+    if (!whole) {
+      const parsed = rupeeInputToPaise(String(data.get("amount") ?? ""));
+      if (!parsed) {
+        setAmountError("Enter the amount before tax in rupees.");
+        return;
+      }
+      amountPaise = parsed;
+    }
+    setAmountError(null);
+    raise.mutate(
+      { invoiceId: picked.id, kind, reason, amountPaise, description: String(data.get("description") ?? "") },
+      {
+        onSuccess: (note) => {
+          toast.success(`${INVOICE_NOTE_KIND_LABEL[note.kind]} ${note.number} raised.`);
+          onDone();
+        },
+      },
+    );
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Raise a credit or debit note</DialogTitle>
+        <DialogDescription>
+          Choose the invoice. A credit note lowers what it owes at once and can not be undone; a debit note is recorded and the invoice stays as it is. Tax is worked out at the invoice&rsquo;s rate.
+        </DialogDescription>
+      </DialogHeader>
+      <Form error={raise.error} onSubmit={onSubmit} aria-label="Raise note" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        {picked ? (
+          <div className="flex items-start justify-between gap-2 rounded-xl border bg-muted/40 p-3 text-sm">
+            <div>
+              <p className="font-medium">{picked.client}</p>
+              <p className="font-mono text-xs text-muted-foreground">{picked.number}</p>
+              <p className="text-xs text-muted-foreground">Owes {formatPaise(picked.outstandingPaise)}</p>
+            </div>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(null)}>
+              Change
+            </Button>
+          </div>
+        ) : (
+          <Field id="invoice-search" label="Invoice" required>
+            <Input id="invoice-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Client or invoice number" autoComplete="off" autoFocus />
+            {term.length >= 2 && (
+              <ul className="mt-2 grid gap-1" aria-label="Matching invoices">
+                {found.isPending ? (
+                  <Skeleton className="h-10" />
+                ) : matches.length === 0 ? (
+                  <li className="text-sm text-muted-foreground">No invoice matches.</li>
+                ) : (
+                  matches.map((invoice) => (
+                    <li key={invoice.id}>
+                      <button
+                        type="button"
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted"
+                        onClick={() => setPicked({ id: invoice.id, number: invoice.number, client: invoice.client.name, outstandingPaise: invoice.outstandingPaise })}
+                      >
+                        <span>
+                          <span className="block font-medium">{invoice.client.name}</span>
+                          <span className="block font-mono text-xs text-muted-foreground">{invoice.number}</span>
+                        </span>
+                        <span className="tabular">{formatPaise(invoice.outstandingPaise)}</span>
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
+            )}
+          </Field>
+        )}
+        {picked && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field id="kind" label="Kind" required>
+                <Select value={kind} onValueChange={(v) => changeKind(v as InvoiceNoteKind)}>
+                  <SelectTrigger id="kind" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {INVOICE_NOTE_KINDS.map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {INVOICE_NOTE_KIND_LABEL[k]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field id="reason" label="Reason" required>
+                <Select value={reason} onValueChange={(v) => setReason(v as InvoiceNoteReason)}>
+                  <SelectTrigger id="reason" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {reasonsForKind(kind).map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {INVOICE_NOTE_REASON_LABEL[r]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+            {whole ? (
+              <p className="rounded-xl border bg-muted/40 p-3 text-sm">A cancellation credits the whole invoice. It is only possible while nothing has been paid or credited on it.</p>
+            ) : (
+              <Field id="amount" name="amountPaise" label="Amount before tax (₹)" required error={amountError}>
+                <Input id="amount" name="amount" inputMode="decimal" required />
+              </Field>
+            )}
+            <Field id="description" label="What it corrects" required>
+              <Textarea id="description" name="description" rows={3} required maxLength={INVOICE_NOTE_TEXT_MAX} placeholder="Fee billed above the agreed rate." />
+            </Field>
+          </>
+        )}
+        <FormErrorNote />
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onDone}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!picked || raise.isPending}>
+            {raise.isPending ? "Raising…" : "Raise note"}
+          </Button>
+        </DialogFooter>
+      </Form>
+    </>
+  );
+}

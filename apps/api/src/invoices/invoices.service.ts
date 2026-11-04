@@ -1269,6 +1269,13 @@ export class InvoicesService {
       // Row lock: Prisma can't express FOR UPDATE. Payments lock the same row (T-502).
       const [locked] = await tx.$queryRaw<{ settledPaise: number }[]>`
         SELECT "settledPaise" FROM "invoices" WHERE "id" = ${id} FOR UPDATE`;
+      // A credit or debit note is a statutory paper against this invoice and is never deleted (T-858, D-286).
+      const notes = await tx.invoiceNote.count({ where: { invoiceId: id } });
+      if (notes > 0) {
+        throw new ConflictException(
+          'A credit or debit note is raised against this invoice, so it can not be voided.',
+        );
+      }
       if (locked && locked.settledPaise > 0) {
         throw new ConflictException(
           'Payments are recorded against this invoice. Reverse them before voiding it.',

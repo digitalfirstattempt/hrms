@@ -14821,6 +14821,131 @@
         ]
       }
     },
+    "/invoice-notes": {
+      "get": {
+        "operationId": "InvoiceNotesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CREDIT",
+                "DEBIT"
+              ]
+            }
+          },
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CORRECTION",
+                "REPLACEMENT",
+                "CANCELLATION"
+              ]
+            }
+          },
+          {
+            "name": "invoiceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceNotePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "InvoiceNotes"
+        ]
+      },
+      "post": {
+        "operationId": "InvoiceNotesController_raise",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvoiceNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceNoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Amount missing, too large, or the reason does not fit."
+          },
+          "404": {
+            "description": "Invoice not found or not yours."
+          },
+          "409": {
+            "description": "The invoice is void, or a cancellation is not possible."
+          }
+        },
+        "tags": [
+          "InvoiceNotes"
+        ]
+      }
+    },
     "/write-offs": {
       "get": {
         "operationId": "WriteOffsController_list",
@@ -37324,6 +37449,212 @@
             "description": "Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden."
           }
         }
+      },
+      "InvoiceNotePerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "InvoiceNoteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "CORRECTION",
+              "REPLACEMENT",
+              "CANCELLATION"
+            ]
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "noteDate": {
+            "type": "string",
+            "example": "2026-11-04"
+          },
+          "description": {
+            "type": "string"
+          },
+          "subtotalPaise": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "gstRatePercent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cgstPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sgstPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "igstPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalPaise": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "outstandingPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/InvoiceNotePerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "reason",
+          "invoiceId",
+          "invoiceNumber",
+          "clientId",
+          "clientName",
+          "noteDate",
+          "description",
+          "subtotalPaise",
+          "gstRatePercent",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "totalPaise",
+          "outstandingPaise",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "InvoiceNotePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceNoteResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "creditCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "creditPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "debitCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "debitPaise": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "creditCount",
+          "creditPaise",
+          "debitCount",
+          "debitPaise"
+        ]
+      },
+      "CreateInvoiceNoteDto": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "CORRECTION",
+              "REPLACEMENT",
+              "CANCELLATION"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "description": {
+            "type": "string",
+            "example": "Fee billed at 8.33% of CTC; the agreed rate is 8%.",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "invoiceId",
+          "kind",
+          "reason",
+          "description"
+        ]
       },
       "WriteOffPerson": {
         "type": "object",

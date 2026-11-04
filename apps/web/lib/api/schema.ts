@@ -3940,6 +3940,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoice-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoiceNotesController_list"];
+        put?: never;
+        post: operations["InvoiceNotesController_raise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/write-offs": {
         parameters: {
             query?: never;
@@ -10068,6 +10084,60 @@ export interface components {
         IssueInvoiceDraftDto: {
             /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
+        };
+        InvoiceNotePerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        InvoiceNoteResponse: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            /** @enum {string} */
+            reason: "CORRECTION" | "REPLACEMENT" | "CANCELLATION";
+            /** Format: uuid */
+            invoiceId: string;
+            invoiceNumber: string;
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            /** @example 2026-11-04 */
+            noteDate: string;
+            description: string;
+            subtotalPaise: number;
+            gstRatePercent: number;
+            cgstPaise: number;
+            sgstPaise: number;
+            igstPaise: number;
+            totalPaise: number;
+            outstandingPaise: number;
+            createdBy: components["schemas"]["InvoiceNotePerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        InvoiceNotePage: {
+            items: components["schemas"]["InvoiceNoteResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            creditCount: number;
+            creditPaise: number;
+            debitCount: number;
+            debitPaise: number;
+        };
+        CreateInvoiceNoteDto: {
+            /** Format: uuid */
+            invoiceId: string;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            /** @enum {string} */
+            reason: "CORRECTION" | "REPLACEMENT" | "CANCELLATION";
+            amountPaise?: number;
+            /** @example Fee billed at 8.33% of CTC; the agreed rate is 8%. */
+            description: string;
         };
         WriteOffPerson: {
             /** Format: uuid */
@@ -22543,6 +22613,77 @@ export interface operations {
                 content?: never;
             };
             /** @description Not approved, or a candidate was billed meanwhile. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceNotesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                kind?: "CREDIT" | "DEBIT";
+                reason?: "CORRECTION" | "REPLACEMENT" | "CANCELLATION";
+                invoiceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceNotePage"];
+                };
+            };
+        };
+    };
+    InvoiceNotesController_raise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvoiceNoteDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceNoteResponse"];
+                };
+            };
+            /** @description Amount missing, too large, or the reason does not fit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invoice not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The invoice is void, or a cancellation is not possible. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -25,6 +25,7 @@ export * from "./vendor-statement.js";
 
 export * from "./sla.js";
 export * from "./invoice-drafts.js";
+export * from "./invoice-notes.js";
 export * from "./write-offs.js";
 export * from "./gst-states.js";
 export * from "./invoice-emails.js";

@@ -101,12 +101,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'PEOPLE',
     actor: ACTOR,
     action: `'Deployment ' || lower(replace("toStatus"::text, '_', ' '))`,
-    subject: through(
-      'employee_deployments',
-      'deploymentId',
-      'userId',
-      'users',
-    ),
+    subject: through('employee_deployments', 'deploymentId', 'userId', 'users'),
     detail: null,
   },
   {
@@ -344,6 +339,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
       'number',
     ),
     detail: '"note"',
+  },
+  {
+    key: 'invoice-note',
+    table: 'invoice_notes',
+    area: 'FINANCE',
+    actor: ACTOR_CREATED,
+    action: `'Raised ' || lower("kind"::text) || ' note ' || "number"`,
+    subject: lookup('invoices', 'invoiceId', 'number'),
+    detail: words('"reason"'),
   },
   {
     key: 'invoice-draft',
