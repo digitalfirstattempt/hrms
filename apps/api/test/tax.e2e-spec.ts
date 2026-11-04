@@ -533,17 +533,27 @@ describe('TDS on salary (e2e)', () => {
     });
 
     it('running payroll again for a month writes nothing new', async () => {
+      // The run reads every salaried user in the shared database, so `created` also counts other
+      // specs' people (T-819). Check only this spec's own people: the same payslips, none added.
+      const mine = {
+        userId: { in: [oldRegime.id, newRegime.id] },
+        month: MONTH_DATES[0],
+        archivedAt: null,
+      };
+      const idsOf = async () =>
+        (
+          await prisma.payslip.findMany({
+            where: mine,
+            select: { id: true },
+            orderBy: { id: 'asc' },
+          })
+        ).map((slip) => slip.id);
+      const before = await idsOf();
+      expect(before).toHaveLength(2);
       const res = await run(APRIL);
-      expect(res.body.created).toBe(0);
-      expect(
-        await prisma.payslip.count({
-          where: {
-            userId: oldRegime.id,
-            month: MONTH_DATES[0],
-            archivedAt: null,
-          },
-        }),
-      ).toBe(1);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      // Same ids: the rerun wrote no payslip for either of this spec's people.
+      expect(await idsOf()).toEqual(before);
     });
   });
 });
