@@ -2,10 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope } from '../common/data-scope.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
-import {
-  monthScores,
-  rankPeople,
-} from '../performance/performance-counts.js';
+import { monthScores, rankPeople } from '../performance/performance-counts.js';
 import {
   currentMonth,
   LEADERBOARD_MAX_PEOPLE,

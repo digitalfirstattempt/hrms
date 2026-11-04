@@ -127,6 +127,13 @@ export const APP_SETTINGS = {
     description:
       "The start of every invoice number, as in FA/26-27/0001. The serial keeps counting within the financial year when the prefix changes, so there is no gap. An invoice already raised keeps its number.",
   },
+  "invoices.requireApproval": {
+    type: "boolean",
+    default: false,
+    label: "Invoices need approval before they are issued",
+    description:
+      "When on, an invoice is raised only from an approved draft (Invoices, Drafts): drafted by the Owner or Accounts, approved by the Owner or the client's Manager. Raising an invoice directly is then refused. When off, both ways work.",
+  },
   "invoices.reminderMinDays": {
     type: "integer",
     default: 3,

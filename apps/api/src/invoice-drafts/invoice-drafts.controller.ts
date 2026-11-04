@@ -1,0 +1,185 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import {
+  INVOICE_DRAFT_DECIDE_ROLES,
+  INVOICE_DRAFT_READ_ROLES,
+  INVOICE_DRAFT_WRITE_ROLES,
+} from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { InvoiceResponse } from '../invoices/dto/invoice.response.js';
+import { CreateInvoiceDraftDto } from './dto/create-invoice-draft.dto.js';
+import {
+  ApproveInvoiceDraftDto,
+  RejectInvoiceDraftDto,
+} from './dto/decide-invoice-draft.dto.js';
+import {
+  InvoiceDraftChangePage,
+  InvoiceDraftPage,
+  InvoiceDraftResponse,
+} from './dto/invoice-draft.response.js';
+import { IssueInvoiceDraftDto } from './dto/issue-invoice-draft.dto.js';
+import { ListInvoiceDraftsQuery } from './dto/list-invoice-drafts.query.js';
+import { UpdateInvoiceDraftDto } from './dto/update-invoice-draft.dto.js';
+import { InvoiceDraftsService } from './invoice-drafts.service.js';
+
+/**
+ * Invoice approval workflow (T-856, F-123, D-252 to D-254). Reads: Owner, Manager (own clients), Accounts.
+ * Drafting, editing, submitting, cancelling and issuing: Owner and Accounts. Deciding: the Owner and the client's
+ * Manager. The writers (Owner, Accounts) and the deciders (Owner, Manager) only meet in the Owner, who may approve their own draft (D-253). A draft outside the caller's scope is 404.
+ */
+@Controller('invoice-drafts')
+@Roles(...INVOICE_DRAFT_READ_ROLES)
+export class InvoiceDraftsController {
+  constructor(private readonly drafts: InvoiceDraftsService) {}
+
+  @Get()
+  @ApiOkResponse({ type: InvoiceDraftPage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListInvoiceDraftsQuery,
+  ): Promise<InvoiceDraftPage> {
+    return this.drafts.list(user, query);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: InvoiceDraftResponse })
+  @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
+  findOne(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<InvoiceDraftResponse> {
+    return this.drafts.findOne(user, id);
+  }
+
+  @Get(':id/changes')
+  @ApiOkResponse({ type: InvoiceDraftChangePage })
+  @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<InvoiceDraftChangePage> {
+    return this.drafts.changes(user, id, query);
+  }
+
+  @Post()
+  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @ApiCreatedResponse({ type: InvoiceDraftResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input.' })
+  @ApiNotFoundResponse({
+    description: 'The client or a candidate was not found.',
+  })
+  create(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateInvoiceDraftDto,
+  ): Promise<InvoiceDraftResponse> {
+    return this.drafts.create(user, body);
+  }
+
+  @Patch(':id')
+  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @ApiOkResponse({ type: InvoiceDraftResponse })
+  @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
+  @ApiConflictResponse({ description: 'Not a draft or rejected draft.' })
+  update(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateInvoiceDraftDto,
+  ): Promise<InvoiceDraftResponse> {
+    return this.drafts.update(user, id, body);
+  }
+
+  @Post(':id/submit')
+  @HttpCode(200)
+  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @ApiOkResponse({ type: InvoiceDraftResponse })
+  @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
+  @ApiConflictResponse({ description: 'Not a draft or rejected draft.' })
+  submit(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<InvoiceDraftResponse> {
+    return this.drafts.submit(user, id);
+  }
+
+  @Post(':id/approve')
+  @HttpCode(200)
+  @Roles(...INVOICE_DRAFT_DECIDE_ROLES)
+  @ApiOkResponse({ type: InvoiceDraftResponse })
+  @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
+  @ApiConflictResponse({ description: 'Not waiting for a decision.' })
+  approve(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ApproveInvoiceDraftDto,
+  ): Promise<InvoiceDraftResponse> {
+    return this.drafts.approve(user, id, body);
+  }
+
+  @Post(':id/reject')
+  @HttpCode(200)
+  @Roles(...INVOICE_DRAFT_DECIDE_ROLES)
+  @ApiOkResponse({ type: InvoiceDraftResponse })
+  @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
+  @ApiConflictResponse({ description: 'Not waiting for a decision.' })
+  reject(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RejectInvoiceDraftDto,
+  ): Promise<InvoiceDraftResponse> {
+    return this.drafts.reject(user, id, body);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @ApiOkResponse({ type: InvoiceDraftResponse })
+  @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
+  @ApiConflictResponse({ description: 'Already issued or cancelled.' })
+  cancel(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<InvoiceDraftResponse> {
+    return this.drafts.cancel(user, id);
+  }
+
+  /** Raises the invoice of an approved draft (the normal raise: eligibility, number and tax are worked out now). */
+  @Post(':id/issue')
+  @HttpCode(201)
+  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @ApiCreatedResponse({ type: InvoiceResponse })
+  @ApiBadRequestResponse({
+    description:
+      'A candidate fails an eligibility check or a GSTIN is missing (as on a direct raise).',
+  })
+  @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
+  @ApiConflictResponse({
+    description: 'Not approved, or a candidate was billed meanwhile.',
+  })
+  issue(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: IssueInvoiceDraftDto,
+  ): Promise<InvoiceResponse> {
+    return this.drafts.issue(user, id, body);
+  }
+}

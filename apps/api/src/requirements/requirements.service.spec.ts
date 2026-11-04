@@ -190,7 +190,9 @@ describe('RequirementsService rules', () => {
     prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
     await service.create(caller('MANAGER'), dto);
     expect(prisma.requirement.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { ...dto, approvalStatus: 'NOT_SUBMITTED', createdById: id(1) } }),
+      expect.objectContaining({
+        data: { ...dto, approvalStatus: 'NOT_SUBMITTED', createdById: id(1) },
+      }),
     );
   });
 

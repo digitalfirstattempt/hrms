@@ -30,6 +30,7 @@ import { HealthModule } from './health/health.module.js';
 import { InterviewsModule } from './interviews/interviews.module.js';
 import { CollectionsModule } from './collections/collections.module.js';
 import { SlaModule } from './sla/sla.module.js';
+import { InvoiceDraftsModule } from './invoice-drafts/invoice-drafts.module.js';
 import { WriteOffsModule } from './write-offs/write-offs.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { JoiningsModule } from './joinings/joinings.module.js';
@@ -105,6 +106,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     InvoicesModule,
     CollectionsModule,
     SlaModule,
+    InvoiceDraftsModule,
     WriteOffsModule,
     PaymentsModule,
     VendorsModule,

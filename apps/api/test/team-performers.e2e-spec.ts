@@ -43,7 +43,8 @@ describe('Team performers (e2e, T-781)', () => {
     label: string,
     reportsToId: string | null = null,
     extra: Record<string, unknown> = {},
-  ) => createDeepa(role, reportsToId, { name: `Deepa ${run} ${label}`, ...extra });
+  ) =>
+    createDeepa(role, reportsToId, { name: `Deepa ${run} ${label}`, ...extra });
 
   async function get(user: TestUser, path: string, query = {}) {
     return request(app.getHttpServer())

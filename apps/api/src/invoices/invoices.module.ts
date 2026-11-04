@@ -10,5 +10,6 @@ import { InvoicesService } from './invoices.service.js';
   imports: [MailModule, AppSettingsModule],
   controllers: [InvoicesController, InvoiceEmailsController],
   providers: [InvoicesService, InvoiceEmailsService],
+  exports: [InvoicesService],
 })
 export class InvoicesModule {}

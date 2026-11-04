@@ -325,6 +325,11 @@ export function invoiceScope(user: Caller): Prisma.InvoiceWhereInput {
   return { client: invoiceClientScope(user) };
 }
 
+/** Invoice drafts follow their client (`invoiceClientScope`, T-856, D-252). */
+export function invoiceDraftScope(user: Caller): Prisma.InvoiceDraftWhereInput {
+  return { client: invoiceClientScope(user) };
+}
+
 /** Payments follow their invoice (`invoiceScope`, T-502, D-039). */
 export function paymentScope(user: Caller): Prisma.PaymentWhereInput {
   return { invoice: invoiceScope(user) };

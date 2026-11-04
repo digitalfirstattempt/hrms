@@ -331,6 +331,21 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'invoice-draft',
+    table: 'invoice_draft_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: `'Invoice draft: ' || ${move('"fromStatus"', '"toStatus"')}`,
+    subject: through(
+      'invoice_drafts',
+      'draftId',
+      'clientId',
+      'clients',
+      'name',
+    ),
+    detail: '"note"',
+  },
+  {
     key: 'vendor-ticket',
     table: 'vendor_ticket_changes',
     area: 'VENDORS',

@@ -134,14 +134,16 @@ describe('Requirement approval (e2e)', () => {
     ).expect(200);
     expect(submitted.body.approvalStatus).toBe('PENDING');
     // Again: not submittable while pending.
-    await post(c.manager, `/requirements/${id}/submit-for-approval`).expect(409);
+    await post(c.manager, `/requirements/${id}/submit-for-approval`).expect(
+      409,
+    );
     // The Owner is told; the submitter, who is also the client's Manager, is not.
     expect(
       (await notices(boss.id, 'REQUIREMENT_APPROVAL_ASKED')).length,
     ).toBeGreaterThan(0);
-    expect(await notices(manager.id, 'REQUIREMENT_APPROVAL_ASKED')).toHaveLength(
-      0,
-    );
+    expect(
+      await notices(manager.id, 'REQUIREMENT_APPROVAL_ASKED'),
+    ).toHaveLength(0);
     // The submitter cannot decide their own request.
     await post(c.manager, `/requirements/${id}/approve`).expect(403);
     await post(c.manager, `/requirements/${id}/reject`, {
@@ -151,9 +153,9 @@ describe('Requirement approval (e2e)', () => {
       200,
     );
     expect(approved.body.approvalStatus).toBe('APPROVED');
-    expect(await notices(manager.id, 'REQUIREMENT_APPROVAL_DECIDED')).toHaveLength(
-      1,
-    );
+    expect(
+      await notices(manager.id, 'REQUIREMENT_APPROVAL_DECIDED'),
+    ).toHaveLength(1);
     // A second decision: no longer pending.
     await post(c.boss, `/requirements/${id}/approve`).expect(409);
     const log = await prisma.requirementApprovalChange.findMany({
@@ -214,14 +216,16 @@ describe('Requirement approval (e2e)', () => {
 
   it('filters the list by approval status and refuses a role without access', async () => {
     const id = await make(c.manager, 'Filter');
-    await post(c.manager, `/requirements/${id}/submit-for-approval`).expect(200);
+    await post(c.manager, `/requirements/${id}/submit-for-approval`).expect(
+      200,
+    );
     const pending = await get(
       c.boss,
       '/requirements?approval=PENDING&pageSize=100',
     ).expect(200);
-    expect(
-      (pending.body.items as { id: string }[]).map((i) => i.id),
-    ).toContain(id);
+    expect((pending.body.items as { id: string }[]).map((i) => i.id)).toContain(
+      id,
+    );
     expect(
       (pending.body.items as { approvalStatus: string }[]).every(
         (i) => i.approvalStatus === 'PENDING',
