@@ -233,6 +233,7 @@ describe('Vendor job visibility (e2e)', () => {
         'description',
         'id',
         'location',
+        'myResponse',
         'prescreenQuestions',
         'title',
       ]);

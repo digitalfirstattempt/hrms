@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Put,
   Query,
   StreamableFile,
 } from '@nestjs/common';
@@ -17,8 +19,10 @@ import { VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
+import { RespondToRequirementDto } from './dto/respond-to-requirement.dto.js';
 import {
   ListPortalRequirementsQuery,
+  PortalJobResponse,
   PortalRequirementPage,
   PortalRequirementResponse,
 } from './dto/portal-requirement.response.js';
@@ -76,6 +80,19 @@ export class VendorPortalRequirementsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PortalRequirementResponse> {
     return this.requirements.findOne(vendor, id);
+  }
+
+  /** Accept, show interest in or decline a job, or change that answer (T-879, D-258). */
+  @Put(':id/response')
+  @ApiOkResponse({ type: PortalJobResponse })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({ description: 'Not found or not shared with you.' })
+  respond(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RespondToRequirementDto,
+  ): Promise<PortalJobResponse> {
+    return this.requirements.respond(vendor, id, body);
   }
 
   /** The job description as a plain-text attachment. */

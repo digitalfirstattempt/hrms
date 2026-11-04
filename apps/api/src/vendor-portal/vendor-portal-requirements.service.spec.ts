@@ -18,7 +18,12 @@ const job = {
   title: 'Java / Backend',
   location: 'Pune',
   description: 'Build APIs.\r\nOn call.',
+  vendorResponses: [],
 };
+
+/** What the portal answers for `job`: `vendorResponses` becomes `myResponse`. */
+const { vendorResponses: _unused, ...jobFields } = job;
+const portalJob = { ...jobFields, myResponse: null };
 
 function query(over: Partial<ListPortalRequirementsQuery> = {}) {
   return Object.assign(
@@ -62,7 +67,12 @@ describe('VendorPortalRequirementsService.list', () => {
   it('limits to shared, open, unarchived jobs and pages them', async () => {
     const { prisma, service } = setup();
     const res = await service.list(vendor, query());
-    expect(res).toEqual({ items: [job], total: 11, page: 3, pageSize: 5 });
+    expect(res).toEqual({
+      items: [portalJob],
+      total: 11,
+      page: 3,
+      pageSize: 5,
+    });
     const args = prisma.requirement.findMany.mock.calls[0]?.[0] as {
       where: unknown;
       skip: number;
@@ -78,7 +88,12 @@ describe('VendorPortalRequirementsService.list', () => {
       'location',
       'prescreenQuestions',
       'title',
+      'vendorResponses',
     ]);
+    // only this vendor's own answer is read
+    expect(args.select.vendorResponses).toMatchObject({
+      where: { vendorId: VENDOR_ID },
+    });
     expect(prisma.requirement.count).toHaveBeenCalledWith({
       where: args.where,
     });
@@ -102,7 +117,7 @@ describe('VendorPortalRequirementsService.list', () => {
 describe('VendorPortalRequirementsService.findOne', () => {
   it('reads one job under the same visibility rules', async () => {
     const { prisma, service } = setup();
-    await expect(service.findOne(vendor, JOB_ID)).resolves.toEqual(job);
+    await expect(service.findOne(vendor, JOB_ID)).resolves.toEqual(portalJob);
     expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
       where: { AND: [{ id: JOB_ID }, { AND: visible }] },
       select: expect.objectContaining({
@@ -126,6 +141,54 @@ describe('VendorPortalRequirementsService.findOne', () => {
     await expect(service.findOne(vendor, JOB_ID)).rejects.toThrow(
       'This requirement was not found.',
     );
+  });
+});
+
+describe('VendorPortalRequirementsService.respond', () => {
+  const saved = {
+    response: 'INTERESTED',
+    note: null,
+    respondedAt: new Date(),
+  };
+
+  it("upserts this vendor's answer for a visible job", async () => {
+    const { prisma, service } = setup();
+    const upsert = vi.fn().mockResolvedValue(saved);
+    Object.assign(prisma, { vendorJobResponse: { upsert } });
+    await expect(
+      service.respond(vendor, JOB_ID, { response: 'INTERESTED' }),
+    ).resolves.toEqual(saved);
+    expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
+      where: { AND: [{ id: JOB_ID }, { AND: visible }] },
+      select: { id: true },
+    });
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          vendorId_requirementId: {
+            vendorId: VENDOR_ID,
+            requirementId: JOB_ID,
+          },
+        },
+        create: expect.objectContaining({
+          vendorId: VENDOR_ID,
+          requirementId: JOB_ID,
+          response: 'INTERESTED',
+          note: null,
+        }),
+      }),
+    );
+  });
+
+  it('is a 404 and writes nothing for a job the vendor cannot see', async () => {
+    const { prisma, service } = setup();
+    const upsert = vi.fn();
+    Object.assign(prisma, { vendorJobResponse: { upsert } });
+    prisma.requirement.findFirst.mockResolvedValue(null);
+    await expect(
+      service.respond(vendor, JOB_ID, { response: 'DECLINED' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(upsert).not.toHaveBeenCalled();
   });
 });
 

@@ -964,6 +964,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/vendor-responses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_vendorResponsesOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/vendor-publication": {
         parameters: {
             query?: never;
@@ -4436,6 +4452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/requirements/{id}/response": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["VendorPortalRequirementsController_respond"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/requirements/{id}/jd": {
         parameters: {
             query?: never;
@@ -6563,6 +6595,29 @@ export interface components {
             location?: string | null;
             description?: string | null;
             feePaise?: number | null;
+        };
+        RequirementVendorResponse: {
+            /** Format: uuid */
+            vendorId: string;
+            vendorCode: number;
+            vendorName: string;
+            /** @enum {string} */
+            response: "ACCEPTED" | "INTERESTED" | "DECLINED";
+            note: string | null;
+            /** Format: date-time */
+            respondedAt: string;
+        };
+        RequirementVendorResponseCounts: {
+            accepted: number;
+            interested: number;
+            declined: number;
+        };
+        RequirementVendorResponsePage: {
+            items: components["schemas"]["RequirementVendorResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            counts: components["schemas"]["RequirementVendorResponseCounts"];
         };
         SetVendorPublicationDto: {
             published: boolean;
@@ -10344,6 +10399,13 @@ export interface components {
             type: "YES_NO" | "NUMBER" | "TEXT";
             mandatory: boolean;
         };
+        PortalJobResponse: {
+            /** @enum {string} */
+            response: "ACCEPTED" | "INTERESTED" | "DECLINED";
+            note: string | null;
+            /** Format: date-time */
+            respondedAt: string;
+        };
         PortalRequirementResponse: {
             /** Format: uuid */
             id: string;
@@ -10351,12 +10413,18 @@ export interface components {
             location: string | null;
             description: string | null;
             prescreenQuestions: components["schemas"]["PortalQuestion"][];
+            myResponse: components["schemas"]["PortalJobResponse"] | null;
         };
         PortalRequirementPage: {
             items: components["schemas"]["PortalRequirementResponse"][];
             total: number;
             page: number;
             pageSize: number;
+        };
+        RespondToRequirementDto: {
+            /** @enum {string} */
+            response: "ACCEPTED" | "INTERESTED" | "DECLINED";
+            note?: string | null;
         };
         VendorPayoutVendor: {
             /** Format: uuid */
@@ -14059,6 +14127,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequirementResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_vendorResponsesOf: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                response?: "ACCEPTED" | "INTERESTED" | "DECLINED";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementVendorResponsePage"];
                 };
             };
             /** @description Not found or outside your scope. */
@@ -23601,6 +23703,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortalRequirementResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not shared with you. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalRequirementsController_respond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespondToRequirementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalJobResponse"];
                 };
             };
             /** @description No valid vendor session. */

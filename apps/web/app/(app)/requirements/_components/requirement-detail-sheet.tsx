@@ -25,6 +25,7 @@ import { RequirementApproval } from "./requirement-approval";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
+import { RequirementVendorResponses } from "./requirement-vendor-responses";
 import { RequirementVendorVisibility } from "./requirement-vendor-visibility";
 
 /** One requirement in a right-hand sheet: every field and who is assigned. Edit and archive for the Owner and Managers. */
@@ -178,6 +179,7 @@ function RequirementDetail({
         {canSeeRequirementFee(me.role) && <RequirementChanges requirementId={req.id} />}
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
+        <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         <RequirementAssignments requirement={req} canAssign={canAssign} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}

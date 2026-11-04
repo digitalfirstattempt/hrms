@@ -3306,6 +3306,83 @@
         ]
       }
     },
+    "/requirements/{id}/vendor-responses": {
+      "get": {
+        "operationId": "RequirementsController_vendorResponsesOf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "response",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACCEPTED",
+                "INTERESTED",
+                "DECLINED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementVendorResponsePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/vendor-publication": {
       "post": {
         "operationId": "RequirementsController_setVendorPublication",
@@ -16683,6 +16760,52 @@
         ]
       }
     },
+    "/vendor-portal/requirements/{id}/response": {
+      "put": {
+        "operationId": "VendorPortalRequirementsController_respond",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespondToRequirementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalJobResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not found or not shared with you."
+          }
+        },
+        "tags": [
+          "VendorPortalRequirements"
+        ]
+      }
+    },
     "/vendor-portal/requirements/{id}/jd": {
       "get": {
         "operationId": "VendorPortalRequirementsController_jd",
@@ -24211,6 +24334,94 @@
             "maximum": 2147483647
           }
         }
+      },
+      "RequirementVendorResponse": {
+        "type": "object",
+        "properties": {
+          "vendorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vendorCode": {
+            "type": "integer"
+          },
+          "vendorName": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "INTERESTED",
+              "DECLINED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "respondedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendorId",
+          "vendorCode",
+          "vendorName",
+          "response",
+          "note",
+          "respondedAt"
+        ]
+      },
+      "RequirementVendorResponseCounts": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "integer"
+          },
+          "interested": {
+            "type": "integer"
+          },
+          "declined": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted",
+          "interested",
+          "declined"
+        ]
+      },
+      "RequirementVendorResponsePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementVendorResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequirementVendorResponseCounts"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "counts"
+        ]
       },
       "SetVendorPublicationDto": {
         "type": "object",
@@ -38249,6 +38460,32 @@
           "mandatory"
         ]
       },
+      "PortalJobResponse": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "INTERESTED",
+              "DECLINED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "respondedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "response",
+          "note",
+          "respondedAt"
+        ]
+      },
       "PortalRequirementResponse": {
         "type": "object",
         "properties": {
@@ -38272,6 +38509,15 @@
             "items": {
               "$ref": "#/components/schemas/PortalQuestion"
             }
+          },
+          "myResponse": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortalJobResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -38279,7 +38525,8 @@
           "title",
           "location",
           "description",
-          "prescreenQuestions"
+          "prescreenQuestions",
+          "myResponse"
         ]
       },
       "PortalRequirementPage": {
@@ -38306,6 +38553,27 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "RespondToRequirementDto": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "INTERESTED",
+              "DECLINED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          }
+        },
+        "required": [
+          "response"
         ]
       },
       "VendorPayoutVendor": {
