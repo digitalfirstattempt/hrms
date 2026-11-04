@@ -116,6 +116,33 @@ export function clientAgreementScope(
 }
 
 /**
+ * The clients whose employee deployments the caller may read (T-897, D-271): the Owner and Accounts all
+ * (Accounts read-only, a route rule); a Manager those they run; TL and Recruiter none, even though a TL
+ * may read the client.
+ */
+export function deploymentClientScope(user: Caller): Prisma.ClientWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return {};
+    case 'MANAGER':
+      return { managerId: user.id };
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Deployments follow their client's `deploymentClientScope`. */
+export function employeeDeploymentScope(
+  user: Caller,
+): Prisma.EmployeeDeploymentWhereInput {
+  return { client: deploymentClientScope(user) };
+}
+
+/**
  * The clients whose escalations the caller may see or act on (T-784, D-115): the Owner all; a Manager
  * those they run (same rule as `clientScope`); TL, Recruiter and Accounts none, even though they may
  * read the client.

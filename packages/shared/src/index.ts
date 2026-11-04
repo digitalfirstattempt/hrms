@@ -7,6 +7,7 @@ export * from "./stages.js";
 export * from "./client-agreements.js";
 export * from "./clients.js";
 export * from "./client-escalations.js";
+export * from "./deployments.js";
 export * from "./candidate-notes.js";
 export * from "./requirements.js";
 export * from "./interviews.js";

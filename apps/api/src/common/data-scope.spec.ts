@@ -11,6 +11,8 @@ import {
   dailyFeedbackScope,
   clientContactScope,
   clientEscalationScope,
+  deploymentClientScope,
+  employeeDeploymentScope,
   escalationClientScope,
   clientScope,
   expenseScope,
@@ -438,6 +440,20 @@ describe('data scope', () => {
     ])('%s', (role, client) => {
       expect(escalationClientScope(as(role))).toEqual(client);
       expect(clientEscalationScope(as(role))).toEqual({ client });
+    });
+  });
+
+  describe('deploymentClientScope', () => {
+    const nothing = { id: { in: [] } };
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', { managerId: ME }],
+      ['TL', nothing],
+      ['RECRUITER', nothing],
+    ])('%s', (role, client) => {
+      expect(deploymentClientScope(as(role))).toEqual(client);
+      expect(employeeDeploymentScope(as(role))).toEqual({ client });
     });
   });
 

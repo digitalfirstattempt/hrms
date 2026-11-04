@@ -45,6 +45,13 @@ enum ClientApprovalStatus {
   REJECTED
 }
 
+/// Matches `DEPLOYMENT_STATUSES` in @fa/shared (T-897, D-270).
+enum DeploymentStatus {
+  ACTIVE
+  ON_HOLD
+  ENDED
+}
+
 enum ClientEscalationStatus {
   OPEN
   RESOLVED
@@ -260,6 +267,11 @@ model User {
   retentionPoliciesSet   RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
   retentionPolicyChanges RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
   retentionRuns          RetentionRun[]          @relation("RetentionRunBy")
+
+  // Deployed employee mapping (T-897, D-270).
+  deployments              EmployeeDeployment[]       @relation("DeploymentEmployee")
+  deploymentsCreated       EmployeeDeployment[]       @relation("DeploymentCreatedBy")
+  deploymentChanges        EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
 
   // Tasks, meetings and notifications (T-403).
   assignedTasks     Task[]            @relation("TaskAssignee")
@@ -691,6 +703,7 @@ model Client {
   receipts       Receipt[]
   changes        ClientChange[]
   escalations    ClientEscalation[]
+  deployments    EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
   incentiveRules IncentiveRule[]    @relation("IncentiveRuleClient")
 
@@ -783,6 +796,56 @@ model ClientEscalation {
   @@map("client_escalations")
 }
 
+/// Where an employee is deployed (T-897, F-164, D-270): client, optional agreement, site, branch, department, dates and
+/// status. At most one ACTIVE row per employee (partial unique index); ENDED always has `endsOn` (CHECKs in the migration).
+model EmployeeDeployment {
+  id          String           @id @default(uuid())
+  userId      String
+  clientId    String
+  /// The client's agreement this deployment runs under. Same client (checked by the API), may be null.
+  agreementId String?
+  site        String
+  branch      String?
+  department  String?
+  startsOn    DateTime         @db.Date
+  endsOn      DateTime?        @db.Date
+  status      DeploymentStatus @default(ACTIVE)
+  note        String?
+  createdById String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  user      User                       @relation("DeploymentEmployee", fields: [userId], references: [id])
+  client    Client                     @relation(fields: [clientId], references: [id])
+  agreement ClientAgreement?           @relation(fields: [agreementId], references: [id])
+  createdBy User                       @relation("DeploymentCreatedBy", fields: [createdById], references: [id])
+  changes   EmployeeDeploymentChange[]
+
+  @@unique([userId], where: raw("\"status\" = 'ACTIVE'"))
+  @@index([clientId, status])
+  @@index([userId, status])
+  @@index([agreementId])
+  @@index([createdById])
+  @@map("employee_deployments")
+}
+
+/// Audit log: one row per deployment step, created (`fromStatus` null) and every status move (T-897, D-272).
+model EmployeeDeploymentChange {
+  id           String            @id @default(uuid())
+  deploymentId String
+  fromStatus   DeploymentStatus?
+  toStatus     DeploymentStatus
+  changedById  String
+  createdAt    DateTime          @default(now())
+
+  deployment EmployeeDeployment @relation(fields: [deploymentId], references: [id])
+  changedBy  User               @relation("DeploymentChangedBy", fields: [changedById], references: [id])
+
+  @@index([deploymentId, createdAt])
+  @@index([changedById])
+  @@map("employee_deployment_changes")
+}
+
 /// Audit log: one row per escalation step, raised (`fromStatus` null) and resolved: who, when, from,
 /// to, and the note given at that step (T-784, D-115). Written in the same transaction as the step.
 model ClientEscalationChange {
@@ -860,6 +923,7 @@ model ClientAgreement {
   client     Client                   @relation(fields: [clientId], references: [id])
   archivedBy User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
   versions   ClientAgreementVersion[]
+  deployments EmployeeDeployment[]
 
   @@index([clientId])
   @@index([archivedById])
