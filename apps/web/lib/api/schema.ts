@@ -5156,6 +5156,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/data-recovery/exports/{dataset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataRecoveryController_exportCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-recovery/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataRecoveryController_exportHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-recovery/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataRecoveryController_backupList"];
+        put?: never;
+        post: operations["DataRecoveryController_runBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-recovery/restore-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataRecoveryController_testList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-recovery/backups/{id}/restore-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DataRecoveryController_runTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/retention/policies": {
         parameters: {
             query?: never;
@@ -11036,6 +11116,81 @@ export interface components {
              * @description Last day read.
              */
             to: string;
+        };
+        DataExportResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            rowCount: number;
+            byName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DataExportPage: {
+            items: components["schemas"]["DataExportResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        LastRestoreTestResponse: {
+            /** @enum {string} */
+            result: "PASSED" | "FAILED";
+            /** Format: date-time */
+            at: string;
+        };
+        DataBackupResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "RUNNING" | "DONE" | "FAILED";
+            /** @description The file name inside the server’s backup folder. */
+            fileName: string | null;
+            sizeBytes: number | null;
+            tableCount: number | null;
+            rowCount: number | null;
+            error: string | null;
+            byName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+            lastTest: components["schemas"]["LastRestoreTestResponse"] | null;
+        };
+        DataBackupPage: {
+            items: components["schemas"]["DataBackupResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RestoreTestResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            backupId: string;
+            /** Format: date-time */
+            backupCreatedAt: string;
+            /** @enum {string} */
+            result: "PASSED" | "FAILED";
+            /** @description Tables compared with the backup’s manifest. */
+            tablesChecked: number;
+            /** @description Rows read back into the scratch tables. */
+            rowsRestored: number;
+            /** @description One sentence per table or file problem; empty when it passed. */
+            problems: string[];
+            byName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RestoreTestPage: {
+            items: components["schemas"]["RestoreTestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         RetentionLastRunResponse: {
             /** Format: date-time */
@@ -25297,6 +25452,220 @@ export interface operations {
             };
             /** @description Invalid dates or window too wide. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataRecoveryController_exportCsv: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every row of the dataset in the window as a CSV attachment. An export is recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description The dates are not valid, or the export has too many rows. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner uses data export and recovery. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such dataset. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataRecoveryController_exportHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataExportPage"];
+                };
+            };
+            /** @description Only the Owner uses data export and recovery. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataRecoveryController_backupList: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataBackupPage"];
+                };
+            };
+            /** @description Only the Owner uses data export and recovery. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataRecoveryController_runBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataBackupResponse"];
+                };
+            };
+            /** @description Only the Owner uses data export and recovery. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A backup is already running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataRecoveryController_testList: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreTestPage"];
+                };
+            };
+            /** @description Only the Owner uses data export and recovery. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataRecoveryController_runTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreTestResponse"];
+                };
+            };
+            /** @description Only the Owner uses data export and recovery. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such backup. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The backup is not finished. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

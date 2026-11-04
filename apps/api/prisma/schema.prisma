@@ -273,6 +273,9 @@ model User {
   retentionPoliciesSet   RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
   retentionPolicyChanges RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
   retentionRuns          RetentionRun[]          @relation("RetentionRunBy")
+  dataExportEvents       DataExportEvent[]       @relation("DataExportEventBy")
+  dataBackups            DataBackup[]            @relation("DataBackupBy")
+  restoreTests           RestoreTest[]           @relation("RestoreTestBy")
 
   // Candidate consent and privacy (T-839, D-261).
   consentEvents           CandidateConsentEvent[]   @relation("ConsentEventBy")
@@ -4563,4 +4566,83 @@ model InvoiceDraftChange {
   @@index([draftId, createdAt])
   @@index([changedById])
   @@map("invoice_draft_changes")
+}
+
+/// One bulk export of a report dataset as CSV by the Owner (T-868, D-264): which dataset and days, how many rows, who, when.
+/// Written in the same transaction that reads the rows. Append only.
+model DataExportEvent {
+  id          String   @id @default(uuid())
+  /// A `BuilderDataset` key (`@fa/shared`).
+  dataset     String
+  fromDay     DateTime @db.Date
+  toDay       DateTime @db.Date
+  rowCount    Int
+  createdById String
+  createdAt   DateTime @default(now())
+
+  createdBy User @relation("DataExportEventBy", fields: [createdById], references: [id])
+
+  @@index([createdAt])
+  @@index([createdById])
+  @@map("data_export_events")
+}
+
+enum DataBackupStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum RestoreTestResult {
+  PASSED
+  FAILED
+}
+
+/// One logical backup of every table (T-868, D-265): a gzip file under `BACKUP_DIR` of one JSON line per row, and here its
+/// size, SHA-256 and a manifest `tables` of `{ name, rows, checksum }` taken from the same snapshot as the file. A file
+/// never leaves the server through the API. Never deleted.
+model DataBackup {
+  id          String           @id @default(uuid())
+  status      DataBackupStatus
+  /// The file name inside `BACKUP_DIR`; null until the file is written.
+  fileName    String?
+  sizeBytes   Int?
+  sha256      String?
+  tableCount  Int?
+  rowCount    Int?
+  /// `[{ name, rows, checksum }]` per table, `checksum` a decimal string.
+  tables      Json?
+  /// A sentence for a FAILED run; never a stack trace.
+  error       String?
+  createdById String
+  createdAt   DateTime         @default(now())
+  finishedAt  DateTime?
+
+  createdBy User          @relation("DataBackupBy", fields: [createdById], references: [id])
+  tests     RestoreTest[]
+
+  @@index([createdAt])
+  @@index([createdById])
+  @@map("data_backups")
+}
+
+/// One restore test of a backup (T-868, D-266): the file read back into scratch tables that are rolled back, each table's
+/// row count and checksum compared with the manifest. `problems` lists each table that did not match, one sentence each.
+model RestoreTest {
+  id            String            @id @default(uuid())
+  backupId      String
+  result        RestoreTestResult
+  tablesChecked Int
+  rowsRestored  Int
+  problems      String[]
+  createdById   String
+  createdAt     DateTime          @default(now())
+
+  backup    DataBackup @relation(fields: [backupId], references: [id])
+  createdBy User       @relation("RestoreTestBy", fields: [createdById], references: [id])
+
+  @@index([backupId, createdAt])
+  @@index([createdAt])
+  @@index([createdById])
+  @@map("restore_tests")
 }

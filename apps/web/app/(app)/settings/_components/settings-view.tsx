@@ -14,6 +14,7 @@ import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
 import { NotificationPreferencesSection } from "./notification-preferences-section";
 import { PrivacySection } from "./privacy-section";
+import { DataRecoverySection } from "./data-recovery-section";
 import { RetentionSection } from "./retention-section";
 import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
@@ -46,6 +47,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
   { id: "retention", label: "Data retention", node: <RetentionSection /> },
   { id: "privacy", label: "Candidate privacy", node: <PrivacySection /> },
+  { id: "recovery", label: "Data export and recovery", node: <DataRecoverySection /> },
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
 ];
 
