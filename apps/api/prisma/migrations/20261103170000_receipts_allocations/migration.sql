@@ -41,13 +41,17 @@ ALTER TABLE "receipts" ADD CONSTRAINT "receipts_voidedById_fkey" FOREIGN KEY ("v
 
 -- Each existing payment becomes a receipt (same id, same cash, date, method, reference, recorder) with one
 -- full allocation, in code order so PMT-n and RCT-n line up. A reversed payment's receipt is voided with
--- the reversal's reason and person: its cash is not a balance to allocate. No payment row changes amount,
+-- the reversal's reason and person (a reversed payment with no reversal row gets a stock reason and its
+-- recorder, so the void CHECK holds): its cash is not a balance to allocate. No payment row changes amount,
 -- TDS or status, so every total (collected, TDS, `invoices.settledPaise`) stays as it was.
 INSERT INTO "receipts" ("id", "clientId", "amountPaise", "allocatedPaise", "receivedOn", "method", "reference", "notes",
   "recordedById", "archivedAt", "voidReason", "voidedById", "createdAt", "updatedAt")
 SELECT p."id", i."clientId", p."amountPaise",
   CASE WHEN p."archivedAt" IS NULL THEN p."amountPaise" ELSE 0 END, p."receivedOn", p."method", p."reference", p."notes",
-  p."recordedById", p."archivedAt", r."reason", r."reversedById", p."createdAt", p."updatedAt"
+  p."recordedById", p."archivedAt",
+  CASE WHEN p."archivedAt" IS NULL THEN NULL ELSE COALESCE(r."reason", 'Reversed before receipts') END,
+  CASE WHEN p."archivedAt" IS NULL THEN NULL ELSE COALESCE(r."reversedById", p."recordedById") END,
+  p."createdAt", p."updatedAt"
 FROM "payments" p
 JOIN "invoices" i ON i."id" = p."invoiceId"
 LEFT JOIN "payment_reversals" r ON r."paymentId" = p."id"

@@ -217,7 +217,7 @@ export async function leaveFields(
 /**
  * Writes a payment straight to the database the way the API would: a receipt of the invoice's
  * client for the same cash and one allocation of it (T-859, D-243). A reversed one (`archivedAt`
- * set) leaves the receipt unallocated, as a reversal does. A spec that uses it deletes its receipts
+ * set) gets a voided receipt with nothing allocated, as the migration does for an old reversed payment. A spec that uses it deletes its receipts
  * (`receipt.deleteMany` by client) after its payments and before its clients.
  */
 export async function createPaymentRow(
@@ -233,6 +233,11 @@ export async function createPaymentRow(
       clientId: invoice.clientId,
       amountPaise: data.amountPaise,
       allocatedPaise: data.archivedAt ? 0 : data.amountPaise,
+      ...(data.archivedAt && {
+        archivedAt: data.archivedAt as Date,
+        voidReason: 'Reversed.',
+        voidedById: data.recordedById,
+      }),
       receivedOn: data.receivedOn as Date,
       method: data.method,
       reference: data.reference ?? null,
