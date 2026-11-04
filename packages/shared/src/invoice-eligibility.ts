@@ -18,7 +18,7 @@ export const ELIGIBILITY_CHECKS = {
 export type EligibilityCode = keyof typeof ELIGIBILITY_CHECKS;
 export type EligibilitySeverity = (typeof ELIGIBILITY_CHECKS)[EligibilityCode]["severity"];
 
-/** The codes in the order the checks run, which is the order the first refusal is picked in. */
+/** The codes in the order the checks run, and so the order a candidate's failures are listed in. */
 export const ELIGIBILITY_CODES = Object.keys(ELIGIBILITY_CHECKS) as EligibilityCode[];
 
 /** The `code` of the 400 or 409 the API answers with when the checks block an invoice. */

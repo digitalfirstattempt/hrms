@@ -70,7 +70,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
 
   /** The Owner's reason to bill past soft eligibility failures (T-855, D-241). */
   const [overrideReason, setOverrideReason] = useState("");
-  const eligibilityBody: EligibilityBody | null = client
+  const eligibilityBody: EligibilityBody | null = client && pickedList.length > 0
     ? {
         clientId: client.id,
         ...(client.feeModel === "PER_SELECTION"

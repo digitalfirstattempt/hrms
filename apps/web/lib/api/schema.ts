@@ -8437,7 +8437,7 @@ export interface components {
             /** Format: date */
             dueDate?: string | null;
             notes?: string | null;
-            /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is kept in the audit log. Hard failures are never overridden. */
+            /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
         };
         VoidInvoiceDto: {

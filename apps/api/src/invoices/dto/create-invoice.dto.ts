@@ -88,7 +88,7 @@ export class CreateInvoiceDto {
     nullable: true,
     maxLength: ELIGIBILITY_OVERRIDE_REASON_MAX,
     description:
-      'Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is kept in the audit log. Hard failures are never overridden.',
+      'Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden.',
   })
   @Transform(trimOrNull)
   @IsOptional()
