@@ -19195,7 +19195,8 @@
                 "VENDOR",
                 "CLIENT_BILLING",
                 "EXPENSES",
-                "CLIENT_PROFITABILITY"
+                "CLIENT_PROFITABILITY",
+                "PLACEMENT_PROFITABILITY"
               ],
               "type": "string"
             }
@@ -19281,7 +19282,8 @@
                 "VENDOR",
                 "CLIENT_BILLING",
                 "EXPENSES",
-                "CLIENT_PROFITABILITY"
+                "CLIENT_PROFITABILITY",
+                "PLACEMENT_PROFITABILITY"
               ],
               "type": "string"
             }
@@ -41992,7 +41994,8 @@
               "VENDOR",
               "CLIENT_BILLING",
               "EXPENSES",
-              "CLIENT_PROFITABILITY"
+              "CLIENT_PROFITABILITY",
+              "PLACEMENT_PROFITABILITY"
             ]
           },
           "title": {
@@ -42178,7 +42181,8 @@
               "VENDOR",
               "CLIENT_BILLING",
               "EXPENSES",
-              "CLIENT_PROFITABILITY"
+              "CLIENT_PROFITABILITY",
+              "PLACEMENT_PROFITABILITY"
             ]
           },
           "statusFilter": {
@@ -42317,7 +42321,8 @@
               "VENDOR",
               "CLIENT_BILLING",
               "EXPENSES",
-              "CLIENT_PROFITABILITY"
+              "CLIENT_PROFITABILITY",
+              "PLACEMENT_PROFITABILITY"
             ]
           },
           "statusFilter": {

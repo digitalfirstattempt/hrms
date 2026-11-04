@@ -9,7 +9,7 @@ import { VENDOR_STATUSES, VENDOR_STATUS_LABEL } from "./vendors.js";
  * recruitment performance, three are finance (T-604, D-063, T-835, D-231). The API computes every number; the web app
  * only shows and exports what it returns.
  */
-export const REPORT_KINDS = ["RECRUITER", "TEAM", "CLIENT", "JOB", "VENDOR", "CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY"] as const;
+export const REPORT_KINDS = ["RECRUITER", "TEAM", "CLIENT", "JOB", "VENDOR", "CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY", "PLACEMENT_PROFITABILITY"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REPORT_LABEL: Record<ReportKind, string> = {
@@ -21,6 +21,7 @@ export const REPORT_LABEL: Record<ReportKind, string> = {
   CLIENT_BILLING: "Client billing",
   EXPENSES: "Expenses",
   CLIENT_PROFITABILITY: "Client profitability",
+  PLACEMENT_PROFITABILITY: "Placement profitability",
 };
 
 export const REPORT_PURPOSE: Record<ReportKind, string> = {
@@ -32,6 +33,7 @@ export const REPORT_PURPOSE: Record<ReportKind, string> = {
   CLIENT_BILLING: "Invoiced, collected and outstanding per client.",
   EXPENSES: "Expenses by month and category.",
   CLIENT_PROFITABILITY: "Revenue less vendor payouts, and the margin, per client.",
+  PLACEMENT_PROFITABILITY: "Revenue less the vendor payout, and the margin, per placement.",
 };
 
 /** The hint inside a report's search box: what the search matches. */
@@ -44,6 +46,7 @@ export const REPORT_SEARCH_HINT: Record<ReportKind, string> = {
   CLIENT_BILLING: "Search by client",
   EXPENSES: "Search expense title",
   CLIENT_PROFITABILITY: "Search by client",
+  PLACEMENT_PROFITABILITY: "Search candidate, client or job",
 };
 
 const PIPELINE_NOTE =
@@ -62,6 +65,8 @@ export const REPORT_NOTE: Record<ReportKind, string> = {
     "Counts expenses spent in the dates above, by month. Approved and pending expenses are counted; rejected ones are left out. The total row covers every row that matches, not only this page.",
   CLIENT_PROFITABILITY:
     "Revenue is the issued invoices dated in the dates above, before GST, less the approved write-offs on them (void invoices left out). Vendor payouts are the payouts due in the dates above on the client's placements (cancelled ones left out). Profit is revenue less vendor payouts, and Margin is profit divided by revenue. Other direct costs are not counted: expenses are not linked to a client. The total row covers every client that matches, not only this page.",
+  PLACEMENT_PROFITABILITY:
+    "One row per placement (a candidate placed at a client's job). Revenue is the placement's invoice lines on issued invoices dated in the dates above, before GST, less its share of the approved write-offs on those invoices (void invoices left out). Vendor payout is the placement's payout due in the dates above (cancelled ones left out). Profit is revenue less vendor payout, and Margin is profit divided by revenue. A placement with a payout and no invoice yet shows a loss. Search a client's name to list its placements: they add up to that client's row in Client profitability. The total row covers every placement that matches, not only this page.",
 };
 
 /** Who may open each report. Finance reports are for the Owner, Managers (their own clients and team) and Accounts (T-604, D-063). */
@@ -77,6 +82,7 @@ export const REPORT_ROLES: Record<ReportKind, readonly Role[]> = {
   EXPENSES: ["BOSS", "MANAGER", "ACCOUNTS"],
   // A TL and a Recruiter have no invoices in their data scope (T-835, D-231).
   CLIENT_PROFITABILITY: ["BOSS", "MANAGER", "ACCOUNTS"],
+  PLACEMENT_PROFITABILITY: ["BOSS", "MANAGER", "ACCOUNTS"],
 };
 
 export function reportsForRole(role: Role): ReportKind[] {
@@ -106,6 +112,7 @@ export const REPORT_STATUS_FILTER: Record<ReportKind, ReportStatusFilter | null>
   CLIENT_BILLING: null,
   EXPENSES: { noun: "category", values: EXPENSE_CATEGORIES, label: EXPENSE_CATEGORY_LABEL },
   CLIENT_PROFITABILITY: null,
+  PLACEMENT_PROFITABILITY: null,
 };
 
 /**

@@ -11296,7 +11296,7 @@ export interface components {
         };
         ReportResponse: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
             title: string;
             /** Format: date */
             from: string;
@@ -11341,7 +11341,7 @@ export interface components {
             id: string;
             owner: components["schemas"]["PersonSummary"];
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
             statusFilter: string | null;
             /** @enum {string} */
             frequency: "WEEKLY" | "MONTHLY";
@@ -11379,7 +11379,7 @@ export interface components {
         };
         CreateScheduledReportDto: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
             /** @description The report’s status or category filter. Empty means all. */
             statusFilter?: string | null;
             /** @enum {string} */
@@ -25677,7 +25677,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
             };
             cookie?: never;
         };
@@ -25727,7 +25727,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
             };
             cookie?: never;
         };

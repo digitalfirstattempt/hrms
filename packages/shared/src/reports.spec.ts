@@ -42,7 +42,7 @@ describe("reports", () => {
     expect(reportsForRole("MANAGER")).toEqual([...REPORT_KINDS]);
     expect(reportsForRole("TL")).toEqual(["RECRUITER", "TEAM", "CLIENT", "JOB"]);
     expect(reportsForRole("RECRUITER")).toEqual([]);
-    expect(reportsForRole("ACCOUNTS")).toEqual(["CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY"]);
+    expect(reportsForRole("ACCOUNTS")).toEqual(["CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY", "PLACEMENT_PROFITABILITY"]);
   });
 
   it("agrees with canOpenReport", () => {
