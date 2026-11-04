@@ -172,6 +172,13 @@ enum PrescreenQuestionType {
   TEXT
 }
 
+/// A vendor's answer to a job it can see (T-879, D-258). Matches VENDOR_JOB_RESPONSES in @fa/shared.
+enum VendorJobResponseKind {
+  ACCEPTED
+  INTERESTED
+  DECLINED
+}
+
 /// What happened to a person on a requirement. Matches REQUIREMENT_ASSIGNMENT_ACTIONS in @fa/shared.
 enum RequirementAssignmentAction {
   ASSIGNED
@@ -929,6 +936,8 @@ model Requirement {
   submissions              Submission[]
   /// Vendors this requirement is shared with (T-705, D-051).
   vendorAssignments        VendorRequirement[]
+  /// What vendors answered: accepted, interested or declined (T-879, D-258).
+  vendorResponses          VendorJobResponse[]
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges        RequirementAssignmentChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
@@ -3154,6 +3163,8 @@ model Vendor {
   statusChanges VendorStatusChange[]
   /// The four documents staff re-verify on a schedule (T-885, D-249).
   documents     VendorDocument[]
+  /// Its answers to jobs (T-879, D-258).
+  jobResponses  VendorJobResponse[]
 
   @@index([ownerId])
   @@index([createdById])
@@ -3394,6 +3405,26 @@ model VendorRequirement {
   @@index([requirementId])
   @@index([assignedById])
   @@map("vendor_requirements")
+}
+
+/// A vendor's current answer to one job (T-879, F-146, D-258): one row per vendor and job, changed in place. The latest
+/// answer is all that is kept. `respondedAt` is when it was last given or changed.
+model VendorJobResponse {
+  id            String                @id @default(uuid())
+  vendorId      String
+  requirementId String
+  response      VendorJobResponseKind
+  note          String?
+  respondedAt   DateTime              @default(now())
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  vendor      Vendor      @relation(fields: [vendorId], references: [id])
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+
+  @@unique([vendorId, requirementId])
+  @@index([requirementId])
+  @@map("vendor_job_responses")
 }
 
 /// A named shift template (T-422, F-059, D-082): a label for a start and end that the Owner stamps onto people.

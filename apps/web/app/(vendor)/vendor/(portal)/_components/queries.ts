@@ -245,3 +245,14 @@ export function useDownloadTicketEvidence() {
       unwrap(api.GET("/vendor-portal/tickets/{id}/evidence/{evidenceId}", { params: { path: { id, evidenceId } }, parseAs: "blob" })),
   });
 }
+
+export type RespondBody = components["schemas"]["RespondToRequirementDto"];
+
+/** Accepts, shows interest in or declines a job (`PUT /vendor-portal/requirements/:id/response`, T-879). */
+export function useRespondToRequirement(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RespondBody) => unwrap(api.PUT("/vendor-portal/requirements/{id}/response", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "requirements"] }),
+  });
+}

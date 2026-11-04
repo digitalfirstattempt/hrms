@@ -14,6 +14,8 @@ export type PipelineCandidate = components["schemas"]["PipelineCandidate"];
 export type Employee = components["schemas"]["EmployeeResponse"];
 export type AssignmentChange = components["schemas"]["AssignmentChangeResponse"];
 export type JobDescriptionBody = components["schemas"]["DraftJobDescriptionDto"];
+export type VendorResponsePage = components["schemas"]["RequirementVendorResponsePage"];
+export type VendorResponseFilter = NonNullable<operations["RequirementsController_vendorResponsesOf"]["parameters"]["query"]>["response"];
 export type RequirementChange = components["schemas"]["RequirementChangeResponse"];
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open requirement. */
@@ -183,6 +185,16 @@ export function useSetVendorPublication(requirementId: string) {
     mutationFn: (published: boolean) =>
       unwrap(api.POST("/requirements/{id}/vendor-publication", { params: { path: { id: requirementId } }, body: { published } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+/** One page of what vendors answered on a job (`GET /requirements/:id/vendor-responses`, T-879, D-259), with the count of each answer. */
+export function useRequirementVendorResponses(id: string, response: VendorResponseFilter, page: number) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "vendor-responses", id, response ?? "all", page],
+    queryFn: () =>
+      unwrap(api.GET("/requirements/{id}/vendor-responses", { params: { path: { id }, query: { response, page, pageSize: DEFAULT_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
   });
 }
 

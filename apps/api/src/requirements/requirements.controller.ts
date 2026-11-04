@@ -33,12 +33,17 @@ import {
   RequirementPage,
   RequirementResponse,
 } from './dto/requirement.response.js';
+import {
+  ListRequirementVendorResponsesQuery,
+  RequirementVendorResponsePage,
+} from './dto/requirement-vendor-response.dto.js';
 import { SetVendorPublicationDto } from './dto/set-vendor-publication.dto.js';
 
 import { VacancyInventoryQuery } from './dto/vacancy-inventory.query.js';
 import { VacancyInventoryPage } from './dto/vacancy-inventory.response.js';
 import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
+import { RequirementVendorResponsesService } from './requirement-vendor-responses.service.js';
 import { RequirementsService } from './requirements.service.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
 
@@ -55,6 +60,7 @@ export class RequirementsController {
     private readonly requirements: RequirementsService,
     private readonly pipeline: RequirementPipelineService,
     private readonly inventory: VacancyInventoryService,
+    private readonly vendorResponses: RequirementVendorResponsesService,
   ) {}
 
   @Get()
@@ -168,6 +174,18 @@ export class RequirementsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<RequirementResponse> {
     return this.requirements.archive(user, id);
+  }
+
+  /** What vendors answered on this job: accepted, interested, declined (T-879, D-259). Rows follow `requirementScope`. */
+  @Get(':id/vendor-responses')
+  @ApiOkResponse({ type: RequirementVendorResponsePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  vendorResponsesOf(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: ListRequirementVendorResponsesQuery,
+  ): Promise<RequirementVendorResponsePage> {
+    return this.vendorResponses.list(user, id, query);
   }
 
   /** Publish to every active vendor, or withdraw (T-848, D-210). Owner and Manager, like editing. */

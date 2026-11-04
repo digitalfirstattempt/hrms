@@ -9,8 +9,10 @@ import { vendorRequirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { RespondToRequirementDto } from './dto/respond-to-requirement.dto.js';
 import type {
   ListPortalRequirementsQuery,
+  PortalJobResponse,
   PortalRequirementPage,
   PortalRequirementResponse,
 } from './dto/portal-requirement.response.js';
@@ -34,17 +36,35 @@ const JD_SELECT = {
   description: true,
 } satisfies Prisma.RequirementSelect;
 
-/** `JD_SELECT` and the questions: the fields of `PortalRequirementResponse`. */
-const REQUIREMENT_SELECT = {
-  ...JD_SELECT,
-  // Live questions only, without the answer key (`knockout`, `expectedYes`, `minNumber`, `score`, D-181).
-  prescreenQuestions: {
-    where: { archivedAt: null },
-    select: { id: true, text: true, type: true, mandatory: true },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    take: MAX_PRESCREEN_QUESTIONS,
-  },
-} satisfies Prisma.RequirementSelect;
+/** `JD_SELECT`, the questions and this vendor's own answer: the fields of `PortalRequirementResponse` (`myResponse` is mapped from `vendorResponses`). */
+const requirementSelect = (vendorId: string) =>
+  ({
+    ...JD_SELECT,
+    // Only this vendor's row: the where is the scope, never another vendor's answer (T-879, D-259).
+    vendorResponses: {
+      where: { vendorId },
+      select: { response: true, note: true, respondedAt: true },
+      take: 1,
+    },
+    // Live questions only, without the answer key (`knockout`, `expectedYes`, `minNumber`, `score`, D-181).
+    prescreenQuestions: {
+      where: { archivedAt: null },
+      select: { id: true, text: true, type: true, mandatory: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: MAX_PRESCREEN_QUESTIONS,
+    },
+  }) satisfies Prisma.RequirementSelect;
+
+type PortalRow = Prisma.RequirementGetPayload<{
+  select: ReturnType<typeof requirementSelect>;
+}>;
+
+function toResponse({
+  vendorResponses,
+  ...job
+}: PortalRow): PortalRequirementResponse {
+  return { ...job, myResponse: vendorResponses[0] ?? null };
+}
 
 /** A requirement the vendor may see: shared with it, open, approved (D-234), not archived, client not archived (D-051, D-016). */
 export function visibleTo(vendorId: string): Prisma.RequirementWhereInput {
@@ -83,13 +103,18 @@ export class VendorPortalRequirementsService {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.requirement.findMany({
         where,
-        select: REQUIREMENT_SELECT,
+        select: requirementSelect(vendor.id),
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.requirement.count({ where }),
     ]);
-    return { items, total, page: query.page, pageSize: query.pageSize };
+    return {
+      items: items.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   async findOne(
@@ -98,10 +123,39 @@ export class VendorPortalRequirementsService {
   ): Promise<PortalRequirementResponse> {
     const row = await this.prisma.requirement.findFirst({
       where: { AND: [{ id }, visibleTo(vendor.id)] },
-      select: REQUIREMENT_SELECT,
+      select: requirementSelect(vendor.id),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return row;
+    return toResponse(row);
+  }
+
+  /**
+   * Records the vendor's answer to a job it can see (T-879, D-258): accept, interested or decline,
+   * changed in place. The job must pass `visibleTo`; otherwise 404, like a read. Never blocks a submit.
+   */
+  async respond(
+    vendor: VendorSession,
+    id: string,
+    dto: RespondToRequirementDto,
+  ): Promise<PortalJobResponse> {
+    const job = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id }, visibleTo(vendor.id)] },
+      select: { id: true },
+    });
+    if (!job) throw new NotFoundException(NOT_FOUND);
+    const data = {
+      response: dto.response,
+      note: dto.note ?? null,
+      respondedAt: new Date(),
+    };
+    return this.prisma.vendorJobResponse.upsert({
+      where: {
+        vendorId_requirementId: { vendorId: vendor.id, requirementId: id },
+      },
+      create: { vendorId: vendor.id, requirementId: id, ...data },
+      update: data,
+      select: { response: true, note: true, respondedAt: true },
+    });
   }
 
   /** The job description as a UTF-8 text file (`jdText`). */

@@ -1,7 +1,9 @@
 import {
   PRESCREEN_QUESTION_TYPES,
+  VENDOR_JOB_RESPONSES,
   type Page,
   type PrescreenQuestionType,
+  type VendorJobResponseKind,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PaginationQuery } from '../../common/pagination.query.js';
@@ -19,6 +21,19 @@ export class PortalQuestion {
 
   @ApiProperty()
   mandatory: boolean;
+}
+
+/** The signed-in vendor's own answer to a job (T-879, D-258). */
+export class PortalJobResponse {
+  @ApiProperty({ enum: VENDOR_JOB_RESPONSES })
+  response: VendorJobResponseKind;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  /** When the answer was last given or changed. */
+  @ApiProperty({ format: 'date-time' })
+  respondedAt: Date;
 }
 
 /**
@@ -44,6 +59,10 @@ export class PortalRequirementResponse {
   /** The live pre-screening questions to answer when the candidate is put forward (T-881, D-181). */
   @ApiProperty({ type: [PortalQuestion] })
   prescreenQuestions: PortalQuestion[];
+
+  /** This vendor's answer, or null when it has not answered (T-879, D-258). */
+  @ApiProperty({ type: PortalJobResponse, nullable: true })
+  myResponse: PortalJobResponse | null;
 }
 
 export class PortalRequirementPage implements Page<PortalRequirementResponse> {
