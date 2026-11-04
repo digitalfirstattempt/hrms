@@ -86,6 +86,36 @@ export function clientContactScope(
 }
 
 /**
+ * The clients whose agreements the caller may read (T-832, D-227): the Owner and Accounts all; a
+ * Manager those they run; a TL their own Manager's clients (not the ones they only reach through
+ * requirements); a Recruiter none. Writes are a route rule (Owner, Manager), not a scope.
+ */
+export function agreementClientScope(
+  user: ClientCaller,
+): Prisma.ClientWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return {};
+    case 'MANAGER':
+      return { managerId: user.id };
+    case 'TL':
+      return user.reportsToId ? { managerId: user.reportsToId } : NOTHING;
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Client agreements follow their client's `agreementClientScope`. */
+export function clientAgreementScope(
+  user: ClientCaller,
+): Prisma.ClientAgreementWhereInput {
+  return { client: agreementClientScope(user) };
+}
+
+/**
  * The clients whose escalations the caller may see or act on (T-784, D-115): the Owner all; a Manager
  * those they run (same rule as `clientScope`); TL, Recruiter and Accounts none, even though they may
  * read the client.

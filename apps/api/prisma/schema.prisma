@@ -72,6 +72,19 @@ enum WriteOffStatus {
   CANCELLED
 }
 
+/// Matches `CLIENT_AGREEMENT_KINDS` in @fa/shared (T-832, D-225).
+enum ClientAgreementKind {
+  MSA
+  ADDENDUM
+}
+
+/// Matches `CLIENT_AGREEMENT_STATUSES` in @fa/shared (T-832, D-225).
+enum ClientAgreementStatus {
+  DRAFT
+  ACTIVE
+  TERMINATED
+}
+
 enum ClientFeeModel {
   PER_JOINING
   PER_SELECTION
@@ -284,6 +297,8 @@ model User {
   candidateContactsReversed             CandidateContactReversal[]            @relation("CandidateContactReversedBy")
   requirementsArchived                  Requirement[]                         @relation("RequirementArchivedBy")
   contactsArchived                      ClientContact[]                       @relation("ClientContactArchivedBy")
+  clientAgreementsArchived              ClientAgreement[]                     @relation("ClientAgreementArchivedBy")
+  clientAgreementVersionsUploaded       ClientAgreementVersion[]              @relation("ClientAgreementVersionUploadedBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
   ownedSubmissions                      Submission[]                          @relation("SubmissionOwner")
   stageChanges                          SubmissionStageChange[]               @relation("StageChangeBy")
@@ -657,6 +672,7 @@ model Client {
   approvalChanges ClientApprovalChange[]
   requirements   Requirement[]
   contacts       ClientContact[]
+  agreements     ClientAgreement[]
   invoices       Invoice[]
   changes        ClientChange[]
   escalations    ClientEscalation[]
@@ -798,6 +814,51 @@ model ClientContact {
   @@index([clientId])
   @@index([archivedById])
   @@map("client_contacts")
+}
+
+/// A client's MSA or addendum (T-832, F-099, D-225). The files are its versions; "expired" follows `expiresOn` and is never stored (D-226).
+model ClientAgreement {
+  id           String                @id @default(uuid())
+  clientId     String
+  kind         ClientAgreementKind
+  title        String
+  status       ClientAgreementStatus @default(DRAFT)
+  effectiveOn  DateTime              @db.Date
+  expiresOn    DateTime?             @db.Date
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  client     Client                   @relation(fields: [clientId], references: [id])
+  archivedBy User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
+  versions   ClientAgreementVersion[]
+
+  @@index([clientId])
+  @@index([archivedById])
+  @@index([expiresOn])
+  @@map("client_agreements")
+}
+
+/// One uploaded file of an agreement. Versions are numbered from 1 and never replaced or deleted: the newest is current, the rest are history (T-832, D-225).
+model ClientAgreementVersion {
+  id           String   @id @default(uuid())
+  agreementId  String
+  version      Int
+  /// Storage key under `UPLOAD_DIR` (D-023). Never sent to the client.
+  fileKey      String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  uploadedAt   DateTime @default(now())
+
+  agreement  ClientAgreement @relation(fields: [agreementId], references: [id])
+  uploadedBy User            @relation("ClientAgreementVersionUploadedBy", fields: [uploadedById], references: [id])
+
+  @@unique([agreementId, version])
+  @@index([uploadedById])
+  @@map("client_agreement_versions")
 }
 
 /// A job opening for a client.

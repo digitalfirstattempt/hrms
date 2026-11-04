@@ -1,5 +1,7 @@
 import type { Role } from '@fa/shared';
 import {
+  agreementClientScope,
+  clientAgreementScope,
   announcementScope,
   attendancePeopleScope,
   attendanceScope,
@@ -436,6 +438,24 @@ describe('data scope', () => {
     ])('%s', (role, client) => {
       expect(escalationClientScope(as(role))).toEqual(client);
       expect(clientEscalationScope(as(role))).toEqual({ client });
+    });
+  });
+
+  describe('agreementClientScope', () => {
+    const nothing = { id: { in: [] } };
+    it.each<[Role, object]>([
+      ['BOSS', {}],
+      ['ACCOUNTS', {}],
+      ['MANAGER', { managerId: ME }],
+      ['TL', { managerId: MY_MANAGER }],
+      ['RECRUITER', nothing],
+    ])('%s', (role, client) => {
+      expect(agreementClientScope(as(role))).toEqual(client);
+      expect(clientAgreementScope(as(role))).toEqual({ client });
+    });
+
+    it('gives a TL with no Manager nothing', () => {
+      expect(agreementClientScope(as('TL', null))).toEqual(nothing);
     });
   });
 
