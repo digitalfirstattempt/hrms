@@ -41,6 +41,8 @@ import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 const AGREEMENT_NOT_FOUND = 'This agreement was not found.';
+/** Largest value of the `version` Int column. */
+const MAX_VERSION = 2_147_483_647;
 const VERSION_NOT_FOUND = 'This version was not found.';
 const NO_FILE = 'Choose the agreement file to upload.';
 const EMPTY_FILE = 'The agreement file is empty.';
@@ -335,6 +337,10 @@ export class ClientAgreementsService {
     id: string,
     version: number,
   ): Promise<ClientAgreementDownload> {
+    // A version is an Int column: a number outside it can have no row (and would fail the query).
+    if (version < 1 || version > MAX_VERSION) {
+      throw new NotFoundException(VERSION_NOT_FOUND);
+    }
     await this.visibleAgreement(caller, clientId, id);
     const row = await this.prisma.clientAgreementVersion.findUnique({
       where: { agreementId_version: { agreementId: id, version } },

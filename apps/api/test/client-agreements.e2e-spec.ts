@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -107,7 +108,9 @@ describe('Client agreements (e2e)', () => {
   }
 
   const list = (cookie: string, clientId: string, query = '') =>
-    http().get(`${base(clientId)}${query}`).set('Cookie', cookie);
+    http()
+      .get(`${base(clientId)}${query}`)
+      .set('Cookie', cookie);
 
   beforeAll(async () => {
     uploadDir = await mkdtemp(join(tmpdir(), 'fa-t832-uploads-'));
@@ -172,7 +175,9 @@ describe('Client agreements (e2e)', () => {
       .get(`${base(o.clientId)}/${id}/versions`)
       .set('Cookie', o.accounts);
     expect(history.status).toBe(200);
-    expect(history.body.items.map((v: { version: number }) => v.version)).toEqual([2, 1]);
+    expect(
+      history.body.items.map((v: { version: number }) => v.version),
+    ).toEqual([2, 1]);
 
     const old = await download(o.accounts, o.clientId, id, 1);
     expect(old.status).toBe(200);
@@ -186,17 +191,27 @@ describe('Client agreements (e2e)', () => {
     const o = await org();
     const id = (await create(o.manager, o.clientId)).body.id as string;
     const before = (await storedFiles()).length;
-    expect((await upload(o.manager, o.clientId, id, DOCX, 'x.docx')).status).toBe(400);
-    expect((await upload(o.manager, o.clientId, id, Buffer.alloc(0), 'x.pdf')).status).toBe(400);
     expect(
-      (await http().post(`${base(o.clientId)}/${id}/versions`).set('Cookie', o.manager).set('X-Requested-With', 'fetch')).status,
+      (await upload(o.manager, o.clientId, id, DOCX, 'x.docx')).status,
+    ).toBe(400);
+    expect(
+      (await upload(o.manager, o.clientId, id, Buffer.alloc(0), 'x.pdf'))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await http()
+          .post(`${base(o.clientId)}/${id}/versions`)
+          .set('Cookie', o.manager)
+          .set('X-Requested-With', 'fetch')
+      ).status,
     ).toBe(400);
     expect(await storedFiles()).toHaveLength(before);
   });
 
   it('derives the expiry state and validates dates', async () => {
     const o = await org();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = indiaDay(new Date());
     const past = await create(o.manager, o.clientId, {
       status: 'ACTIVE',
       effectiveOn: '2020-01-01',
@@ -216,7 +231,9 @@ describe('Client agreements (e2e)', () => {
       .set('X-Requested-With', 'fetch')
       .send({ status: 'TERMINATED' });
     expect(ended.body.expiry.state).toBe('NONE');
-    const bad = await create(o.manager, o.clientId, { expiresOn: '2026-01-01' });
+    const bad = await create(o.manager, o.clientId, {
+      expiresOn: '2026-01-01',
+    });
     expect(bad.status).toBe(400);
     const badPatch = await http()
       .patch(`${base(o.clientId)}/${past.body.id}`)
@@ -229,7 +246,41 @@ describe('Client agreements (e2e)', () => {
       .set('Cookie', o.manager)
       .set('X-Requested-With', 'fetch')
       .send({ expiresOn: null });
-    expect(cleared.body).toMatchObject({ expiresOn: null, expiry: { state: 'NONE' } });
+    expect(cleared.body).toMatchObject({
+      expiresOn: null,
+      expiry: { state: 'NONE' },
+    });
+  });
+
+  it('refuses null on every field but the expiry date', async () => {
+    const o = await org();
+    const id = (
+      await create(o.manager, o.clientId, { expiresOn: '2099-01-01' })
+    ).body.id as string;
+    for (const field of ['title', 'kind', 'status', 'effectiveOn']) {
+      const res = await http()
+        .patch(`${base(o.clientId)}/${id}`)
+        .set('Cookie', o.manager)
+        .set('X-Requested-With', 'fetch')
+        .send({ [field]: null });
+      expect(res.status, field).toBe(400);
+    }
+  });
+
+  it('answers 404 for a version number no row can have', async () => {
+    const o = await org();
+    const id = (await create(o.manager, o.clientId)).body.id as string;
+    for (const v of ['99999999999', '0', '-1']) {
+      expect(
+        (await download(o.manager, o.clientId, id, v as unknown as number))
+          .status,
+        v,
+      ).toBe(404);
+    }
+    expect(
+      (await download(o.manager, o.clientId, id, 'abc' as unknown as number))
+        .status,
+    ).toBe(400);
   });
 
   it('archives, hides by default and refuses further writes', async () => {
@@ -243,20 +294,29 @@ describe('Client agreements (e2e)', () => {
     expect(res.status).toBe(200);
     expect(res.body.archivedAt).not.toBeNull();
     expect((await list(o.manager, o.clientId)).body.total).toBe(0);
-    expect((await list(o.manager, o.clientId, '?archived=true')).body.total).toBe(1);
-    expect((await upload(o.manager, o.clientId, id, PDF2, 'b.pdf')).status).toBe(404);
+    expect(
+      (await list(o.manager, o.clientId, '?archived=true')).body.total,
+    ).toBe(1);
+    expect(
+      (await upload(o.manager, o.clientId, id, PDF2, 'b.pdf')).status,
+    ).toBe(404);
     expect((await download(o.manager, o.clientId, id, 1)).status).toBe(200);
   });
 
   it('paginates and filters the list', async () => {
     const o = await org();
     for (const title of ['Alpha', 'Beta', 'Gamma']) {
-      await create(o.manager, o.clientId, { title, kind: title === 'Beta' ? 'ADDENDUM' : 'MSA' });
+      await create(o.manager, o.clientId, {
+        title,
+        kind: title === 'Beta' ? 'ADDENDUM' : 'MSA',
+      });
     }
     const page = await list(o.manager, o.clientId, '?pageSize=2&page=2');
     expect(page.body).toMatchObject({ total: 3, page: 2, pageSize: 2 });
     expect(page.body.items).toHaveLength(1);
-    expect((await list(o.manager, o.clientId, '?kind=ADDENDUM')).body.total).toBe(1);
+    expect(
+      (await list(o.manager, o.clientId, '?kind=ADDENDUM')).body.total,
+    ).toBe(1);
     expect((await list(o.manager, o.clientId, '?q=gam')).body.total).toBe(1);
   });
 
@@ -273,7 +333,9 @@ describe('Client agreements (e2e)', () => {
     // Write: TL and Accounts read only (403), Recruiter nothing (403).
     for (const cookie of [o.tl, o.accounts, o.rec]) {
       expect((await create(cookie, o.clientId)).status).toBe(403);
-      expect((await upload(cookie, o.clientId, id, PDF2, 'b.pdf')).status).toBe(403);
+      expect((await upload(cookie, o.clientId, id, PDF2, 'b.pdf')).status).toBe(
+        403,
+      );
     }
     expect((await list(o.rec, o.clientId)).status).toBe(403);
     // Out of scope: another Manager and their TL get 404, never 403.
@@ -282,11 +344,21 @@ describe('Client agreements (e2e)', () => {
       expect((await download(cookie, o.clientId, id, 1)).status).toBe(404);
     }
     expect((await create(o.other, o.clientId)).status).toBe(404);
-    expect((await upload(o.other, o.clientId, id, PDF2, 'b.pdf')).status).toBe(404);
+    expect((await upload(o.other, o.clientId, id, PDF2, 'b.pdf')).status).toBe(
+      404,
+    );
     expect(
-      (await http().patch(`${base(o.clientId)}/${id}`).set('Cookie', o.other).set('X-Requested-With', 'fetch').send({ title: 'X' })).status,
+      (
+        await http()
+          .patch(`${base(o.clientId)}/${id}`)
+          .set('Cookie', o.other)
+          .set('X-Requested-With', 'fetch')
+          .send({ title: 'X' })
+      ).status,
     ).toBe(404);
-    expect((await prisma.clientAgreementVersion.count({ where: { agreementId: id } }))).toBe(1);
+    expect(
+      await prisma.clientAgreementVersion.count({ where: { agreementId: id } }),
+    ).toBe(1);
   });
 
   it('refuses writes on an archived client but still reads', async () => {
@@ -297,7 +369,9 @@ describe('Client agreements (e2e)', () => {
       data: { archivedAt: new Date() },
     });
     expect((await create(o.manager, o.clientId)).status).toBe(404);
-    expect((await upload(o.manager, o.clientId, id, PDF, 'a.pdf')).status).toBe(404);
+    expect((await upload(o.manager, o.clientId, id, PDF, 'a.pdf')).status).toBe(
+      404,
+    );
     expect((await list(o.manager, o.clientId)).status).toBe(200);
   });
 

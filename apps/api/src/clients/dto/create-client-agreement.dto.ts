@@ -11,10 +11,10 @@ import {
   IsIn,
   IsISO8601,
   IsNotEmpty,
-  IsOptional,
   IsString,
   Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import { OptionalDay } from '../../common/optional-day.js';
 import { trim } from '../../common/text.js';
@@ -32,7 +32,7 @@ export class CreateClientAgreementDto {
   title: string;
 
   @ApiPropertyOptional({ enum: CLIENT_AGREEMENT_STATUSES, default: 'DRAFT' })
-  @IsOptional()
+  @ValidateIf((_: object, value: unknown) => value !== undefined)
   @IsIn(CLIENT_AGREEMENT_STATUSES, { message: 'Choose a valid status.' })
   status?: ClientAgreementStatus;
 
