@@ -30,7 +30,7 @@ import { reviewDay } from './vendor-document-schedule.js';
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 type Db = Pick<
   Prisma.TransactionClient,
-  'vendor' | 'vendorDocument' | 'vendorDocumentEvent'
+  'vendor' | 'vendorDocument' | 'vendorDocumentEvent' | '$queryRaw'
 >;
 
 const NOT_FOUND = 'This vendor was not found.';
@@ -265,11 +265,20 @@ export class VendorDocumentsService {
     note: string,
   ): Promise<void> {
     await this.ensure(tx, vendorId);
+    await this.lock(tx, vendorId, kind);
     const row = await tx.vendorDocument.findUniqueOrThrow({
       where: { vendorId_kind: { vendorId, kind } },
       select: DOCUMENT_SELECT,
     });
     await this.markChanged(tx, row, indiaDay(new Date()), userId, note);
+  }
+
+  /** Row lock: Prisma can't express FOR UPDATE. A verify and a reported change on one document then run one after the other, so neither reads a row the other is about to change. */
+  private async lock(tx: Db, vendorId: string, kind: VendorDocumentKind) {
+    await tx.$queryRaw`
+      SELECT "id" FROM "vendor_documents"
+      WHERE "vendorId" = ${vendorId} AND "kind" = ${kind}::"VendorDocumentKind"
+      FOR UPDATE`;
   }
 
   private async markChanged(
@@ -317,6 +326,7 @@ export class VendorDocumentsService {
     const today = indiaDay(new Date());
     return this.prisma.$transaction(async (tx) => {
       await this.ensure(tx, vendorId);
+      await this.lock(tx, vendorId, kind);
       const row = await tx.vendorDocument.findUniqueOrThrow({
         where: { vendorId_kind: { vendorId, kind } },
         select: DOCUMENT_SELECT,

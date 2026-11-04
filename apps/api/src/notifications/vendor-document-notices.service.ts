@@ -5,11 +5,12 @@ import {
   isOwner,
   vendorDocumentState,
   type Role,
+  type VendorDocumentKind,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
-import { vendorScope } from '../common/data-scope.js';
-import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { vendorScopeSql } from '../common/data-scope.js';
+import { fromDbDate, indiaDay } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { documentNoticeKey } from '../vendors/vendor-document-schedule.js';
 
@@ -19,9 +20,15 @@ type Caller = Pick<SessionUser, 'id'> & { role: Role };
 const MAX_PER_CHECK = 50;
 /** A person's bell is polled often; their documents are looked at most once in this time. */
 const CHECK_EVERY_MS = 60 * 1000;
-const SCAN_PAGE = 100;
-/** Pages of already-told documents skipped over before a check gives up for now. */
-const MAX_SCAN_PAGES = 5;
+
+type DueDocument = {
+  id: string;
+  kind: VendorDocumentKind;
+  dueOn: Date;
+  expiresOn: Date | null;
+  name: string;
+  code: number;
+};
 
 /** The sentence shown: which document of which vendor, and whether it is due or has lapsed. */
 export function vendorDocumentMessage(
@@ -57,51 +64,31 @@ export class VendorDocumentNoticesService {
     if (last !== undefined && now.getTime() - last < CHECK_EVERY_MS) return;
     this.checkedAt.set(caller.id, now.getTime());
     const today = indiaDay(now);
-    const where = {
-      dueOn: { lte: toDbDate(today) },
-      vendor: { AND: [{ archivedAt: null }, vendorScope(caller)] },
-    };
-    const fresh = [];
-    for (let page = 0; page < MAX_SCAN_PAGES; page += 1) {
-      const batch = await this.prisma.vendorDocument.findMany({
-        where,
-        select: {
-          id: true,
-          kind: true,
-          dueOn: true,
-          expiresOn: true,
-          vendor: { select: { name: true, code: true } },
-        },
-        orderBy: [{ dueOn: 'asc' }, { id: 'asc' }],
-        skip: page * SCAN_PAGE,
-        take: SCAN_PAGE,
-      });
-      if (batch.length === 0) break;
-      const keyOf = (row: (typeof batch)[number]) =>
-        documentNoticeKey(row.id, fromDbDate(row.dueOn));
-      const told = await this.prisma.notification.findMany({
-        where: {
-          userId: caller.id,
-          documentKey: { in: batch.map(keyOf) },
-        },
-        select: { documentKey: true },
-      });
-      const toldKeys = new Set(told.map((n) => n.documentKey));
-      for (const row of batch) {
-        if (!toldKeys.has(keyOf(row))) fresh.push(row);
-      }
-      if (fresh.length >= MAX_PER_CHECK || batch.length < SCAN_PAGE) break;
-    }
+    // The told ones are left out in the query itself (NOT EXISTS on the key), so a person with any number of told
+    // documents still reaches the newest untold one. `vendorScopeSql` is the SQL twin of `vendorScope`.
+    const fresh = await this.prisma.$queryRaw<DueDocument[]>`
+      SELECT d."id", d."kind", d."dueOn", d."expiresOn", v."name", v."code"
+      FROM "vendor_documents" d
+      JOIN "vendors" v ON v."id" = d."vendorId"
+      WHERE d."dueOn" <= ${today}::date
+        AND v."archivedAt" IS NULL
+        AND (${vendorScopeSql(caller)})
+        AND NOT EXISTS (
+          SELECT 1 FROM "notifications" n
+          WHERE n."userId" = ${caller.id}
+            AND n."documentKey" = d."id" || ':' || to_char(d."dueOn", 'YYYY-MM-DD'))
+      ORDER BY d."dueOn" ASC, d."id" ASC
+      LIMIT ${MAX_PER_CHECK}`;
     await createNotifications(
       this.prisma,
-      fresh.slice(0, MAX_PER_CHECK).map((row) => ({
+      fresh.map((row) => ({
         userId: caller.id,
         kind: 'VENDOR_DOCUMENT_DUE' as const,
         documentKey: documentNoticeKey(row.id, fromDbDate(row.dueOn)),
         message: vendorDocumentMessage(
           VENDOR_DOCUMENT_KIND_LABEL[row.kind],
-          row.vendor.name,
-          row.vendor.code,
+          row.name,
+          row.code,
           vendorDocumentState(
             fromDbDate(row.dueOn),
             fromDbDate(row.expiresOn),

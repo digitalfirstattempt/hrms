@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
+import { VendorDocumentNoticesService } from './../src/notifications/vendor-document-notices.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -48,6 +49,8 @@ describe('Vendor document re-verification (e2e)', () => {
       contactPhone: randomPhone(),
     }).expect(201);
     return {
+      boss,
+      manager,
       bossCookie,
       managerCookie,
       otherCookie: await sessionFor(other),
@@ -257,8 +260,20 @@ describe('Vendor document re-verification (e2e)', () => {
     await write(managerCookie, 'post', `${path}/NOPE/verify`).expect(400);
   });
 
+  const notices = async (cookie: string, name: string) => {
+    const res = await read(
+      cookie,
+      '/notifications?kind=VENDOR_DOCUMENT_DUE&pageSize=100',
+    ).expect(200);
+    return res.body.items.filter((n: { message: string }) =>
+      n.message.includes(name),
+    );
+  };
+
   it('tells the Owner and the vendor’s Manager once per due period, nobody else, and again after a re-verify', async () => {
     const {
+      boss,
+      manager,
       bossCookie,
       managerCookie,
       otherCookie,
@@ -266,30 +281,99 @@ describe('Vendor document re-verification (e2e)', () => {
       vendorId,
       name,
     } = await world();
+    // The oldest due day, so the Owner (who sees every vendor in the shared database) reaches it within one check.
+    const first = toDbDate('2000-01-01');
     await prisma.vendorDocument.updateMany({
       where: { vendorId, kind: 'PAN' },
-      data: { dueOn: toDbDate(addDays(today(), -3)) },
+      data: { dueOn: first },
     });
-    const notices = async (cookie: string) => {
-      const res = await read(
-        cookie,
-        '/notifications?kind=VENDOR_DOCUMENT_DUE&pageSize=100',
-      ).expect(200);
-      return res.body.items.filter((n: { message: string }) =>
-        n.message.includes(name),
-      );
-    };
-    expect(await notices(managerCookie)).toHaveLength(1);
-    expect((await notices(managerCookie))[0].message).toContain('PAN of');
-    expect(await notices(bossCookie)).toHaveLength(1);
-    expect(await notices(otherCookie)).toHaveLength(0);
-    expect(await notices(accountsCookie)).toHaveLength(0);
+    expect(await notices(managerCookie, name)).toHaveLength(1);
+    expect((await notices(managerCookie, name))[0].message).toContain('PAN of');
+    expect(await notices(bossCookie, name)).toHaveLength(1);
+    expect(await notices(otherCookie, name)).toHaveLength(0);
+    expect(await notices(accountsCookie, name)).toHaveLength(0);
     // Polling again writes nothing new.
-    expect(await notices(managerCookie)).toHaveLength(1);
-    // A re-verify then a new due period tells again (check is throttled per person, so use a new key by hand).
-    const count = await prisma.notification.count({
-      where: { kind: 'VENDOR_DOCUMENT_DUE', message: { contains: name } },
+    expect(await notices(managerCookie, name)).toHaveLength(1);
+
+    // A re-verify moves the review day; when it falls due again that is a new period, told again.
+    await write(
+      managerCookie,
+      'post',
+      `/vendors/${vendorId}/documents/PAN/verify`,
+    ).expect(200);
+    await prisma.vendorDocument.updateMany({
+      where: { vendorId, kind: 'PAN' },
+      data: { dueOn: toDbDate('2000-01-02') },
     });
-    expect(count).toBe(2);
+    const service = app.get(VendorDocumentNoticesService);
+    const later = new Date(Date.now() + 5 * 60 * 1000);
+    await service.raiseFor(manager, later);
+    await service.raiseFor(boss, later);
+    expect(await notices(managerCookie, name)).toHaveLength(2);
+    expect(await notices(bossCookie, name)).toHaveLength(2);
+    // Raising again for the same period adds nothing.
+    await service.raiseFor(manager, new Date(later.getTime() + 5 * 60 * 1000));
+    expect(await notices(managerCookie, name)).toHaveLength(2);
+  });
+
+  it('still reaches a new due document after more than 500 already-told ones', async () => {
+    const { manager, managerCookie, vendorId, name } = await world();
+    const rows = Array.from({ length: 520 }, (_, i) => ({
+      id: randomUUID(),
+      name: `Deepa Backlog ${randomUUID().slice(0, 8)} ${i}`,
+      city: 'Pune',
+      contactName: 'Deepa',
+      contactPhone: randomPhone(),
+      ownerId: manager.id,
+      createdById: manager.id,
+    }));
+    await prisma.vendor.createMany({ data: rows });
+    const docs = rows.map((v) => ({
+      id: randomUUID(),
+      vendorId: v.id,
+      kind: 'BANK' as const,
+      reviewIntervalDays: 180,
+      dueOn: toDbDate('2001-01-01'),
+    }));
+    await prisma.vendorDocument.createMany({ data: docs });
+    await prisma.notification.createMany({
+      data: docs.map((d) => ({
+        userId: manager.id,
+        kind: 'VENDOR_DOCUMENT_DUE' as const,
+        message: 'Told already.',
+        documentKey: `${d.id}:2001-01-01`,
+      })),
+    });
+    // Newer than all of the told ones.
+    await prisma.vendorDocument.updateMany({
+      where: { vendorId, kind: 'PAN' },
+      data: { dueOn: toDbDate(addDays(today(), -1)) },
+    });
+    const found = await notices(managerCookie, name);
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('PAN of');
+  });
+
+  it('a verify and a reported change on one document never lose the change', async () => {
+    const { managerCookie, vendorId } = await world();
+    const path = `/vendors/${vendorId}/documents/BANK`;
+    await Promise.all([
+      write(managerCookie, 'post', `${path}/verify`),
+      write(managerCookie, 'post', `${path}/change`),
+    ]);
+    const docs = await read(
+      managerCookie,
+      `/vendors/${vendorId}/documents`,
+    ).expect(200);
+    const bank = doc(docs.body, 'BANK');
+    // Either order is consistent: the change stands (due today) or the verify came after it (clear, current).
+    if (bank.changeReportedOn) {
+      expect(bank).toMatchObject({ state: 'DUE', dueOn: today() });
+    } else {
+      expect(bank).toMatchObject({
+        state: 'CURRENT',
+        dueOn: addDays(today(), 180),
+      });
+    }
   });
 });
