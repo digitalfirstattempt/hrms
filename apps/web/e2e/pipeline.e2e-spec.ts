@@ -1,6 +1,7 @@
 import { STAGE_LABEL, STAGES } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
+import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs } from "./users";
 
 /** Phone in its stored form, random so runs never collide on the unique phone. */
@@ -22,7 +23,7 @@ test("a Manager adds a candidate to the pipeline, moves them by the card menu an
   };
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
-  await post("/requirements", { clientId: client.id, title: requirementTitle, openings: 1 });
+  await createApprovedRequirement(page, { clientId: client.id, title: requirementTitle, openings: 1 });
   await post("/candidates", { name: candidateName, phone: randomPhone() });
 
   // The search scopes every column to this candidate, so specs running in parallel don't change the counts.
@@ -89,7 +90,7 @@ test("the Candidates list and the pipeline board link both ways, and a candidate
   };
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
-  const requirement = await post("/requirements", { clientId: client.id, title: requirementTitle, openings: 2 });
+  const requirement = await createApprovedRequirement(page, { clientId: client.id, title: requirementTitle, openings: 2 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
   const other = await post("/candidates", { name: otherName, phone: randomPhone() });
   await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });

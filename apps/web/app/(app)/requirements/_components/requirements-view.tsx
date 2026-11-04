@@ -2,6 +2,8 @@
 
 import {
   DEFAULT_PAGE_SIZE,
+  REQUIREMENT_APPROVAL_LABEL,
+  REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_PRIORITY_LABEL,
   REQUIREMENT_STATUS_LABEL,
@@ -35,6 +37,7 @@ import { canAssignRequirements, canWriteRequirements } from "./format";
 import { useRequirements, type Requirement } from "./queries";
 import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { RequirementFormSheet } from "./requirement-form-sheet";
+import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 import { VacancyInventory } from "./vacancy-inventory";
@@ -73,6 +76,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
   const clientId = canFilterClient ? (searchParams.get("client") ?? undefined) : undefined;
   const status = REQUIREMENT_STATUSES.find((s) => s === searchParams.get("status"));
   const priority = REQUIREMENT_PRIORITIES.find((p) => p === searchParams.get("priority"));
+  const approval = REQUIREMENT_APPROVAL_STATUSES.find((a) => a === searchParams.get("approval"));
   const assigneeId = canAssign ? (searchParams.get("assignee") ?? undefined) : undefined;
 
   // `"new"` = the add form; a requirement = its edit form.
@@ -86,6 +90,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
     clientId,
     status,
     priority,
+    approval,
     assigneeId,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -93,7 +98,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || clientId || status || priority || assigneeId);
+  const filtered = Boolean(q || clientId || status || priority || approval || assigneeId);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add requirement
@@ -117,6 +122,19 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
               {REQUIREMENT_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
                   {REQUIREMENT_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={approval ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by approval">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All approvals</SelectItem>
+              {REQUIREMENT_APPROVAL_STATUSES.map((a) => (
+                <SelectItem key={a} value={a}>
+                  {REQUIREMENT_APPROVAL_LABEL[a]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -151,7 +169,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
             title={filtered ? "No requirements match these filters" : "No requirements yet"}
             hint={
               filtered
-                ? "Try another client, status, priority or search."
+                ? "Try another client, status, approval, priority or search."
                 : canWrite
                   ? "Add a requirement for a client, then assign team leads and recruiters to it."
                   : "Requirements show here once you are assigned to one."
@@ -171,6 +189,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                   <TableHead className="text-overline text-right uppercase">Age</TableHead>
                   {seesFee && <TableHead className="text-overline text-right uppercase">Fee</TableHead>}
                   <TableHead className="text-overline uppercase">Status</TableHead>
+                  <TableHead className="text-overline uppercase">Approval</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -221,6 +240,9 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                     )}
                     <TableCell>
                       <RequirementStatusBadge status={req.status} />
+                    </TableCell>
+                    <TableCell>
+                      <RequirementApprovalBadge status={req.approvalStatus} />
                     </TableCell>
                   </TableRow>
                 ))}

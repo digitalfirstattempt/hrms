@@ -16,6 +16,7 @@ import {
   NO_CANDIDATE,
   NO_JOINING_DATE,
   NO_REQUIREMENT,
+  NOT_APPROVED,
   NOT_OPEN,
   SubmissionsService,
 } from './submissions.service.js';
@@ -135,6 +136,7 @@ describe('SubmissionsService', () => {
         findFirst: vi.fn().mockResolvedValue({
           id: REQUIREMENT,
           status: 'OPEN',
+          approvalStatus: 'APPROVED',
           client: { archivedAt: null },
         }),
       },
@@ -246,6 +248,7 @@ describe('SubmissionsService', () => {
           findFirst: vi.fn().mockResolvedValue({
             id: REQUIREMENT,
             status: 'OPEN',
+            approvalStatus: 'APPROVED',
             client: { archivedAt: null },
           }),
         },
@@ -306,10 +309,27 @@ describe('SubmissionsService', () => {
       ).rejects.toThrow(new BadRequestException(NOT_OPEN));
     });
 
+    it('refuses a requirement that is not approved (400, D-234)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({
+        id: REQUIREMENT,
+        status: 'OPEN',
+        approvalStatus: 'PENDING',
+        client: { archivedAt: null },
+      });
+      await expect(
+        service.create(as('BOSS'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new BadRequestException(NOT_APPROVED));
+      expect(prisma.submission.create).not.toHaveBeenCalled();
+    });
+
     it('refuses a requirement whose client is archived (400)', async () => {
       prisma.requirement.findFirst.mockResolvedValueOnce({
         id: REQUIREMENT,
         status: 'OPEN',
+        approvalStatus: 'APPROVED',
         client: { archivedAt: new Date('2026-10-01T00:00:00Z') },
       });
       await expect(

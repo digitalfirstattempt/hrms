@@ -54,6 +54,7 @@ import {
   PAYMENT_METHODS,
   REQUIREMENT_ASSIGNMENT_ACTIONS,
   REWARD_STATUSES,
+  REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
   ROLES,
@@ -124,6 +125,7 @@ import {
   PaymentFrequency,
   PaymentMethod,
   RequirementAssignmentAction,
+  RequirementApprovalStatus,
   RequirementPriority,
   RequirementStatus,
   Role,
@@ -178,6 +180,7 @@ describe('Prisma enums match @fa/shared', () => {
     ],
     ['RequirementStatus', RequirementStatus, REQUIREMENT_STATUSES],
     ['RequirementPriority', RequirementPriority, REQUIREMENT_PRIORITIES],
+    ['RequirementApprovalStatus', RequirementApprovalStatus, REQUIREMENT_APPROVAL_STATUSES],
     [
       'RequirementAssignmentAction',
       RequirementAssignmentAction,

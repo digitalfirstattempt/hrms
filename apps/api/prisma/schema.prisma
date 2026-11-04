@@ -150,6 +150,14 @@ enum RequirementFilledRule {
   CLOSE
 }
 
+/// Approval before release (T-837, D-234). Matches REQUIREMENT_APPROVAL_STATUSES in @fa/shared.
+enum RequirementApprovalStatus {
+  NOT_SUBMITTED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 /// How urgent a requirement is. Matches REQUIREMENT_PRIORITIES in @fa/shared.
 enum RequirementPriority {
   LOW
@@ -272,6 +280,7 @@ model User {
   assignmentChangesMade                 RequirementAssignmentChange[]         @relation("AssignmentChangeBy")
   requirementChangesMade                RequirementChange[]                   @relation("RequirementChangeBy")
   vendorPublicationChangesMade          RequirementVendorPublicationChange[]  @relation("VendorPublicationChangeBy")
+  requirementApprovalChangesMade        RequirementApprovalChange[]           @relation("RequirementApprovalChangeBy")
   clientsArchived                       Client[]                              @relation("ClientArchivedBy")
   clientsApprovalDecided                Client[]                              @relation("ClientApprovalDecidedBy")
   clientApprovalChangesMade             ClientApprovalChange[]                @relation("ClientApprovalChangeBy")
@@ -896,6 +905,10 @@ model Requirement {
   autoStatusAt       DateTime?
   /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
   publishedToVendors Boolean               @default(false)
+  /// Review before release (T-837, D-234). The column default is APPROVED so every writer that never asks (seed, tests, rows from before) stays released; `RequirementsService.create` sets NOT_SUBMITTED.
+  approvalStatus     RequirementApprovalStatus @default(APPROVED)
+  /// The reason of the latest rejection; null in every other state.
+  approvalNote       String?
   createdById        String
   archivedAt         DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068).
@@ -914,6 +927,8 @@ model Requirement {
   assignmentChanges        RequirementAssignmentChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
   vendorPublicationChanges RequirementVendorPublicationChange[]
+  /// Submit, approve and reject steps (T-837, D-236).
+  approvalChanges RequirementApprovalChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
   changes                  RequirementChange[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
@@ -1013,6 +1028,27 @@ model RequirementVendorPublicationChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("requirement_vendor_publication_changes")
+}
+
+/// Audit log: one row per approval step on a requirement (T-837, D-236): submit, approve, reject.
+model RequirementApprovalChange {
+  id            String                    @id @default(uuid())
+  requirementId String
+  fromStatus    RequirementApprovalStatus
+  toStatus      RequirementApprovalStatus
+  /// The reason when rejecting; null otherwise.
+  note          String?
+  changedById   String
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  changedBy   User        @relation("RequirementApprovalChangeBy", fields: [changedById], references: [id])
+
+  @@index([requirementId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("requirement_approval_changes")
 }
 
 /// One record per person. Phone and email are unique so duplicates are rejected.
@@ -1793,6 +1829,8 @@ enum NotificationKind {
   INVOICE_OVERDUE
   WRITE_OFF_ASKED
   WRITE_OFF_DECIDED
+  REQUIREMENT_APPROVAL_ASKED
+  REQUIREMENT_APPROVAL_DECIDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

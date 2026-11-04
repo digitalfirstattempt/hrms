@@ -13,6 +13,8 @@ import { useSetVendorPublication, type Requirement } from "./queries";
 export function RequirementVendorVisibility({ requirement, canEdit }: { requirement: Requirement; canEdit: boolean }) {
   const setPublication = useSetVendorPublication(requirement.id);
   const published = requirement.publishedToVendors;
+  // Only an approved job goes out to every vendor; withdrawing is always possible (D-234).
+  const blocked = !published && requirement.approvalStatus !== "APPROVED";
 
   const onToggle = () => {
     setPublication.mutate(!published, {
@@ -32,9 +34,10 @@ export function RequirementVendorVisibility({ requirement, canEdit }: { requirem
           ? "Published: every active vendor sees this job while it is open."
           : "Only vendors this job is shared with see it. Closed and on hold jobs are hidden from vendors."}
       </p>
+      {canEdit && blocked && <p className="text-sm text-muted-foreground">Get it approved before you publish it to all vendors.</p>}
       {canEdit && (
         <div>
-          <Button type="button" variant="outline" size="sm" onClick={onToggle} disabled={setPublication.isPending}>
+          <Button type="button" variant="outline" size="sm" onClick={onToggle} disabled={setPublication.isPending || blocked}>
             {published ? <GlobeLock /> : <Globe />}
             {published ? "Withdraw from all vendors" : "Publish to all vendors"}
           </Button>

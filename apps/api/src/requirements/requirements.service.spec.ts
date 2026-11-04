@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -77,6 +78,8 @@ describe('RequirementsService rules', () => {
     autoReopen: true,
     autoStatusAt: null,
     publishedToVendors: false,
+    approvalStatus: 'APPROVED',
+    approvalNote: null,
     _count: { submissions: 0 },
     location: 'Pune',
     description: null,
@@ -88,7 +91,12 @@ describe('RequirementsService rules', () => {
   };
   let prisma: {
     client: { findFirst: ReturnType<typeof vi.fn> };
-    user: { findFirst: ReturnType<typeof vi.fn> };
+    user: Record<'findFirst' | 'findMany', ReturnType<typeof vi.fn>>;
+    notification: { createMany: ReturnType<typeof vi.fn> };
+    requirementApprovalChange: Record<
+      'create' | 'findFirst',
+      ReturnType<typeof vi.fn>
+    >;
     requirement: Record<
       | 'findFirst'
       | 'findFirstOrThrow'
@@ -131,7 +139,9 @@ describe('RequirementsService rules', () => {
   beforeEach(() => {
     prisma = {
       client: { findFirst: vi.fn() },
-      user: { findFirst: vi.fn() },
+      user: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+      notification: { createMany: vi.fn() },
+      requirementApprovalChange: { create: vi.fn(), findFirst: vi.fn() },
       requirement: {
         findFirst: vi.fn(),
         findFirstOrThrow: vi.fn().mockResolvedValue(row),
@@ -180,7 +190,7 @@ describe('RequirementsService rules', () => {
     prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
     await service.create(caller('MANAGER'), dto);
     expect(prisma.requirement.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { ...dto, createdById: id(1) } }),
+      expect.objectContaining({ data: { ...dto, approvalStatus: 'NOT_SUBMITTED', createdById: id(1) } }),
     );
   });
 
@@ -210,6 +220,7 @@ describe('RequirementsService rules', () => {
       location: 'Pune',
       description: 'Night shift.',
       feePaise: 1_500_000,
+      approvalStatus: 'NOT_SUBMITTED',
       createdById: id(1),
     });
   });
@@ -365,6 +376,76 @@ describe('RequirementsService rules', () => {
     expect(prisma.requirement.findFirstOrThrow).not.toHaveBeenCalled();
   });
 
+  describe('approval (T-837, D-234 to D-236)', () => {
+    const named = (role: 'BOSS' | 'MANAGER', n: number) => ({
+      ...caller(role),
+      id: id(n),
+      name: 'Deepa',
+    });
+    const pending = () =>
+      prisma.requirement.findFirst
+        .mockResolvedValueOnce({ id: id(20) })
+        .mockResolvedValueOnce({
+          approvalStatus: 'PENDING',
+          title: 'Deepa job',
+          client: { name: 'Deepa Traders', managerId: id(2) },
+        });
+
+    it('locks the requirement before it reads who submitted it', async () => {
+      pending();
+      const order: string[] = [];
+      prisma.$queryRaw.mockImplementation(() => {
+        order.push('lock');
+        return Promise.resolve([{ id: id(20) }]);
+      });
+      prisma.requirementApprovalChange.findFirst.mockImplementationOnce(() => {
+        order.push('submitter');
+        return Promise.resolve({ changedById: id(2) });
+      });
+      await service.approve(named('BOSS', 1), id(20));
+      expect(order.slice(0, 2)).toEqual(['lock', 'submitter']);
+      expect(prisma.requirementApprovalChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStatus: 'PENDING',
+          toStatus: 'APPROVED',
+          changedById: id(1),
+        }),
+      });
+    });
+
+    it('refuses a Manager deciding the request they submitted (403), but not the Owner', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.requirementApprovalChange.findFirst.mockResolvedValueOnce({
+        changedById: id(2),
+      });
+      await expect(
+        service.approve(named('MANAGER', 2), id(20)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.requirement.updateMany).not.toHaveBeenCalled();
+      pending();
+      prisma.requirementApprovalChange.findFirst.mockResolvedValueOnce({
+        changedById: id(1),
+      });
+      await service.approve(named('BOSS', 1), id(20));
+      expect(prisma.requirement.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('is a 409 when the requirement is not waiting for a decision', async () => {
+      prisma.requirement.findFirst
+        .mockResolvedValueOnce({ id: id(20) })
+        .mockResolvedValueOnce({
+          approvalStatus: 'APPROVED',
+          title: 'Deepa job',
+          client: { name: 'Deepa Traders', managerId: id(2) },
+        });
+      prisma.requirementApprovalChange.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.reject(named('BOSS', 1), id(20), { reason: 'No.' }),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.requirementApprovalChange.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('vendor publication (T-848, D-210)', () => {
     it('flips the flag with a guarded update and logs it by the caller', async () => {
       prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
@@ -372,7 +453,12 @@ describe('RequirementsService rules', () => {
         published: true,
       });
       expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
-        where: { id: id(20), archivedAt: null, publishedToVendors: false },
+        where: {
+          id: id(20),
+          archivedAt: null,
+          publishedToVendors: false,
+          approvalStatus: 'APPROVED',
+        },
         data: { publishedToVendors: true },
       });
       expect(

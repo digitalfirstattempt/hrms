@@ -48,6 +48,8 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 export const NO_CANDIDATE = 'Choose one of your candidates.';
 export const NO_REQUIREMENT = 'Choose a requirement you work on.';
 export const NOT_OPEN = 'This requirement is not open.';
+export const NOT_APPROVED =
+  'This requirement is not approved yet, so it cannot take submissions.';
 export const CLIENT_ARCHIVED = 'This job’s client is archived.';
 export const ALREADY_SUBMITTED =
   'This candidate is already in the pipeline for this requirement.';
@@ -228,6 +230,7 @@ export class SubmissionsService {
       select: {
         id: true,
         status: true,
+        approvalStatus: true,
         client: { select: { archivedAt: true } },
       },
     });
@@ -237,6 +240,9 @@ export class SubmissionsService {
     }
     if (requirement.status !== 'OPEN') {
       throw new BadRequestException(NOT_OPEN);
+    }
+    if (requirement.approvalStatus !== 'APPROVED') {
+      throw new BadRequestException(NOT_APPROVED);
     }
     // A path that did not ask the pre-screening questions cannot put a candidate on a job that requires them (D-161).
     // After the scope checks, so a requirement outside the caller's reach is never locked or described.

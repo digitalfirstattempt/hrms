@@ -2839,6 +2839,20 @@
             }
           },
           {
+            "name": "approval",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_SUBMITTED",
+                "PENDING",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
             "name": "location",
             "required": false,
             "in": "query",
@@ -3331,6 +3345,127 @@
           },
           "409": {
             "description": "Already in that state."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/submit-for-approval": {
+      "post": {
+        "operationId": "RequirementsController_submitForApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not in a state that can be submitted."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/approve": {
+      "post": {
+        "operationId": "RequirementsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for approval."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/reject": {
+      "post": {
+        "operationId": "RequirementsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRequirementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A reason is required."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for approval."
           }
         },
         "tags": [
@@ -9098,7 +9233,9 @@
                 "SLA_BREACHED",
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
-                "WRITE_OFF_DECIDED"
+                "WRITE_OFF_DECIDED",
+                "REQUIREMENT_APPROVAL_ASKED",
+                "REQUIREMENT_APPROVAL_DECIDED"
               ]
             }
           }
@@ -21179,6 +21316,19 @@
           "publishedToVendors": {
             "type": "boolean"
           },
+          "approvalStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_SUBMITTED",
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "approvalNote": {
+            "type": "string",
+            "nullable": true
+          },
           "joinedCount": {
             "type": "number"
           },
@@ -21235,6 +21385,8 @@
           "autoReopen",
           "autoStatus",
           "publishedToVendors",
+          "approvalStatus",
+          "approvalNote",
           "joinedCount",
           "location",
           "description",
@@ -21905,6 +22057,18 @@
         },
         "required": [
           "published"
+        ]
+      },
+      "RejectRequirementDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "AssignRequirementDto": {
@@ -27516,7 +27680,9 @@
               "SLA_BREACHED",
               "INVOICE_OVERDUE",
               "WRITE_OFF_ASKED",
-              "WRITE_OFF_DECIDED"
+              "WRITE_OFF_DECIDED",
+              "REQUIREMENT_APPROVAL_ASKED",
+              "REQUIREMENT_APPROVAL_DECIDED"
             ]
           },
           "message": {
@@ -27640,7 +27806,9 @@
                 "SLA_BREACHED",
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
-                "WRITE_OFF_DECIDED"
+                "WRITE_OFF_DECIDED",
+                "REQUIREMENT_APPROVAL_ASKED",
+                "REQUIREMENT_APPROVAL_DECIDED"
               ]
             }
           }
@@ -27683,7 +27851,9 @@
                 "SLA_BREACHED",
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
-                "WRITE_OFF_DECIDED"
+                "WRITE_OFF_DECIDED",
+                "REQUIREMENT_APPROVAL_ASKED",
+                "REQUIREMENT_APPROVAL_DECIDED"
               ]
             }
           }
