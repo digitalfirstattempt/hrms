@@ -3908,6 +3908,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_listDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/documents/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_documentEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/documents/{kind}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_verifyDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/documents/{kind}/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_reportDocumentChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/documents/{kind}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["VendorsController_setDocumentSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{id}/agreement": {
         parameters: {
             query?: never;
@@ -7708,7 +7788,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE";
             message: string;
             /** Format: uuid */
             taskId: string | null;
@@ -7736,10 +7816,10 @@ export interface components {
             count: number;
         };
         NotificationPreferences: {
-            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED")[];
+            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE")[];
         };
         SetNotificationPreferencesDto: {
-            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED")[];
+            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE")[];
         };
         DashboardPeriods: {
             /** Format: date */
@@ -9300,6 +9380,7 @@ export interface components {
             sourcingCapacity: number | null;
             maxActiveJobs: number | null;
             maxOpenPerJob: number | null;
+            documentsDueCount: number;
             agreement: components["schemas"]["VendorAgreementResponse"] | null;
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
@@ -9486,6 +9567,57 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        VendorDocumentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "BANK" | "GST" | "PAN" | "AGREEMENT";
+            /** @enum {string} */
+            state: "CURRENT" | "DUE" | "EXPIRED";
+            reviewIntervalDays: number;
+            /** Format: date */
+            expiresOn: string | null;
+            /** Format: date */
+            dueOn: string;
+            /** Format: date */
+            changeReportedOn: string | null;
+            /** Format: date-time */
+            lastVerifiedAt: string | null;
+            verifiedBy: components["schemas"]["PersonSummary"] | null;
+        };
+        VendorDocumentEventResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            documentKind: "BANK" | "GST" | "PAN" | "AGREEMENT";
+            /** @enum {string} */
+            kind: "VERIFIED" | "CHANGED" | "SCHEDULED";
+            /** Format: date */
+            dueOn: string;
+            note: string | null;
+            changedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VendorDocumentEventPage: {
+            items: components["schemas"]["VendorDocumentEventResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        VendorDocumentNoteDto: {
+            /** @example Checked the cancelled cheque. */
+            note?: string | null;
+        };
+        SetVendorDocumentScheduleDto: {
+            /** @example 365 */
+            reviewIntervalDays?: number;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            expiresOn?: string | null;
         };
         VendorRequirementClient: {
             /** Format: uuid */
@@ -17237,7 +17369,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 unread?: boolean;
-                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED";
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE";
             };
             header?: never;
             path?: never;
@@ -20885,6 +21017,7 @@ export interface operations {
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
                 specialty?: "BFSI" | "BPO" | "IT" | "SALES";
+                reviewDue?: boolean;
                 ownerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };
@@ -20950,6 +21083,7 @@ export interface operations {
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
                 specialty?: "BFSI" | "BPO" | "IT" | "SALES";
+                reviewDue?: boolean;
                 ownerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt" | "supplied" | "-supplied" | "placed" | "-placed" | "successPercent" | "-successPercent";
                 from?: string;
@@ -21225,6 +21359,177 @@ export interface operations {
                 };
             };
             /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_listDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocumentResponse"][];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_documentEvents: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocumentEventPage"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_verifyDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorDocumentNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocumentResponse"];
+                };
+            };
+            /** @description Not found, archived, or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The document has expired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_reportDocumentChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorDocumentNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocumentResponse"];
+                };
+            };
+            /** @description Not found, archived, or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_setDocumentSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetVendorDocumentScheduleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocumentResponse"];
+                };
+            };
+            /** @description Neither field was given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived, or outside your vendors. */
             404: {
                 headers: {
                     [name: string]: unknown;
