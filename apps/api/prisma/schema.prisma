@@ -3679,6 +3679,7 @@ enum ReportKind {
   VENDOR
   CLIENT_BILLING
   EXPENSES
+  CLIENT_PROFITABILITY
 }
 
 /// Matches `SCHEDULE_FREQUENCIES` in @fa/shared.

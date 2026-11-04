@@ -9796,7 +9796,7 @@ export interface components {
             key: string;
             label: string;
             /** @enum {string} */
-            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS" | "MONEY";
+            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS" | "MONEY" | "BASIS_POINTS";
         };
         ReportRow: {
             id: string;
@@ -9804,7 +9804,7 @@ export interface components {
         };
         ReportResponse: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
             title: string;
             /** Format: date */
             from: string;
@@ -9849,7 +9849,7 @@ export interface components {
             id: string;
             owner: components["schemas"]["PersonSummary"];
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
             statusFilter: string | null;
             /** @enum {string} */
             frequency: "WEEKLY" | "MONTHLY";
@@ -9887,7 +9887,7 @@ export interface components {
         };
         CreateScheduledReportDto: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
             /** @description The report’s status or category filter. Empty means all. */
             statusFilter?: string | null;
             /** @enum {string} */
@@ -22288,7 +22288,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
             };
             cookie?: never;
         };
@@ -22338,7 +22338,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY";
             };
             cookie?: never;
         };

@@ -7,6 +7,7 @@ import {
   type PdfPage,
 } from '../common/pdf.js';
 import type { ReportCell, ReportColumn } from './dto/report.response.js';
+import { percentText } from './report-csv.js';
 
 const MARGIN = 36;
 const FONT = 7.5;
@@ -25,6 +26,7 @@ function isNumber(column: ReportColumn): boolean {
     column.format === 'COUNT' ||
     column.format === 'DAYS' ||
     column.format === 'PERCENT' ||
+    column.format === 'BASIS_POINTS' ||
     column.format === 'MONEY'
   );
 }
@@ -35,6 +37,7 @@ function pdfCell(column: ReportColumn, cell: ReportCell): string {
   if (typeof cell === 'number') {
     if (column.format === 'MONEY') return formatInr(cell);
     if (column.format === 'PERCENT') return `${cell.toFixed(1)}%`;
+    if (column.format === 'BASIS_POINTS') return `${percentText(cell)}%`;
   }
   return String(cell);
 }

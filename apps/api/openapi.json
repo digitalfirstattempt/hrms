@@ -16708,7 +16708,8 @@
                 "JOB",
                 "VENDOR",
                 "CLIENT_BILLING",
-                "EXPENSES"
+                "EXPENSES",
+                "CLIENT_PROFITABILITY"
               ],
               "type": "string"
             }
@@ -16793,7 +16794,8 @@
                 "JOB",
                 "VENDOR",
                 "CLIENT_BILLING",
-                "EXPENSES"
+                "EXPENSES",
+                "CLIENT_PROFITABILITY"
               ],
               "type": "string"
             }
@@ -36344,7 +36346,8 @@
               "COUNT",
               "PERCENT",
               "DAYS",
-              "MONEY"
+              "MONEY",
+              "BASIS_POINTS"
             ]
           }
         },
@@ -36392,7 +36395,8 @@
               "JOB",
               "VENDOR",
               "CLIENT_BILLING",
-              "EXPENSES"
+              "EXPENSES",
+              "CLIENT_PROFITABILITY"
             ]
           },
           "title": {
@@ -36577,7 +36581,8 @@
               "JOB",
               "VENDOR",
               "CLIENT_BILLING",
-              "EXPENSES"
+              "EXPENSES",
+              "CLIENT_PROFITABILITY"
             ]
           },
           "statusFilter": {
@@ -36715,7 +36720,8 @@
               "JOB",
               "VENDOR",
               "CLIENT_BILLING",
-              "EXPENSES"
+              "EXPENSES",
+              "CLIENT_PROFITABILITY"
             ]
           },
           "statusFilter": {

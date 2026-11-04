@@ -390,6 +390,7 @@ describe('REPORTS map', () => {
       [
         'CLIENT',
         'CLIENT_BILLING',
+        'CLIENT_PROFITABILITY',
         'EXPENSES',
         'JOB',
         'RECRUITER',

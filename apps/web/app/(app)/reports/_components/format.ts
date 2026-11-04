@@ -6,7 +6,7 @@ export type Cell = string | number | null;
 
 /** Numbers sit on the right; names and codes on the left. */
 export function isNumeric(format: ReportColumnFormat) {
-  return format === "COUNT" || format === "PERCENT" || format === "DAYS" || format === "MONEY";
+  return format === "COUNT" || format === "PERCENT" || format === "BASIS_POINTS" || format === "DAYS" || format === "MONEY";
 }
 
 /**
@@ -16,6 +16,7 @@ export function isNumeric(format: ReportColumnFormat) {
 export function formatCell(format: ReportColumnFormat, cell: Cell) {
   if (cell === null) return "—";
   if (format === "PERCENT" && typeof cell === "number") return `${cell.toFixed(1)}%`;
+  if (format === "BASIS_POINTS" && typeof cell === "number") return `${(cell / 100).toFixed(2)}%`;
   if (format === "MONEY" && typeof cell === "number") return formatPaiseFixed(cell);
   return String(cell);
 }

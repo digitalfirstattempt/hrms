@@ -29,10 +29,20 @@ export function rupeesText(paise: number): string {
   return `${sign}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
+/** Basis points as a percent with two decimals, by integer maths (`1250` is `12.50`, `-5` is `-0.05`). */
+export function percentText(basisPoints: number): string {
+  const abs = Math.abs(basisPoints);
+  const sign = basisPoints < 0 ? '-' : '';
+  return `${sign}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}
+
 /** One cell as written under its column: money columns become rupees, the rest go through `csvField`. */
 export function csvCell(column: ReportColumn, cell: ReportCell): string {
   if (column.format === 'MONEY' && typeof cell === 'number') {
     return rupeesText(cell);
+  }
+  if (column.format === 'BASIS_POINTS' && typeof cell === 'number') {
+    return percentText(cell);
   }
   return csvField(cell);
 }

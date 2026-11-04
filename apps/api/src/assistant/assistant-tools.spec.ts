@@ -254,6 +254,27 @@ describe('run_report', () => {
     });
   });
 
+  it('shows a basis-points margin as a percent with its unit', async () => {
+    const { tools, reports } = setup();
+    reports.list.mockResolvedValue(
+      response({
+        columns: [
+          { key: 'client', label: 'Client', format: 'TEXT' },
+          { key: 'margin', label: 'Margin', format: 'BASIS_POINTS' },
+        ],
+        items: [{ id: 'c1', cells: ['Deepa Textiles', 6429] }],
+        totals: ['Total', -5],
+      }),
+    );
+    const body = JSON.parse(
+      await tools.run(caller('MANAGER'), 'run_report', {
+        kind: 'CLIENT_PROFITABILITY',
+      }),
+    );
+    expect(body.rows).toEqual([['Deepa Textiles', '64.29%']]);
+    expect(body.totals).toEqual(['Total', '-0.05%']);
+  });
+
   it('shows money as rupees, leaves other cells alone and says how many rows are not shown', async () => {
     const { tools, reports } = setup();
     reports.list.mockResolvedValue(response());

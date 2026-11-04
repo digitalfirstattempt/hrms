@@ -31,10 +31,18 @@ describe("formatCell", () => {
   });
 });
 
+describe("formatCell basis points", () => {
+  it("shows hundredths of a percent with two decimals, negatives included", () => {
+    expect(formatCell("BASIS_POINTS", 6429)).toBe("64.29%");
+    expect(formatCell("BASIS_POINTS", -5)).toBe("-0.05%");
+    expect(formatCell("BASIS_POINTS", null)).toBe("—");
+  });
+});
+
 describe("isNumeric", () => {
-  it("is true for counts, percentages, days and money only", () => {
-    const formats = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY"] as const;
-    expect(formats.filter(isNumeric)).toEqual(["COUNT", "PERCENT", "DAYS", "MONEY"]);
+  it("is true for counts, percentages, days, money and basis points only", () => {
+    const formats = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY", "BASIS_POINTS"] as const;
+    expect(formats.filter(isNumeric)).toEqual(["COUNT", "PERCENT", "DAYS", "MONEY", "BASIS_POINTS"]);
   });
 });
 

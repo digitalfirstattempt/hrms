@@ -6,10 +6,10 @@ import { VENDOR_STATUSES, VENDOR_STATUS_LABEL } from "./vendors.js";
 
 /**
  * The standard reports (T-602, D-046, tracker F-072): one table per kind over a date range. Five are
- * recruitment performance, two are finance (T-604, D-063). The API computes every number; the web app
+ * recruitment performance, three are finance (T-604, D-063, T-835, D-231). The API computes every number; the web app
  * only shows and exports what it returns.
  */
-export const REPORT_KINDS = ["RECRUITER", "TEAM", "CLIENT", "JOB", "VENDOR", "CLIENT_BILLING", "EXPENSES"] as const;
+export const REPORT_KINDS = ["RECRUITER", "TEAM", "CLIENT", "JOB", "VENDOR", "CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REPORT_LABEL: Record<ReportKind, string> = {
@@ -20,6 +20,7 @@ export const REPORT_LABEL: Record<ReportKind, string> = {
   VENDOR: "Vendor performance",
   CLIENT_BILLING: "Client billing",
   EXPENSES: "Expenses",
+  CLIENT_PROFITABILITY: "Client profitability",
 };
 
 export const REPORT_PURPOSE: Record<ReportKind, string> = {
@@ -30,6 +31,7 @@ export const REPORT_PURPOSE: Record<ReportKind, string> = {
   VENDOR: "Candidates supplied, joinings and success rate per vendor.",
   CLIENT_BILLING: "Invoiced, collected and outstanding per client.",
   EXPENSES: "Expenses by month and category.",
+  CLIENT_PROFITABILITY: "Revenue less vendor payouts, and the margin, per client.",
 };
 
 /** The hint inside a report's search box: what the search matches. */
@@ -41,6 +43,7 @@ export const REPORT_SEARCH_HINT: Record<ReportKind, string> = {
   VENDOR: "Search by name",
   CLIENT_BILLING: "Search by client",
   EXPENSES: "Search expense title",
+  CLIENT_PROFITABILITY: "Search by client",
 };
 
 const PIPELINE_NOTE =
@@ -57,6 +60,8 @@ export const REPORT_NOTE: Record<ReportKind, string> = {
     "Counts the issued invoices dated in the dates above (void invoices left out). Collected is the cash received on them, TDS is what the client withheld, and Outstanding is what they still owe today: invoiced less collected and TDS. The total row covers every client that matches, not only this page.",
   EXPENSES:
     "Counts expenses spent in the dates above, by month. Approved and pending expenses are counted; rejected ones are left out. The total row covers every row that matches, not only this page.",
+  CLIENT_PROFITABILITY:
+    "Revenue is the issued invoices dated in the dates above, before GST, less the approved write-offs on them (void invoices left out). Vendor payouts are the payouts due in the dates above on the client's placements (cancelled ones left out). Profit is revenue less vendor payouts, and Margin is profit divided by revenue. Other direct costs are not counted: expenses are not linked to a client. The total row covers every client that matches, not only this page.",
 };
 
 /** Who may open each report. Finance reports are for the Owner, Managers (their own clients and team) and Accounts (T-604, D-063). */
@@ -70,6 +75,8 @@ export const REPORT_ROLES: Record<ReportKind, readonly Role[]> = {
   // A TL has no invoices or expenses in their data scope either.
   CLIENT_BILLING: ["BOSS", "MANAGER", "ACCOUNTS"],
   EXPENSES: ["BOSS", "MANAGER", "ACCOUNTS"],
+  // A TL and a Recruiter have no invoices in their data scope (T-835, D-231).
+  CLIENT_PROFITABILITY: ["BOSS", "MANAGER", "ACCOUNTS"],
 };
 
 export function reportsForRole(role: Role): ReportKind[] {
@@ -98,13 +105,15 @@ export const REPORT_STATUS_FILTER: Record<ReportKind, ReportStatusFilter | null>
   VENDOR: { noun: "status", values: VENDOR_STATUSES, label: VENDOR_STATUS_LABEL },
   CLIENT_BILLING: null,
   EXPENSES: { noun: "category", values: EXPENSE_CATEGORIES, label: EXPENSE_CATEGORY_LABEL },
+  CLIENT_PROFITABILITY: null,
 };
 
 /**
  * How a report column's cells are shown. `CODE` is a record code in the mono font, `PERCENT` a number with one decimal,
- * `MONEY` integer paise (the screen shows rupees, the CSV writes rupees with two decimals).
+ * `MONEY` integer paise (the screen shows rupees, the CSV writes rupees with two decimals), `BASIS_POINTS` an integer in
+ * hundredths of a percent (`1250` is 12.50%; T-835, D-232).
  */
-export const REPORT_COLUMN_FORMATS = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY"] as const;
+export const REPORT_COLUMN_FORMATS = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY", "BASIS_POINTS"] as const;
 export type ReportColumnFormat = (typeof REPORT_COLUMN_FORMATS)[number];
 
 /** The most rows one CSV export holds. A report with more rows is refused (400) instead of cut short, so the file always matches the screen. */
