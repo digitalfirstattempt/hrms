@@ -10,6 +10,7 @@ import { candidateScope, requirementScope } from '../common/data-scope.js';
 import { isRealDay } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { formatRupees } from '../payments/rupees.js';
+import { percentText } from '../reports/report-csv.js';
 import { ReportsService } from '../reports/reports.service.js';
 import type { ReportCell } from '../reports/dto/report.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -228,13 +229,15 @@ export class AssistantTools {
       q: optionalText(args, 'q'),
       status: optionalText(args, 'status', 40),
     });
-    // Money cells are paise on the wire; the model reads rupees.
+    // Money cells are paise and margins basis points on the wire; the model reads rupees and a percent with its unit.
     const cells = (row: ReportCell[]) =>
-      row.map((cell, i) =>
-        report.columns[i]?.format === 'MONEY' && typeof cell === 'number'
-          ? formatRupees(cell)
-          : cell,
-      );
+      row.map((cell, i) => {
+        const format = report.columns[i]?.format;
+        if (typeof cell !== 'number') return cell;
+        if (format === 'MONEY') return formatRupees(cell);
+        if (format === 'BASIS_POINTS') return `${percentText(cell)}%`;
+        return cell;
+      });
     return {
       report: report.title,
       from: report.from,

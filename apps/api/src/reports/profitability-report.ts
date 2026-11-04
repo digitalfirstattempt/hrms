@@ -93,7 +93,7 @@ async function writtenOffPaise(
   clientId: string | null,
 ): Promise<number> {
   const rows = await db.$queryRaw<{ paise: bigint | null }[]>(Prisma.sql`
-    SELECT SUM(w."amountPaise"::bigint * i."subtotalPaise" / i."totalPaise") AS paise
+    SELECT SUM(w."amountPaise"::bigint * i."subtotalPaise" / NULLIF(i."totalPaise", 0)) AS paise
     FROM invoice_write_offs w
     JOIN invoices i ON i.id = w."invoiceId"
     JOIN clients c ON c.id = i."clientId"

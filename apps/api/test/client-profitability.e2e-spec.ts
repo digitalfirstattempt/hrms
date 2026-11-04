@@ -34,6 +34,8 @@ describe('Client profitability report (e2e, T-835)', () => {
   const invoiceIds: string[] = [];
   const today = indiaDay(new Date());
   const lastYear = addDays(today, -400);
+  const edgeFrom = addDays(today, -100);
+  const edgeTo = addDays(today, -90);
 
   const person = (role: Role, label: string, reportsToId: string | null) =>
     createDeepa(role, reportsToId, { name: `Deepa ${run} ${label}` });
@@ -119,7 +121,7 @@ describe('Client profitability report (e2e, T-835)', () => {
   async function writeOff(
     invoiceId: string,
     amountPaise: number,
-    status: 'APPROVED' | 'PENDING',
+    status: 'APPROVED' | 'PENDING' | 'REJECTED',
   ) {
     await prisma.invoiceWriteOff.create({
       data: {
@@ -128,8 +130,12 @@ describe('Client profitability report (e2e, T-835)', () => {
         reason: 'Deepa',
         requestedById: c.accounts.id,
         status,
-        ...(status === 'APPROVED'
-          ? { decidedById: c.boss.id, decidedAt: new Date() }
+        ...(status !== 'PENDING'
+          ? {
+              decidedById: c.boss.id,
+              decidedAt: new Date(),
+              ...(status === 'REJECTED' ? { decisionNote: 'Deepa' } : {}),
+            }
           : {}),
       },
     });
@@ -246,6 +252,17 @@ describe('Client profitability report (e2e, T-835)', () => {
     await payout(beta, 'b1', 100_000, 'DUE');
     // Gamma (the other Manager's): an invoice only.
     await invoice(gamma, 118_000);
+    // Delta, far from the default window: the edges of a window are in, the days beside them out.
+    const delta = await client('Delta', manager.id);
+    const first_ = await invoice(delta, 1_180_000, { date: edgeFrom });
+    await invoice(delta, 1_180_000, { date: addDays(edgeFrom, -1) });
+    await invoice(delta, 590_000, { date: edgeTo });
+    await invoice(delta, 590_000, { date: addDays(edgeTo, 1) });
+    await writeOff(first_, 118_000, 'REJECTED');
+    await payout(delta, 'd1', 10_000, 'DUE', edgeFrom);
+    await payout(delta, 'd2', 20_000, 'PAID', edgeTo);
+    await payout(delta, 'd3', 40_000, 'DUE', addDays(edgeTo, 1));
+    await payout(delta, 'd4', 80_000, 'CANCELLED', edgeFrom);
   });
 
   afterAll(async () => {
@@ -356,6 +373,20 @@ describe('Client profitability report (e2e, T-835)', () => {
       payouts: 700_000,
       profit: -600_000,
       margin: -60_000,
+    });
+  });
+
+  it('counts both end days of the window and nothing beside them, leaves out cancelled payouts and unapproved write-offs', async () => {
+    const body = (await report(c.boss, { from: edgeFrom, to: edgeTo }))
+      .body as ReportResponse;
+    expect(Object.keys(rowsOf(body))).toEqual(['Delta']);
+    expect(rowsOf(body).Delta).toMatchObject({
+      invoiced: 1_500_000,
+      writtenOff: 0,
+      revenue: 1_500_000,
+      payouts: 30_000,
+      profit: 1_470_000,
+      margin: 9800,
     });
   });
 
