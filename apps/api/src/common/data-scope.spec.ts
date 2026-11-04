@@ -12,6 +12,7 @@ import {
   clientContactScope,
   clientEscalationScope,
   deploymentClientScope,
+  deploymentTimesheetScope,
   employeeDeploymentScope,
   escalationClientScope,
   clientScope,
@@ -455,6 +456,17 @@ describe('data scope', () => {
       expect(deploymentClientScope(as(role))).toEqual(client);
       expect(employeeDeploymentScope(as(role))).toEqual({ client });
     });
+  });
+
+  describe('deploymentTimesheetScope', () => {
+    it.each<Role>(['BOSS', 'ACCOUNTS', 'MANAGER', 'TL', 'RECRUITER'])(
+      '%s follows the deployment scope',
+      (role) => {
+        expect(deploymentTimesheetScope(as(role))).toEqual({
+          deployment: employeeDeploymentScope(as(role)),
+        });
+      },
+    );
   });
 
   describe('agreementClientScope', () => {

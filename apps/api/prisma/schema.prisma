@@ -52,6 +52,23 @@ enum DeploymentStatus {
   ENDED
 }
 
+/// Matches `TIMESHEET_STATUSES` in @fa/shared (T-898, D-309).
+enum TimesheetStatus {
+  DRAFT
+  VERIFIED
+  CLIENT_APPROVED
+}
+
+/// Matches `TIMESHEET_DAY_STATUSES` in @fa/shared (T-898, D-309).
+enum TimesheetDayStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+  LEAVE
+  HOLIDAY
+  WEEK_OFF
+}
+
 enum ClientEscalationStatus {
   OPEN
   RESOLVED
@@ -305,9 +322,16 @@ model User {
   privacyRequestsResolved CandidatePrivacyRequest[] @relation("PrivacyRequestResolvedBy")
 
   // Deployed employee mapping (T-897, D-270).
-  deployments              EmployeeDeployment[]       @relation("DeploymentEmployee")
-  deploymentsCreated       EmployeeDeployment[]       @relation("DeploymentCreatedBy")
-  deploymentChanges        EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
+  deployments        EmployeeDeployment[]       @relation("DeploymentEmployee")
+  deploymentsCreated EmployeeDeployment[]       @relation("DeploymentCreatedBy")
+  deploymentChanges  EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
+
+  // Approved attendance and timesheets (T-898, D-309).
+  timesheetsCreated   DeploymentTimesheet[]         @relation("TimesheetCreatedBy")
+  timesheetsVerified  DeploymentTimesheet[]         @relation("TimesheetVerifiedBy")
+  timesheetsApproved  DeploymentTimesheet[]         @relation("TimesheetApprovedBy")
+  timesheetChanges    DeploymentTimesheetChange[]   @relation("TimesheetChangedBy")
+  timesheetEvidenceBy DeploymentTimesheetEvidence[] @relation("TimesheetEvidenceBy")
 
   // Tasks, meetings and notifications (T-403).
   assignedTasks     Task[]            @relation("TaskAssignee")
@@ -689,11 +713,11 @@ model EmployeeIdentityEvent {
 
 /// A company First Attempt hires for, under an agreement.
 model Client {
-  id                  String               @id @default(uuid())
+  id                  String                @id @default(uuid())
   /// Human code, shown as CLI-0001.
-  code                Int                  @unique @default(autoincrement())
+  code                Int                   @unique @default(autoincrement())
   name                String
-  status              ClientStatus         @default(ACTIVE)
+  status              ClientStatus          @default(ACTIVE)
   /// Free text, e.g. BFSI, BPO.
   industry            String?
   /// GST number as given (15 characters). The API DTO checks the format (T-202).
@@ -708,28 +732,28 @@ model Client {
   /// Credit days (T-833, D-192): the days after the invoice date an invoice to this client falls due. Null = the Owner's `invoices.defaultDueDays`. CHECK 0 to 180 in the migration.
   creditDays          Int?
   /// When the fee is earned (D-012). The amount is feePaise.
-  feeModel            ClientFeeModel       @default(PER_JOINING)
+  feeModel            ClientFeeModel        @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
-  serviceType         ClientServiceType    @default(RECRUITMENT)
+  serviceType         ClientServiceType     @default(RECRUITMENT)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
   feePaise            Int?
   /// How the fee is worked out (T-893, D-267). FLAT = `feePaise`; the others read the three columns below. Written only with a `client_commercial_snapshots` row.
-  commercialModel  ClientCommercialModel @default(FLAT)
+  commercialModel     ClientCommercialModel @default(FLAT)
   /// PERCENT_OF_CTC: the share of annual CTC in basis points (1 to 10000).
-  feeBasisPoints   Int?
+  feeBasisPoints      Int?
   /// Floor in paise for a percentage fee (PERCENT_OF_CTC, SLAB). Null = none.
-  minFeePaise      Int?
+  minFeePaise         Int?
   /// SLAB: `FeeSlab[]`; MILESTONE: `FeeMilestone[]` (see @fa/shared). Null for the other models. Checked by `commercialTermsError`.
-  feeRules         Json?
+  feeRules            Json?
   /// Joinings the client expects under the agreement, shown as joined / target.
   targetJoinings      Int?
   /// Optional end date of the agreement.
-  closingDate         DateTime?            @db.Date
+  closingDate         DateTime?             @db.Date
   /// The agreement's dates (T-773, D-113). The end is never before the start (CHECK) and drives the "Contract ends in N days" alert.
-  contractStartsOn    DateTime?            @db.Date
-  contractEndsOn      DateTime?            @db.Date
+  contractStartsOn    DateTime?             @db.Date
+  contractEndsOn      DateTime?             @db.Date
   /// Onboarding approval (T-831, F-098, D-222). New clients start PENDING; rows that existed before T-831 are APPROVED.
-  approvalStatus      ClientApprovalStatus @default(PENDING)
+  approvalStatus      ClientApprovalStatus  @default(PENDING)
   /// Who decided and when, and why when rejected. All null while PENDING (CHECK in the migration).
   approvalDecidedById String?
   approvalDecidedAt   DateTime?
@@ -740,26 +764,26 @@ model Client {
   archivedAt          DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
   archivedById        String?
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
 
-  manager           User                   @relation("ClientManager", fields: [managerId], references: [id])
-  createdBy         User                   @relation("ClientCreatedBy", fields: [createdById], references: [id])
-  archivedBy        User?                  @relation("ClientArchivedBy", fields: [archivedById], references: [id])
-  approvalDecidedBy User?                  @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
-  approvalChanges   ClientApprovalChange[]
-  requirements      Requirement[]
-  contacts          ClientContact[]
-  agreements        ClientAgreement[]
-  invoices          Invoice[]
-  invoiceDrafts     InvoiceDraft[]
-  receipts          Receipt[]
-  changes           ClientChange[]
+  manager             User                       @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy           User                       @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy          User?                      @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  approvalDecidedBy   User?                      @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
+  approvalChanges     ClientApprovalChange[]
+  requirements        Requirement[]
+  contacts            ClientContact[]
+  agreements          ClientAgreement[]
+  invoices            Invoice[]
+  invoiceDrafts       InvoiceDraft[]
+  receipts            Receipt[]
+  changes             ClientChange[]
   commercialSnapshots ClientCommercialSnapshot[]
-  escalations       ClientEscalation[]
-  deployments       EmployeeDeployment[]
+  escalations         ClientEscalation[]
+  deployments         EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
-  incentiveRules    IncentiveRule[]        @relation("IncentiveRuleClient")
+  incentiveRules      IncentiveRule[]            @relation("IncentiveRuleClient")
 
   @@index([managerId])
   @@index([createdById])
@@ -893,11 +917,12 @@ model EmployeeDeployment {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
-  user      User                       @relation("DeploymentEmployee", fields: [userId], references: [id])
-  client    Client                     @relation(fields: [clientId], references: [id])
-  agreement ClientAgreement?           @relation(fields: [agreementId], references: [id])
-  createdBy User                       @relation("DeploymentCreatedBy", fields: [createdById], references: [id])
-  changes   EmployeeDeploymentChange[]
+  user       User                       @relation("DeploymentEmployee", fields: [userId], references: [id])
+  client     Client                     @relation(fields: [clientId], references: [id])
+  agreement  ClientAgreement?           @relation(fields: [agreementId], references: [id])
+  createdBy  User                       @relation("DeploymentCreatedBy", fields: [createdById], references: [id])
+  changes    EmployeeDeploymentChange[]
+  timesheets DeploymentTimesheet[]
 
   @@unique([userId], where: raw("\"status\" = 'ACTIVE'"))
   @@index([clientId, status])
@@ -922,6 +947,98 @@ model EmployeeDeploymentChange {
   @@index([deploymentId, createdAt])
   @@index([changedById])
   @@map("employee_deployment_changes")
+}
+
+/// One month of attendance for one deployment (T-898, F-165, D-309). DRAFT while staff record or import the days,
+/// VERIFIED once staff checked them, CLIENT_APPROVED when staff recorded the client's approval with evidence (final).
+/// `month` is the first day of the month. CHECKs in the migration tie each status to the columns it needs.
+model DeploymentTimesheet {
+  id                 String          @id @default(uuid())
+  deploymentId       String
+  month              DateTime        @db.Date
+  status             TimesheetStatus @default(DRAFT)
+  verifiedAt         DateTime?
+  verifiedById       String?
+  /// The client person who approved, the day they approved (`@db.Date`) and the time staff recorded it.
+  approverName       String?
+  approvedOn         DateTime?       @db.Date
+  approvedNote       String?
+  clientApprovedAt   DateTime?
+  clientApprovedById String?
+  createdById        String
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  deployment       EmployeeDeployment            @relation(fields: [deploymentId], references: [id])
+  createdBy        User                          @relation("TimesheetCreatedBy", fields: [createdById], references: [id])
+  verifiedBy       User?                         @relation("TimesheetVerifiedBy", fields: [verifiedById], references: [id])
+  clientApprovedBy User?                         @relation("TimesheetApprovedBy", fields: [clientApprovedById], references: [id])
+  days             DeploymentTimesheetDay[]
+  changes          DeploymentTimesheetChange[]
+  evidence         DeploymentTimesheetEvidence[]
+
+  @@unique([deploymentId, month])
+  @@index([month, status])
+  @@index([createdById])
+  @@index([verifiedById])
+  @@index([clientApprovedById])
+  @@map("deployment_timesheets")
+}
+
+/// One day of a timesheet (T-898, D-309). `workedMinutes` only on PRESENT and HALF_DAY (CHECK in the migration).
+model DeploymentTimesheetDay {
+  id            String             @id @default(uuid())
+  timesheetId   String
+  day           DateTime           @db.Date
+  status        TimesheetDayStatus
+  workedMinutes Int?
+  note          String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  timesheet DeploymentTimesheet @relation(fields: [timesheetId], references: [id], onDelete: Cascade)
+
+  @@unique([timesheetId, day])
+  @@map("deployment_timesheet_days")
+}
+
+/// Audit log: one row per timesheet step, started (`fromStatus` null), verified, reopened and client approved
+/// (T-898, D-311). Append only.
+model DeploymentTimesheetChange {
+  id          String           @id @default(uuid())
+  timesheetId String
+  fromStatus  TimesheetStatus?
+  toStatus    TimesheetStatus
+  note        String?
+  changedById String
+  createdAt   DateTime         @default(now())
+
+  timesheet DeploymentTimesheet @relation(fields: [timesheetId], references: [id])
+  changedBy User                @relation("TimesheetChangedBy", fields: [changedById], references: [id])
+
+  @@index([timesheetId, createdAt])
+  @@index([changedById])
+  @@map("deployment_timesheet_changes")
+}
+
+/// A file staff attached as proof of the client's approval (T-898, D-310): the client's email or signed sheet.
+/// The file lives under `UPLOAD_DIR` (D-023).
+model DeploymentTimesheetEvidence {
+  id           String   @id @default(uuid())
+  timesheetId  String
+  key          String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  timesheet  DeploymentTimesheet @relation(fields: [timesheetId], references: [id])
+  uploadedBy User                @relation("TimesheetEvidenceBy", fields: [uploadedById], references: [id])
+
+  @@index([timesheetId])
+  @@index([uploadedById])
+  @@map("deployment_timesheet_evidence")
 }
 
 /// Audit log: one row per escalation step, raised (`fromStatus` null) and resolved: who, when, from,
@@ -998,9 +1115,9 @@ model ClientAgreement {
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt
 
-  client     Client                   @relation(fields: [clientId], references: [id])
-  archivedBy User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
-  versions   ClientAgreementVersion[]
+  client      Client                   @relation(fields: [clientId], references: [id])
+  archivedBy  User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
+  versions    ClientAgreementVersion[]
   deployments EmployeeDeployment[]
 
   @@index([clientId])
@@ -3668,9 +3785,9 @@ model VendorPayout {
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
-  vendor  Vendor              @relation(fields: [vendorId], references: [id])
-  joining Joining             @relation(fields: [joiningId], references: [id])
-  paidBy  User?               @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
+  vendor      Vendor                   @relation(fields: [vendorId], references: [id])
+  joining     Joining                  @relation(fields: [joiningId], references: [id])
+  paidBy      User?                    @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
   events      VendorPayoutEvent[]
   tickets     VendorTicket[]
   payments    VendorPayoutPayment[]

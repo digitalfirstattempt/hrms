@@ -820,6 +820,134 @@ export interface paths {
         patch: operations["EmployeeDeploymentsController_update"];
         trace?: never;
     };
+    "/timesheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TimesheetsController_list"];
+        put?: never;
+        post: operations["TimesheetsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TimesheetsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{id}/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TimesheetsController_saveDays"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TimesheetsController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TimesheetsController_reopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TimesheetsController_uploadEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{id}/evidence/{evidenceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TimesheetsController_downloadEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{id}/client-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TimesheetsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets": {
         parameters: {
             query?: never;
@@ -6455,6 +6583,163 @@ export interface components {
             endsOn?: string | null;
             /** @enum {string} */
             status?: "ACTIVE" | "ON_HOLD" | "ENDED";
+            note?: string | null;
+        };
+        TimesheetDeployment: {
+            /** Format: uuid */
+            id: string;
+            site: string;
+            branch: string | null;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string | null;
+        };
+        TimesheetSummary: {
+            present: number;
+            halfDays: number;
+            absent: number;
+            leave: number;
+            holiday: number;
+            weekOff: number;
+            workedMinutes: number;
+            missing: number;
+        };
+        TimesheetSummaryRow: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description YYYY-MM.
+             * @example 2026-11
+             */
+            month: string;
+            /** @enum {string} */
+            status: "DRAFT" | "VERIFIED" | "CLIENT_APPROVED";
+            employee: components["schemas"]["DeploymentEmployee"];
+            client: components["schemas"]["ClientEscalationClient"];
+            deployment: components["schemas"]["TimesheetDeployment"];
+            summary: components["schemas"]["TimesheetSummary"];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TimesheetPage: {
+            items: components["schemas"]["TimesheetSummaryRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        TimesheetDay: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            status: "PRESENT" | "HALF_DAY" | "ABSENT" | "LEAVE" | "HOLIDAY" | "WEEK_OFF";
+            workedMinutes: number | null;
+            note: string | null;
+        };
+        TimesheetPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        TimesheetVerification: {
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["TimesheetPerson"];
+        };
+        TimesheetApproval: {
+            approverName: string;
+            /** Format: date */
+            approvedOn: string;
+            note: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["TimesheetPerson"];
+        };
+        TimesheetEvidenceFile: {
+            /** Format: uuid */
+            id: string;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TimesheetChangeRow: {
+            /** @enum {string|null} */
+            fromStatus: "DRAFT" | "VERIFIED" | "CLIENT_APPROVED" | null;
+            /** @enum {string} */
+            toStatus: "DRAFT" | "VERIFIED" | "CLIENT_APPROVED";
+            note: string | null;
+            changedBy: components["schemas"]["TimesheetPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TimesheetResponse: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description YYYY-MM.
+             * @example 2026-11
+             */
+            month: string;
+            /** @enum {string} */
+            status: "DRAFT" | "VERIFIED" | "CLIENT_APPROVED";
+            employee: components["schemas"]["DeploymentEmployee"];
+            client: components["schemas"]["ClientEscalationClient"];
+            deployment: components["schemas"]["TimesheetDeployment"];
+            summary: components["schemas"]["TimesheetSummary"];
+            /** Format: date-time */
+            updatedAt: string;
+            days: components["schemas"]["TimesheetDay"][];
+            verification: components["schemas"]["TimesheetVerification"] | null;
+            approval: components["schemas"]["TimesheetApproval"] | null;
+            evidence: components["schemas"]["TimesheetEvidenceFile"][];
+            changes: components["schemas"]["TimesheetChangeRow"][];
+        };
+        CreateTimesheetDto: {
+            /**
+             * Format: uuid
+             * @description The deployment to record.
+             */
+            deploymentId: string;
+            /**
+             * @description Calendar month, YYYY-MM.
+             * @example 2026-11
+             */
+            month: string;
+        };
+        TimesheetDayInput: {
+            /**
+             * Format: date
+             * @example 2026-11-03
+             */
+            day: string;
+            /** @enum {string} */
+            status: "PRESENT" | "HALF_DAY" | "ABSENT" | "LEAVE" | "HOLIDAY" | "WEEK_OFF";
+            workedMinutes?: number | null;
+            note?: string | null;
+        };
+        SaveTimesheetDaysDto: {
+            days: components["schemas"]["TimesheetDayInput"][];
+        };
+        VerifyTimesheetDto: {
+            note?: string | null;
+        };
+        ReopenTimesheetDto: {
+            /** @description Why the timesheet is reopened. */
+            note?: string;
+        };
+        ApproveTimesheetDto: {
+            /**
+             * @description Who at the client approved.
+             * @example Deepa
+             */
+            approverName: string;
+            /**
+             * Format: date
+             * @example 2026-12-02
+             */
+            approvedOn: string;
             note?: string | null;
         };
         AssetHolder: {
@@ -13941,6 +14226,359 @@ export interface operations {
                 content?: never;
             };
             /** @description Already ended, or the employee has another active deployment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM. */
+                month?: string;
+                clientId?: string;
+                deploymentId?: string;
+                status?: "DRAFT" | "VERIFIED" | "CLIENT_APPROVED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetPage"];
+                };
+            };
+        };
+    };
+    TimesheetsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTimesheetDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetResponse"];
+                };
+            };
+            /** @description The deployment does not run that month. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deployment not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The month already has a timesheet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetResponse"];
+                };
+            };
+            /** @description Timesheet not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_saveDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTimesheetDaysDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetResponse"];
+                };
+            };
+            /** @description A day is outside the month or the deployment, or listed twice. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Timesheet not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The timesheet is not a draft. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyTimesheetDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetResponse"];
+                };
+            };
+            /** @description Timesheet not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a draft, or a day is not recorded yet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_reopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReopenTimesheetDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetResponse"];
+                };
+            };
+            /** @description Timesheet not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The timesheet is not verified. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_uploadEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description PDF, JPG or PNG, at most 2 MB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetEvidenceFile"];
+                };
+            };
+            /** @description No file, not a PDF/JPG/PNG, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Timesheet not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The timesheet is not verified, or holds the most files. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_downloadEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                evidenceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description No such timesheet or file, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveTimesheetDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetResponse"];
+                };
+            };
+            /** @description No evidence attached, or the approval date is out of range. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Timesheet not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The timesheet is not verified. */
             409: {
                 headers: {
                     [name: string]: unknown;
