@@ -224,3 +224,52 @@ export function useTakeBackAsset() {
       ]),
   });
 }
+
+export type Deployment = components["schemas"]["DeploymentResponse"];
+export type CreateDeploymentBody = components["schemas"]["CreateDeploymentDto"];
+export type UpdateDeploymentBody = components["schemas"]["UpdateDeploymentDto"];
+
+/** One page of an employee's deployments, live ones first (`GET /deployments?userId`, D-270). Owner, Manager (their clients) and Accounts. */
+export function useEmployeeDeployments(userId: string, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "deployments", userId, { page, pageSize }],
+    queryFn: () => unwrap(api.GET("/deployments", { params: { query: { userId, page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Clients matching `q` for the deployment form's picker (`GET /clients`, active only). */
+export function useDeploymentClients(q: string) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "deployment-clients", { q }],
+    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, pageSize: ASSET_PICKER_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The client's agreements for the contract choice (`GET /clients/:clientId/agreements`). */
+export function useDeploymentAgreements(clientId: string | null) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "deployment-agreements", clientId],
+    queryFn: () => unwrap(api.GET("/clients/{clientId}/agreements", { params: { path: { clientId: clientId as string }, query: { page: 1 } } })),
+    enabled: clientId !== null,
+  });
+}
+
+/** Deploys a person (`POST /deployments`, Owner and Manager). */
+export function useCreateDeployment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateDeploymentBody) => unwrap(api.POST("/deployments", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "deployments"] }),
+  });
+}
+
+/** Edits a deployment, moves its status or ends it (`PATCH /deployments/:id`, Owner and Manager). */
+export function useUpdateDeployment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateDeploymentBody }) => unwrap(api.PATCH("/deployments/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "deployments"] }),
+  });
+}

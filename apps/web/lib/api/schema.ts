@@ -788,6 +788,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeeDeploymentsController_list"];
+        put?: never;
+        post: operations["EmployeeDeploymentsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EmployeeDeploymentsController_update"];
+        trace?: never;
+    };
     "/assets": {
         parameters: {
             query?: never;
@@ -6328,6 +6360,103 @@ export interface components {
             field: "AADHAAR" | "PAN" | "BANK_ACCOUNT";
             value: string;
         };
+        DeploymentEmployee: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ClientEscalationClient: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        DeploymentAgreement: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
+        DeploymentResponse: {
+            /** Format: uuid */
+            id: string;
+            employee: components["schemas"]["DeploymentEmployee"];
+            client: components["schemas"]["ClientEscalationClient"];
+            agreement: components["schemas"]["DeploymentAgreement"] | null;
+            site: string;
+            branch: string | null;
+            department: string | null;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string | null;
+            /** @enum {string} */
+            status: "ACTIVE" | "ON_HOLD" | "ENDED";
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DeploymentPage: {
+            items: components["schemas"]["DeploymentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateDeploymentDto: {
+            /**
+             * Format: uuid
+             * @description The employee to deploy.
+             */
+            userId: string;
+            /** Format: uuid */
+            clientId: string;
+            /** Format: uuid */
+            agreementId?: string | null;
+            /** @example Pune plant */
+            site: string;
+            /** @example Hinjewadi */
+            branch?: string | null;
+            /** @example Operations */
+            department?: string | null;
+            /**
+             * Format: date
+             * @example 2026-11-01
+             */
+            startsOn: string;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            endsOn?: string | null;
+            /**
+             * @description Missing means ACTIVE.
+             * @enum {string}
+             */
+            status?: "ACTIVE" | "ON_HOLD";
+            note?: string | null;
+        };
+        UpdateDeploymentDto: {
+            /** Format: uuid */
+            agreementId?: string | null;
+            /** @example Pune plant */
+            site?: string;
+            branch?: string | null;
+            department?: string | null;
+            /**
+             * Format: date
+             * @example 2026-11-01
+             */
+            startsOn?: string;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            endsOn?: string | null;
+            /** @enum {string} */
+            status?: "ACTIVE" | "ON_HOLD" | "ENDED";
+            note?: string | null;
+        };
         AssetHolder: {
             /** Format: uuid */
             id: string;
@@ -7880,12 +8009,6 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
-        };
-        ClientEscalationClient: {
-            /** Format: uuid */
-            id: string;
-            code: number;
-            name: string;
         };
         ClientEscalationResponse: {
             /** Format: uuid */
@@ -13702,6 +13825,123 @@ export interface operations {
             };
             /** @description No such person, or nothing is stored for this field. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                userId?: string;
+                clientId?: string;
+                status?: "ACTIVE" | "ON_HOLD" | "ENDED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentPage"];
+                };
+            };
+        };
+    };
+    EmployeeDeploymentsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeploymentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentResponse"];
+                };
+            };
+            /** @description Invalid input or dates. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client, employee or contract not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The employee is already deployed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDeploymentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentResponse"];
+                };
+            };
+            /** @description Invalid input or dates. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deployment or contract not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already ended, or the employee has another active deployment. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

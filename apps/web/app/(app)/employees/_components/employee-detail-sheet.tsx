@@ -1,11 +1,12 @@
 "use client";
 
-import { EMPLOYEE_TYPE_LABEL, canManageAssets, canReadEmployeeDocuments, canReadEmployeeIdentity } from "@fa/shared";
+import { EMPLOYEE_TYPE_LABEL, canManageAssets, canReadDeployments, canWriteDeployments, canReadEmployeeDocuments, canReadEmployeeIdentity } from "@fa/shared";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { EmployeeAssets } from "./employee-assets";
+import { EmployeeDeployments } from "./employee-deployments";
 import { EmployeeDocuments } from "./employee-documents";
 import { EmployeeIdentity } from "./employee-identity";
 import { EmployeeHistory } from "./employee-history";
@@ -17,7 +18,7 @@ import type { Employee } from "./queries";
  * identity and bank details (T-407, D-096) and documents (T-408, D-056) for the roles that may read them, and their role, line and archive
  * history for the people who may edit them (`canSeeHistory`, T-450, D-060). Where the caller may
  * read the person's company assets (T-774, D-105: their own, or the Owner and a Manager for the people
- * they may edit) the sheet has an Assets tab; assign and take back follow `canSeeHistory` too, and
+ * they may edit) the sheet has an Assets tab, and the Owner, Managers and Accounts get a Deployment tab (T-897, D-270); assign and take back follow `canSeeHistory` too, and
  * an archived person only gets Take back. The checks only hide the sections; the API answers 403 or
  * 404 to anyone else.
  */
@@ -43,6 +44,7 @@ export function EmployeeDetailSheet({
     : [];
   const mayManageAssets = canManageAssets(me.role) && canSeeHistory;
   const assetsShown = employee !== null && (employee.id === me.id || mayManageAssets);
+  const deploymentsShown = employee !== null && canReadDeployments(me.role);
   const profile = employee && (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
@@ -67,18 +69,26 @@ export function EmployeeDetailSheet({
         </SheetHeader>
         {employee && (
           <div className="px-4 pb-6">
-            {assetsShown ? (
+            {assetsShown || deploymentsShown ? (
               <Tabs key={employee.id} defaultValue="profile">
                 <TabsList>
                   <TabsTrigger value="profile">Profile</TabsTrigger>
-                  <TabsTrigger value="assets">Assets</TabsTrigger>
+                  {assetsShown && <TabsTrigger value="assets">Assets</TabsTrigger>}
+                  {deploymentsShown && <TabsTrigger value="deployments">Deployment</TabsTrigger>}
                 </TabsList>
                 <TabsContent value="profile" className="pt-2">
                   {profile}
                 </TabsContent>
-                <TabsContent value="assets" className="pt-2">
-                  <EmployeeAssets employeeId={employee.id} employeeName={employee.name} mayManage={mayManageAssets} mayAssign={mayManageAssets && employee.archivedAt === null} />
-                </TabsContent>
+                {assetsShown && (
+                  <TabsContent value="assets" className="pt-2">
+                    <EmployeeAssets employeeId={employee.id} employeeName={employee.name} mayManage={mayManageAssets} mayAssign={mayManageAssets && employee.archivedAt === null} />
+                  </TabsContent>
+                )}
+                {deploymentsShown && (
+                  <TabsContent value="deployments" className="pt-2">
+                    <EmployeeDeployments key={employee.id} employeeId={employee.id} employeeName={employee.name} mayWrite={canWriteDeployments(me.role) && employee.archivedAt === null} />
+                  </TabsContent>
+                )}
               </Tabs>
             ) : (
               profile

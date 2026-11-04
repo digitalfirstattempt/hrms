@@ -96,6 +96,20 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'deployment',
+    table: 'employee_deployment_changes',
+    area: 'PEOPLE',
+    actor: ACTOR,
+    action: `'Deployment ' || lower(replace("toStatus"::text, '_', ' '))`,
+    subject: through(
+      'employee_deployments',
+      'deploymentId',
+      'userId',
+      'users',
+    ),
+    detail: null,
+  },
+  {
     key: 'shift',
     table: 'shift_changes',
     area: 'PEOPLE',
