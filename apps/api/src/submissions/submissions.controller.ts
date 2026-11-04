@@ -28,6 +28,7 @@ import {
   SubmissionPage,
   SubmissionResponse,
 } from './dto/submission.response.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { SubmissionsService } from './submissions.service.js';
 
 /**
@@ -38,7 +39,10 @@ import { SubmissionsService } from './submissions.service.js';
 @Controller('submissions')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class SubmissionsController {
-  constructor(private readonly submissions: SubmissionsService) {}
+  constructor(
+    private readonly submissions: SubmissionsService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: SubmissionPage })
@@ -107,11 +111,16 @@ export class SubmissionsController {
   })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({ description: 'Someone else moved it meanwhile.' })
-  move(
+  async move(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: MoveSubmissionDto,
   ): Promise<SubmissionResponse> {
-    return this.submissions.move(user, id, body);
+    const moved = await this.submissions.move(user, id, body);
+    await this.webhooks.emit('submission.stage_changed', {
+      submissionId: moved.id,
+      stage: moved.stage,
+    });
+    return moved;
   }
 }
