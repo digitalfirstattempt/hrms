@@ -550,7 +550,9 @@ describe('TDS on salary (e2e)', () => {
         ).map((slip) => slip.id);
       const before = await idsOf();
       expect(before).toHaveLength(2);
-      await run(APRIL);
+      const res = await run(APRIL);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      // Same ids: the rerun wrote no payslip for either of this spec's people.
       expect(await idsOf()).toEqual(before);
     });
   });
