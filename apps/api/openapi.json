@@ -6111,6 +6111,9 @@
           "400": {
             "description": "A rejection without a reason."
           },
+          "403": {
+            "description": "TL and Accounts cannot decide."
+          },
           "404": {
             "description": "Not found or outside your clients."
           },

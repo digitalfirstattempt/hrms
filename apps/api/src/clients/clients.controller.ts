@@ -92,6 +92,7 @@ export class ClientsController {
   @HttpCode(200)
   @ApiOkResponse({ type: ClientResponse })
   @ApiBadRequestResponse({ description: 'A rejection without a reason.' })
+  @ApiForbiddenResponse({ description: 'TL and Accounts cannot decide.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   @ApiConflictResponse({ description: 'Already in that state.' })
   decideApproval(

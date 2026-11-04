@@ -1,9 +1,10 @@
 "use client";
 
-import { CLIENT_APPROVAL_REASON_MAX, type ClientApprovalDecision } from "@fa/shared";
+import { CLIENT_APPROVAL_REASON_MAX } from "@fa/shared";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
@@ -11,6 +12,7 @@ import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { ClientApprovalBadge } from "./client-approval-badge";
 import { useClientApprovalChanges, useDecideApproval, type Client } from "./queries";
@@ -21,21 +23,23 @@ import { useClientApprovalChanges, useDecideApproval, type Client } from "./quer
  */
 export function ClientApproval({ client, canDecide }: { client: Client; canDecide: boolean }) {
   const [page, setPage] = useState(1);
-  // The decision whose reason form is open: a rejection needs a reason, an approval takes an optional one.
-  const [deciding, setDeciding] = useState<ClientApprovalDecision | null>(null);
+  // The reason form is open for a rejection, which needs one; an approval is one click.
+  const [rejecting, setRejecting] = useState(false);
   const decide = useDecideApproval(client.id);
   const { data, isPending, error } = useClientApprovalChanges(client.id, page);
 
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const onApprove = () =>
+    decide.mutate({ decision: "APPROVED" }, { onSuccess: () => toast.success("Client approved.") });
+
+  const onReject = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!deciding) return;
     const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
     decide.mutate(
-      { decision: deciding, reason: reason || undefined },
+      { decision: "REJECTED", reason },
       {
         onSuccess: () => {
-          toast.success(deciding === "APPROVED" ? "Client approved." : "Client rejected.");
-          setDeciding(null);
+          toast.success("Client rejected.");
+          setRejecting(false);
         },
       },
     );
@@ -55,37 +59,33 @@ export function ClientApproval({ client, canDecide }: { client: Client; canDecid
         </p>
       )}
       {client.approvalStatus === "REJECTED" && client.approvalReason && <p className="break-words whitespace-pre-line text-sm">{client.approvalReason}</p>}
-      {canDecide && deciding === null && (
+      {canDecide && !rejecting && (
         <div className="flex flex-wrap gap-2">
           {client.approvalStatus !== "APPROVED" && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setDeciding("APPROVED")}>
+            <Button type="button" variant="outline" size="sm" disabled={decide.isPending} onClick={onApprove}>
               <Check /> Approve
             </Button>
           )}
           {client.approvalStatus !== "REJECTED" && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setDeciding("REJECTED")}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setRejecting(true)}>
               <X /> Reject
             </Button>
           )}
         </div>
       )}
-      {canDecide && deciding !== null && (
-        <Form
-          error={decide.error}
-          onSubmit={onSubmit}
-          aria-label={deciding === "APPROVED" ? "Approve client" : "Reject client"}
-          className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3"
-        >
-          <Field id="reason" label={deciding === "APPROVED" ? "Note (optional)" : "Reason for rejection"} required={deciding === "REJECTED"}>
-            <Textarea id="reason" name="reason" autoFocus required={deciding === "REJECTED"} maxLength={CLIENT_APPROVAL_REASON_MAX} rows={3} />
+      {canDecide && !rejecting && decide.error && <ErrorNote variant="plain" size="xs">{errorMessage(decide.error)}</ErrorNote>}
+      {canDecide && rejecting && (
+        <Form error={decide.error} onSubmit={onReject} aria-label="Reject client" className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
+          <Field id="reason" label="Reason for rejection" required>
+            <Textarea id="reason" name="reason" autoFocus required maxLength={CLIENT_APPROVAL_REASON_MAX} rows={3} />
           </Field>
           <FormErrorNote />
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setDeciding(null)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setRejecting(false)}>
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={decide.isPending}>
-              {decide.isPending ? "Saving…" : deciding === "APPROVED" ? "Approve" : "Reject"}
+              {decide.isPending ? "Saving…" : "Reject"}
             </Button>
           </div>
         </Form>

@@ -14578,6 +14578,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description TL and Accounts cannot decide. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not found or outside your clients. */
             404: {
                 headers: {

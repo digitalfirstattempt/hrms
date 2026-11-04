@@ -165,7 +165,7 @@ describe('Clients (e2e)', () => {
       });
     });
 
-    it("filters by service type, inside the caller's scope (T-892)", async () => {
+    it('filters by service type, inside the caller\'s scope (T-892)', async () => {
       const { boss, manager, otherManager } = await org();
       const tag = randomUUID().slice(0, 8);
       const rec = await seedClient(manager, `Deepa R ${tag}`);
@@ -1533,7 +1533,7 @@ describe('Clients (e2e)', () => {
   });
 
   describe('approval (T-831, F-098, D-222 to D-224)', () => {
-    it('a new client is PENDING; a client row made before T-831 semantics stays as stored', async () => {
+    it('a new client is PENDING and the approval filter finds it', async () => {
       const { boss, manager } = await org();
       const res = await send(manager, 'post', '/clients', {
         name: uniqueName(),
