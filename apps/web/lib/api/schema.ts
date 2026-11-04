@@ -3940,6 +3940,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client-deposits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientDepositsController_list"];
+        put?: never;
+        post: operations["ClientDepositsController_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-deposits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientDepositsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-deposits/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientDepositsController_entries"];
+        put?: never;
+        post: operations["ClientDepositsController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-deposits/{id}/entries/{entryId}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientDepositsController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-deposits/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientDepositsController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/write-offs": {
         parameters: {
             query?: never;
@@ -10068,6 +10148,118 @@ export interface components {
         IssueInvoiceDraftDto: {
             /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
+        };
+        DepositPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        DepositResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "SECURITY_DEPOSIT" | "ADVANCE";
+            title: string;
+            /** @enum {string} */
+            status: "OPEN" | "CLOSED";
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            /** Format: uuid */
+            agreementId: string | null;
+            agreementTitle: string | null;
+            balancePaise: number;
+            openedBy: components["schemas"]["DepositPerson"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: components["schemas"]["DepositPerson"] | null;
+        };
+        DepositPage: {
+            items: components["schemas"]["DepositResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            heldPaise: number;
+            openCount: number;
+        };
+        DepositEntryResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "RECEIVED" | "OFFSET" | "REFUND" | "FORFEIT" | "REVERSAL";
+            amountPaise: number;
+            deltaPaise: number;
+            balanceAfterPaise: number;
+            /** Format: date */
+            occurredOn: string;
+            /** Format: uuid */
+            invoiceId: string | null;
+            invoiceNumber: string | null;
+            /** Format: uuid */
+            reversesId: string | null;
+            reversed: boolean;
+            /** @enum {string|null} */
+            method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
+            reference: string | null;
+            note: string | null;
+            createdBy: components["schemas"]["DepositPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DepositEntryPage: {
+            items: components["schemas"]["DepositEntryResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateDepositDto: {
+            /** Format: uuid */
+            clientId: string;
+            /** Format: uuid */
+            agreementId?: string | null;
+            /** @enum {string} */
+            kind: "SECURITY_DEPOSIT" | "ADVANCE";
+            /** @example Staffing deposit, 2026 */
+            title: string;
+            amountPaise: number;
+            /**
+             * Format: date
+             * @example 2026-12-03
+             */
+            receivedOn: string;
+            /** @enum {string|null} */
+            method?: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
+            reference?: string | null;
+            note?: string | null;
+        };
+        RecordDepositEntryDto: {
+            /** @enum {string} */
+            kind: "RECEIVED" | "OFFSET" | "REFUND" | "FORFEIT";
+            amountPaise: number;
+            /**
+             * Format: date
+             * @example 2026-12-03
+             */
+            occurredOn: string;
+            /** Format: uuid */
+            invoiceId?: string | null;
+            /** @enum {string|null} */
+            method?: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
+            reference?: string | null;
+            note?: string | null;
+        };
+        ReverseDepositEntryDto: {
+            reason: string;
+        };
+        CloseDepositDto: {
+            /**
+             * @description What to do with a balance that is left: REFUND or FORFEIT.
+             * @enum {string|null}
+             */
+            remaining?: "REFUND" | "FORFEIT" | null;
+            note?: string | null;
         };
         WriteOffPerson: {
             /** Format: uuid */
@@ -22543,6 +22735,256 @@ export interface operations {
                 content?: never;
             };
             /** @description Not approved, or a candidate was billed meanwhile. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDepositsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "OPEN" | "CLOSED";
+                kind?: "SECURITY_DEPOSIT" | "ADVANCE";
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositPage"];
+                };
+            };
+        };
+    };
+    ClientDepositsController_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDepositDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositResponse"];
+                };
+            };
+            /** @description Agreement is not the client’s, or the date is in the future. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDepositsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositResponse"];
+                };
+            };
+            /** @description Deposit not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDepositsController_entries: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositEntryPage"];
+                };
+            };
+            /** @description Deposit not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDepositsController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDepositEntryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositResponse"];
+                };
+            };
+            /** @description More than the balance or the invoice owes. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deposit or invoice not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Closed, or the invoice is void or paid. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDepositsController_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseDepositEntryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositResponse"];
+                };
+            };
+            /** @description Deposit or row not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Closed, already reversed, or the balance would go below zero. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDepositsController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseDepositDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositResponse"];
+                };
+            };
+            /** @description Deposit not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already closed, or a balance is left and no refund or forfeit was chosen. */
             409: {
                 headers: {
                     [name: string]: unknown;

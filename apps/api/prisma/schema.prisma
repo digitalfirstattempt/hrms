@@ -349,6 +349,9 @@ model User {
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
   writeOffChangesMade                   InvoiceWriteOffChange[]               @relation("WriteOffChangeBy")
+  depositsOpened                        ClientDeposit[]                       @relation("ClientDepositOpenedBy")
+  depositsClosed                        ClientDeposit[]                       @relation("ClientDepositClosedBy")
+  depositEntriesMade                    ClientDepositEntry[]                  @relation("ClientDepositEntryBy")
   invoiceDraftsCreated                  InvoiceDraft[]                        @relation("InvoiceDraftCreatedBy")
   invoiceDraftsDecided                  InvoiceDraft[]                        @relation("InvoiceDraftDecidedBy")
   invoiceDraftsSubmitted                InvoiceDraft[]                        @relation("InvoiceDraftSubmittedBy")
@@ -751,6 +754,7 @@ model Client {
   requirements      Requirement[]
   contacts          ClientContact[]
   agreements        ClientAgreement[]
+  deposits          ClientDeposit[]
   invoices          Invoice[]
   invoiceDrafts     InvoiceDraft[]
   receipts          Receipt[]
@@ -1002,6 +1006,7 @@ model ClientAgreement {
   archivedBy User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
   versions   ClientAgreementVersion[]
   deployments EmployeeDeployment[]
+  deposits    ClientDeposit[]
 
   @@index([clientId])
   @@index([archivedById])
@@ -3008,6 +3013,7 @@ model Invoice {
   collectionEscalations CollectionEscalation[]
   notifications         Notification[]
   writeOffs             InvoiceWriteOff[]
+  depositEntries        ClientDepositEntry[]
   draft                 InvoiceDraft?
 
   @@unique([financialYear, seq])
@@ -4783,4 +4789,85 @@ model RestoreTest {
   @@index([createdAt])
   @@index([createdById])
   @@map("restore_tests")
+}
+
+enum ClientDepositKind {
+  SECURITY_DEPOSIT
+  ADVANCE
+}
+
+enum ClientDepositStatus {
+  OPEN
+  CLOSED
+}
+
+enum ClientDepositEntryKind {
+  RECEIVED
+  OFFSET
+  REFUND
+  FORFEIT
+  REVERSAL
+}
+
+/// Money a client handed over and the agency holds for them (T-907, F-174, D-312): a refundable security deposit or
+/// an advance used up against invoices. Optionally tied to one of the client's agreements. The balance is never
+/// stored: it is the sum of the deposit's ledger rows (`client_deposit_entries.deltaPaise`). CLOSED once the balance is
+/// settled to 0 (CHECK: the close columns are all set when CLOSED, all null while OPEN); no row is deleted.
+model ClientDeposit {
+  id           String              @id @default(uuid())
+  clientId     String
+  agreementId  String?
+  kind         ClientDepositKind
+  title        String
+  status       ClientDepositStatus @default(OPEN)
+  openedById   String
+  closedById   String?
+  closedAt     DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  client    Client                @relation(fields: [clientId], references: [id])
+  agreement ClientAgreement?      @relation(fields: [agreementId], references: [id])
+  openedBy  User                  @relation("ClientDepositOpenedBy", fields: [openedById], references: [id])
+  closedBy  User?                 @relation("ClientDepositClosedBy", fields: [closedById], references: [id])
+  entries   ClientDepositEntry[]
+
+  @@index([clientId, createdAt])
+  @@index([agreementId])
+  @@index([status, createdAt])
+  @@index([openedById])
+  @@index([closedById])
+  @@map("client_deposits")
+}
+
+/// One row of a deposit's ledger (T-907, D-313). Append-only (a trigger refuses UPDATE and DELETE); a mistake is
+/// undone by a REVERSAL row that points at it (`reversesId`, at most one reversal per row). `deltaPaise` is signed and
+/// never 0: RECEIVED is positive, OFFSET / REFUND / FORFEIT negative, REVERSAL the opposite of the row it undoes
+/// (CHECKs). An OFFSET names the invoice it settled (`invoiceId`), and adds the amount to `invoices.settledPaise` in
+/// the same transaction; its reversal takes it off again. This table is also the audit trail: who, when, what.
+model ClientDepositEntry {
+  id          String                 @id @default(uuid())
+  depositId   String
+  kind        ClientDepositEntryKind
+  deltaPaise  Int
+  occurredOn  DateTime               @db.Date
+  invoiceId   String?
+  reversesId  String?
+  method      PaymentMethod?
+  reference   String?
+  note        String?
+  createdById String
+  createdAt   DateTime               @default(now())
+
+  deposit   ClientDeposit       @relation(fields: [depositId], references: [id])
+  invoice   Invoice?            @relation(fields: [invoiceId], references: [id])
+  reverses  ClientDepositEntry? @relation("ClientDepositReversal", fields: [reversesId], references: [id])
+  reversal  ClientDepositEntry? @relation("ClientDepositReversal")
+  createdBy User                @relation("ClientDepositEntryBy", fields: [createdById], references: [id])
+
+  @@unique([reversesId])
+  @@index([depositId, createdAt])
+  @@index([invoiceId])
+  @@index([createdById])
+  @@map("client_deposit_entries")
 }

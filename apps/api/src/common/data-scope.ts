@@ -357,6 +357,13 @@ export function invoiceDraftScope(user: Caller): Prisma.InvoiceDraftWhereInput {
   return { client: invoiceClientScope(user) };
 }
 
+/** Client deposits and advances follow their client (`invoiceClientScope`, T-907, D-312): Owner and Accounts all, a Manager their own clients, nobody else. */
+export function clientDepositScope(
+  user: Caller,
+): Prisma.ClientDepositWhereInput {
+  return { client: invoiceClientScope(user) };
+}
+
 /** Payments follow their invoice (`invoiceScope`, T-502, D-039). */
 export function paymentScope(user: Caller): Prisma.PaymentWhereInput {
   return { invoice: invoiceScope(user) };
