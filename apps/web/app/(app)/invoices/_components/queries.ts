@@ -26,6 +26,10 @@ export type CloseCommitmentBody = components["schemas"]["CloseCommitmentDto"];
 export type WriteOff = components["schemas"]["WriteOffResponse"];
 export type WriteOffsParams = NonNullable<operations["WriteOffsController_list"]["parameters"]["query"]>;
 export type RequestWriteOffBody = components["schemas"]["CreateWriteOffDto"];
+export type InvoiceDraft = components["schemas"]["InvoiceDraftResponse"];
+export type InvoiceDraftsParams = NonNullable<operations["InvoiceDraftsController_list"]["parameters"]["query"]>;
+export type CreateInvoiceDraftBody = components["schemas"]["CreateInvoiceDraftDto"];
+export type UpdateInvoiceDraftBody = components["schemas"]["UpdateInvoiceDraftDto"];
 export type BillingDueParams = NonNullable<operations["InvoicesController_billingDue"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list, the open invoice and the billable list. */
@@ -229,6 +233,79 @@ export function useCancelWriteOff() {
   const refresh = useRefreshAfterWriteOff();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/write-offs/{id}/cancel", { params: { path: { id } } })),
+    onSettled: refresh,
+  });
+}
+
+/** Invoice drafts with how many wait for a decision (`GET /invoice-drafts`, T-856). */
+export function useInvoiceDrafts(params: InvoiceDraftsParams) {
+  return useQuery({
+    queryKey: [INVOICES, "drafts", params],
+    queryFn: () => unwrap(api.GET("/invoice-drafts", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A draft's trail, newest first (`GET /invoice-drafts/:id/changes`). */
+export function useInvoiceDraftChanges(id: string | null) {
+  return useQuery({
+    queryKey: [INVOICES, "drafts", id, "changes"],
+    queryFn: () => unwrap(api.GET("/invoice-drafts/{id}/changes", { params: { path: { id: id ?? "" }, query: { page: 1, pageSize: 20 } } })),
+    enabled: id !== null,
+  });
+}
+
+/** Every draft step can change the list, the invoice it makes and the billable list, so the whole module refreshes. */
+function useRefreshAfterDraft() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: [INVOICES] });
+}
+
+/** Saves the ticked candidates as a draft (`POST /invoice-drafts`). */
+export function useCreateInvoiceDraft() {
+  const refresh = useRefreshAfterDraft();
+  return useMutation({
+    mutationFn: (body: CreateInvoiceDraftBody) => unwrap(api.POST("/invoice-drafts", { body })),
+    onSettled: refresh,
+  });
+}
+
+/** Changes a draft's dates and notes (`PATCH /invoice-drafts/:id`). */
+export function useUpdateInvoiceDraft() {
+  const refresh = useRefreshAfterDraft();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateInvoiceDraftBody }) => unwrap(api.PATCH("/invoice-drafts/{id}", { params: { path: { id } }, body })),
+    onSettled: refresh,
+  });
+}
+
+/** Submits, approves, rejects or cancels a draft (`POST /invoice-drafts/:id/<step>`). */
+export function useInvoiceDraftStep() {
+  const refresh = useRefreshAfterDraft();
+  return useMutation({
+    mutationFn: ({ id, step, note }: { id: string; step: "submit" | "approve" | "reject" | "cancel"; note?: string | null }) => {
+      const path = { id };
+      switch (step) {
+        case "submit":
+          return unwrap(api.POST("/invoice-drafts/{id}/submit", { params: { path } }));
+        case "approve":
+          return unwrap(api.POST("/invoice-drafts/{id}/approve", { params: { path }, body: { note: note ?? null } }));
+        case "reject":
+          return unwrap(api.POST("/invoice-drafts/{id}/reject", { params: { path }, body: { note: note ?? "" } }));
+        case "cancel":
+          return unwrap(api.POST("/invoice-drafts/{id}/cancel", { params: { path } }));
+      }
+    },
+    onSettled: refresh,
+  });
+}
+
+/** Raises the invoice of an approved draft (`POST /invoice-drafts/:id/issue`). */
+export function useIssueInvoiceDraft() {
+  const refresh = useRefreshAfterDraft();
+  return useMutation({
+    mutationFn: ({ id, overrideReason }: { id: string; overrideReason: string | null }) =>
+      unwrap(api.POST("/invoice-drafts/{id}/issue", { params: { path: { id } }, body: { overrideReason } })),
     onSettled: refresh,
   });
 }

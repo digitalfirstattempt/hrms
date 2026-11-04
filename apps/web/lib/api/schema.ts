@@ -3588,6 +3588,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoice-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoiceDraftsController_list"];
+        put?: never;
+        post: operations["InvoiceDraftsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoice-drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoiceDraftsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["InvoiceDraftsController_update"];
+        trace?: never;
+    };
+    "/invoice-drafts/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoiceDraftsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoice-drafts/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoiceDraftsController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoice-drafts/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoiceDraftsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoice-drafts/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoiceDraftsController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoice-drafts/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoiceDraftsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoice-drafts/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoiceDraftsController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/write-offs": {
         parameters: {
             query?: never;
@@ -7788,7 +7916,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED";
             message: string;
             /** Format: uuid */
             taskId: string | null;
@@ -7816,10 +7944,10 @@ export interface components {
             count: number;
         };
         NotificationPreferences: {
-            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE")[];
+            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED")[];
         };
         SetNotificationPreferencesDto: {
-            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE")[];
+            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED")[];
         };
         DashboardPeriods: {
             /** Format: date */
@@ -9143,6 +9271,104 @@ export interface components {
             page: number;
             pageSize: number;
             counts: components["schemas"]["SlaCount"][];
+        };
+        InvoiceDraftPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        InvoiceDraftInvoice: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
+        InvoiceDraftResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            joiningIds: string[];
+            submissionIds: string[];
+            lineCount: number;
+            /** Format: date */
+            invoiceDate: string | null;
+            /** Format: date */
+            dueDate: string | null;
+            notes: string | null;
+            /** @enum {string} */
+            status: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "ISSUED" | "CANCELLED";
+            createdBy: components["schemas"]["InvoiceDraftPerson"];
+            /** Format: date-time */
+            createdAt: string;
+            submittedBy: components["schemas"]["InvoiceDraftPerson"] | null;
+            /** Format: date-time */
+            submittedAt: string | null;
+            decisionNote: string | null;
+            decidedBy: components["schemas"]["InvoiceDraftPerson"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            invoice: components["schemas"]["InvoiceDraftInvoice"] | null;
+        };
+        InvoiceDraftPage: {
+            items: components["schemas"]["InvoiceDraftResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            pendingCount: number;
+        };
+        InvoiceDraftChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "ISSUED" | "CANCELLED" | null;
+            /** @enum {string} */
+            toStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "ISSUED" | "CANCELLED";
+            note: string | null;
+            changedBy: components["schemas"]["InvoiceDraftPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        InvoiceDraftChangePage: {
+            items: components["schemas"]["InvoiceDraftChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateInvoiceDraftDto: {
+            /** Format: uuid */
+            clientId: string;
+            /** @description The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both. */
+            joiningIds?: string[];
+            /** @description The selected candidates to bill (a client billed per selection, D-052): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both. */
+            submissionIds?: string[];
+            /** Format: date */
+            invoiceDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            notes?: string | null;
+        };
+        UpdateInvoiceDraftDto: {
+            /** @description The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both. */
+            joiningIds?: string[];
+            /** @description The selected candidates to bill (a client billed per selection, D-052): the `submissionId` of items of `GET /invoices/billable-joinings` with `feeModel` PER_SELECTION. Send this or `joiningIds`, never both. */
+            submissionIds?: string[];
+            /** Format: date */
+            invoiceDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            notes?: string | null;
+        };
+        ApproveInvoiceDraftDto: {
+            note?: string | null;
+        };
+        RejectInvoiceDraftDto: {
+            note: string;
+        };
+        IssueInvoiceDraftDto: {
+            /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
+            overrideReason?: string | null;
         };
         WriteOffPerson: {
             /** Format: uuid */
@@ -17369,7 +17595,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 unread?: boolean;
-                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE";
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED";
             };
             header?: never;
             path?: never;
@@ -20447,6 +20673,363 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SlaPage"];
                 };
+            };
+        };
+    };
+    InvoiceDraftsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "ISSUED" | "CANCELLED";
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftPage"];
+                };
+            };
+        };
+    };
+    InvoiceDraftsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvoiceDraftDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client or a candidate was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftResponse"];
+                };
+            };
+            /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInvoiceDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftResponse"];
+                };
+            };
+            /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a draft or rejected draft. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftChangePage"];
+                };
+            };
+            /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftResponse"];
+                };
+            };
+            /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a draft or rejected draft. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveInvoiceDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftResponse"];
+                };
+            };
+            /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not waiting for a decision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectInvoiceDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftResponse"];
+                };
+            };
+            /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not waiting for a decision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftResponse"];
+                };
+            };
+            /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already issued or cancelled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueInvoiceDraftDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description A candidate fails an eligibility check or a GSTIN is missing (as on a direct raise). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not approved, or a candidate was billed meanwhile. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

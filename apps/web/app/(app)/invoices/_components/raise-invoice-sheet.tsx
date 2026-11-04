@@ -1,7 +1,7 @@
 "use client";
 
 import { MAX_INVOICE_LINES } from "@fa/shared";
-import { FileText } from "lucide-react";
+import { FilePen, FileText } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -18,7 +18,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { EligibilityPanel } from "./eligibility-panel";
-import { useBillableJoinings, useInvoiceEligibility, useRaiseInvoice, type BillableJoining, type EligibilityBody, type Invoice } from "./queries";
+import { useBillableJoinings, useCreateInvoiceDraft, useInvoiceEligibility, useRaiseInvoice, type BillableJoining, type EligibilityBody, type Invoice } from "./queries";
 
 const PAGE_SIZE = 8;
 
@@ -57,6 +57,7 @@ export function RaiseInvoiceSheet({
 
 function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boolean; onDone: () => void; onRaised: (invoice: Invoice) => void }) {
   const raise = useRaiseInvoice();
+  const saveDraft = useCreateInvoiceDraft();
   const [text, setText] = useState("");
   const q = useDeferredValue(text.trim());
   const [page, setPage] = useState(1);
@@ -99,6 +100,20 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
     if (!client || !eligibilityBody) return;
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? "").trim();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (submitter?.getAttribute("value") === "draft") {
+      // A draft keeps the choice for approval; the eligibility check runs again when it is issued (D-252).
+      saveDraft.mutate(
+        { ...eligibilityBody, invoiceDate: value("invoiceDate") || null, dueDate: value("dueDate") || null, notes: value("notes") || null },
+        {
+          onSuccess: () => {
+            toast.success(`Draft saved for ${client.name}. Submit it from Drafts.`);
+            onDone();
+          },
+        },
+      );
+      return;
+    }
     raise.mutate(
       {
         // A client is billed one way, so the ticked ones are all joinings or all selections.
@@ -119,7 +134,7 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
   };
 
   return (
-    <Form error={raise.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={raise.error ?? saveDraft.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         {settingsMissing && (
           <ErrorNote tone="warning">
@@ -241,6 +256,9 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
+        </Button>
+        <Button type="submit" name="intent" value="draft" variant="secondary" disabled={saveDraft.isPending || pickedList.length === 0}>
+          <FilePen /> {saveDraft.isPending ? "Saving…" : "Save as draft"}
         </Button>
         <Button type="submit" disabled={raise.isPending || pickedList.length === 0 || settingsMissing || !eligibilityOk}>
           <FileText /> {raise.isPending ? "Raising…" : "Raise invoice"}
