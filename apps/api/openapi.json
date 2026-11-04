@@ -4602,6 +4602,174 @@
         ]
       }
     },
+    "/candidates/{candidateId}/merge-preview": {
+      "get": {
+        "operationId": "CandidateMergeController_preview",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "loserId",
+            "required": true,
+            "in": "query",
+            "description": "The duplicate that would be merged in.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The same candidate twice."
+          },
+          "403": {
+            "description": "Only the Owner and Managers merge."
+          },
+          "404": {
+            "description": "A candidate is missing or outside your scope."
+          }
+        },
+        "tags": [
+          "CandidateMerge"
+        ]
+      }
+    },
+    "/candidates/{candidateId}/merge": {
+      "post": {
+        "operationId": "CandidateMergeController_merge",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeCandidatesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateMergeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The duplicate or the reason is missing, or it is the same candidate."
+          },
+          "403": {
+            "description": "Only the Owner and Managers merge."
+          },
+          "404": {
+            "description": "A candidate is missing or outside your scope."
+          },
+          "409": {
+            "description": "Something blocks the merge: an archived or erased record, a clashing submission, ticket or vendor, an open privacy request."
+          }
+        },
+        "tags": [
+          "CandidateMerge"
+        ]
+      }
+    },
+    "/candidates/{candidateId}/merges": {
+      "get": {
+        "operationId": "CandidateMergeController_list",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateMergePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers read merges."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "CandidateMerge"
+        ]
+      }
+    },
     "/re-engagement": {
       "get": {
         "operationId": "ReengagementController_list",
@@ -25848,6 +26016,200 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CandidateHistoryResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "MergeCandidateBrief": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number",
+            "description": "Human code number, shown as CAND-0001."
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "MergeCounts": {
+        "type": "object",
+        "properties": {
+          "submissions": {
+            "type": "number"
+          },
+          "notes": {
+            "type": "number"
+          },
+          "contacts": {
+            "type": "number"
+          },
+          "consentEvents": {
+            "type": "number"
+          },
+          "privacyRequests": {
+            "type": "number"
+          },
+          "tasks": {
+            "type": "number"
+          },
+          "vendorTickets": {
+            "type": "number"
+          },
+          "leads": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "submissions",
+          "notes",
+          "contacts",
+          "consentEvents",
+          "privacyRequests",
+          "tasks",
+          "vendorTickets",
+          "leads"
+        ]
+      },
+      "MergePreviewResponse": {
+        "type": "object",
+        "properties": {
+          "survivor": {
+            "$ref": "#/components/schemas/MergeCandidateBrief"
+          },
+          "loser": {
+            "$ref": "#/components/schemas/MergeCandidateBrief"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/MergeCounts"
+          },
+          "adoptsVendor": {
+            "type": "boolean",
+            "description": "The survivor takes the duplicate's vendor because it has none."
+          },
+          "blockers": {
+            "description": "Sentences for what stops the merge. Empty when it can go ahead.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "survivor",
+          "loser",
+          "counts",
+          "adoptsVendor",
+          "blockers"
+        ]
+      },
+      "MergeCandidatesDto": {
+        "type": "object",
+        "properties": {
+          "loserId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The duplicate record. It is archived; the record in the URL survives."
+          },
+          "reason": {
+            "type": "string",
+            "example": "Same person: registered twice with two numbers.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "loserId",
+          "reason"
+        ]
+      },
+      "MergeMergedBy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "CandidateMergeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "survivor": {
+            "$ref": "#/components/schemas/MergeCandidateBrief"
+          },
+          "loser": {
+            "$ref": "#/components/schemas/MergeCandidateBrief"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/MergeCounts"
+          },
+          "adoptedVendor": {
+            "type": "boolean"
+          },
+          "mergedBy": {
+            "$ref": "#/components/schemas/MergeMergedBy"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "survivor",
+          "loser",
+          "reason",
+          "counts",
+          "adoptedVendor",
+          "mergedBy",
+          "createdAt"
+        ]
+      },
+      "CandidateMergePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateMergeResponse"
             }
           },
           "total": {

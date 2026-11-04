@@ -283,3 +283,37 @@ export function useLogPrivacyRequest() {
       ]),
   });
 }
+
+export type MergePreview = components["schemas"]["MergePreviewResponse"];
+export type CandidateMerge = components["schemas"]["CandidateMergeResponse"];
+
+/** What merging a duplicate into this candidate would move and what blocks it (`GET /candidates/:id/merge-preview`, T-841). */
+export function useMergePreview(id: string, loserId: string | null) {
+  return useQuery({
+    queryKey: [CANDIDATES, "merge-preview", id, loserId],
+    queryFn: () =>
+      unwrap(api.GET("/candidates/{candidateId}/merge-preview", { params: { path: { candidateId: id }, query: { loserId: loserId ?? "" } } })),
+    enabled: loserId !== null,
+    // The preview is a read of live rows: never show a stale one next to the confirm button.
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Merges that involved this candidate, newest first (`GET /candidates/:id/merges`). */
+export function useCandidateMerges(id: string, page: number) {
+  return useQuery({
+    queryKey: [CANDIDATES, "merges", id, page],
+    queryFn: () => unwrap(api.GET("/candidates/{candidateId}/merges", { params: { path: { candidateId: id }, query: { page } } })),
+  });
+}
+
+/** Folds a duplicate into this candidate (`POST /candidates/:id/merge`). Every candidate key refreshes: the list, both sheets, the board. */
+export function useMergeCandidates() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; loserId: string; reason: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/merge", { params: { path: { candidateId: id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+  });
+}

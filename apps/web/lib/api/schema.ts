@@ -1284,6 +1284,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/{candidateId}/merge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidateMergeController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/{candidateId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidateMergeController_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/{candidateId}/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidateMergeController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/re-engagement": {
         parameters: {
             query?: never;
@@ -7013,6 +7061,64 @@ export interface components {
         };
         CandidateHistoryPage: {
             items: components["schemas"]["CandidateHistoryResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        MergeCandidateBrief: {
+            /** Format: uuid */
+            id: string;
+            /** @description Human code number, shown as CAND-0001. */
+            code: number;
+            name: string;
+        };
+        MergeCounts: {
+            submissions: number;
+            notes: number;
+            contacts: number;
+            consentEvents: number;
+            privacyRequests: number;
+            tasks: number;
+            vendorTickets: number;
+            leads: number;
+        };
+        MergePreviewResponse: {
+            survivor: components["schemas"]["MergeCandidateBrief"];
+            loser: components["schemas"]["MergeCandidateBrief"];
+            counts: components["schemas"]["MergeCounts"];
+            /** @description The survivor takes the duplicate's vendor because it has none. */
+            adoptsVendor: boolean;
+            /** @description Sentences for what stops the merge. Empty when it can go ahead. */
+            blockers: string[];
+        };
+        MergeCandidatesDto: {
+            /**
+             * Format: uuid
+             * @description The duplicate record. It is archived; the record in the URL survives.
+             */
+            loserId: string;
+            /** @example Same person: registered twice with two numbers. */
+            reason: string;
+        };
+        MergeMergedBy: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CandidateMergeResponse: {
+            /** Format: uuid */
+            id: string;
+            survivor: components["schemas"]["MergeCandidateBrief"];
+            loser: components["schemas"]["MergeCandidateBrief"];
+            reason: string;
+            counts: components["schemas"]["MergeCounts"];
+            adoptedVendor: boolean;
+            mergedBy: components["schemas"]["MergeMergedBy"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CandidateMergePage: {
+            items: components["schemas"]["CandidateMergeResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -15300,6 +15406,144 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CandidateHistoryPage"];
                 };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateMergeController_preview: {
+        parameters: {
+            query: {
+                /** @description The duplicate that would be merged in. */
+                loserId: string;
+            };
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergePreviewResponse"];
+                };
+            };
+            /** @description The same candidate twice. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers merge. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A candidate is missing or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateMergeController_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeCandidatesDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateMergeResponse"];
+                };
+            };
+            /** @description The duplicate or the reason is missing, or it is the same candidate. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers merge. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A candidate is missing or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Something blocks the merge: an archived or erased record, a clashing submission, ticket or vendor, an open privacy request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateMergeController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateMergePage"];
+                };
+            };
+            /** @description Only the Owner and Managers read merges. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your scope. */
             404: {

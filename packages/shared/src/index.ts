@@ -10,6 +10,7 @@ export * from "./client-commercial.js";
 export * from "./client-escalations.js";
 export * from "./deployments.js";
 export * from "./candidate-notes.js";
+export * from "./candidate-merge.js";
 export * from "./candidate-privacy.js";
 export * from "./requirements.js";
 export * from "./interviews.js";
