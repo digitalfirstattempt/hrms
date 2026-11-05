@@ -74,9 +74,13 @@ export function useMfaDisable() {
   });
 }
 
-/** `POST /auth/mfa/:userId/reset` (Owner): clears a person's second factor and signs their devices out. */
+/**
+ * `POST /auth/mfa/:userId/reset` (Owner): clears a person's second factor and signs their devices out. `code` is the Owner's
+ * own current code or a recovery code; the API requires it when the Owner has two-step verification on (D-329).
+ */
 export function useResetMfa() {
   return useMutation({
-    mutationFn: (userId: string) => unwrap(api.POST("/auth/mfa/{userId}/reset", { params: { path: { userId } } })),
+    mutationFn: ({ userId, code }: { userId: string; code?: string }) =>
+      unwrap(api.POST("/auth/mfa/{userId}/reset", { params: { path: { userId } }, body: code ? { code } : {} })),
   });
 }

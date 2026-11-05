@@ -2,18 +2,30 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/errors";
-import { useResetMfa } from "@/lib/mfa";
+import { useMfaStatus, useResetMfa } from "@/lib/mfa";
 
 /**
  * The Owner clears a person's two-step verification (T-866, F-133, D-329): a lost phone with no recovery codes. Their devices
- * are signed out and they set it up again at the next sign-in. Shown to the Owner only; the API refuses everyone else.
+ * are signed out and they set it up again at the next sign-in. Shown to the Owner only; the API refuses everyone else. An Owner
+ * who has two-step verification on proves it with a current code first (the API enforces this; the field only follows `enabled`).
  */
 export function EmployeeMfaReset({ employeeId, employeeName }: { employeeId: string; employeeName: string }) {
   const [open, setOpen] = useState(false);
   const reset = useResetMfa();
+  const status = useMfaStatus();
+  const needsCode = status.data?.enabled ?? false;
+
+  function onOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) reset.reset();
+  }
+
   return (
     <section aria-labelledby={`mfa-reset-${employeeId}`} className="grid gap-2">
       <h3 id={`mfa-reset-${employeeId}`} className="text-sm font-semibold">
@@ -25,24 +37,47 @@ export function EmployeeMfaReset({ employeeId, employeeName }: { employeeId: str
           Reset two-step verification
         </Button>
       </div>
-      <ArchiveDialog
-        open={open}
-        onOpenChange={setOpen}
-        title="Reset two-step verification?"
-        description={`${employeeName} is signed out on every device and must set up an authenticator app again. This is logged.`}
-        confirmLabel="Reset"
-        pendingLabel="Resetting…"
-        pending={reset.isPending}
-        onConfirm={() =>
-          reset.mutate(employeeId, {
-            onSuccess: () => {
-              toast.success("Two-step verification reset.");
-              setOpen(false);
-            },
-            onError: (error) => toast.error(errorMessage(error)),
-          })
-        }
-      />
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <Form
+            error={reset.error}
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const code = String(new FormData(event.currentTarget).get("code") ?? "").trim();
+              reset.mutate(
+                { userId: employeeId, code: needsCode ? code : undefined },
+                {
+                  onSuccess: () => {
+                    toast.success("Two-step verification reset.");
+                    onOpenChange(false);
+                  },
+                  onError: (error) => toast.error(errorMessage(error)),
+                },
+              );
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Reset two-step verification?</DialogTitle>
+              <DialogDescription>{`${employeeName} is signed out on every device and must set up an authenticator app again. This is logged.`}</DialogDescription>
+            </DialogHeader>
+            {needsCode && (
+              <Field id="code" label="Your authentication or recovery code" required hint="Your own code, to confirm it is you.">
+                <Input id="code" name="code" autoComplete="one-time-code" required maxLength={32} />
+              </Field>
+            )}
+            <FormErrorNote />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="destructive" disabled={reset.isPending}>
+                {reset.isPending ? "Resetting…" : "Reset"}
+              </Button>
+            </DialogFooter>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
