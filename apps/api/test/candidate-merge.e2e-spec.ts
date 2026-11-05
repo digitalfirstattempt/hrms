@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -130,6 +131,9 @@ describe('Candidate merge (e2e)', () => {
     });
     await prisma.submission.deleteMany({ where: mine });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
+    await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
     await prisma.requirement.deleteMany({
       where: { createdById: { in: userIds } },
@@ -329,6 +333,63 @@ describe('Candidate merge (e2e)', () => {
     expect(
       await prisma.candidate.findUniqueOrThrow({ where: { id: keep.id } }),
     ).toMatchObject({ vendorId, vendorRemark: 'Strong profile' });
+  });
+
+  it('the survivor takes the duplicate vendor, so the vendor portal lists the moved submissions and not the archived duplicate', async () => {
+    const t = await team();
+    const keep = await candidate(t.rec.id);
+    const email = `vendor+${randomUUID()}@agency.test`;
+    const row = await prisma.vendor.create({
+      data: {
+        name: `Deepa ${randomUUID().slice(0, 8)}`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: randomPhone(),
+        ownerId: t.manager.id,
+        createdById: t.boss.id,
+        login: {
+          create: {
+            email,
+            passwordHash: await hashPassword('vendor-pass-1234'),
+            createdById: t.boss.id,
+          },
+        },
+      },
+      select: { id: true },
+    });
+    vendorIds.push(row.id);
+    const dupe = await candidate(t.rec.id, {
+      vendorId: row.id,
+      vendorConsentAt: new Date(),
+    });
+    await submit(dupe.id, t.jobs[0].id, t.rec.id);
+    const login = await http()
+      .post('/api/v1/vendor-portal/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email, password: 'vendor-pass-1234' });
+    expect(login.status).toBe(200);
+    const cookie = (login.headers['set-cookie'] as unknown as string[])
+      .find((c) => c.startsWith('fa_vendor_session='))!
+      .split(';')[0];
+    const portal = () =>
+      get(cookie, '/vendor-portal/submissions').then((r) => r.body.items);
+    expect(await portal()).toHaveLength(1);
+
+    const res = await post(t.cookie.boss, `/candidates/${keep.id}/merge`, {
+      loserId: dupe.id,
+      reason: 'Vendor sent the same person.',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.adoptedVendor).toBe(true);
+    // The submission now belongs to the survivor, which carries the vendor; the archived duplicate is not listed.
+    const after = await portal();
+    expect(after).toHaveLength(1);
+    expect(
+      await prisma.submission.count({ where: { candidateId: keep.id } }),
+    ).toBe(1);
+    expect(
+      await prisma.candidate.findUniqueOrThrow({ where: { id: dupe.id } }),
+    ).toMatchObject({ vendorId: row.id });
   });
 
   it('refuses other roles with 403 and a Manager outside their scope with 404', async () => {

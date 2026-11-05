@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { padded } from '../assistant/assistant-tools.js';
 import { candidateScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -93,10 +94,11 @@ export class CandidateMergeService {
     this.assertDifferent(survivorId, loserId);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await this.assertVisible(tx, caller, survivorId, loserId);
         // Row locks, in id order so two merges cannot wait on each other. Prisma can't express FOR UPDATE. A new
         // submission or note for either record waits here until this commit.
         await tx.$queryRaw`SELECT "id" FROM "candidates" WHERE "id" IN (${survivorId}, ${loserId}) ORDER BY "id" FOR UPDATE`;
+        // Scope is checked under the lock: a record that moved out of scope while this waited is a 404.
+        await this.assertVisible(tx, caller, survivorId, loserId);
         const plan = await planMerge(tx, survivorId, loserId);
         if (plan.blockers.length > 0)
           throw new ConflictException(plan.blockers[0]);
@@ -176,7 +178,7 @@ export class CandidateMergeService {
           data: {
             candidateId: survivorId,
             authorId: caller.id,
-            body: `Merged CAND-${String(plan.loser.code).padStart(4, '0')} (${plan.loser.name}) into this record. ${dto.reason}`,
+            body: `Merged ${padded('CAND', plan.loser.code)} (${plan.loser.name}) into this record. ${dto.reason}`,
           },
         });
         return created;
