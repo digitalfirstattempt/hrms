@@ -15,3 +15,16 @@ export function useCostSheet(params: CostSheetParams) {
     placeholderData: keepPreviousData,
   });
 }
+
+export type ProfitabilityRow = components["schemas"]["PayrollProfitabilityRow"];
+export type ProfitabilityFigures = components["schemas"]["PayrollProfitabilityFigures"];
+export type ProfitabilityParams = NonNullable<operations["PayrollProfitabilityController_list"]["parameters"]["query"]>;
+
+/** One page of client rows with the totals (`GET /payroll-profitability`). The previous page stays while the next loads. */
+export function usePayrollProfitability(params: ProfitabilityParams) {
+  return useQuery({
+    queryKey: ["payroll-profitability", params],
+    queryFn: () => unwrap(api.GET("/payroll-profitability", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}

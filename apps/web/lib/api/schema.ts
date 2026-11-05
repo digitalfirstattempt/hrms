@@ -1108,6 +1108,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-profitability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollProfitabilityController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets": {
         parameters: {
             query?: never;
@@ -7954,6 +7970,45 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             totals: components["schemas"]["CostSheetFigures"];
+        };
+        PayrollProfitabilityRow: {
+            headcount: number;
+            payslipCount: number;
+            invoicedPaise: number;
+            writtenOffPaise: number;
+            revenuePaise: number;
+            payrollCostPaise: number;
+            employerCostPaise: number;
+            feeMarginPaise: number;
+            marginBasisPoints: number | null;
+            outstandingPaise: number;
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            clientCode: number;
+            sites: string;
+            siteCount: number;
+        };
+        PayrollProfitabilityFigures: {
+            headcount: number;
+            payslipCount: number;
+            invoicedPaise: number;
+            writtenOffPaise: number;
+            revenuePaise: number;
+            payrollCostPaise: number;
+            employerCostPaise: number;
+            feeMarginPaise: number;
+            marginBasisPoints: number | null;
+            outstandingPaise: number;
+        };
+        PayrollProfitabilityPage: {
+            items: components["schemas"]["PayrollProfitabilityRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /** @example 2026-10 */
+            month: string;
+            totals: components["schemas"]["PayrollProfitabilityFigures"];
         };
         AssetHolder: {
             /** Format: uuid */
@@ -17106,6 +17161,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CostSheetPage"];
+                };
+            };
+        };
+    };
+    PayrollProfitabilityController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM. */
+                month: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfitabilityPage"];
                 };
             };
         };

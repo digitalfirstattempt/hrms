@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { CostSheetService, likePattern } from './cost-sheet.service.js';
+import { CostSheetService } from './cost-sheet.service.js';
+import { likePattern } from './cost-sheet-sql.js';
 import type { ListCostSheetQuery } from './dto/list-cost-sheet.query.js';
 
 const BOSS = { id: 'b', role: 'BOSS' as const, reportsToId: null };

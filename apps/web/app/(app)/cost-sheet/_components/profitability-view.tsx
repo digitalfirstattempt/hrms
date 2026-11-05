@@ -1,0 +1,158 @@
+"use client";
+
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
+import { Lock, Scale } from "lucide-react";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadError } from "@/components/patterns/load-error";
+import { MonthSwitch } from "@/components/patterns/month-switch";
+import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
+import { SearchBox } from "@/components/patterns/search-box";
+import { StatCard } from "@/components/patterns/stat-card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { clientCode } from "@/lib/codes";
+import { currentMonthInIndia } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
+import { formatPaise } from "@/lib/money";
+import { useClampPage } from "@/lib/pagination";
+import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
+import { usePayrollProfitability, type ProfitabilityFigures } from "./queries";
+import { CostSheetViewSwitch } from "./view-switch";
+
+/**
+ * Client-wise payroll profitability (T-905, F-172, D-345 to D-347): for one month (`?month`, `?q`, `?page`), what each
+ * client was invoiced against what payroll cost for the people deployed there. The API adds everything up; this page
+ * only prints its numbers. It reads the cost sheet's roles.
+ */
+export function ProfitabilityView() {
+  const me = useCurrentUser();
+  const item = findNavItem("cost-sheet", me.role);
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open payroll profitability.`} />;
+  }
+  return <Profitability />;
+}
+
+/** `64.29%` from integer basis points, by integer maths; a dash when there is no revenue. */
+function percent(basisPoints: number | null): string {
+  if (basisPoints === null) return "—";
+  const abs = Math.abs(basisPoints);
+  return `${basisPoints < 0 ? "-" : ""}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, "0")}%`;
+}
+
+const lossClass = (paise: number) => (paise < 0 ? "text-destructive" : undefined);
+
+function Figures({ figures }: { figures: ProfitabilityFigures }) {
+  return (
+    <>
+      <TableCell className="tabular text-right">{formatPaise(figures.revenuePaise)}</TableCell>
+      <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.payrollCostPaise)}</TableCell>
+      <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.employerCostPaise)}</TableCell>
+      <TableCell className={cn("tabular text-right font-medium", lossClass(figures.feeMarginPaise))}>
+        {formatPaise(figures.feeMarginPaise)}
+        <p className="text-xs font-normal text-muted-foreground">{percent(figures.marginBasisPoints)}</p>
+      </TableCell>
+      <TableCell className="tabular hidden text-right sm:table-cell">{formatPaise(figures.outstandingPaise)}</TableCell>
+    </>
+  );
+}
+
+function Profitability() {
+  const { searchParams, page, setParams } = useListParams();
+  const monthParam = searchParams.get("month") ?? "";
+  const month = isMonth(monthParam) ? monthParam : currentMonthInIndia();
+  const q = searchParams.get("q") ?? "";
+  const { data, isPending, error, isFetching } = usePayrollProfitability({ month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+
+  return (
+    <>
+      <PageHeader
+        title="Payroll profitability"
+        description="What each client was invoiced in the month against what payroll cost for the people deployed there."
+        actions={<CostSheetViewSwitch current="profitability" />}
+      />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard label="Revenue" value={data && formatPaise(data.totals.revenuePaise)} error={Boolean(error)} />
+          <StatCard
+            label="Total cost"
+            value={data && formatPaise(data.totals.payrollCostPaise + data.totals.employerCostPaise)}
+            error={Boolean(error)}
+          />
+          <StatCard
+            label="Fee margin"
+            value={data && `${formatPaise(data.totals.feeMarginPaise)} · ${percent(data.totals.marginBasisPoints)}`}
+            error={Boolean(error)}
+          />
+          <StatCard label="Outstanding" value={data && formatPaise(data.totals.outstandingPaise)} error={Boolean(error)} />
+        </div>
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search client" label="Search payroll profitability" />
+
+        {error ? (
+          <LoadError error={error} />
+        ) : isPending ? (
+          <div className="grid gap-2 rounded-xl border bg-card p-4">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-10" />
+            ))}
+          </div>
+        ) : data.items.length === 0 ? (
+          <EmptyState
+            icon={Scale}
+            title={q ? "No client matches this search" : "No client was billed or deployed this month"}
+            hint={q ? "Try another name." : "Invoice a client or deploy employees to one to see its profitability here."}
+          />
+        ) : (
+          <div className="rounded-xl border bg-card">
+            <Table aria-busy={isFetching}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-overline uppercase">Client</TableHead>
+                  <TableHead className="text-right text-overline uppercase">Revenue</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase md:table-cell">Payroll</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase md:table-cell">Employer</TableHead>
+                  <TableHead className="text-right text-overline uppercase">Fee margin</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase sm:table-cell">Outstanding</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.items.map((row) => (
+                  <TableRow key={row.clientId}>
+                    <TableCell className="whitespace-normal">
+                      <p className="font-medium">
+                        {row.clientName} <span className="font-mono text-xs text-muted-foreground">{clientCode(row.clientCode)}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {row.headcount === 0 ? "Nobody deployed" : `${row.headcount} deployed · ${row.sites}`}
+                        {row.payslipCount < row.headcount && <span className="text-warning"> · {row.headcount - row.payslipCount} without a payslip</span>}
+                      </p>
+                    </TableCell>
+                    <Figures figures={row} />
+                  </TableRow>
+                ))}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell className="font-medium">All {data.total} clients</TableCell>
+                  <Figures figures={data.totals} />
+                </TableRow>
+              </TableFooter>
+            </Table>
+            <div className="border-t px-4 py-3">
+              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+            </div>
+            <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+              Revenue is the month&apos;s issued invoices before GST, less approved write-offs. Payroll is salary, benefits and adjustments; employer is the
+              statutory share. Invoices do not record a site, so the figures are per client.
+            </p>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
