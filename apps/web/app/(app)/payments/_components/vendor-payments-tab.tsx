@@ -225,9 +225,6 @@ export function VendorPaymentsTab({
                     )}
                     {payout.approval === "HELD" && payout.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.holdReason}</span>}
                     {payout.status === "DUE" && payout.approval === "APPROVED" && payout.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">By {payout.approvedBy.name}</span>}
-                    {payout.status === "DUE" && (
-                      <span className={cn("mt-1 block text-xs", payout.eligibility === "ELIGIBLE" ? "font-medium text-success" : "text-muted-foreground")}>{VENDOR_COMMISSION_ELIGIBILITY_LABEL[payout.eligibility]}</span>
-                    )}
                     {payout.status === "DUE" && payout.replacementEndsOn && payout.replacementEndsOn >= today && (
                       <span className="mt-1 block text-xs text-muted-foreground">Replacement period to {formatBusinessDate(payout.replacementEndsOn)}</span>
                     )}
@@ -258,13 +255,13 @@ export function VendorPaymentsTab({
                           </Button>
                         )}
                         {canHold && payout.approval === "APPROVED" && (
-                          <Button variant="ghost" size="sm" onClick={() => onReasonStep({ payout, step: "revoke-approval" })} aria-label={`Take back the approval of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
-                            <Undo2 /> Unapprove
+                          <Button variant="ghost" size="icon-sm" title="Take approval back" onClick={() => onReasonStep({ payout, step: "revoke-approval" })} aria-label={`Take back the approval of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <Undo2 />
                           </Button>
                         )}
                         {canHold && payout.status === "DUE" && payout.approval !== "HELD" && (
-                          <Button variant="ghost" size="sm" onClick={() => onReasonStep({ payout, step: "hold" })} aria-label={`Hold ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
-                            <Pause /> Hold
+                          <Button variant="ghost" size="icon-sm" title="Hold payout" onClick={() => onReasonStep({ payout, step: "hold" })} aria-label={`Hold ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <Pause />
                           </Button>
                         )}
                         {canWrite && payout.status === "DUE" && (
