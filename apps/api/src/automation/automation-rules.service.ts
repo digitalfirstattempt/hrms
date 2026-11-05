@@ -88,6 +88,8 @@ export class AutomationRulesService {
     this.assertRule(dto.event, conditions, actions);
     await this.assertPeople(actions);
     const row = await this.prisma.$transaction(async (tx) => {
+      // One lock for the table, so two parallel creates cannot both pass the cap check.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('automation_rules'))`;
       const live = await tx.automationRule.count({
         where: { archivedAt: null },
       });

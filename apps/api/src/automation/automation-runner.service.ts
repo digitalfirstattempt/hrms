@@ -144,36 +144,50 @@ export class AutomationRunnerService implements OnModuleInit {
       return;
     }
     const since = new Date(now.getTime() - 60_000);
-    const recent = await this.prisma.automationRun.findMany({
-      where: { ruleId: rule.id, createdAt: { gte: since } },
-      orderBy: { createdAt: 'desc' },
-      take: AUTOMATION_RUNS_PER_MINUTE,
-      select: { status: true },
-    });
-    if (recent.length >= AUTOMATION_RUNS_PER_MINUTE) {
-      // One BLOCKED row per minute is enough to say it, so a storm does not fill the log.
-      if (!recent.some((r) => r.status === 'BLOCKED')) {
-        await this.blocked(
-          rule.id,
-          event,
-          subject.id,
-          `The rule ran ${AUTOMATION_RUNS_PER_MINUTE} times in a minute. Further runs are stopped until it quiets down.`,
-        );
+    // Count and create under one per-rule advisory lock, so parallel events or API instances cannot overshoot the cap.
+    const run = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`automation_rule_runs:${rule.id}`}))`;
+      const recent = await tx.automationRun.findMany({
+        where: { ruleId: rule.id, createdAt: { gte: since } },
+        orderBy: { createdAt: 'desc' },
+        take: AUTOMATION_RUNS_PER_MINUTE,
+        select: { status: true },
+      });
+      if (recent.length >= AUTOMATION_RUNS_PER_MINUTE) {
+        // One BLOCKED row per minute is enough to say it, so a storm does not fill the log.
+        if (!recent.some((r) => r.status === 'BLOCKED')) {
+          await tx.automationRun.create({
+            data: {
+              ruleId: rule.id,
+              event,
+              subjectId: subject.id,
+              status: 'BLOCKED',
+              results: [
+                {
+                  type: 'NOTIFY',
+                  ok: false,
+                  message: `The rule ran ${AUTOMATION_RUNS_PER_MINUTE} times in a minute. Further runs are stopped until it quiets down.`,
+                },
+              ],
+            },
+          });
+        }
+        return null;
       }
-      return;
-    }
-    const actions = parseActions(rule.actions);
-    // The run row comes first so an approval can point at it. It reads FAILED with no results until the actions finish.
-    const run = await this.prisma.automationRun.create({
-      data: {
-        ruleId: rule.id,
-        event,
-        subjectId: subject.id,
-        status: 'FAILED',
-        results: [],
-      },
-      select: { id: true },
+      // The run row comes first so an approval can point at it. It reads FAILED with no results until the actions finish.
+      return tx.automationRun.create({
+        data: {
+          ruleId: rule.id,
+          event,
+          subjectId: subject.id,
+          status: 'FAILED',
+          results: [],
+        },
+        select: { id: true },
+      });
     });
+    if (!run) return;
+    const actions = parseActions(rule.actions);
     const creator = rule.createdBy;
     const context = contextOf(subject.facts);
     const results: AutomationRunResult[] = [];

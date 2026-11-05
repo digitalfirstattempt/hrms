@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { AUTOMATION_RUNS_PER_MINUTE, ROLES } from '@fa/shared';
+import {
+  AUTOMATION_RULES_MAX,
+  AUTOMATION_RUNS_PER_MINUTE,
+  ROLES,
+} from '@fa/shared';
 import request from 'supertest';
 import {
   AutomationRunnerService,
@@ -560,6 +564,57 @@ describe('Workflow automation (e2e)', () => {
         AUTOMATION_RUNS_PER_MINUTE,
       );
       expect(runs.filter((r) => r.status === 'BLOCKED')).toHaveLength(1);
+    }, 60_000);
+
+    it('never runs more than the limit when events arrive in parallel', async () => {
+      const rule = await makeRule([notice('Parallel')]);
+      await Promise.all(
+        Array.from({ length: AUTOMATION_RUNS_PER_MINUTE + 15 }, () =>
+          fire(randomUUID()),
+        ),
+      );
+      const runs = await runsOf(rule.id);
+      expect(runs.filter((r) => r.status === 'SUCCEEDED')).toHaveLength(
+        AUTOMATION_RUNS_PER_MINUTE,
+      );
+      expect(runs.filter((r) => r.status === 'BLOCKED')).toHaveLength(1);
+    }, 60_000);
+  });
+
+  describe('rule limit', () => {
+    it('never lets parallel creates pass the cap', async () => {
+      const live = () =>
+        prisma.automationRule.count({ where: { archivedAt: null } });
+      const before = await live();
+      const room = Math.max(AUTOMATION_RULES_MAX - before, 0);
+      const created: string[] = [];
+      try {
+        const results = await Promise.all(
+          Array.from({ length: room + 6 }, (_, i) =>
+            send('post', '/automation-rules', ownerCookie, {
+              name: `Deepa cap ${i}`,
+              event: 'submission.stage_changed',
+              conditions: [{ field: 'stage', op: 'IN', values: ['DROPPED'] }],
+              actions: [notice()],
+            }),
+          ),
+        );
+        for (const r of results) {
+          if (r.status === 201) {
+            created.push(r.body.id);
+            ruleIds.push(r.body.id);
+          }
+        }
+        expect(results.filter((r) => r.status === 201)).toHaveLength(room);
+        expect(results.filter((r) => r.status === 422)).toHaveLength(6);
+        expect(await live()).toBe(AUTOMATION_RULES_MAX);
+      } finally {
+        // Keep the shared database's live rules low again for the other files.
+        await prisma.automationRule.updateMany({
+          where: { id: { in: created } },
+          data: { archivedAt: new Date() },
+        });
+      }
     }, 60_000);
   });
 });
