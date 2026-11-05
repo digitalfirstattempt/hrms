@@ -17448,6 +17448,20 @@
             }
           },
           {
+            "name": "verification",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_REVIEW",
+                "IN_VERIFICATION",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
             "name": "specialty",
             "required": false,
             "in": "query",
@@ -17594,6 +17608,20 @@
                 "ON_HOLD",
                 "INACTIVE",
                 "SUSPENDED"
+              ]
+            }
+          },
+          {
+            "name": "verification",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_REVIEW",
+                "IN_VERIFICATION",
+                "APPROVED",
+                "REJECTED"
               ]
             }
           },
@@ -18568,6 +18596,401 @@
         ]
       }
     },
+    "/vendors/{id}/identity": {
+      "get": {
+        "operationId": "VendorsController_readIdentity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorIdentityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      },
+      "patch": {
+        "operationId": "VendorsController_updateIdentity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVendorIdentityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorIdentityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is not in the right format."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          },
+          "409": {
+            "description": "The review is decided: reopen it."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/identity/reveal": {
+      "post": {
+        "operationId": "VendorsController_revealIdentity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevealVendorIdentityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevealedVendorIdentityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such vendor, or nothing is stored for this field."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/verification": {
+      "get": {
+        "operationId": "VendorsController_readVerification",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorVerificationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/verification/events": {
+      "get": {
+        "operationId": "VendorsController_verificationEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorVerificationEventPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/verification/steps": {
+      "post": {
+        "operationId": "VendorsController_decideStep",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideVendorStepDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorVerificationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A detail is missing, or a failure has no note."
+          },
+          "409": {
+            "description": "The review is decided: reopen it."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/verification/approve": {
+      "post": {
+        "operationId": "VendorsController_approveVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveVendorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorVerificationResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A step is not verified, or already decided."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/verification/reject": {
+      "post": {
+        "operationId": "VendorsController_rejectVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorVerificationReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorVerificationResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/verification/reopen": {
+      "post": {
+        "operationId": "VendorsController_reopenVendor",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorVerificationReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorVerificationResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor is not approved or rejected."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
     "/vendor-portal/submissions": {
       "get": {
         "operationId": "VendorPortalController_list",
@@ -19000,6 +19423,30 @@
         },
         "tags": [
           "VendorPortalRequirements"
+        ]
+      }
+    },
+    "/vendor-portal/verification": {
+      "get": {
+        "operationId": "VendorPortalVerificationController_read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalVerificationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalVerification"
         ]
       }
     },
@@ -42257,6 +42704,30 @@
               "SUSPENDED"
             ]
           },
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ]
+          },
+          "registrationSource": {
+            "type": "string",
+            "enum": [
+              "STAFF",
+              "PUBLIC_LINK",
+              "SHARED_LINK"
+            ]
+          },
+          "verificationStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_REVIEW",
+              "IN_VERIFICATION",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
           "suspension": {
             "nullable": true,
             "type": "object",
@@ -42317,6 +42788,9 @@
           "documentsDueCount",
           "agreement",
           "status",
+          "vendorType",
+          "registrationSource",
+          "verificationStatus",
           "suspension",
           "owner",
           "candidatesCount",
@@ -42655,6 +43129,14 @@
           "ownerId": {
             "type": "string",
             "format": "uuid"
+          },
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ],
+            "default": "AGENCY"
           }
         },
         "required": [
@@ -43180,6 +43662,398 @@
           "password"
         ]
       },
+      "VendorIdentityResponse": {
+        "type": "object",
+        "properties": {
+          "aadhaar": {
+            "type": "string",
+            "nullable": true
+          },
+          "pan": {
+            "type": "string",
+            "nullable": true
+          },
+          "companyPan": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "authorizedPersonName": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "ifsc": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountHolderName": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "aadhaar",
+          "pan",
+          "companyPan",
+          "bankAccount",
+          "authorizedPersonName",
+          "bankName",
+          "ifsc",
+          "accountHolderName",
+          "updatedAt"
+        ]
+      },
+      "UpdateVendorIdentityDto": {
+        "type": "object",
+        "properties": {
+          "aadhaar": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[2-9][0-9]{11}$"
+          },
+          "pan": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$"
+          },
+          "companyPan": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$"
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{9,18}$"
+          },
+          "authorizedPersonName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "ifsc": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{4}0[A-Z0-9]{6}$"
+          },
+          "accountHolderName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          }
+        }
+      },
+      "RevealVendorIdentityDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "AADHAAR",
+              "PAN",
+              "COMPANY_PAN",
+              "BANK_ACCOUNT"
+            ]
+          }
+        },
+        "required": [
+          "field"
+        ]
+      },
+      "RevealedVendorIdentityResponse": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "AADHAAR",
+              "PAN",
+              "COMPANY_PAN",
+              "BANK_ACCOUNT"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "value"
+        ]
+      },
+      "VendorVerificationStepResponse": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "IDENTITY",
+              "TAX",
+              "BANK"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "VERIFIED",
+              "FAILED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "AADHAAR",
+                "PAN",
+                "COMPANY_PAN",
+                "BANK_ACCOUNT",
+                "BANK_NAME",
+                "IFSC",
+                "ACCOUNT_HOLDER_NAME",
+                "AUTHORIZED_PERSON_NAME"
+              ]
+            }
+          }
+        },
+        "required": [
+          "step",
+          "status",
+          "note",
+          "decidedBy",
+          "decidedAt",
+          "missing"
+        ]
+      },
+      "VendorVerificationResponse": {
+        "type": "object",
+        "properties": {
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ]
+          },
+          "registrationSource": {
+            "type": "string",
+            "enum": [
+              "STAFF",
+              "PUBLIC_LINK",
+              "SHARED_LINK"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_REVIEW",
+              "IN_VERIFICATION",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorVerificationStepResponse"
+            }
+          },
+          "canApprove": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "vendorType",
+          "registrationSource",
+          "status",
+          "steps",
+          "canApprove"
+        ]
+      },
+      "VendorVerificationEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SUBMITTED",
+              "STARTED",
+              "STEP_VERIFIED",
+              "STEP_FAILED",
+              "APPROVED",
+              "REJECTED",
+              "REOPENED"
+            ]
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "IDENTITY",
+              "TAX",
+              "BANK"
+            ],
+            "nullable": true
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_REVIEW",
+              "IN_VERIFICATION",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_REVIEW",
+              "IN_VERIFICATION",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "actor": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "step",
+          "fromStatus",
+          "toStatus",
+          "reason",
+          "actor",
+          "createdAt"
+        ]
+      },
+      "VendorVerificationEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorVerificationEventResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "DecideVendorStepDto": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "IDENTITY",
+              "TAX",
+              "BANK"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "VERIFIED",
+              "FAILED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "step",
+          "result"
+        ]
+      },
+      "ApproveVendorDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        }
+      },
+      "VendorVerificationReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "VendorRejection": {
         "type": "object",
         "properties": {
@@ -43530,6 +44404,63 @@
         },
         "required": [
           "response"
+        ]
+      },
+      "PortalVerificationStep": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "IDENTITY",
+              "TAX",
+              "BANK"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "VERIFIED",
+              "FAILED"
+            ]
+          }
+        },
+        "required": [
+          "step",
+          "status"
+        ]
+      },
+      "PortalVerificationResponse": {
+        "type": "object",
+        "properties": {
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_REVIEW",
+              "IN_VERIFICATION",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalVerificationStep"
+            }
+          }
+        },
+        "required": [
+          "vendorType",
+          "status",
+          "steps"
         ]
       },
       "VendorBroadcastSummary": {

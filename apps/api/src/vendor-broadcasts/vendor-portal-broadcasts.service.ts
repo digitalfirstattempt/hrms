@@ -62,7 +62,7 @@ export class VendorPortalBroadcastsService {
         where: {
           AND: [
             { id: { in: rows.map((r) => r.broadcast.requirementId) } },
-            visibleTo(vendor.id),
+            visibleTo(vendor),
           ],
         },
         select: { id: true },
@@ -91,7 +91,7 @@ export class VendorPortalBroadcastsService {
     if (!row) throw new NotFoundException(NOT_FOUND);
     const open = await this.prisma.requirement.findFirst({
       where: {
-        AND: [{ id: row.broadcast.requirementId }, visibleTo(vendor.id)],
+        AND: [{ id: row.broadcast.requirementId }, visibleTo(vendor)],
       },
       select: { id: true },
     });
