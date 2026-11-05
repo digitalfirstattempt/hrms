@@ -11508,7 +11508,10 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "INVOICE_APPROVAL_ASKED",
-                "INVOICE_APPROVAL_DECIDED"
+                "INVOICE_APPROVAL_DECIDED",
+                "AUTOMATION_NOTICE",
+                "AUTOMATION_APPROVAL_ASKED",
+                "AUTOMATION_APPROVAL_DECIDED"
               ]
             }
           }
@@ -22948,6 +22951,457 @@
         },
         "tags": [
           "Retention"
+        ]
+      }
+    },
+    "/automation-rules": {
+      "get": {
+        "operationId": "AutomationRulesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "List archived rules instead of live ones.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRulePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages automation rules."
+          }
+        },
+        "tags": [
+          "AutomationRules"
+        ]
+      },
+      "post": {
+        "operationId": "AutomationRulesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAutomationRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, conditions the event cannot use, or people who are not active."
+          },
+          "403": {
+            "description": "Only the Owner manages automation rules."
+          },
+          "422": {
+            "description": "The limit of rules is reached."
+          }
+        },
+        "tags": [
+          "AutomationRules"
+        ]
+      }
+    },
+    "/automation-rules/{id}": {
+      "patch": {
+        "operationId": "AutomationRulesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAutomationRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner manages automation rules."
+          },
+          "404": {
+            "description": "There is no such rule."
+          }
+        },
+        "tags": [
+          "AutomationRules"
+        ]
+      }
+    },
+    "/automation-rules/{id}/pause": {
+      "post": {
+        "operationId": "AutomationRulesController_pause",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRuleResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages automation rules."
+          },
+          "404": {
+            "description": "There is no such rule."
+          }
+        },
+        "tags": [
+          "AutomationRules"
+        ]
+      }
+    },
+    "/automation-rules/{id}/resume": {
+      "post": {
+        "operationId": "AutomationRulesController_resume",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRuleResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages automation rules."
+          },
+          "404": {
+            "description": "There is no such rule."
+          }
+        },
+        "tags": [
+          "AutomationRules"
+        ]
+      }
+    },
+    "/automation-rules/{id}/archive": {
+      "post": {
+        "operationId": "AutomationRulesController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRuleResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages automation rules."
+          },
+          "404": {
+            "description": "There is no such rule."
+          }
+        },
+        "tags": [
+          "AutomationRules"
+        ]
+      }
+    },
+    "/automation-runs": {
+      "get": {
+        "operationId": "AutomationRunsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUCCEEDED",
+                "PARTIAL",
+                "FAILED",
+                "BLOCKED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationRunPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages automation rules."
+          }
+        },
+        "tags": [
+          "AutomationRuns"
+        ]
+      }
+    },
+    "/automation-approvals": {
+      "get": {
+        "operationId": "AutomationApprovalsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationApprovalPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AutomationApprovals"
+        ]
+      }
+    },
+    "/automation-approvals/{id}/decide": {
+      "post": {
+        "operationId": "AutomationApprovalsController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideApprovalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationApprovalResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not addressed to you."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "AutomationApprovals"
         ]
       }
     },
@@ -35465,7 +35919,10 @@
               "REQUIREMENT_APPROVAL_DECIDED",
               "VENDOR_DOCUMENT_DUE",
               "INVOICE_APPROVAL_ASKED",
-              "INVOICE_APPROVAL_DECIDED"
+              "INVOICE_APPROVAL_DECIDED",
+              "AUTOMATION_NOTICE",
+              "AUTOMATION_APPROVAL_ASKED",
+              "AUTOMATION_APPROVAL_DECIDED"
             ]
           },
           "message": {
@@ -35594,7 +36051,10 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "INVOICE_APPROVAL_ASKED",
-                "INVOICE_APPROVAL_DECIDED"
+                "INVOICE_APPROVAL_DECIDED",
+                "AUTOMATION_NOTICE",
+                "AUTOMATION_APPROVAL_ASKED",
+                "AUTOMATION_APPROVAL_DECIDED"
               ]
             }
           }
@@ -35642,7 +36102,10 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "INVOICE_APPROVAL_ASKED",
-                "INVOICE_APPROVAL_DECIDED"
+                "INVOICE_APPROVAL_DECIDED",
+                "AUTOMATION_NOTICE",
+                "AUTOMATION_APPROVAL_ASKED",
+                "AUTOMATION_APPROVAL_DECIDED"
               ]
             }
           }
@@ -48195,6 +48658,485 @@
         "required": [
           "dataClass",
           "deleted"
+        ]
+      },
+      "AutomationConditionResponse": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "stage"
+            ]
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "NOT_IN"
+            ]
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "op",
+          "values"
+        ]
+      },
+      "AutomationActionResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "NOTIFY",
+              "CREATE_TASK",
+              "REQUEST_APPROVAL"
+            ]
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string",
+            "description": "Name of the person, as now."
+          },
+          "text": {
+            "type": "string"
+          },
+          "dueInDays": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "type",
+          "userId",
+          "userName",
+          "text",
+          "dueInDays"
+        ]
+      },
+      "AutomationRuleResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "candidate.created",
+              "submission.stage_changed"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationConditionResponse"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationActionResponse"
+            }
+          },
+          "active": {
+            "type": "boolean",
+            "description": "False while paused: it does not run."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastRunAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "event",
+          "conditions",
+          "actions",
+          "active",
+          "archivedAt",
+          "lastRunAt",
+          "createdByName",
+          "createdAt"
+        ]
+      },
+      "AutomationRulePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationRuleResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RuleConditionDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "stage"
+            ]
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "NOT_IN"
+            ]
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "field",
+          "op",
+          "values"
+        ]
+      },
+      "RuleActionDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "NOTIFY",
+              "CREATE_TASK",
+              "REQUEST_APPROVAL"
+            ]
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "dueInDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "Days after the event a created task is due. Tasks only."
+          }
+        },
+        "required": [
+          "type",
+          "userId",
+          "text"
+        ]
+      },
+      "CreateAutomationRuleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "candidate.created",
+              "submission.stage_changed"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleConditionDto"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleActionDto"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "event",
+          "conditions",
+          "actions"
+        ]
+      },
+      "UpdateAutomationRuleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "candidate.created",
+              "submission.stage_changed"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleConditionDto"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleActionDto"
+            }
+          }
+        }
+      },
+      "AutomationRunResult": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "NOTIFY",
+              "CREATE_TASK",
+              "REQUEST_APPROVAL"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "ok",
+          "message"
+        ]
+      },
+      "AutomationRunResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "candidate.created",
+              "submission.stage_changed"
+            ]
+          },
+          "subjectId": {
+            "type": "string",
+            "description": "The id the event carried (a candidate or a submission)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCEEDED",
+              "PARTIAL",
+              "FAILED",
+              "BLOCKED"
+            ]
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationRunResult"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "ruleId",
+          "ruleName",
+          "event",
+          "subjectId",
+          "status",
+          "results",
+          "createdAt"
+        ]
+      },
+      "AutomationRunPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationRunResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "AutomationApprovalResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "approverName": {
+            "type": "string"
+          },
+          "approverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "ruleName",
+          "approverName",
+          "approverId",
+          "status",
+          "note",
+          "decidedAt",
+          "createdAt"
+        ]
+      },
+      "AutomationApprovalPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationApprovalResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "DecideApprovalDto": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean",
+            "description": "True approves, false rejects."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "approve"
         ]
       },
       "PerformancePerson": {

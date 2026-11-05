@@ -616,6 +616,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     subject: lookup('integrations', 'integrationId'),
     detail: null,
   },
+  {
+    key: 'automation',
+    table: 'automation_rule_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'Automation rule ' || lower(replace("kind"::text, '_', ' '))`,
+    subject: lookup('automation_rules', 'ruleId'),
+    detail: null,
+  },
 ];
 
 /**
