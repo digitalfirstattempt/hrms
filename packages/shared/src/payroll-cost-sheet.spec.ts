@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ROLES } from "./roles.js";
-import { canReadCostSheet, costSheetTotal } from "./payroll-cost-sheet.js";
+import { COST_SHEET_READ_ROLES, canReadCostSheet, costSheetTotal } from "./payroll-cost-sheet.js";
 
 describe("canReadCostSheet", () => {
   it("is the Owner, Manager and Accounts", () => {
-    expect(ROLES.filter(canReadCostSheet)).toEqual(["BOSS", "MANAGER", "ACCOUNTS"].filter((r) => (ROLES as readonly string[]).includes(r)));
+    expect(COST_SHEET_READ_ROLES).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
+    expect(canReadCostSheet("BOSS")).toBe(true);
+    expect(canReadCostSheet("MANAGER")).toBe(true);
+    expect(canReadCostSheet("ACCOUNTS")).toBe(true);
     expect(canReadCostSheet("TL")).toBe(false);
     expect(canReadCostSheet("RECRUITER")).toBe(false);
   });

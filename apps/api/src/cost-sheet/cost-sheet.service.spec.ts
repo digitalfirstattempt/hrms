@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { CostSheetService, likePattern } from './cost-sheet.service.js';
 import type { ListCostSheetQuery } from './dto/list-cost-sheet.query.js';
@@ -38,6 +39,13 @@ describe('likePattern', () => {
 });
 
 describe('CostSheetService.list', () => {
+  it('refuses a role that may not read the sheet instead of leaving it unscoped', async () => {
+    const { service, queryRaw } = setup({ ...raw, groups: 0n }, []);
+    const tl = { id: 't', role: 'TL' as const, reportsToId: 'm' };
+    await expect(service.list(tl, query())).rejects.toThrow(ForbiddenException);
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+
   it('turns database sums into numbers and adds the total cost', async () => {
     const { service } = setup({ ...raw, groups: 1n }, [
       {
@@ -76,6 +84,7 @@ describe('CostSheetService.list', () => {
     expect(sql.sql).toContain('"managerId" =');
     expect(sql.sql).toContain('c."id" =');
     expect(sql.sql).toContain('ILIKE');
+    expect(sql.sql).toContain('lower(btrim(m."site"))');
     expect(sql.values).toContain('m');
     expect(sql.values).toContain('c1');
     expect(sql.values).toContain('%pune%');
