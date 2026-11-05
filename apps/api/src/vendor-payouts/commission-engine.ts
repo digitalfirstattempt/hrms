@@ -2,7 +2,6 @@ import type {
   VendorCommissionEligibility,
   VendorPayoutStatus,
 } from '@fa/shared';
-import { payoutOutstandingPaise } from '@fa/shared';
 import { addDays, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -27,8 +26,8 @@ export type CommissionResult = {
 /**
  * Whether a payout's commission can be paid on `today` (T-849, F-116, D-297, D-298). The amount itself is
  * `payoutAmountPaise`, fixed when the payout is raised; this decides eligibility from it, all in integer paise:
- * a cancelled payout is `CANCELLED`, one with nothing owed (paid, or adjusted down to what was paid) is
- * `SETTLED`, one whose due day is after today is `NOT_YET_DUE`, any other is `ELIGIBLE`. The replacement
+ * a cancelled payout is `CANCELLED`, a paid one `SETTLED`, one whose due day is after today is `NOT_YET_DUE`, any other is `ELIGIBLE`, which means only that the due day has come: client invoice and payment
+ * state and the replacement period do not gate it yet (D-297, T-995). The replacement
  * period is reported, not applied: holds and approval belong to T-850, liability to T-851.
  */
 export function commissionOf(
@@ -47,9 +46,7 @@ function eligibilityOf(
   today: string,
 ): VendorCommissionEligibility {
   if (input.status === 'CANCELLED') return 'CANCELLED';
-  if (input.status === 'PAID' || payoutOutstandingPaise(input) <= 0) {
-    return 'SETTLED';
-  }
+  if (input.status === 'PAID') return 'SETTLED';
   return input.dueOn > today ? 'NOT_YET_DUE' : 'ELIGIBLE';
 }
 

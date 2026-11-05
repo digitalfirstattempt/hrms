@@ -25,16 +25,19 @@ describe('commissionOf', () => {
     expect(commissionOf(part, '2026-12-10').eligibility).toBe('ELIGIBLE');
   });
 
-  it('counts adjustments in what is owed', () => {
-    // Adjusted down to exactly what was paid: nothing left, so settled.
-    const settled = {
+  it('stays eligible after a negative adjustment on a part-paid payout', () => {
+    const adjusted = {
       ...due,
-      adjustmentPaise: -3_998_000,
+      adjustmentPaise: -500_000,
       paidPaise: 1_000_000,
     };
-    expect(commissionOf(settled, '2026-12-10').eligibility).toBe('SETTLED');
-    const raised = { ...due, adjustmentPaise: 500, paidPaise: 4_998_000 };
-    expect(commissionOf(raised, '2026-12-10').eligibility).toBe('ELIGIBLE');
+    expect(commissionOf(adjusted, '2026-12-10').eligibility).toBe('ELIGIBLE');
+  });
+
+  it('is eligible on the due day when a payment was reversed', () => {
+    // A reversed payment leaves paidPaise at 0: the payout is plain DUE again.
+    expect(commissionOf(due, due.dueOn).eligibility).toBe('ELIGIBLE');
+    expect(commissionOf(due, '2026-12-02').eligibility).toBe('NOT_YET_DUE');
   });
 
   it('is settled once paid and cancelled once cancelled', () => {

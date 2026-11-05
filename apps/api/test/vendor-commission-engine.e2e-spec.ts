@@ -300,13 +300,44 @@ describe('Vendor commission engine (e2e)', () => {
     expect(settled.body.items.map((i: PayoutBody) => i.id)).toContain(p.id);
   });
 
-  it('is read-only for a Manager in scope, hidden outside it, 403 for a TL, 400 for a bad value', async () => {
-    await get(c.manager, `/vendor-payouts?eligibility=ELIGIBLE`).expect(200);
+  it('a negative adjustment on a part-paid payout stays eligible; a reversed payment keeps the due day rule', async () => {
+    const p = await payout();
+    await pay(c.accounts, p.id, { amountPaise: 1_000_000 }).expect(200);
+    await post(c.accounts, `/vendor-payouts/${p.id}/adjust`, {
+      amountPaise: -500_000,
+      reason: 'Short placement.',
+    }).expect(200);
+    const adjusted = await reread(p.id);
+    expect(adjusted).toMatchObject({
+      eligibility: 'ELIGIBLE',
+      outstandingPaise: 3_500_000,
+    });
+    await post(c.accounts, `/vendor-payouts/${p.id}/reverse`, {
+      reason: 'Wrong account.',
+    }).expect(200);
+    const back = await reread(p.id);
+    expect(back).toMatchObject({ status: 'DUE', paidPaise: 0 });
+    // dueOn is the joining day (2026-11-03) with 0 payout days: on or before today.
+    expect(back.eligibility).toBe('ELIGIBLE');
+  });
+
+  it('Accounts reads, a Manager reads only own vendors, others are refused or empty', async () => {
+    const own = await get(
+      c.accounts,
+      `/vendor-payouts?vendorId=${vendorId}&eligibility=ELIGIBLE`,
+    ).expect(200);
+    expect(own.body.total).toBeGreaterThan(0);
+    const mine = await get(
+      c.manager,
+      `/vendor-payouts?vendorId=${vendorId}&eligibility=ELIGIBLE`,
+    ).expect(200);
+    expect(mine.body.total).toBe(own.body.total);
     const outside = await get(
       c.other,
       `/vendor-payouts?vendorId=${vendorId}&eligibility=ELIGIBLE`,
     ).expect(200);
     expect(outside.body.total).toBe(0);
+    expect(outside.body.commission.eligibleCount).toBe(0);
     await get(c.tl, `/vendor-payouts?eligibility=ELIGIBLE`).expect(403);
     await get(c.boss, `/vendor-payouts?eligibility=SOON`).expect(400);
   });

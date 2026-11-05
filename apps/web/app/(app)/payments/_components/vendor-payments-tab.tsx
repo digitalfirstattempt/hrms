@@ -70,7 +70,7 @@ export function VendorPaymentsTab({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PayoutTiles totals={data?.totals} error={Boolean(error)} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <StatCard label={data ? `Eligible to pay now (${data.commission.eligibleCount})` : "Eligible to pay now"} value={data && formatPaise(data.commission.eligiblePaise)} error={Boolean(error)} />
+        <StatCard label={data ? `Past due day (${data.commission.eligibleCount})` : "Past due day"} value={data && formatPaise(data.commission.eligiblePaise)} error={Boolean(error)} />
         <StatCard label={data ? `Coming up (${data.commission.upcomingCount})` : "Coming up"} value={data && formatPaise(data.commission.upcomingPaise)} error={Boolean(error)} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
