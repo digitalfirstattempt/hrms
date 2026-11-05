@@ -297,6 +297,31 @@ enum VendorJobResponseKind {
   DECLINED
 }
 
+/// Matches CLIENT_ONBOARDING_STATUSES in @fa/shared (T-830, D-324).
+enum ClientOnboardingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Matches CLIENT_ONBOARDING_DOCUMENT_KINDS in @fa/shared (T-830, D-324).
+enum ClientOnboardingDocumentKind {
+  GST_CERTIFICATE
+  PAN_CARD
+  INCORPORATION
+  ADDRESS_PROOF
+  AGREEMENT
+  OTHER
+}
+
+/// Matches CLIENT_ONBOARDING_EVENT_KINDS in @fa/shared (T-830, D-324).
+enum ClientOnboardingEventKind {
+  INVITED
+  REVOKED
+  APPROVED
+  REJECTED
+}
+
 /// Why vendors were told about a job (T-890, D-300). Matches VENDOR_BROADCAST_KINDS in @fa/shared.
 enum VendorBroadcastKind {
   NEW_JOB
@@ -387,9 +412,9 @@ model User {
   presence UserPresence? @relation("PresenceUser")
 
   // Session and login security (T-867, D-174).
-  sessions               UserSession[]           @relation("SessionUser")
-  loginRecords           LoginRecord[]           @relation("LoginRecordUser")
-  retentionPoliciesSet   RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
+  sessions                       UserSession[]                @relation("SessionUser")
+  loginRecords                   LoginRecord[]                @relation("LoginRecordUser")
+  retentionPoliciesSet           RetentionPolicy[]            @relation("RetentionPolicyUpdatedBy")
   /// Broadcasts this person sent to vendors (T-890, D-300).
   vendorBroadcastsSent   VendorBroadcast[]       @relation("VendorBroadcastsSent")
   retentionPolicyChanges RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
@@ -402,6 +427,19 @@ model User {
   dataExportEvents       DataExportEvent[]       @relation("DataExportEventBy")
   dataBackups            DataBackup[]            @relation("DataBackupBy")
   restoreTests           RestoreTest[]           @relation("RestoreTestBy")
+  vendorBroadcastsSent           VendorBroadcast[]            @relation("VendorBroadcastsSent")
+  /// Client onboarding links this person issued or revoked, submissions they decided and the events they caused (T-830, D-324).
+  clientOnboardingInvites        ClientOnboardingInvite[]     @relation("ClientOnboardingInviteCreatedBy")
+  clientOnboardingInvitesRevoked ClientOnboardingInvite[]     @relation("ClientOnboardingInviteRevokedBy")
+  clientOnboardingDecided        ClientOnboardingSubmission[] @relation("ClientOnboardingDecidedBy")
+  clientOnboardingEvents         ClientOnboardingEvent[]      @relation("ClientOnboardingEventBy")
+  retentionPolicyChanges         RetentionPolicyChange[]      @relation("RetentionPolicyChangeBy")
+  retentionRuns                  RetentionRun[]               @relation("RetentionRunBy")
+  integrationsCreated            Integration[]                @relation("IntegrationCreatedBy")
+  integrationChanges             IntegrationChange[]          @relation("IntegrationChangedBy")
+  dataExportEvents               DataExportEvent[]            @relation("DataExportEventBy")
+  dataBackups                    DataBackup[]                 @relation("DataBackupBy")
+  restoreTests                   RestoreTest[]                @relation("RestoreTestBy")
 
   // Candidate consent and privacy (T-839, D-261).
   consentEvents           CandidateConsentEvent[]   @relation("ConsentEventBy")
@@ -865,24 +903,26 @@ model Client {
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
 
-  manager             User                       @relation("ClientManager", fields: [managerId], references: [id])
-  createdBy           User                       @relation("ClientCreatedBy", fields: [createdById], references: [id])
-  archivedBy          User?                      @relation("ClientArchivedBy", fields: [archivedById], references: [id])
-  approvalDecidedBy   User?                      @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
-  approvalChanges     ClientApprovalChange[]
-  requirements        Requirement[]
-  contacts            ClientContact[]
-  agreements          ClientAgreement[]
-  deposits            ClientDeposit[]
-  invoices            Invoice[]
-  invoiceDrafts       InvoiceDraft[]
-  receipts            Receipt[]
-  changes             ClientChange[]
-  commercialSnapshots ClientCommercialSnapshot[]
-  escalations         ClientEscalation[]
-  deployments         EmployeeDeployment[]
+  manager              User                        @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy            User                        @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy           User?                       @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  approvalDecidedBy    User?                       @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
+  approvalChanges      ClientApprovalChange[]
+  requirements         Requirement[]
+  contacts             ClientContact[]
+  agreements           ClientAgreement[]
+  deposits             ClientDeposit[]
+  invoices             Invoice[]
+  invoiceDrafts        InvoiceDraft[]
+  receipts             Receipt[]
+  changes              ClientChange[]
+  commercialSnapshots  ClientCommercialSnapshot[]
+  escalations          ClientEscalation[]
+  deployments          EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
-  incentiveRules      IncentiveRule[]            @relation("IncentiveRuleClient")
+  incentiveRules       IncentiveRule[]             @relation("IncentiveRuleClient")
+  /// The onboarding submission this client was approved from, if any (T-830, D-324).
+  onboardingSubmission ClientOnboardingSubmission?
 
   @@index([managerId])
   @@index([createdById])
@@ -3475,9 +3515,9 @@ model PaymentReversal {
 /// A partner agency that sends us candidates (T-307, D-040). Staff manage it; the agency itself
 /// signs in to the vendor portal through its own `VendorUser`, never as a `User` (T-701).
 model Vendor {
-  id                  String            @id @default(uuid())
+  id                  String                   @id @default(uuid())
   /// Human code, shown as VEN-0001.
-  code                Int               @unique @default(autoincrement())
+  code                Int                      @unique @default(autoincrement())
   /// Agency name.
   name                String
   city                String
@@ -3502,9 +3542,9 @@ model Vendor {
   /// leaves. Null = not agreed. CHECK 0..3650 in the migration; shown, never computed.
   replacementDays     Int?
   /// What the vendor sources best (T-876, D-213); empty = not stated.
-  specialties         VendorSpecialty[] @default([])
+  specialties         VendorSpecialty[]        @default([])
   /// Cities the vendor hires in, cleaned like `cleanCityList` in @fa/shared; empty = not stated.
-  preferredCities     String[]          @default([])
+  preferredCities     String[]                 @default([])
   /// Candidates a month the vendor says it can source (T-876); null = not stated. CHECK 1..10000 in the migration.
   sourcingCapacity    Int?
   /// Most jobs the vendor may have open submissions on at once (T-880, D-246); null = no limit. CHECK 1..1000 in the migration.
@@ -3518,9 +3558,9 @@ model Vendor {
   agreementMimeType   String?
   agreementSizeBytes  Int?
   agreementUploadedAt DateTime?
-  status              VendorStatus      @default(ACTIVE)
+  status              VendorStatus             @default(ACTIVE)
   /// Freelancer or staffing agency (T-846, D-294): picks the identity and tax fields. Rows from before are agencies.
-  vendorType          VendorType        @default(AGENCY)
+  vendorType          VendorType               @default(AGENCY)
   registrationSource  VendorRegistrationSource @default(STAFF)
   /// Onboarding review (T-846, D-295). The column default is APPROVED (rows from before, seed, specs); only `VendorsService.create` writes PENDING_REVIEW.
   verificationStatus  VendorVerificationStatus @default(APPROVED)
@@ -3529,26 +3569,26 @@ model Vendor {
   ownerId             String
   createdById         String
   archivedAt          DateTime?
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
 
-  owner         User                       @relation("VendorOwner", fields: [ownerId], references: [id])
-  createdBy     User                       @relation("VendorCreatedBy", fields: [createdById], references: [id])
-  login         VendorUser?
-  candidates    Candidate[]
+  owner              User                       @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy          User                       @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login              VendorUser?
+  candidates         Candidate[]
   /// Requirements shared with this vendor (T-705, D-051).
-  requirements  VendorRequirement[]
+  requirements       VendorRequirement[]
   /// What this vendor is owed and has been paid, one row per placement (T-702, D-100).
-  payouts       VendorPayout[]
-  tickets       VendorTicket[]
+  payouts            VendorPayout[]
+  tickets            VendorTicket[]
   /// Suspend and reinstate log (T-854, D-168).
-  statusChanges VendorStatusChange[]
+  statusChanges      VendorStatusChange[]
   /// The four documents staff re-verify on a schedule (T-885, D-249).
-  documents     VendorDocument[]
+  documents          VendorDocument[]
   /// Its answers to jobs (T-879, D-258).
-  jobResponses  VendorJobResponse[]
+  jobResponses       VendorJobResponse[]
   /// The broadcasts it was sent (T-890, D-300).
-  broadcasts    VendorBroadcastRecipient[]
+  broadcasts         VendorBroadcastRecipient[]
   /// Encrypted identity and bank details (T-846, D-294).
   identity           VendorIdentity?
   identityEvents     VendorIdentityEvent[]
@@ -3695,7 +3735,7 @@ model VendorVerificationStep {
 /// Audit log of a vendor's onboarding review (T-846, D-295): the submission, each step decision and each move of the
 /// status, with who, when and why. Kept for good: the vendor is archived, never deleted.
 model VendorVerificationEvent {
-  id         String                       @id @default(uuid())
+  id         String                      @id @default(uuid())
   vendorId   String
   kind       VendorVerificationEventKind
   step       VendorVerificationStepKind?
@@ -3703,7 +3743,7 @@ model VendorVerificationEvent {
   toStatus   VendorVerificationStatus?
   reason     String?
   actorId    String
-  createdAt  DateTime                     @default(now())
+  createdAt  DateTime                    @default(now())
 
   vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   actor  User   @relation("VendorVerificationEventBy", fields: [actorId], references: [id])
@@ -5538,4 +5578,116 @@ model CandidateField {
 
   @@unique([label], where: raw("\"archivedAt\" IS NULL"))
   @@map("candidate_fields")
+}
+
+/// A link staff issue so one client company can send its details (T-830, F-097, D-324). Only the SHA-256 of the token is stored
+/// (never the token), so a database read cannot open a link. Open while not revoked, not expired and without a submission.
+model ClientOnboardingInvite {
+  id          String    @id @default(uuid())
+  /// Lower-case hex SHA-256 of the 256-bit random token in the link.
+  tokenHash   String    @unique
+  /// Staff's note of who the link is for, shown to the client as a greeting. Optional.
+  companyHint String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  revokedById String?
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  createdBy  User                        @relation("ClientOnboardingInviteCreatedBy", fields: [createdById], references: [id])
+  revokedBy  User?                       @relation("ClientOnboardingInviteRevokedBy", fields: [revokedById], references: [id])
+  submission ClientOnboardingSubmission?
+  events     ClientOnboardingEvent[]
+
+  @@index([createdById, createdAt])
+  @@index([revokedById])
+  @@index([createdAt])
+  @@map("client_onboarding_invites")
+}
+
+/// What a client sent through a link (T-830, D-324). Not a Client: approval creates one through ClientsService and sets `clientId`.
+/// CHECKs in the migration: a pending row has no decision columns, a rejection has a reason, an approval has a client.
+model ClientOnboardingSubmission {
+  id              String                 @id @default(uuid())
+  /// Human code, shown as ONB-0001.
+  code            Int                    @unique @default(autoincrement())
+  inviteId        String                 @unique
+  status          ClientOnboardingStatus @default(PENDING)
+  companyName     String
+  industry        String?
+  gstin           String?
+  address         String?
+  city            String?
+  state           String?
+  decidedById     String?
+  decidedAt       DateTime?
+  rejectionReason String?
+  clientId        String?                @unique
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  invite    ClientOnboardingInvite     @relation(fields: [inviteId], references: [id])
+  decidedBy User?                      @relation("ClientOnboardingDecidedBy", fields: [decidedById], references: [id])
+  client    Client?                    @relation(fields: [clientId], references: [id])
+  contacts  ClientOnboardingContact[]
+  documents ClientOnboardingDocument[]
+  events    ClientOnboardingEvent[]
+
+  @@index([status, createdAt])
+  @@index([decidedById])
+  @@map("client_onboarding_submissions")
+}
+
+model ClientOnboardingContact {
+  id           String   @id @default(uuid())
+  submissionId String
+  name         String
+  designation  String?
+  email        String?
+  phone        String?
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  submission ClientOnboardingSubmission @relation(fields: [submissionId], references: [id])
+
+  @@index([submissionId])
+  @@map("client_onboarding_contacts")
+}
+
+/// A file the client uploaded (T-830, D-324): key on `UPLOAD_DIR` through FileStorageService, type checked by extension and bytes.
+model ClientOnboardingDocument {
+  id           String                       @id @default(uuid())
+  submissionId String
+  kind         ClientOnboardingDocumentKind
+  key          String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime                     @default(now())
+
+  submission ClientOnboardingSubmission @relation(fields: [submissionId], references: [id])
+
+  @@index([submissionId])
+  @@map("client_onboarding_documents")
+}
+
+/// Staff actions on links and submissions (T-830, D-324): a link issued or revoked, a submission approved or rejected. An Audit Center source.
+model ClientOnboardingEvent {
+  id           String                    @id @default(uuid())
+  inviteId     String
+  submissionId String?
+  kind         ClientOnboardingEventKind
+  reason       String?
+  changedById  String
+  createdAt    DateTime                  @default(now())
+
+  invite     ClientOnboardingInvite      @relation(fields: [inviteId], references: [id])
+  submission ClientOnboardingSubmission? @relation(fields: [submissionId], references: [id])
+  changedBy  User                        @relation("ClientOnboardingEventBy", fields: [changedById], references: [id])
+
+  @@index([inviteId])
+  @@index([submissionId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("client_onboarding_events")
 }

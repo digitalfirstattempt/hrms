@@ -1,0 +1,131 @@
+import type { ExecutionContext } from '@nestjs/common';
+import type { Clock } from '../auth/login-throttle.js';
+import {
+  INTAKE_HOUR_MS,
+  INTAKE_MAX_KEYS,
+  INTAKE_REQUESTS_PER_IP,
+  INTAKE_SUBMITS_PER_IP,
+  INTAKE_UPLOADS_PER_IP,
+  INTAKE_WINDOW_MS,
+  IntakeThrottle,
+  TooManyIntakeRequestsException,
+} from './intake-throttle.js';
+import { IntakeThrottleGuard } from './intake-throttle.guard.js';
+
+function setup() {
+  let now = 1_000_000;
+  const clock = { now: () => now } as Clock;
+  return {
+    throttle: new IntakeThrottle(clock),
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+describe('IntakeThrottle', () => {
+  it('allows the request limit, then refuses with the wait', () => {
+    const { throttle, advance } = setup();
+    for (let i = 0; i < INTAKE_REQUESTS_PER_IP; i++) throttle.hit('1.1.1.1');
+    advance(60_000);
+    let error: unknown;
+    try {
+      throttle.hit('1.1.1.1');
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(TooManyIntakeRequestsException);
+    expect((error as TooManyIntakeRequestsException).retryAfterSeconds).toBe(
+      (INTAKE_WINDOW_MS - 60_000) / 1000,
+    );
+    // Another address is unaffected, and the window reopens.
+    throttle.hit('2.2.2.2');
+    advance(INTAKE_WINDOW_MS);
+    throttle.hit('1.1.1.1');
+  });
+
+  it('caps submissions and uploads on their own hourly counts', () => {
+    const { throttle } = setup();
+    for (let i = 0; i < INTAKE_SUBMITS_PER_IP; i++) throttle.hit('a', 'submit');
+    expect(() => throttle.hit('a', 'submit')).toThrow(
+      TooManyIntakeRequestsException,
+    );
+    // The form's cap does not close uploads or reads.
+    throttle.hit('a', 'upload');
+    throttle.hit('a');
+    const other = setup().throttle;
+    for (let i = 0; i < INTAKE_UPLOADS_PER_IP; i++) other.hit('b', 'upload');
+    expect(() => other.hit('b', 'upload')).toThrow(
+      TooManyIntakeRequestsException,
+    );
+  });
+
+  it('words the wait in minutes', () => {
+    const e = new TooManyIntakeRequestsException(30);
+    expect(JSON.stringify(e.getResponse())).toContain('1 minute');
+    expect(
+      JSON.stringify(new TooManyIntakeRequestsException(300).getResponse()),
+    ).toContain('5 minutes');
+  });
+
+  it('forgets old windows and bounds its memory', () => {
+    const { throttle, advance } = setup();
+    for (let i = 0; i < INTAKE_MAX_KEYS + 50; i++) throttle.hit(`ip-${i}`);
+    expect(
+      (throttle as unknown as { windows: Map<string, unknown> }).windows.size,
+    ).toBeLessThanOrEqual(INTAKE_MAX_KEYS + 2);
+    advance(INTAKE_HOUR_MS + 1);
+    throttle.hit('fresh');
+    expect(
+      (throttle as unknown as { windows: Map<string, unknown> }).windows.size,
+    ).toBe(1);
+  });
+});
+
+describe('IntakeThrottleGuard', () => {
+  function context(method: string, path: string) {
+    const headers: Record<string, string> = {};
+    const req = { method, path, ip: '9.9.9.9' };
+    const res = { setHeader: (k: string, v: string) => (headers[k] = v) };
+    return {
+      headers,
+      ctx: {
+        switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
+      } as unknown as ExecutionContext,
+    };
+  }
+
+  it('counts a GET, a form post and an upload as their own kinds', () => {
+    const throttle = { hit: vi.fn() } as unknown as IntakeThrottle;
+    const guard = new IntakeThrottleGuard(throttle);
+    expect(guard.canActivate(context('GET', '/x/public/t').ctx)).toBe(true);
+    guard.canActivate(context('POST', '/x/public/t').ctx);
+    guard.canActivate(context('POST', '/x/public/t/documents').ctx);
+    expect((throttle.hit as ReturnType<typeof vi.fn>).mock.calls).toEqual([
+      ['9.9.9.9', 'request'],
+      ['9.9.9.9', 'submit'],
+      ['9.9.9.9', 'upload'],
+    ]);
+  });
+
+  it('sets Retry-After on a refusal and rethrows other errors', () => {
+    const refuse = {
+      hit: () => {
+        throw new TooManyIntakeRequestsException(42);
+      },
+    } as unknown as IntakeThrottle;
+    const { ctx, headers } = context('GET', '/x');
+    expect(() => new IntakeThrottleGuard(refuse).canActivate(ctx)).toThrow(
+      TooManyIntakeRequestsException,
+    );
+    expect(headers['Retry-After']).toBe('42');
+    const broken = {
+      hit: () => {
+        throw new Error('boom');
+      },
+    } as unknown as IntakeThrottle;
+    expect(() =>
+      new IntakeThrottleGuard(broken).canActivate(context('GET', '/x').ctx),
+    ).toThrow('boom');
+  });
+});
