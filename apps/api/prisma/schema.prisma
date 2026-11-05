@@ -572,6 +572,9 @@ model User {
   payslips                              Payslip[]                             @relation("PayslipEmployee")
   payslipsGenerated                     Payslip[]                             @relation("PayslipGeneratedBy")
   payslipsVoided                        PayslipVoid[]                         @relation("PayslipVoidedBy")
+  payslipDisbursementsRecorded          PayslipDisbursement[]                 @relation("PayslipDisbursementRecordedBy")
+  payslipDisbursementsReversed          PayslipDisbursement[]                 @relation("PayslipDisbursementReversedBy")
+  payslipDisbursementEvents             PayslipDisbursementEvent[]            @relation("PayslipDisbursementEventBy")
   createdInvoices                       Invoice[]                             @relation("InvoiceCreatedBy")
   invoicesVoided                        InvoiceVoid[]                         @relation("InvoiceVoidedBy")
   invoiceOverrides                      InvoiceEligibilityOverride[]          @relation("InvoiceEligibilityOverriddenBy")
@@ -2393,35 +2396,42 @@ model Notification {
 /// `grossPaise` is a copy of `users.salaryPaise` at the time of the run, so a later raise doesn't change it.
 /// A wrong one is voided (T-507, D-030): archived, with a `payslip_voids` row, and the next run writes it again.
 model Payslip {
-  id                         String    @id @default(uuid())
+  id                         String            @id @default(uuid())
   /// Human code, shown as PAY-0001.
-  code                       Int       @unique @default(autoincrement())
+  code                       Int               @unique @default(autoincrement())
   userId                     String
   /// First day of the month paid for (business date, `@db.Date`). A weekly payslip (T-506, D-093) holds the month its week starts in.
-  month                      DateTime  @db.Date
+  month                      DateTime          @db.Date
   /// The Monday of the week paid for, a business date; null on a monthly payslip. A weekly payslip is gross only: the weekly
   /// salary (`users.salaryPaise` of a WEEKLY person), no earnings, deductions, unpaid leave or employer contributions (T-506, D-093).
-  weekStart                  DateTime? @db.Date
+  weekStart                  DateTime?         @db.Date
   /// Gross pay for the month (or week), integer paise, always > 0. Net pay = gross - `deductionsPaise` (D-077).
   grossPaise                 Int
   /// Sum of the payslip's `earnings` lines (incentives, allowances) added to gross, integer paise, 0 when none (D-083).
-  earningsPaise              Int       @default(0)
+  earningsPaise              Int               @default(0)
   /// Approved unpaid-type leave in the month, in HALF days (2 = one day), as counted when the payslip was written (T-761, D-084). 0 when none.
-  unpaidLeaveHalfDays        Int       @default(0)
+  unpaidLeaveHalfDays        Int               @default(0)
   /// Pay taken off for that leave, integer paise: salary x unpaid days / working days of the month (D-084). 0 when none; never above `grossPaise` (CHECK).
-  unpaidLeavePaise           Int       @default(0)
+  unpaidLeavePaise           Int               @default(0)
   /// Sum of the payslip's `employerContributions` lines, integer paise, 0 when none. The agency's cost on top of pay; never taken from net (D-086).
-  employerContributionsPaise Int       @default(0)
+  employerContributionsPaise Int               @default(0)
   /// Sum of the payslip's `deductions` lines, integer paise, 0 when there are none; never above `grossPaise + earningsPaise - unpaidLeavePaise` (CHECK).
-  deductionsPaise            Int       @default(0)
+  deductionsPaise            Int               @default(0)
   /// The TDS part of `deductionsPaise` (T-751, D-134), integer paise, 0 when none. Counted in the person's year-to-date tax.
-  tdsPaise                   Int       @default(0)
+  tdsPaise                   Int               @default(0)
+  /// Net pay the bank has paid out: the sum of the payslip's PAID disbursements, never above the net (T-902, D-339). Written only by `PayrollDisbursementsService.settle`.
+  disbursedPaise             Int               @default(0)
+  /// PENDING (nothing paid), PART_PAID or PAID (the net paid in full); follows `disbursedPaise` (D-339).
+  disbursementState          DisbursementState @default(PENDING)
+  /// How many FAILED and REVERSED disbursements the payslip has, kept so the exceptions list is one indexed filter (D-340).
+  failedDisbursements        Int               @default(0)
+  reversedDisbursements      Int               @default(0)
   /// Who ran the payroll that wrote it (Owner or Accounts).
   generatedById              String
   /// Set when the payslip is voided (T-507). Voided payslips are hidden and free the month for a re-issue.
   archivedAt                 DateTime?
-  createdAt                  DateTime  @default(now())
-  updatedAt                  DateTime  @updatedAt
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @updatedAt
 
   user                  User                          @relation("PayslipEmployee", fields: [userId], references: [id])
   generatedBy           User                          @relation("PayslipGeneratedBy", fields: [generatedById], references: [id])
@@ -2437,11 +2447,14 @@ model Payslip {
   employerContributions PayslipEmployerContribution[]
   /// The incentives this payslip paid, as one earning line (T-783, D-119). Voiding the payslip sets them back to approved.
   incentives            Incentive[]
+  /// Bank payments, failures and reversals recorded against the net pay (T-902, D-339).
+  disbursements         PayslipDisbursement[]
 
   @@unique([userId, month], where: raw("\"archivedAt\" IS NULL AND \"weekStart\" IS NULL"))
   @@unique([userId, weekStart], where: raw("\"archivedAt\" IS NULL AND \"weekStart\" IS NOT NULL"))
   @@index([month])
   @@index([generatedById])
+  @@index([disbursementState])
   @@map("payslips")
 }
 
@@ -5750,4 +5763,71 @@ model ClientOnboardingEvent {
   @@index([changedById])
   @@index([createdAt])
   @@map("client_onboarding_events")
+}
+
+/// How much of a payslip's net pay has gone to the bank (T-902, D-339). Matches `DISBURSEMENT_STATES` in @fa/shared.
+enum DisbursementState {
+  PENDING
+  PART_PAID
+  PAID
+}
+
+/// What happened to one bank payment (T-902, D-339). Matches `DISBURSEMENT_STATUSES` in @fa/shared. PAID may become REVERSED; FAILED is final.
+enum DisbursementStatus {
+  PAID
+  FAILED
+  REVERSED
+}
+
+/// One bank payment, or a failed attempt, against a payslip's net pay (T-902, F-169, D-339). `amountPaise` is 1 or more and, for the
+/// PAID rows of a payslip, adds up to at most the net. `reference` is the bank's (UTR); several payslips may share one when a batch
+/// file paid them together, so it is not unique. A reversal keeps the row (`reversedAt`, who, why) and takes it out of the paid sum.
+model PayslipDisbursement {
+  id            String             @id @default(uuid())
+  payslipId     String
+  status        DisbursementStatus
+  amountPaise   Int
+  reference     String
+  /// The day the bank paid (or tried to), a business date.
+  paidOn        DateTime           @db.Date
+  /// Why the bank refused it; set exactly when `status` is FAILED.
+  failureReason String?
+  reversedAt    DateTime?
+  reversedById  String?
+  /// Why the money came back; set exactly when `status` is REVERSED.
+  reverseReason String?
+  recordedById  String
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  payslip    Payslip                    @relation(fields: [payslipId], references: [id])
+  recordedBy User                       @relation("PayslipDisbursementRecordedBy", fields: [recordedById], references: [id])
+  reversedBy User?                      @relation("PayslipDisbursementReversedBy", fields: [reversedById], references: [id])
+  events     PayslipDisbursementEvent[]
+
+  @@index([payslipId])
+  @@index([recordedById])
+  @@index([reversedById])
+  @@index([reference])
+  @@map("payslip_disbursements")
+}
+
+/// Audit log of a disbursement (T-902, D-339): one row when it is recorded (PAID or FAILED) and one when a PAID one is reversed. Append only.
+model PayslipDisbursementEvent {
+  id             String             @id @default(uuid())
+  disbursementId String
+  toStatus       DisbursementStatus
+  /// The failure or reversal reason; null for a plain payment.
+  note           String?
+  byId           String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  disbursement PayslipDisbursement @relation(fields: [disbursementId], references: [id])
+  by           User                @relation("PayslipDisbursementEventBy", fields: [byId], references: [id])
+
+  @@index([disbursementId])
+  @@index([byId])
+  @@index([createdAt])
+  @@map("payslip_disbursement_events")
 }

@@ -299,6 +299,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'salary-disbursement',
+    table: 'payslip_disbursement_events',
+    area: 'FINANCE',
+    actor: '"byId"',
+    action: `'Salary payment ' || lower("toStatus"::text)`,
+    subject: `(SELECT 'PAY-' || lpad(p."code"::text, 4, '0') FROM "payslip_disbursements" d JOIN "payslips" p ON p."id" = d."payslipId" WHERE d."id" = t."disbursementId")`,
+    detail: '"note"',
+  },
+  {
     key: 'payment-reversal',
     table: 'payment_reversals',
     area: 'FINANCE',

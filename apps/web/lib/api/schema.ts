@@ -1108,6 +1108,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-disbursements/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollDisbursementsController_reconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll-disbursements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollDisbursementsController_list"];
+        put?: never;
+        post: operations["PayrollDisbursementsController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll-disbursements/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayrollDisbursementsController_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll-disbursements/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayrollDisbursementsController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets": {
         parameters: {
             query?: never;
@@ -7954,6 +8018,114 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             totals: components["schemas"]["CostSheetFigures"];
+        };
+        DisbursementPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ReconciliationRow: {
+            /** Format: uuid */
+            id: string;
+            /** @description The payslip code number, shown as PAY-0001. */
+            code: number;
+            employee: components["schemas"]["DisbursementPerson"];
+            /** @example 2026-10 */
+            month: string;
+            /** Format: date */
+            weekStart: string | null;
+            /** @description Net pay, integer paise. */
+            netPaise: number;
+            /** @description Paid and not reversed, integer paise. */
+            disbursedPaise: number;
+            /** @description Net less paid, integer paise. */
+            balancePaise: number;
+            /** @enum {string} */
+            state: "PENDING" | "PART_PAID" | "PAID";
+            /** @enum {string|null} */
+            exception: "FAILED" | "REVERSED" | "PART_PAID" | null;
+            failedCount: number;
+            reversedCount: number;
+        };
+        ReconciliationTotals: {
+            /** @description Net pay of every match, integer paise. */
+            duePaise: number;
+            disbursedPaise: number;
+            balancePaise: number;
+            /** @description Payslips with a failed, reversed or part payment. */
+            exceptionCount: number;
+            pendingCount: number;
+            partPaidCount: number;
+            paidCount: number;
+        };
+        ReconciliationPage: {
+            items: components["schemas"]["ReconciliationRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totals: components["schemas"]["ReconciliationTotals"];
+        };
+        DisbursementResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            payslipId: string;
+            /** @enum {string} */
+            status: "PAID" | "FAILED" | "REVERSED";
+            /** @description Integer paise. */
+            amountPaise: number;
+            reference: string;
+            /** Format: date */
+            paidOn: string;
+            /** @description The bank's reason, on a failed payment. */
+            failureReason: string | null;
+            reverseReason: string | null;
+            /** Format: date-time */
+            reversedAt: string | null;
+            recordedBy: components["schemas"]["DisbursementPerson"];
+            reversedBy: components["schemas"]["DisbursementPerson"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DisbursementPage: {
+            items: components["schemas"]["DisbursementResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RecordDisbursementDto: {
+            /** @example UTR2026110512345 */
+            reference: string;
+            /**
+             * Format: date
+             * @example 2026-11-05
+             */
+            paidOn: string;
+            /** Format: uuid */
+            payslipId: string;
+            /** @enum {string} */
+            outcome: "PAID" | "FAILED";
+            /** @example 4500000 */
+            amountPaise: number;
+            /** @description The bank's reason; required when the outcome is failed, refused otherwise. */
+            reason?: string | null;
+        };
+        BatchDisbursementDto: {
+            /** @example UTR2026110512345 */
+            reference: string;
+            /**
+             * Format: date
+             * @example 2026-11-05
+             */
+            paidOn: string;
+            payslipIds: string[];
+        };
+        BatchDisbursementResponse: {
+            items: components["schemas"]["DisbursementResponse"][];
+        };
+        ReverseDisbursementDto: {
+            /** @example Account closed; the bank returned the credit. */
+            reason: string;
         };
         AssetHolder: {
             /** Format: uuid */
@@ -17107,6 +17279,208 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CostSheetPage"];
                 };
+            };
+        };
+    };
+    PayrollDisbursementsController_reconciliation: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM. */
+                month: string;
+                state?: "PENDING" | "PART_PAID" | "PAID";
+                /** @description Only payslips whose payment failed, was reversed or is part paid. */
+                exceptionsOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconciliationPage"];
+                };
+            };
+            /** @description A bad month or filter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                payslipId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisbursementPage"];
+                };
+            };
+            /** @description This payslip was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDisbursementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisbursementResponse"];
+                };
+            };
+            /** @description A bad field, a future date, or no reason on a failure. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payslip was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description More than is owed, or the reference is already recorded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchDisbursementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDisbursementResponse"];
+                };
+            };
+            /** @description A bad field or a future date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A payslip was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A payslip is already paid in full. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseDisbursementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisbursementResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payment was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only a paid payment can be reversed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

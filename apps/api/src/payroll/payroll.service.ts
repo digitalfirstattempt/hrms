@@ -17,6 +17,7 @@ import {
   TAX_SLABS_MAX,
   type TaxRegime,
   findNavItem,
+  netPayPaise,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -230,11 +231,7 @@ function toResponse(
     unpaidLeaveDays: unpaidLeaveHalfDays / 2,
     month: month.toISOString().slice(0, 7),
     totalEarningsPaise: fields.grossPaise + fields.earningsPaise,
-    netPaise:
-      fields.grossPaise +
-      fields.earningsPaise -
-      fields.unpaidLeavePaise -
-      fields.deductionsPaise,
+    netPaise: netPayPaise(fields),
     createdAt: createdAt.toISOString(),
     employee: { ...user, joiningDate: fromDbDate(user.joiningDate) },
     replaces: replaces ? toVoidResponse(replaces) : null,
@@ -413,11 +410,7 @@ export class PayrollService {
       payslips: sum._count._all,
       ...totals,
       deductionsPaise,
-      netPaise:
-        totals.grossPaise +
-        totals.earningsPaise -
-        totals.unpaidLeavePaise -
-        deductionsPaise,
+      netPaise: netPayPaise({ ...totals, deductionsPaise }),
       agencyCostPaise: agencyCostPaise(totals),
       contributions: byName.map((row) => ({
         name: row.name,
@@ -1167,10 +1160,19 @@ export class PayrollService {
       const now = new Date();
       // Only a payslip still in force changes, so a second void racing this one gets 409.
       const { count } = await tx.payslip.updateMany({
-        where: { id, archivedAt: null },
+        where: { id, archivedAt: null, disbursedPaise: 0 },
         data: { archivedAt: now },
       });
       if (count === 0) {
+        // Money the bank has paid keeps the payslip: reverse the payment first (T-902, D-339).
+        const paid = await tx.payslip.count({
+          where: { id, archivedAt: null, disbursedPaise: { gt: 0 } },
+        });
+        if (paid > 0) {
+          throw new ConflictException(
+            'The bank has paid this payslip. Reverse the payment before voiding it.',
+          );
+        }
         throw new ConflictException(
           'Someone else just voided this payslip. Refresh to see it.',
         );

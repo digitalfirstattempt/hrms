@@ -3475,6 +3475,286 @@
         ]
       }
     },
+    "/payroll-disbursements/reconciliation": {
+      "get": {
+        "operationId": "PayrollDisbursementsController_reconciliation",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "PART_PAID",
+                "PAID"
+              ]
+            }
+          },
+          {
+            "name": "exceptionsOnly",
+            "required": false,
+            "in": "query",
+            "description": "Only payslips whose payment failed, was reversed or is part paid.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month or filter."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
+    "/payroll-disbursements": {
+      "get": {
+        "operationId": "PayrollDisbursementsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "payslipId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisbursementPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This payslip was not found."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      },
+      "post": {
+        "operationId": "PayrollDisbursementsController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDisbursementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisbursementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad field, a future date, or no reason on a failure."
+          },
+          "404": {
+            "description": "This payslip was not found."
+          },
+          "409": {
+            "description": "More than is owed, or the reference is already recorded."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
+    "/payroll-disbursements/batch": {
+      "post": {
+        "operationId": "PayrollDisbursementsController_batch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchDisbursementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDisbursementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad field or a future date."
+          },
+          "404": {
+            "description": "A payslip was not found."
+          },
+          "409": {
+            "description": "A payslip is already paid in full."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
+    "/payroll-disbursements/{id}/reverse": {
+      "post": {
+        "operationId": "PayrollDisbursementsController_reverse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseDisbursementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisbursementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This payment was not found."
+          },
+          "409": {
+            "description": "Only a paid payment can be reversed."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
     "/assets": {
       "get": {
         "operationId": "AssetsController_list",
@@ -28976,6 +29256,366 @@
           "pageSize",
           "month",
           "totals"
+        ]
+      },
+      "DisbursementPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ReconciliationRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number",
+            "description": "The payslip code number, shown as PAY-0001."
+          },
+          "employee": {
+            "$ref": "#/components/schemas/DisbursementPerson"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "weekStart": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "netPaise": {
+            "type": "number",
+            "description": "Net pay, integer paise."
+          },
+          "disbursedPaise": {
+            "type": "number",
+            "description": "Paid and not reversed, integer paise."
+          },
+          "balancePaise": {
+            "type": "number",
+            "description": "Net less paid, integer paise."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PART_PAID",
+              "PAID"
+            ]
+          },
+          "exception": {
+            "type": "string",
+            "enum": [
+              "FAILED",
+              "REVERSED",
+              "PART_PAID"
+            ],
+            "nullable": true
+          },
+          "failedCount": {
+            "type": "number"
+          },
+          "reversedCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "employee",
+          "month",
+          "weekStart",
+          "netPaise",
+          "disbursedPaise",
+          "balancePaise",
+          "state",
+          "exception",
+          "failedCount",
+          "reversedCount"
+        ]
+      },
+      "ReconciliationTotals": {
+        "type": "object",
+        "properties": {
+          "duePaise": {
+            "type": "number",
+            "description": "Net pay of every match, integer paise."
+          },
+          "disbursedPaise": {
+            "type": "number"
+          },
+          "balancePaise": {
+            "type": "number"
+          },
+          "exceptionCount": {
+            "type": "number",
+            "description": "Payslips with a failed, reversed or part payment."
+          },
+          "pendingCount": {
+            "type": "number"
+          },
+          "partPaidCount": {
+            "type": "number"
+          },
+          "paidCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "duePaise",
+          "disbursedPaise",
+          "balancePaise",
+          "exceptionCount",
+          "pendingCount",
+          "partPaidCount",
+          "paidCount"
+        ]
+      },
+      "ReconciliationPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ReconciliationTotals"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
+        ]
+      },
+      "DisbursementResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payslipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED",
+              "REVERSED"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "description": "Integer paise."
+          },
+          "reference": {
+            "type": "string"
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "failureReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "The bank's reason, on a failed payment."
+          },
+          "reverseReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "reversedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/DisbursementPerson"
+          },
+          "reversedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DisbursementPerson"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "payslipId",
+          "status",
+          "amountPaise",
+          "reference",
+          "paidOn",
+          "failureReason",
+          "reverseReason",
+          "reversedAt",
+          "recordedBy",
+          "reversedBy",
+          "createdAt"
+        ]
+      },
+      "DisbursementPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisbursementResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RecordDisbursementDto": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "example": "UTR2026110512345",
+            "maxLength": 64
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-05"
+          },
+          "payslipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2000000000,
+            "example": 4500000
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "The bank's reason; required when the outcome is failed, refused otherwise."
+          }
+        },
+        "required": [
+          "reference",
+          "paidOn",
+          "payslipId",
+          "outcome",
+          "amountPaise"
+        ]
+      },
+      "BatchDisbursementDto": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "example": "UTR2026110512345",
+            "maxLength": 64
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-05"
+          },
+          "payslipIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "reference",
+          "paidOn",
+          "payslipIds"
+        ]
+      },
+      "BatchDisbursementResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisbursementResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ReverseDisbursementDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Account closed; the bank returned the credit.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "AssetHolder": {

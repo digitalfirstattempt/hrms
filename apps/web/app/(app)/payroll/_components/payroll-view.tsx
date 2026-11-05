@@ -12,6 +12,7 @@ import { SearchBox } from "@/components/patterns/search-box";
 import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { currentMonthInIndia, formatMonth } from "@/lib/datetime";
@@ -21,6 +22,7 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { payslipCode, payslipPeriod, payslipPeriodPhrase } from "./format";
 import { useDownloadPayslip, usePayslips, type Payslip } from "./queries";
+import { DisbursementTab } from "./disbursement-tab";
 import { PayrollCostCard } from "./payroll-cost-card";
 import { PayslipDetailDialog } from "./payslip-detail-dialog";
 import { RunPayrollDialog } from "./run-payroll-dialog";
@@ -39,11 +41,35 @@ export function PayrollView() {
   if (!canAccess(me.role, item)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
-  return <PayslipList title={item.title} purpose={item.purpose} />;
+  return <PayrollTabs title={item.title} purpose={item.purpose} />;
+}
+
+/** Payslips and, beside them, the salary disbursement reconciliation (T-902, D-341): `?tab=disbursement`. Each tab keeps its own filters in the URL. */
+function PayrollTabs({ title, purpose }: { title: string; purpose: string }) {
+  const { searchParams, setParams } = useListParams();
+  const tab = searchParams.get("tab") === "disbursement" ? "disbursement" : "payslips";
+  const switcher = (
+    <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "disbursement" ? v : null, page: null, q: null, month: null, state: null, exceptions: null })} className="mb-4">
+      <TabsList>
+        <TabsTrigger value="payslips">Payslips</TabsTrigger>
+        <TabsTrigger value="disbursement">Disbursement</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+  if (tab === "disbursement") {
+    return (
+      <>
+        <PageHeader title={title} description={purpose} />
+        {switcher}
+        <DisbursementTab />
+      </>
+    );
+  }
+  return <PayslipList title={title} purpose={purpose} switcher={switcher} />;
 }
 
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
-function PayslipList({ title, purpose }: { title: string; purpose: string }) {
+function PayslipList({ title, purpose, switcher }: { title: string; purpose: string; switcher: React.ReactNode }) {
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const rawMonth = searchParams.get("month") ?? "";
@@ -76,6 +102,7 @@ function PayslipList({ title, purpose }: { title: string; purpose: string }) {
           </Button>
         }
       />
+      {switcher}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name or email" label="Search payslips" />
