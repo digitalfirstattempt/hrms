@@ -1,4 +1,7 @@
-import { CANDIDATE_IMPORT_MAX_BYTES, CANDIDATE_IMPORT_MAX_MB } from '@fa/shared';
+import {
+  CANDIDATE_IMPORT_MAX_BYTES,
+  CANDIDATE_IMPORT_MAX_MB,
+} from '@fa/shared';
 import {
   BadRequestException,
   type CallHandler,

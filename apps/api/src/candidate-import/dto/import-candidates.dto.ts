@@ -1,7 +1,14 @@
 import { CONSENT_SOURCES, type ConsentSource } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 /** The text fields that ride in the multipart body next to `file` (T-840). */
 export class ImportCandidatesDto {
@@ -20,7 +27,13 @@ export class ImportCandidatesDto {
 
   /** `true` checks every row and writes nothing. */
   @ApiPropertyOptional({ enum: ['true', 'false'] })
-  @Transform(({ value }: { value: unknown }) => value === 'true' || value === true)
+  @Transform(({ value }: { value: unknown }) => {
+    const word = typeof value === 'string' ? value.trim().toLowerCase() : value;
+    if (word === 'true') return true;
+    if (word === 'false') return false;
+    return value;
+  })
   @IsOptional()
+  @IsBoolean({ message: 'Send validateOnly as true or false.' })
   validateOnly?: boolean;
 }

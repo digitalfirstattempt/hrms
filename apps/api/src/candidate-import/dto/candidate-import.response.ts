@@ -8,6 +8,7 @@ export const IMPORT_REJECT_CODES = [
   'PHONE_TAKEN',
   'EMAIL_TAKEN',
   'DUPLICATE_IN_FILE',
+  'FAILED',
 ] as const;
 
 /** What the mapping step shows: the file's columns, a few rows and the mapping the API suggests. */
@@ -52,7 +53,9 @@ export class CandidateImportRejected {
   phone: string;
 
   /** One sentence that says what to fix. */
-  @ApiProperty({ example: 'A candidate with this phone number already exists.' })
+  @ApiProperty({
+    example: 'A candidate with this phone number already exists.',
+  })
   reason: string;
 
   @ApiProperty({ enum: IMPORT_REJECT_CODES })

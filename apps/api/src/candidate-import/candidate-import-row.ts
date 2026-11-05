@@ -1,11 +1,20 @@
-import { IMPORT_NO, IMPORT_YES, type CandidateImportFieldKey } from '@fa/shared';
+import {
+  IMPORT_NO,
+  IMPORT_YES,
+  type CandidateImportFieldKey,
+} from '@fa/shared';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import { PHONE_MESSAGE } from '../candidates/phone.js';
 
 export type ImportRejectCode =
-  'INVALID' | 'INVALID_PHONE' | 'PHONE_TAKEN' | 'EMAIL_TAKEN' | 'DUPLICATE_IN_FILE';
+  | 'INVALID'
+  | 'INVALID_PHONE'
+  | 'PHONE_TAKEN'
+  | 'EMAIL_TAKEN'
+  | 'DUPLICATE_IN_FILE'
+  | 'FAILED';
 
 /** The trimmed text of each mapped field of one row; a field with no column, or an empty cell, is `''`. */
 export type ImportCells = Record<CandidateImportFieldKey, string>;
@@ -59,18 +68,34 @@ export async function convertRow(cells: ImportCells): Promise<ConvertedRow> {
       phone: cells.phone,
       email: cells.email,
       currentCompany: cells.currentCompany,
-      experienceMonths: wholeNumber(cells.experienceMonths, 'Enter the experience in whole months.'),
-      currentCtcPaise: rupeesToPaise(cells.currentCtc, 'Enter the current CTC in rupees a year, for example 450000.'),
-      expectedCtcPaise: rupeesToPaise(cells.expectedCtc, 'Enter the expected CTC in rupees a year, for example 450000.'),
-      noticePeriodDays: wholeNumber(cells.noticePeriodDays, 'Enter the notice period in whole days.'),
+      experienceMonths: wholeNumber(
+        cells.experienceMonths,
+        'Enter the experience in whole months.',
+      ),
+      currentCtcPaise: rupeesToPaise(
+        cells.currentCtc,
+        'Enter the current CTC in rupees a year, for example 450000.',
+      ),
+      expectedCtcPaise: rupeesToPaise(
+        cells.expectedCtc,
+        'Enter the expected CTC in rupees a year, for example 450000.',
+      ),
+      noticePeriodDays: wholeNumber(
+        cells.noticePeriodDays,
+        'Enter the notice period in whole days.',
+      ),
       currentLocation: cells.currentLocation,
       education: cells.education,
-      ownsTwoWheeler: yesNo(cells.ownsTwoWheeler, 'Two-wheeler must be yes or no.'),
+      ownsTwoWheeler: yesNo(
+        cells.ownsTwoWheeler,
+        'Two-wheeler must be yes or no.',
+      ),
       notes: cells.notes,
     };
     consent = yesNo(cells.consent, 'Consent must be yes or no.');
   } catch (error) {
-    if (error instanceof CellError) return { reason: error.message, code: 'INVALID' };
+    if (error instanceof CellError)
+      return { reason: error.message, code: 'INVALID' };
     throw error;
   }
   for (const key of Object.keys(data)) {
@@ -80,9 +105,14 @@ export async function convertRow(cells: ImportCells): Promise<ConvertedRow> {
   const errors = await validate(dto);
   if (errors.length === 0) return { dto, consent: consent === true };
   const [first] = errors;
-  const reason = Object.values(first.constraints ?? {})[0] ?? 'This row has a value that is not valid.';
+  const reason =
+    Object.values(first.constraints ?? {})[0] ??
+    'This row has a value that is not valid.';
   return {
     reason,
-    code: first.property === 'phone' && reason === PHONE_MESSAGE ? 'INVALID_PHONE' : 'INVALID',
+    code:
+      first.property === 'phone' && reason === PHONE_MESSAGE
+        ? 'INVALID_PHONE'
+        : 'INVALID',
   };
 }

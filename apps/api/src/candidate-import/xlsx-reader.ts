@@ -36,7 +36,11 @@ type Part = { method: number; compressed: Buffer; size: number };
 /** The named parts of the archive, found through its central directory. */
 function readParts(buffer: Buffer): Map<string, Part> {
   let end = -1;
-  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 22 - 0xffff); i--) {
+  for (
+    let i = buffer.length - 22;
+    i >= Math.max(0, buffer.length - 22 - 0xffff);
+    i--
+  ) {
     if (buffer.readUInt32LE(i) === END) {
       end = i;
       break;
@@ -63,9 +67,18 @@ function readParts(buffer: Buffer): Map<string, Part> {
     if (local + 30 > buffer.length || buffer.readUInt32LE(local) !== LOCAL) {
       throw new ImportFileError(XLSX_NOT_READABLE);
     }
-    const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
-    if (start + compressedSize > buffer.length) throw new ImportFileError(XLSX_NOT_READABLE);
-    parts.set(name, { method, compressed: buffer.subarray(start, start + compressedSize), size });
+    const start =
+      local +
+      30 +
+      buffer.readUInt16LE(local + 26) +
+      buffer.readUInt16LE(local + 28);
+    if (start + compressedSize > buffer.length)
+      throw new ImportFileError(XLSX_NOT_READABLE);
+    parts.set(name, {
+      method,
+      compressed: buffer.subarray(start, start + compressedSize),
+      size,
+    });
   }
   return parts;
 }
@@ -77,7 +90,9 @@ function unpack(parts: Map<string, Part>, name: string): string | null {
   try {
     if (part.method === STORED) return part.compressed.toString('utf8');
     if (part.method === DEFLATE) {
-      return inflateRawSync(part.compressed, { maxOutputLength: MAX_PART_BYTES }).toString('utf8');
+      return inflateRawSync(part.compressed, {
+        maxOutputLength: MAX_PART_BYTES,
+      }).toString('utf8');
     }
   } catch {
     throw new ImportFileError(XLSX_NOT_READABLE);
@@ -85,19 +100,32 @@ function unpack(parts: Map<string, Part>, name: string): string | null {
   throw new ImportFileError(XLSX_NOT_READABLE);
 }
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
 
 function decodeXml(text: string): string {
-  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-z]+);/g, (whole, name: string) => {
-    if (name.startsWith('#x')) return String.fromCodePoint(parseInt(name.slice(2), 16));
-    if (name.startsWith('#')) return String.fromCodePoint(parseInt(name.slice(1), 10));
-    return ENTITIES[name] ?? whole;
-  });
+  return text.replace(
+    /&(#x[0-9a-fA-F]+|#\d+|[a-z]+);/g,
+    (whole, name: string) => {
+      if (name.startsWith('#x'))
+        return String.fromCodePoint(parseInt(name.slice(2), 16));
+      if (name.startsWith('#'))
+        return String.fromCodePoint(parseInt(name.slice(1), 10));
+      return ENTITIES[name] ?? whole;
+    },
+  );
 }
 
 /** All `<t>` text inside one element, joined (rich text splits a string into runs). */
 const textOf = (xml: string) =>
-  [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => decodeXml(m[1])).join('');
+  [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
+    .map((m) => decodeXml(m[1]))
+    .join('');
 
 /** Zero-based column of a cell reference such as `AB12`. */
 function columnOf(ref: string): number {
@@ -111,11 +139,19 @@ function columnOf(ref: string): number {
 /** A number cell as Excel would show it for a whole number (no exponent), else the stored text. */
 function numberText(raw: string): string {
   const value = Number(raw);
-  return Number.isFinite(value) && Number.isSafeInteger(value) ? String(value) : raw;
+  return Number.isFinite(value) && Number.isSafeInteger(value)
+    ? String(value)
+    : raw;
 }
 
-/** The first worksheet as rows of text cells, with the 1-based sheet row each came from. */
-export function readXlsx(buffer: Buffer): { line: number; fields: string[] }[] {
+/**
+ * The first worksheet as rows of text cells, with the 1-based sheet row each came from. Reading stops once there
+ * are more than `maxRows` rows, so a huge sheet is not parsed to the end only to be refused.
+ */
+export function readXlsx(
+  buffer: Buffer,
+  maxRows = Infinity,
+): { line: number; fields: string[] }[] {
   const parts = readParts(buffer);
   const workbook = unpack(parts, 'xl/workbook.xml');
   if (workbook === null) throw new ImportFileError(XLSX_NOT_READABLE);
@@ -123,41 +159,53 @@ export function readXlsx(buffer: Buffer): { line: number; fields: string[] }[] {
   const first = /<sheet\b[^>]*\br:id="([^"]+)"/.exec(workbook);
   let path = 'xl/worksheets/sheet1.xml';
   if (first) {
+    // Compared as plain text: the id comes from the upload and is never put into a pattern.
     const rel = [...rels.matchAll(/<Relationship\b[^>]*>/g)]
       .map((m) => m[0])
-      .find((tag) => new RegExp(`\\bId="${first[1]}"`).test(tag));
+      .find((tag) => /\bId="([^"]*)"/.exec(tag)?.[1] === first[1]);
     const target = rel ? /\bTarget="([^"]+)"/.exec(rel)?.[1] : undefined;
-    if (target) path = target.startsWith('/') ? target.slice(1) : `xl/${target}`;
+    if (target)
+      path = target.startsWith('/') ? target.slice(1) : `xl/${target}`;
   }
   const sheet = unpack(parts, path);
   if (sheet === null) throw new ImportFileError(XLSX_NOT_READABLE);
 
   const sharedXml = unpack(parts, 'xl/sharedStrings.xml');
   const shared = sharedXml
-    ? [...sharedXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1]))
+    ? [...sharedXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) =>
+        textOf(m[1]),
+      )
     : [];
 
   const rows: { line: number; fields: string[] }[] = [];
-  for (const row of sheet.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+  for (const row of sheet.matchAll(
+    /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g,
+  )) {
+    if (rows.length > maxRows) break;
     const line = Number(/\br="(\d+)"/.exec(row[1])?.[1] ?? rows.length + 1);
     const fields: string[] = [];
-    for (const cell of (row[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    for (const cell of (row[2] ?? '').matchAll(
+      /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g,
+    )) {
       const attrs = cell[1];
-      const column = columnOf(/\br="([A-Za-z]+\d+)"/.exec(attrs)?.[1] ?? '') ;
+      const column = columnOf(/\br="([A-Za-z]+\d+)"/.exec(attrs)?.[1] ?? '');
       const type = /\bt="([^"]+)"/.exec(attrs)?.[1] ?? 'n';
       const body = cell[2] ?? '';
       const value = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
       let text = '';
       if (type === 'inlineStr') text = textOf(body);
-      else if (value !== undefined && type === 's') text = shared[Number(value)] ?? '';
-      else if (value !== undefined && type === 'b') text = value === '1' ? 'TRUE' : 'FALSE';
+      else if (value !== undefined && type === 's')
+        text = shared[Number(value)] ?? '';
+      else if (value !== undefined && type === 'b')
+        text = value === '1' ? 'TRUE' : 'FALSE';
       else if (value !== undefined && type === 'n') text = numberText(value);
       else if (value !== undefined) text = decodeXml(value);
       if (column < 0 || column > 255) continue;
       while (fields.length < column) fields.push('');
       fields[column] = text;
     }
-    if (fields.some((field) => field.trim() !== '')) rows.push({ line, fields });
+    if (fields.some((field) => field.trim() !== ''))
+      rows.push({ line, fields });
   }
   return rows;
 }

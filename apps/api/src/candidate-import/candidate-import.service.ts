@@ -10,12 +10,12 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   CandidatesService,
   EMAIL_TAKEN,
-  PHONE_TAKEN,
 } from '../candidates/candidates.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -45,6 +45,8 @@ export const IMPORT_BAD_MAPPING =
   'The column choices could not be read. Choose the columns again.';
 export const IMPORT_NEEDS_REQUIRED =
   'Choose a column for the full name and for the phone number.';
+export const IMPORT_ROW_FAILED =
+  'This row could not be saved. Try it again in a new file.';
 export const IMPORT_NEEDS_CONSENT_SOURCE =
   'Choose how the consent in your file was given.';
 
@@ -56,6 +58,8 @@ export const IMPORT_NEEDS_CONSENT_SOURCE =
  */
 @Injectable()
 export class CandidateImportService {
+  private readonly logger = new Logger(CandidateImportService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly candidates: CandidatesService,
@@ -88,7 +92,10 @@ export class CandidateImportService {
     const validateOnly = dto.validateOnly === true;
     const position = new Map<CandidateImportFieldKey, number>();
     for (const [key, header] of Object.entries(mapping)) {
-      position.set(key as CandidateImportFieldKey, read.headers.indexOf(header));
+      position.set(
+        key as CandidateImportFieldKey,
+        read.headers.indexOf(header),
+      );
     }
 
     const rejected: CandidateImportRejected[] = [];
@@ -124,7 +131,9 @@ export class CandidateImportService {
         );
         continue;
       }
-      const emailAt = candidate.email ? emailRow.get(candidate.email) : undefined;
+      const emailAt = candidate.email
+        ? emailRow.get(candidate.email)
+        : undefined;
       if (emailAt !== undefined) {
         reject(
           `This email is already on row ${emailAt} of this file.`,
@@ -132,9 +141,6 @@ export class CandidateImportService {
         );
         continue;
       }
-      phoneRow.set(candidate.phone, row.line);
-      if (candidate.email) emailRow.set(candidate.email, row.line);
-
       try {
         if (validateOnly) {
           await this.candidates.assertUnique(candidate.phone, candidate.email);
@@ -159,13 +165,23 @@ export class CandidateImportService {
           imported += 1;
         }
         valid += 1;
+        // Remembered only once the row is good, so a later repeat is blamed on a row that really is in.
+        phoneRow.set(candidate.phone, row.line);
+        if (candidate.email) emailRow.set(candidate.email, row.line);
       } catch (error) {
         if (error instanceof ConflictException) {
           const reason = error.message;
-          reject(reason, reason === EMAIL_TAKEN ? 'EMAIL_TAKEN' : 'PHONE_TAKEN');
+          reject(
+            reason,
+            reason === EMAIL_TAKEN ? 'EMAIL_TAKEN' : 'PHONE_TAKEN',
+          );
           continue;
         }
-        throw error;
+        // Rows before this one are saved: report this row and go on, never a 500 with no report.
+        this.logger.error(
+          `Import row ${row.line} failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+        );
+        reject(IMPORT_ROW_FAILED, 'FAILED');
       }
     }
     return {

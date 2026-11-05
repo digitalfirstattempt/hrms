@@ -61,13 +61,23 @@ describe('Candidate import (e2e)', () => {
       .post(`/api/v1/candidates/import${path}`)
       .set('Cookie', cookie)
       .set('X-Requested-With', 'fetch');
-    for (const [key, value] of Object.entries(fields)) req = req.field(key, value);
-    if (content !== null) req = req.attach('file', Buffer.from(content), filename);
+    for (const [key, value] of Object.entries(fields))
+      req = req.field(key, value);
+    if (content !== null)
+      req = req.attach('file', Buffer.from(content), filename);
     return req;
   }
 
-  const run = (cookie: string, csv: string, fields: Record<string, string> = {}) =>
-    post('', cookie, csv, { mapping: MAPPING, consentSource: 'WRITTEN', ...fields });
+  const run = (
+    cookie: string,
+    csv: string,
+    fields: Record<string, string> = {},
+  ) =>
+    post('', cookie, csv, {
+      mapping: MAPPING,
+      consentSource: 'WRITTEN',
+      ...fields,
+    });
 
   async function org() {
     const boss = await createDeepa('BOSS');
@@ -95,7 +105,9 @@ describe('Candidate import (e2e)', () => {
       select: { id: true },
     });
     const ids = candidates.map((c) => c.id);
-    await prisma.candidateConsentEvent.deleteMany({ where: { candidateId: { in: ids } } });
+    await prisma.candidateConsentEvent.deleteMany({
+      where: { candidateId: { in: ids } },
+    });
     await prisma.candidate.deleteMany({ where: { id: { in: ids } } });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
@@ -112,14 +124,25 @@ describe('Candidate import (e2e)', () => {
     const res = await post(
       '/preview',
       recCookie,
-      ['Full Name,Mobile No.,E-mail,Skills', `Deepa,${phone()},d@example.test,x`, 'Asha,2,,', 'Meera,3,,', 'Zoya,4,,', 'Lata,5,,'].join('\n'),
+      [
+        'Full Name,Mobile No.,E-mail,Skills',
+        `Deepa,${phone()},d@example.test,x`,
+        'Asha,2,,',
+        'Meera,3,,',
+        'Zoya,4,,',
+        'Lata,5,,',
+      ].join('\n'),
     );
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body).toMatchObject({
       format: 'CSV',
       headers: ['Full Name', 'Mobile No.', 'E-mail', 'Skills'],
       rowCount: 5,
-      suggestedMapping: { name: 'Full Name', phone: 'Mobile No.', email: 'E-mail' },
+      suggestedMapping: {
+        name: 'Full Name',
+        phone: 'Mobile No.',
+        email: 'E-mail',
+      },
     });
     expect((res.body as { sample: string[][] }).sample).toHaveLength(3);
   });
@@ -128,8 +151,17 @@ describe('Candidate import (e2e)', () => {
     const { rec, recCookie } = await org();
     const [a, b, taken, emailTaken] = [phone(), phone(), phone(), phone()];
     const takenEmail = `taken-${randomInt(1e9)}@example.test`;
-    await prisma.candidate.create({ data: { name: 'Deepa', phone: taken, ownerId: rec.id } });
-    await prisma.candidate.create({ data: { name: 'Deepa', phone: phone(), email: takenEmail, ownerId: rec.id } });
+    await prisma.candidate.create({
+      data: { name: 'Deepa', phone: taken, ownerId: rec.id },
+    });
+    await prisma.candidate.create({
+      data: {
+        name: 'Deepa',
+        phone: phone(),
+        email: takenEmail,
+        ownerId: rec.id,
+      },
+    });
     const res = await run(
       recCookie,
       [
@@ -146,7 +178,13 @@ describe('Candidate import (e2e)', () => {
     );
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const body = res.body as Result;
-    expect(body).toMatchObject({ validateOnly: false, total: 8, imported: 2, valid: 2, consentRecorded: 1 });
+    expect(body).toMatchObject({
+      validateOnly: false,
+      total: 8,
+      imported: 2,
+      valid: 2,
+      consentRecorded: 1,
+    });
     expect(body.rejected.map((r) => [r.row, r.code])).toEqual([
       [4, 'PHONE_TAKEN'],
       [5, 'EMAIL_TAKEN'],
@@ -155,13 +193,31 @@ describe('Candidate import (e2e)', () => {
       [8, 'INVALID'],
       [9, 'INVALID'],
     ]);
-    expect(body.rejected[0]).toMatchObject({ reason: PHONE_TAKEN, name: 'Deepa', phone: taken });
-    expect(body.rejected[0].cells).toEqual(['Deepa', taken, '', '', '', '', '']);
+    expect(body.rejected[0]).toMatchObject({
+      reason: PHONE_TAKEN,
+      name: 'Deepa',
+      phone: taken,
+    });
+    expect(body.rejected[0].cells).toEqual([
+      'Deepa',
+      taken,
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]);
     expect(body.rejected[1].reason).toBe(EMAIL_TAKEN);
-    expect(body.rejected[2].reason).toBe(`This phone number is already on row 2 of this file.`);
-    expect(body.rejected[5].reason).toBe('Enter the experience in whole months.');
+    expect(body.rejected[2].reason).toBe(
+      `This phone number is already on row 2 of this file.`,
+    );
+    expect(body.rejected[5].reason).toBe(
+      'Enter the experience in whole months.',
+    );
 
-    const first = await prisma.candidate.findUniqueOrThrow({ where: { phone: a } });
+    const first = await prisma.candidate.findUniqueOrThrow({
+      where: { phone: a },
+    });
     expect(first).toMatchObject({
       name: 'Deepa',
       ownerId: rec.id,
@@ -169,57 +225,111 @@ describe('Candidate import (e2e)', () => {
       experienceMonths: 30,
       currentCtcPaise: 45_000_000,
     });
-    const events = await prisma.candidateConsentEvent.findMany({ where: { candidateId: first.id } });
+    const events = await prisma.candidateConsentEvent.findMany({
+      where: { candidateId: first.id },
+    });
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ purpose: 'PROCESSING', status: 'GRANTED', source: 'WRITTEN', recordedById: rec.id });
-    const second = await prisma.candidate.findUniqueOrThrow({ where: { phone: b } });
-    expect(await prisma.candidateConsentEvent.count({ where: { candidateId: second.id } })).toBe(0);
+    expect(events[0]).toMatchObject({
+      purpose: 'PROCESSING',
+      status: 'GRANTED',
+      source: 'WRITTEN',
+      recordedById: rec.id,
+    });
+    const second = await prisma.candidate.findUniqueOrThrow({
+      where: { phone: b },
+    });
+    expect(
+      await prisma.candidateConsentEvent.count({
+        where: { candidateId: second.id },
+      }),
+    ).toBe(0);
   });
 
   it('checks without writing when validateOnly is true, including duplicates already in the database', async () => {
     const { rec, recCookie } = await org();
     const [fresh, taken] = [phone(), phone()];
-    await prisma.candidate.create({ data: { name: 'Deepa', phone: taken, ownerId: rec.id } });
+    await prisma.candidate.create({
+      data: { name: 'Deepa', phone: taken, ownerId: rec.id },
+    });
     const res = await run(
       recCookie,
-      ['Full Name,Mobile,Email,Experience,CTC,Consent', `Deepa,${fresh},,,,yes`, `Deepa,${taken},,,,`].join('\n'),
+      [
+        'Full Name,Mobile,Email,Experience,CTC,Consent',
+        `Deepa,${fresh},,,,yes`,
+        `Deepa,${taken},,,,`,
+      ].join('\n'),
       { validateOnly: 'true' },
     );
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ validateOnly: true, total: 2, imported: 0, valid: 1, consentRecorded: 0 });
-    expect((res.body as Result).rejected.map((r) => r.code)).toEqual(['PHONE_TAKEN']);
+    expect(res.body).toMatchObject({
+      validateOnly: true,
+      total: 2,
+      imported: 0,
+      valid: 1,
+      consentRecorded: 0,
+    });
+    expect((res.body as Result).rejected.map((r) => r.code)).toEqual([
+      'PHONE_TAKEN',
+    ]);
     expect(await prisma.candidate.count({ where: { phone: fresh } })).toBe(0);
   });
 
   it('reads an Excel file, numeric phone cells included', async () => {
     const { rec, recCookie } = await org();
     const mobile = phone();
-    const text = (label: string) => ({ key: label, label, format: 'TEXT' as const });
+    const text = (label: string) => ({
+      key: label,
+      label,
+      format: 'TEXT' as const,
+    });
     const xlsx = reportXlsx(
       'Candidates',
-      ['Full Name', 'Mobile', 'Email', 'Experience', 'CTC', 'Consent'].map(text),
+      ['Full Name', 'Mobile', 'Email', 'Experience', 'CTC', 'Consent'].map(
+        text,
+      ),
       [['Deepa & Co', Number(mobile), null, 12, null, null]],
     );
-    const res = await post('', recCookie, xlsx, { mapping: MAPPING, consentSource: 'EMAIL' }, 'candidates.xlsx');
+    const res = await post(
+      '',
+      recCookie,
+      xlsx,
+      { mapping: MAPPING, consentSource: 'EMAIL' },
+      'candidates.xlsx',
+    );
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body).toMatchObject({ imported: 1, rejected: [] });
-    expect(await prisma.candidate.findUniqueOrThrow({ where: { phone: mobile } })).toMatchObject({
+    expect(
+      await prisma.candidate.findUniqueOrThrow({ where: { phone: mobile } }),
+    ).toMatchObject({
       name: 'Deepa & Co',
       ownerId: rec.id,
       experienceMonths: 12,
     });
-    const preview = await post('/preview', recCookie, xlsx, {}, 'candidates.xlsx');
+    const preview = await post(
+      '/preview',
+      recCookie,
+      xlsx,
+      {},
+      'candidates.xlsx',
+    );
     expect(preview.body).toMatchObject({ format: 'XLSX', rowCount: 1 });
   });
 
-  it('keeps data scope: an imported candidate is the importer\'s own, another recruiter gets 404', async () => {
+  it("keeps data scope: an imported candidate is the importer's own, another recruiter gets 404", async () => {
     const { recCookie, otherCookie, tlCookie } = await org();
     const mobile = phone();
-    const res = await run(recCookie, `Full Name,Mobile,Email,Experience,CTC,Consent\nDeepa,${mobile},,,,`);
+    const res = await run(
+      recCookie,
+      `Full Name,Mobile,Email,Experience,CTC,Consent\nDeepa,${mobile},,,,`,
+    );
     expect(res.status).toBe(200);
-    const row = await prisma.candidate.findUniqueOrThrow({ where: { phone: mobile } });
+    const row = await prisma.candidate.findUniqueOrThrow({
+      where: { phone: mobile },
+    });
     const read = (cookie: string) =>
-      request(app.getHttpServer()).get(`/api/v1/candidates/${row.id}`).set('Cookie', cookie);
+      request(app.getHttpServer())
+        .get(`/api/v1/candidates/${row.id}`)
+        .set('Cookie', cookie);
     expect((await read(recCookie)).status).toBe(200);
     expect((await read(tlCookie)).status).toBe(200);
     expect((await read(otherCookie)).status).toBe(404);
@@ -227,7 +337,9 @@ describe('Candidate import (e2e)', () => {
 
   it('is 403 for Accounts on both routes', async () => {
     const { accountsCookie } = await org();
-    expect((await post('/preview', accountsCookie, 'name\nDeepa')).status).toBe(403);
+    expect((await post('/preview', accountsCookie, 'name\nDeepa')).status).toBe(
+      403,
+    );
     expect((await run(accountsCookie, 'name\nDeepa')).status).toBe(403);
   });
 
@@ -235,17 +347,41 @@ describe('Candidate import (e2e)', () => {
     const { recCookie } = await org();
     const unique = phone();
     const csv = `Full Name,Mobile,Email,Experience,CTC,Consent\nDeepa,${unique},,,,`;
-    const cases: [string, Promise<{ status: number; body: { message: unknown } }>][] = [
+    const cases: [
+      string,
+      Promise<{ status: number; body: { message: unknown } }>,
+    ][] = [
       ['no file', post('', recCookie, null, { mapping: MAPPING })],
       ['no mapping', post('', recCookie, csv)],
       ['bad json', run(recCookie, csv, { mapping: '{nope' })],
       ['unknown field', run(recCookie, csv, { mapping: '{"salary":"CTC"}' })],
-      ['unknown column', run(recCookie, csv, { mapping: '{"name":"Nope","phone":"Mobile"}' })],
-      ['phone not chosen', run(recCookie, csv, { mapping: '{"name":"Full Name"}' })],
-      ['one column twice', run(recCookie, csv, { mapping: '{"name":"Full Name","phone":"Full Name"}' })],
-      ['consent without source', post('', recCookie, csv, { mapping: MAPPING })],
+      [
+        'unknown column',
+        run(recCookie, csv, { mapping: '{"name":"Nope","phone":"Mobile"}' }),
+      ],
+      [
+        'phone not chosen',
+        run(recCookie, csv, { mapping: '{"name":"Full Name"}' }),
+      ],
+      [
+        'one column twice',
+        run(recCookie, csv, {
+          mapping: '{"name":"Full Name","phone":"Full Name"}',
+        }),
+      ],
+      [
+        'consent without source',
+        post('', recCookie, csv, { mapping: MAPPING }),
+      ],
+      [
+        'validateOnly not true or false',
+        run(recCookie, csv, { validateOnly: '1' }),
+      ],
       ['empty file', run(recCookie, '')],
-      ['binary file', post('', recCookie, Buffer.from([0x61, 0, 0x62]), { mapping: MAPPING })],
+      [
+        'binary file',
+        post('', recCookie, Buffer.from([0x61, 0, 0x62]), { mapping: MAPPING }),
+      ],
       ['too large', run(recCookie, 'x'.repeat(CANDIDATE_IMPORT_MAX_BYTES + 1))],
     ];
     for (const [name, pending] of cases) {

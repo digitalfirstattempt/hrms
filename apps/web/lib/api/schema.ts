@@ -7153,7 +7153,7 @@ export interface components {
             /** @example A candidate with this phone number already exists. */
             reason: string;
             /** @enum {string} */
-            code: "INVALID" | "INVALID_PHONE" | "PHONE_TAKEN" | "EMAIL_TAKEN" | "DUPLICATE_IN_FILE";
+            code: "INVALID" | "INVALID_PHONE" | "PHONE_TAKEN" | "EMAIL_TAKEN" | "DUPLICATE_IN_FILE" | "FAILED";
             cells: string[];
         };
         CandidateImportResponse: {

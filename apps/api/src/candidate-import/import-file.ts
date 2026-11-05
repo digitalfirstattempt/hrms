@@ -30,7 +30,7 @@ export function readImportFile(buffer: Buffer): ImportFile {
   try {
     if (isZip(buffer)) {
       format = 'XLSX';
-      records = readXlsx(buffer);
+      records = readXlsx(buffer, CANDIDATE_IMPORT_MAX_ROWS + 1);
     } else {
       format = 'CSV';
       records = parseCsv(decodeCsv(buffer));

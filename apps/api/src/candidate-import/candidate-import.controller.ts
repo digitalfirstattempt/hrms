@@ -1,7 +1,4 @@
-import {
-  CANDIDATE_IMPORT_MAX_MB,
-  CANDIDATE_IMPORT_MAX_ROWS,
-} from '@fa/shared';
+import { CANDIDATE_IMPORT_MAX_MB, CANDIDATE_IMPORT_MAX_ROWS } from '@fa/shared';
 import {
   Body,
   Controller,
@@ -83,7 +80,8 @@ export class CandidateImportController {
   })
   @ApiOkResponse({
     type: CandidateImportResponse,
-    description: 'Good rows are added as candidates you own; the rest are listed.',
+    description:
+      'Good rows are added as candidates you own; the rest are listed.',
   })
   @ApiBadRequestResponse({
     description:
