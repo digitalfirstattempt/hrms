@@ -474,6 +474,57 @@ describe('Client deposits and advances (e2e)', () => {
     });
   });
 
+  describe('racing the invoice and the ledger', () => {
+    it('an offset racing a payment on the same invoice sees what is owed after the payment', async () => {
+      const id = await openId(own.id, 100_000);
+      const inv = await invoice(own, 100_000);
+      const paying = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${inv} FOR UPDATE`;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await tx.invoice.update({
+          where: { id: inv },
+          data: { settledPaise: { increment: 90_000 } },
+        });
+      });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const [res] = await Promise.all([
+        record(id, { kind: 'OFFSET', amountPaise: 50_000, invoiceId: inv }),
+        paying,
+      ]);
+      expect(res.status).toBe(400);
+      expect(await settledOf(inv)).toBe(90_000);
+      expect((await api(cookies.accounts).get(`/${id}`)).body).toMatchObject({
+        balancePaise: 100_000,
+      });
+    });
+
+    it('an offset racing the reversal of another keeps the balance and both invoices consistent', async () => {
+      const id = await openId(own.id, 100_000);
+      const a = await invoice(own, 100_000);
+      const b = await invoice(own, 100_000);
+      await record(id, { kind: 'OFFSET', amountPaise: 60_000, invoiceId: a });
+      const first = (
+        (await api(cookies.accounts).get(`/${id}/entries`)).body as Ledger
+      ).items[0];
+      const [reversed, offset] = await Promise.all([
+        api(cookies.accounts).post(`/${id}/entries/${first.id}/reverse`, {
+          reason: 'Wrong invoice.',
+        }),
+        record(id, { kind: 'OFFSET', amountPaise: 70_000, invoiceId: b }),
+      ]);
+      expect(reversed.status).toBe(200);
+      expect([201, 400]).toContain(offset.status);
+      const balance = (
+        (await api(cookies.accounts).get(`/${id}`)).body as Deposit
+      ).balancePaise;
+      expect(balance).toBe(
+        100_000 - (await settledOf(a)) - (await settledOf(b)),
+      );
+      expect(await settledOf(a)).toBe(0);
+      expect(balance).toBe(offset.status === 201 ? 30_000 : 100_000);
+    });
+  });
+
   describe('reversing', () => {
     it('undoes an offset: the invoice owes again and the balance is back', async () => {
       const id = await openId(own.id, 200_000);
