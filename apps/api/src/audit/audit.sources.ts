@@ -379,6 +379,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'candidate-merge',
+    table: 'candidate_merges',
+    area: 'PIPELINE',
+    actor: '"mergedById"',
+    action: `'Candidate records merged'`,
+    subject: `(SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."survivorId")`,
+    detail: '"reason"',
+  },
+  {
     key: 'vendor-ticket',
     table: 'vendor_ticket_changes',
     area: 'VENDORS',

@@ -1,6 +1,6 @@
 "use client";
 
-import { canLogCandidatePrivacy, canNoteCandidate, canReengage, canWhatsAppCandidate } from "@fa/shared";
+import { canLogCandidatePrivacy, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate } from "@fa/shared";
 import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -26,6 +26,7 @@ import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
 import { CandidateHistory } from "./candidate-history";
 import { CandidateInterviews } from "./candidate-interviews";
 import { CandidateContacts } from "./candidate-contacts";
+import { CandidateMerge } from "./candidate-merge";
 import { CandidateNotes } from "./candidate-notes";
 import { CandidatePrivacy } from "./candidate-privacy";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
@@ -38,6 +39,7 @@ const TABS = [
   { value: "notes", label: "Notes" },
   { value: "contacts", label: "Contacts" },
   { value: "privacy", label: "Privacy" },
+  { value: "merge", label: "Merge" },
 ] as const;
 
 /** One candidate in a right-hand sheet, in tabs: every field and the resume, the history, the interviews and the notes; edit and archive in the header. */
@@ -172,6 +174,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
   const canNote = canNoteCandidate(me.role);
   const canPrivacy = canLogCandidatePrivacy(me.role);
   const canContact = canReengage(me.role);
+  const canMerge = canMergeCandidates(me.role);
   const canWhatsApp = canWhatsAppCandidate(me.role);
 
   const onArchive = () => {
@@ -238,7 +241,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
         )}
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="w-full justify-start overflow-x-auto">
-            {TABS.filter((t) => (t.value !== "notes" || canNote) && (t.value !== "contacts" || canContact) && (t.value !== "privacy" || canPrivacy)).map((t) => (
+            {TABS.filter((t) => (t.value !== "notes" || canNote) && (t.value !== "contacts" || canContact) && (t.value !== "privacy" || canPrivacy) && (t.value !== "merge" || canMerge)).map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
                 {t.label}
               </TabsTrigger>
@@ -295,6 +298,11 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           {canContact && (
             <TabsContent value="contacts" className="pt-2">
               <CandidateContacts candidateId={candidate.id} canAdd={!archived} />
+            </TabsContent>
+          )}
+          {canMerge && (
+            <TabsContent value="merge" className="pt-2">
+              <CandidateMerge candidateId={candidate.id} name={candidate.name} archived={archived} />
             </TabsContent>
           )}
         </Tabs>

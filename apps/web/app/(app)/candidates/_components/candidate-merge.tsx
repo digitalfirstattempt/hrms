@@ -1,0 +1,213 @@
+"use client";
+
+import { CANDIDATE_MERGE_KINDS, CANDIDATE_MERGE_KIND_LABEL, CANDIDATE_MERGE_REASON_MAX } from "@fa/shared";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { Pager } from "@/components/patterns/pager";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
+import { candidateCode } from "@/lib/codes";
+import { formatDateTimeWithYear } from "@/lib/datetime";
+import { useCandidateMerges, useCandidates, useMergeCandidates, useMergePreview, type CandidateMerge as MergeItem } from "./queries";
+
+/** How many matches the picker lists. */
+const MATCHES = 6;
+
+/** Merge a duplicate into this record, and the merges this record took part in (T-841, F-108). The API decides what moves and what blocks it. */
+export function CandidateMerge({ candidateId, name, archived }: { candidateId: string; name: string; archived: boolean }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      {archived ? (
+        <p className="text-sm text-muted-foreground">An archived candidate cannot be merged into or out of.</p>
+      ) : (
+        <MergeForm candidateId={candidateId} name={name} />
+      )}
+      <MergeHistory candidateId={candidateId} />
+    </div>
+  );
+}
+
+function MergeForm({ candidateId, name }: { candidateId: string; name: string }) {
+  const search = useSettledSearch();
+  const matches = useCandidates({ q: search.q || undefined, pageSize: MATCHES });
+  const [picked, setPicked] = useState<PickerOption | null>(null);
+  const [reason, setReason] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const preview = useMergePreview(candidateId, picked?.id ?? null);
+  const merge = useMergeCandidates();
+
+  const options = matches.data?.items
+    .filter((c) => c.id !== candidateId)
+    .map((c) => ({ id: c.id, title: `${c.name} · ${candidateCode(c.code)}`, detail: [c.phone, c.email].filter(Boolean).join(" · ") }));
+
+  const blockers = preview.data?.blockers ?? [];
+  const moves = preview.data ? CANDIDATE_MERGE_KINDS.filter((k) => preview.data.counts[k] > 0) : [];
+  const ready = picked !== null && preview.data !== undefined && blockers.length === 0 && reason.trim() !== "";
+
+  const onConfirm = () => {
+    if (!picked) return;
+    merge.mutate(
+      { id: candidateId, loserId: picked.id, reason },
+      {
+        onSuccess: (saved) => {
+          setConfirming(false);
+          setPicked(null);
+          setReason("");
+          toast.success(`${saved.loser.name} merged into ${name}.`);
+        },
+        onError: (e) => {
+          setConfirming(false);
+          toast.error(errorMessage(e));
+        },
+      },
+    );
+  };
+
+  return (
+    <section aria-labelledby="merge-heading" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <h3 id="merge-heading" className="text-sm font-medium">
+        Merge a duplicate into {name}
+      </h3>
+      <p className="text-xs text-muted-foreground">
+        The duplicate’s submissions, notes, contacts, consent records, follow-ups and vendor tickets move here. The duplicate is archived, not deleted, and its phone and email stay taken.
+      </p>
+      <Form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (ready) setConfirming(true);
+        }}
+        error={merge.error}
+        className="grid gap-3"
+      >
+        <OptionPicker
+          id="merge-duplicate"
+          label="Duplicate record"
+          placeholder="Search by name, phone, email or code"
+          selected={picked}
+          onSelect={setPicked}
+          typed={search.typed}
+          onType={search.setTyped}
+          loadError={matches.error}
+          isPending={matches.isPending}
+          options={options}
+          emptyHint="No candidate matches."
+        />
+        {picked &&
+          (preview.error ? (
+            <ErrorNote variant="plain" size="xs">
+              {errorMessage(preview.error)}
+            </ErrorNote>
+          ) : preview.isPending ? (
+            <Skeleton className="h-16" />
+          ) : (
+            <div className="grid gap-2 rounded-md border px-3 py-2 text-sm" aria-live="polite">
+              <span className="font-medium">
+                {preview.data.loser.name} ({candidateCode(preview.data.loser.code)}) would move here
+              </span>
+              {moves.length === 0 ? (
+                <span className="text-xs text-muted-foreground">Nothing is linked to it yet.</span>
+              ) : (
+                <ul className="grid gap-0.5 text-xs">
+                  {moves.map((k) => (
+                    <li key={k} className="flex justify-between gap-2">
+                      <span>{CANDIDATE_MERGE_KIND_LABEL[k]}</span>
+                      <span className="tabular">{preview.data.counts[k]}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {preview.data.adoptsVendor && <span className="text-xs text-muted-foreground">This record also takes the duplicate’s vendor.</span>}
+              {blockers.map((b) => (
+                <ErrorNote key={b} tone="warning" variant="plain" size="xs">
+                  {b}
+                </ErrorNote>
+              ))}
+            </div>
+          ))}
+        <Field id="merge-reason" label="Reason" required hint={`Up to ${CANDIDATE_MERGE_REASON_MAX} characters. It is kept with the merge.`}>
+          <Textarea id="merge-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={CANDIDATE_MERGE_REASON_MAX} />
+        </Field>
+        <FormErrorNote />
+        <div>
+          <Button type="submit" disabled={!ready || merge.isPending}>
+            Merge…
+          </Button>
+        </div>
+      </Form>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Merge {picked?.title.split(" · ")[0]} into {name}?</DialogTitle>
+            <DialogDescription>
+              The duplicate is archived and everything linked to it moves to {name}. The merge is logged with your reason, and the log lists what moved.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" disabled={merge.isPending} onClick={onConfirm}>
+              {merge.isPending ? "Merging…" : "Merge records"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+function MergeHistory({ candidateId }: { candidateId: string }) {
+  const [page, setPage] = useState(1);
+  const { data, isPending, error } = useCandidateMerges(candidateId, page);
+  return (
+    <section aria-labelledby="merge-history-heading" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <h3 id="merge-history-heading" className="text-sm font-medium">
+        Merge history
+      </h3>
+      {error ? (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(error)}
+        </ErrorNote>
+      ) : isPending ? (
+        <Skeleton className="h-16" />
+      ) : data.items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Never merged.</p>
+      ) : (
+        <>
+          <ul className="grid gap-2">
+            {data.items.map((m) => (
+              <MergeRow key={m.id} merge={m} candidateId={candidateId} />
+            ))}
+          </ul>
+          {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+        </>
+      )}
+    </section>
+  );
+}
+
+function MergeRow({ merge, candidateId }: { merge: MergeItem; candidateId: string }) {
+  const moved = CANDIDATE_MERGE_KINDS.filter((k) => merge.counts[k] > 0).map((k) => `${merge.counts[k]} ${CANDIDATE_MERGE_KIND_LABEL[k].toLowerCase()}`);
+  const asDuplicate = merge.loser.id === candidateId;
+  return (
+    <li className="grid gap-0.5 rounded-md border px-3 py-2 text-sm">
+      <span className="break-words">
+        {asDuplicate
+          ? `Merged into ${merge.survivor.name} (${candidateCode(merge.survivor.code)})`
+          : `${merge.loser.name} (${candidateCode(merge.loser.code)}) merged in`}
+      </span>
+      <span className="break-words text-xs">{merge.reason}</span>
+      {moved.length > 0 && <span className="text-xs text-muted-foreground">Moved: {moved.join(", ")}</span>}
+      <span className="text-xs text-muted-foreground">
+        {merge.mergedBy.name} · {formatDateTimeWithYear(merge.createdAt)}
+      </span>
+    </li>
+  );
+}

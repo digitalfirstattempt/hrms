@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { CandidateHistoryController } from './candidate-history.controller.js';
 import { CandidateHistoryService } from './candidate-history.service.js';
+import { CandidateMergeController } from './candidate-merge.controller.js';
+import { CandidateMergeService } from './candidate-merge.service.js';
 import { CandidateNotesController } from './candidate-notes.controller.js';
 import { CandidateNotesService } from './candidate-notes.service.js';
 import { CandidatesController } from './candidates.controller.js';
@@ -14,12 +16,14 @@ import { ReengagementService } from './reengagement.service.js';
     CandidatesController,
     CandidateNotesController,
     CandidateHistoryController,
+    CandidateMergeController,
     ReengagementController,
   ],
   providers: [
     CandidatesService,
     CandidateNotesService,
     CandidateHistoryService,
+    CandidateMergeService,
     ReengagementService,
     FileStorageService,
   ],

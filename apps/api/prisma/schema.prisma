@@ -302,6 +302,7 @@ model User {
   // Candidate consent and privacy (T-839, D-261).
   consentEvents           CandidateConsentEvent[]   @relation("ConsentEventBy")
   privacyRequestsLogged   CandidatePrivacyRequest[] @relation("PrivacyRequestBy")
+  candidateMerges         CandidateMerge[]          @relation("CandidateMergeBy")
   privacyRequestsResolved CandidatePrivacyRequest[] @relation("PrivacyRequestResolvedBy")
 
   // Deployed employee mapping (T-897, D-270).
@@ -1278,6 +1279,9 @@ model Candidate {
   noteLog       CandidateNote[]
   /// Re-engagement contact log (T-843, D-183).
   contacts      CandidateContact[]
+  /// Duplicates merged into this record, and the merge that made this record a duplicate (T-841, D-291).
+  mergesIn      CandidateMerge[]   @relation("MergeSurvivor")
+  mergedInto    CandidateMerge?    @relation("MergeLoser")
 
   @@index([ownerId])
   @@index([currentLocation])
@@ -4935,4 +4939,31 @@ model ClientDepositEntry {
   @@index([invoiceId])
   @@index([createdById])
   @@map("client_deposit_entries")
+}
+
+/// One duplicate candidate merged into another (T-841, F-108, D-291 to D-293). Append only: the loser's linked rows are
+/// re-pointed to the survivor and the loser is archived, never deleted. `moved` lists the ids that were re-pointed, by
+/// kind, so the merge can be reversed from this row. A record is merged away once (`loserId` unique).
+model CandidateMerge {
+  id              String   @id @default(uuid())
+  survivorId      String
+  loserId         String   @unique
+  mergedById      String
+  /// 1 to 500 characters, trimmed.
+  reason          String
+  /// `{ submissions, notes, contacts, consentEvents, privacyRequests, tasks, vendorTickets, leads }`: arrays of row ids.
+  moved           Json
+  /// The vendor the survivor took from the loser when it had none; null otherwise.
+  adoptedVendorId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  survivor Candidate @relation("MergeSurvivor", fields: [survivorId], references: [id])
+  loser    Candidate @relation("MergeLoser", fields: [loserId], references: [id])
+  mergedBy User      @relation("CandidateMergeBy", fields: [mergedById], references: [id])
+
+  @@index([survivorId])
+  @@index([mergedById])
+  @@index([createdAt])
+  @@map("candidate_merges")
 }
