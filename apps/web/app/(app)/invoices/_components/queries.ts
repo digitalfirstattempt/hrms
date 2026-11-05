@@ -396,3 +396,85 @@ export function useAccountingExport() {
     mutationFn: (params: AccountingExportParams) => unwrap(api.GET("/invoices/accounting-export", { params: { query: params }, parseAs: "blob" })),
   });
 }
+
+export type Deposit = components["schemas"]["DepositResponse"];
+export type DepositEntry = components["schemas"]["DepositEntryResponse"];
+export type DepositsParams = NonNullable<operations["ClientDepositsController_list"]["parameters"]["query"]>;
+export type OpenDepositBody = components["schemas"]["CreateDepositDto"];
+export type RecordDepositEntryBody = components["schemas"]["RecordDepositEntryDto"];
+export type CloseDepositBody = components["schemas"]["CloseDepositDto"];
+
+/** Security deposits and advances with the held total (`GET /client-deposits`, T-907). */
+export function useDeposits(params: DepositsParams) {
+  return useQuery({
+    queryKey: [INVOICES, "deposits", params],
+    queryFn: () => unwrap(api.GET("/client-deposits", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One deposit's ledger, newest first, each row with the balance after it (`GET /client-deposits/:id/entries`). */
+export function useDepositEntries(id: string, page: number) {
+  return useQuery({
+    queryKey: [INVOICES, "deposits", "entries", id, page],
+    queryFn: () => unwrap(api.GET("/client-deposits/{id}/entries", { params: { path: { id }, query: { page, pageSize: 10 } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Clients for the "open a deposit" picker (`GET /clients`, one small page). */
+export function useDepositClientOptions(q: string) {
+  return useQuery({
+    queryKey: [INVOICES, "deposit-clients", q],
+    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The client's agreements for the optional contract (`GET /clients/:clientId/agreements`). */
+export function useDepositAgreements(clientId: string | null) {
+  return useQuery({
+    queryKey: [INVOICES, "deposit-agreements", clientId],
+    queryFn: () => unwrap(api.GET("/clients/{clientId}/agreements", { params: { path: { clientId: clientId as string }, query: { page: 1 } } })),
+    enabled: clientId !== null,
+  });
+}
+
+/** An offset changes an invoice's balance, so every write refreshes the whole module. */
+function useRefreshAfterDeposit() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: [INVOICES] });
+}
+
+export function useOpenDeposit() {
+  const refresh = useRefreshAfterDeposit();
+  return useMutation({
+    mutationFn: (body: OpenDepositBody) => unwrap(api.POST("/client-deposits", { body })),
+    onSettled: refresh,
+  });
+}
+
+export function useRecordDepositEntry() {
+  const refresh = useRefreshAfterDeposit();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: RecordDepositEntryBody }) => unwrap(api.POST("/client-deposits/{id}/entries", { params: { path: { id } }, body })),
+    onSettled: refresh,
+  });
+}
+
+export function useReverseDepositEntry() {
+  const refresh = useRefreshAfterDeposit();
+  return useMutation({
+    mutationFn: ({ id, entryId, reason }: { id: string; entryId: string; reason: string }) =>
+      unwrap(api.POST("/client-deposits/{id}/entries/{entryId}/reverse", { params: { path: { id, entryId } }, body: { reason } })),
+    onSettled: refresh,
+  });
+}
+
+export function useCloseDeposit() {
+  const refresh = useRefreshAfterDeposit();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CloseDepositBody }) => unwrap(api.POST("/client-deposits/{id}/close", { params: { path: { id } }, body })),
+    onSettled: refresh,
+  });
+}

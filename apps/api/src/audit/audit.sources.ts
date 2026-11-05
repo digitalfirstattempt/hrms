@@ -331,6 +331,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'client-deposit',
+    table: 'client_deposit_entries',
+    area: 'FINANCE',
+    actor: ACTOR_CREATED,
+    action: `'Deposit ledger: ' || lower("kind"::text)`,
+    subject: through('client_deposits', 'depositId', 'clientId', 'clients'),
+    detail: '"note"',
+  },
+  {
     key: 'write-off',
     table: 'invoice_write_off_changes',
     area: 'FINANCE',
