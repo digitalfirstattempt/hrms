@@ -820,6 +820,23 @@ export function vendorTicketPortalScope(
 }
 
 /**
+ * Vendor document requests (T-877, D-333): a request follows its vendor, so staff see the requests of the vendors
+ * `vendorScope` lets them see (Owner and Accounts all, a Manager their own, others none).
+ */
+export function vendorDocRequestScope(
+  user: Caller,
+): Prisma.VendorDocumentRequestWhereInput {
+  return { vendor: vendorScope(user) };
+}
+
+/** A vendor's own document requests. The id is the signed-in vendor's, never from the request. */
+export function vendorDocRequestPortalScope(
+  vendorId: string,
+): Prisma.VendorDocumentRequestWhereInput {
+  return { vendorId };
+}
+
+/**
  * The candidates one vendor submitted (T-701, D-040). The caller is the signed-in vendor, not a
  * staff user, so it is not a role case: the vendor id comes from the vendor session
  * (`@CurrentVendor()`), never from the request. Compose with `{ archivedAt: null }` like the others.

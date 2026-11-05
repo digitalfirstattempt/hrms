@@ -7,6 +7,7 @@ import {
 import {
   missingStepFields,
   VENDOR_IDENTITY_FIELD_LABEL,
+  VENDOR_DOC_REQUEST_OPEN_STATUSES,
   VENDOR_NOT_APPROVED_MESSAGE,
   VENDOR_VERIFICATION_STEPS,
   VENDOR_VERIFICATION_STEP_LABEL,
@@ -39,6 +40,8 @@ const NOT_DECIDED = 'Only an approved or rejected vendor can be reopened.';
 const MOVED = 'The review of this vendor changed. Reload and try again.';
 const NOTE_NEEDED = 'Enter a note that says why the step failed.';
 const NOT_ALL_VERIFIED = 'Verify every step before you approve this vendor.';
+const OPEN_REQUESTS =
+  'Accept or cancel every open document request before you approve this vendor.';
 
 const IN_REVIEW: readonly VendorVerificationStatus[] = [
   'PENDING_REVIEW',
@@ -210,6 +213,14 @@ export class VendorVerificationService {
       if (verified !== VENDOR_VERIFICATION_STEPS.length) {
         throw new ConflictException(NOT_ALL_VERIFIED);
       }
+      // T-877, D-334: the vendor row is locked here, and creating a request takes the same lock.
+      const open = await tx.vendorDocumentRequest.count({
+        where: {
+          vendorId,
+          status: { in: [...VENDOR_DOC_REQUEST_OPEN_STATUSES] },
+        },
+      });
+      if (open > 0) throw new ConflictException(OPEN_REQUESTS);
     });
   }
 
