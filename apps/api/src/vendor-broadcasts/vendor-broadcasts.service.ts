@@ -69,6 +69,7 @@ export class VendorBroadcastsService {
         status: true,
         approvalStatus: true,
         archivedAt: true,
+        client: { select: { archivedAt: true } },
         publishedToVendors: true,
         vendorAssignments: {
           where: { vendorId: { in: dto.vendorIds } },
@@ -78,18 +79,19 @@ export class VendorBroadcastsService {
     });
     if (!job) throw new NotFoundException(JOB_NOT_FOUND);
     if (dto.kind === 'JOB_CLOSED') {
-      if (job.status !== 'CLOSED') {
+      if (job.status !== 'CLOSED' || job.archivedAt) {
         throw new BadRequestException(
-          'Only a closed job can be announced as closed.',
+          'Only a closed, unarchived job can be announced as closed.',
         );
       }
     } else if (
       job.status !== 'OPEN' ||
       job.archivedAt ||
+      job.client.archivedAt ||
       job.approvalStatus !== 'APPROVED'
     ) {
       throw new BadRequestException(
-        'Only an open, approved job can be announced to vendors.',
+        'Only an open, approved job of an active client can be announced to vendors.',
       );
     }
     const vendors = await this.prisma.vendor.findMany({

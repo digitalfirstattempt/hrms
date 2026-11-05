@@ -278,6 +278,41 @@ describe('Vendor broadcasts (e2e)', () => {
     });
   });
 
+  it('refuses a job of an archived client, and announcing an archived job as closed', async () => {
+    const v = await vendor('Archived');
+    const archivedClient = await prisma.client.create({
+      data: {
+        name: `Deepa ${run} Archived`,
+        managerId: manager.id,
+        createdById: boss.id,
+        archivedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    clientIds.push(archivedClient.id);
+    const r = await job(archivedClient.id, 'Archived client job', {
+      assignTo: [v],
+    });
+    await post(c.manager, '/vendor-broadcasts', {
+      requirementId: r,
+      kind: 'NEW_JOB',
+      vendorIds: [v],
+    }).expect(400);
+    const closed = await job(clientMine, 'Archived closed job', {
+      assignTo: [v],
+      status: 'CLOSED',
+    });
+    await prisma.requirement.update({
+      where: { id: closed },
+      data: { archivedAt: new Date() },
+    });
+    await post(c.manager, '/vendor-broadcasts', {
+      requirementId: closed,
+      kind: 'JOB_CLOSED',
+      vendorIds: [v],
+    }).expect(400);
+  });
+
   it('refuses vendors that are unshared, inactive, outside scope or repeated, and a bad body', async () => {
     const shared = await vendor('Shared');
     const unshared = await vendor('Unshared');
