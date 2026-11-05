@@ -29,6 +29,7 @@ import {
   StageRequestPage,
   StageRequestResponse,
 } from './dto/stage-request.response.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { StageRequestsService } from './stage-requests.service.js';
 
 /**
@@ -39,7 +40,10 @@ import { StageRequestsService } from './stage-requests.service.js';
 @Controller('stage-change-requests')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class StageRequestsController {
-  constructor(private readonly requests: StageRequestsService) {}
+  constructor(
+    private readonly requests: StageRequestsService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: StageRequestPage })
@@ -74,12 +78,23 @@ export class StageRequestsController {
   @ApiConflictResponse({
     description: 'No longer pending, or the candidate moved meanwhile.',
   })
-  approve(
+  async approve(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: StageRequestNoteDto,
   ): Promise<StageRequestResponse> {
-    return this.requests.decide(user, id, 'APPROVED', body.note ?? null);
+    const decided = await this.requests.decide(
+      user,
+      id,
+      'APPROVED',
+      body.note ?? null,
+    );
+    // An approval is the move (it runs `changeStage`), so it announces it like `POST /submissions/:id/move` (T-872).
+    await this.webhooks.emit('submission.stage_changed', {
+      submissionId: decided.submission.id,
+      stage: decided.toStage,
+    });
+    return decided;
   }
 
   @Post(':id/reject')

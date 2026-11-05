@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { configureApp, trustProxyHops } from './app.setup.js';
+import { WebhookRunner } from './integrations/webhook-runner.js';
 import { RetentionRunner } from './retention/retention-runner.js';
 import { ScheduledReportRunner } from './scheduled-reports/scheduled-report-runner.js';
 
@@ -22,5 +23,7 @@ async function bootstrap() {
   app.get(ScheduledReportRunner).start();
   // The hourly data-retention purge (T-869, replaces the sign-in purge of T-867); tests never start it.
   app.get(RetentionRunner).start();
+  // The 15 second webhook delivery tick (T-872); tests never start it.
+  app.get(WebhookRunner).start();
 }
 await bootstrap();

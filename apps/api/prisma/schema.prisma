@@ -304,6 +304,8 @@ model User {
   vendorBroadcastsSent   VendorBroadcast[]       @relation("VendorBroadcastsSent")
   retentionPolicyChanges RetentionPolicyChange[] @relation("RetentionPolicyChangeBy")
   retentionRuns          RetentionRun[]          @relation("RetentionRunBy")
+  integrationsCreated    Integration[]           @relation("IntegrationCreatedBy")
+  integrationChanges     IntegrationChange[]     @relation("IntegrationChangedBy")
   dataExportEvents       DataExportEvent[]       @relation("DataExportEventBy")
   dataBackups            DataBackup[]            @relation("DataBackupBy")
   restoreTests           RestoreTest[]           @relation("RestoreTestBy")
@@ -5018,4 +5020,85 @@ model CandidateMerge {
   @@index([mergedById])
   @@index([createdAt])
   @@map("candidate_merges")
+}
+
+/// An outside system the Owner has connected to receive signed webhooks (T-872, F-139, D-303). `events` holds
+/// `WEBHOOK_EVENTS` values (the API validates them). The signing secret is shown once; only its AES-GCM cipher
+/// (`secretCipher`, the identity key ring, D-303) and its last four characters (`secretHint`) are stored. Archived, never deleted.
+model Integration {
+  id           String    @id @default(uuid())
+  name         String
+  /// https only, public hosts only (D-304); checked on save and again on every connection.
+  targetUrl    String
+  events       String[]
+  secretCipher String
+  secretHint   String
+  active       Boolean   @default(true)
+  archivedAt   DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  createdBy  User                @relation("IntegrationCreatedBy", fields: [createdById], references: [id])
+  deliveries WebhookDelivery[]
+  changes    IntegrationChange[]
+
+  @@index([archivedAt, createdAt])
+  @@index([createdById])
+  @@map("integrations")
+}
+
+enum IntegrationChangeKind {
+  CREATED
+  UPDATED
+  SECRET_ROTATED
+  PAUSED
+  RESUMED
+  ARCHIVED
+}
+
+/// One row per step of an integration's life, written in the same transaction as the step. Never a secret or a URL.
+model IntegrationChange {
+  id            String                @id @default(uuid())
+  integrationId String
+  kind          IntegrationChangeKind
+  changedById   String
+  createdAt     DateTime              @default(now())
+
+  integration Integration @relation(fields: [integrationId], references: [id])
+  changedBy   User        @relation("IntegrationChangedBy", fields: [changedById], references: [id])
+
+  @@index([integrationId, createdAt])
+  @@index([changedById])
+  @@map("integration_changes")
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+/// One event for one integration, with its tries (D-305). The runner takes PENDING rows whose `nextAttemptAt` has come;
+/// `attempts` counts tries made. `payload` is ids and state only. The receiver's reply body is never kept: only the status
+/// code and one short sentence about a failure.
+model WebhookDelivery {
+  id             String                @id @default(uuid())
+  integrationId  String
+  event          String
+  payload        Json
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime
+  lastStatusCode Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  integration Integration @relation(fields: [integrationId], references: [id])
+
+  @@index([status, nextAttemptAt])
+  @@index([integrationId, createdAt])
+  @@map("webhook_deliveries")
 }

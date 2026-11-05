@@ -10,6 +10,7 @@ import { DeductionOverridesSection } from "./deduction-overrides-section";
 import { DeductionsSection } from "./deductions-section";
 import { EarningsSection } from "./earnings-section";
 import { EmployerContributionsSection } from "./employer-contributions-section";
+import { IntegrationsSection } from "./integrations-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
 import { NotificationPreferencesSection } from "./notification-preferences-section";
@@ -47,6 +48,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
   { id: "retention", label: "Data retention", node: <RetentionSection /> },
   { id: "privacy", label: "Candidate privacy", node: <PrivacySection /> },
+  { id: "integrations", label: "Integrations and webhooks", node: <IntegrationsSection /> },
   { id: "recovery", label: "Data export and recovery", node: <DataRecoverySection /> },
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
 ];

@@ -26,6 +26,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { CandidatesService } from './candidates.service.js';
 import {
   CandidateDuplicatesResponse,
@@ -49,7 +50,10 @@ import { ResumeUploadInterceptor } from './resume-upload.interceptor.js';
 @Controller('candidates')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class CandidatesController {
-  constructor(private readonly candidates: CandidatesService) {}
+  constructor(
+    private readonly candidates: CandidatesService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: CandidatePage })
@@ -86,11 +90,13 @@ export class CandidatesController {
   @ApiConflictResponse({
     description: 'Another candidate has this phone number or email.',
   })
-  create(
+  async create(
     @CurrentUser() user: SessionUser,
     @Body() body: CreateCandidateDto,
   ): Promise<CandidateResponse> {
-    return this.candidates.create(user, body);
+    const created = await this.candidates.create(user, body);
+    await this.webhooks.emit('candidate.created', { candidateId: created.id });
+    return created;
   }
 
   @Patch(':id')
