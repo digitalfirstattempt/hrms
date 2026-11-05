@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { AssignedRequirements } from "./assigned-requirements";
 import { MyBroadcasts } from "./my-broadcasts";
+import { MyVerification } from "./my-verification";
 import { MyPayouts } from "./my-payouts";
 import { MyTickets } from "./my-tickets";
 import { MySubmissions } from "./my-submissions";
@@ -17,6 +18,7 @@ export function VendorHome() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader title={`Welcome, ${vendor.name}`} description="See the jobs First Attempt shared with you, submit candidates and follow where they are. You only see your own jobs and the candidates you submitted." />
+      <MyVerification />
       {/* Reads its page from the URL like the lists below, so it renders below a Suspense boundary too. */}
       <Suspense fallback={<Skeleton className="h-40" />}>
         <MyBroadcasts />

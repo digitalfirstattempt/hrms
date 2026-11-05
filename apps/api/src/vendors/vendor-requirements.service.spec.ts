@@ -31,7 +31,11 @@ const response = {
 
 function setup() {
   const prisma = {
-    vendor: { findFirst: vi.fn().mockResolvedValue({ id: VENDOR }) },
+    vendor: {
+      findFirst: vi.fn().mockResolvedValue({ id: VENDOR }),
+      // Approved unless a test says so (T-846, D-295).
+      findUnique: vi.fn().mockResolvedValue({ verificationStatus: 'APPROVED' }),
+    },
     requirement: { findFirst: vi.fn().mockResolvedValue({ id: REQ }) },
     vendorRequirement: {
       findMany: vi.fn().mockReturnValue('rows-query'),
@@ -109,6 +113,18 @@ describe('VendorRequirementsService.list', () => {
 });
 
 describe('VendorRequirementsService.assign', () => {
+  it('is a 409 for a vendor that is not approved, before any job is read', async () => {
+    const { prisma, service } = setup();
+    prisma.vendor.findUnique.mockResolvedValue({
+      verificationStatus: 'IN_VERIFICATION',
+    });
+    await expect(service.assign(owner, VENDOR, REQ)).rejects.toThrow(
+      'This vendor has not been approved yet.',
+    );
+    expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+    expect(prisma.vendorRequirement.create).not.toHaveBeenCalled();
+  });
+
   it('shares a requirement and records who did it', async () => {
     const { prisma, service } = setup();
     await expect(service.assign(owner, VENDOR, REQ)).resolves.toEqual(response);

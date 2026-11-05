@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
 import {
@@ -251,7 +252,11 @@ export class VendorPayoutsService {
     }
     const payout = await this.prisma.vendorPayout.findFirst({
       where: { AND: [{ id }, vendorPayoutScope(caller)] },
-      select: { status: true, joining: { select: { joiningDate: true } } },
+      select: {
+        status: true,
+        vendorId: true,
+        joining: { select: { joiningDate: true } },
+      },
     });
     if (!payout) throw new NotFoundException(NOT_FOUND);
     if (payout.status === 'PAID') {
@@ -271,6 +276,8 @@ export class VendorPayoutsService {
     await this.prisma.$transaction(async (tx) => {
       const locked = await lockPayout(tx, id);
       if (locked.status !== 'DUE') throw new ConflictException(PAYOUT_CHANGED);
+      // No money goes to a vendor whose review is not approved (T-846, D-295).
+      await assertVendorApproved(tx, payout.vendorId);
       const owed = payoutOutstandingPaise(locked);
       if (owed <= 0) {
         throw new BadRequestException('Nothing is owed on this payout.');

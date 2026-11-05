@@ -20,6 +20,9 @@ import { useArchiveVendor, useVendor, type Vendor } from "./queries";
 import { VendorCapsSection } from "./vendor-caps-section";
 import { VendorAgreement } from "./vendor-agreement";
 import { VendorDocuments } from "./vendor-documents";
+import { VendorIdentity } from "./vendor-identity";
+import { VendorVerification } from "./vendor-verification";
+import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorLogin } from "./vendor-login";
 import { VendorPayouts } from "./vendor-payouts";
 import { VendorRequirements } from "./vendor-requirements";
@@ -123,6 +126,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{vendor.name}</SheetTitle>
           <VendorStatusBadge status={vendor.status} />
+          <VendorVerificationBadge status={vendor.verificationStatus} />
         </div>
         <SheetDescription>{vendor.city}</SheetDescription>
         <div className="mt-2 flex gap-2">
@@ -155,6 +159,8 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
             </div>
           ))}
         </dl>
+        <VendorVerification vendor={vendor} canWrite={canWrite} />
+        <VendorIdentity vendor={vendor} canWrite={canWrite} />
         <VendorCapsSection vendor={vendor} />
         <VendorPayouts vendorId={vendor.id} />
         <VendorAgreement vendor={vendor} canWrite={canWrite} />

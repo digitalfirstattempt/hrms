@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { VendorIdentityService } from '../vendors/vendor-identity.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import {
   EmployeeIdentityService,
@@ -25,9 +26,27 @@ import {
     }),
     PrismaModule,
   ],
-  providers: [EmployeeIdentityService],
+  providers: [EmployeeIdentityService, VendorIdentityService],
 })
 class IdentityRotateModule {}
+
+/** Adds two rotation reports (employees and vendors share one key ring). */
+export function mergeReports(
+  a: KeyRotationReport,
+  b: KeyRotationReport,
+): KeyRotationReport {
+  const rowsByKeyId = { ...a.rowsByKeyId };
+  for (const [keyId, rows] of Object.entries(b.rowsByKeyId)) {
+    rowsByKeyId[keyId] = (rowsByKeyId[keyId] ?? 0) + rows;
+  }
+  return {
+    writeKeyId: a.writeKeyId,
+    rotated: a.rotated + b.rotated,
+    skipped: a.skipped + b.skipped,
+    failed: a.failed + b.failed,
+    rowsByKeyId,
+  };
+}
 
 /** True when every value is on the writing key: the old keys can leave `FIELD_ENCRYPTION_KEYS`. */
 export function rotationComplete(report: KeyRotationReport): boolean {
@@ -73,7 +92,10 @@ async function main() {
     logger: ['error', 'warn'],
   });
   try {
-    const report = await app.get(EmployeeIdentityService).rotateKeys();
+    const report = mergeReports(
+      await app.get(EmployeeIdentityService).rotateKeys(),
+      await app.get(VendorIdentityService).rotateKeys(),
+    );
     for (const line of formatRotationReport(report)) console.log(line);
     if (!rotationComplete(report)) process.exitCode = 1;
   } finally {

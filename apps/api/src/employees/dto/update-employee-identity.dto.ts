@@ -13,11 +13,11 @@ export const BANK_ACCOUNT_PATTERN = /^[0-9]{9,18}$/;
 export const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 /** Trims, drops spaces and hyphens people type in groups, and maps empty text to `null` (clear). */
-const compact = ({ value }: { value: unknown }) => {
+export const compact = ({ value }: { value: unknown }) => {
   const text = trimOrNull({ value });
   return typeof text === 'string' ? text.replace(/[\s-]/g, '') || null : text;
 };
-const compactUpper = ({ value }: { value: unknown }) => {
+export const compactUpper = ({ value }: { value: unknown }) => {
   const text = compact({ value });
   return typeof text === 'string' ? text.toUpperCase() : text;
 };

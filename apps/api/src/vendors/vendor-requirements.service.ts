@@ -6,6 +6,7 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { requirementScope, vendorScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { assertVendorApproved } from './vendor-verification.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -105,6 +106,7 @@ export class VendorRequirementsService {
     requirementId: string,
   ): Promise<VendorRequirementResponse> {
     await this.vendor(caller, vendorId);
+    await assertVendorApproved(this.prisma, vendorId);
     const requirement = await this.prisma.requirement.findFirst({
       where: {
         AND: [

@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, VENDOR_VERIFICATION_STATUSES, VENDOR_VERIFICATION_STATUS_LABEL, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
 import { Handshake, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -23,6 +23,7 @@ import { VendorDetailSheet } from "./vendor-detail-sheet";
 import { VendorFormSheet } from "./vendor-form-sheet";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { VendorStatusBadge } from "./vendor-status-badge";
+import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorsViewSwitch } from "./view-switch";
 import { useManagerOptions, useVendors, type Vendor } from "./queries";
 
@@ -53,6 +54,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
   const specialty = VENDOR_SPECIALTIES.find((s) => s === searchParams.get("specialty"));
+  const verification = VENDOR_VERIFICATION_STATUSES.find((s) => s === searchParams.get("verification"));
   const reviewDue = searchParams.get("reviewDue") === "true" ? true : undefined;
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
@@ -63,11 +65,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   useOpenCreateFromUrl(canWrite, () => setEditing("new"));
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, reviewDue, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || specialty || reviewDue || ownerId);
+  const filtered = Boolean(q || status || specialty || verification || reviewDue || ownerId);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add vendor
@@ -98,6 +100,19 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
               {VENDOR_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
                   {VENDOR_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={verification ?? ALL} onValueChange={(v) => setParams({ verification: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by onboarding review">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All reviews</SelectItem>
+              {VENDOR_VERIFICATION_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {VENDOR_VERIFICATION_STATUS_LABEL[s]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -215,6 +230,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                     </TableCell>
                     <TableCell>
                       <VendorStatusBadge status={vendor.status} />
+                      {vendor.verificationStatus !== "APPROVED" && (
+                        <span className="mt-1 block">
+                          <VendorVerificationBadge status={vendor.verificationStatus} />
+                        </span>
+                      )}
                       {vendor.documentsDueCount > 0 && (
                         <span className="mt-1 block">
                           <StatusBadge tone="warning">{vendor.documentsDueCount === 1 ? "1 document due" : `${vendor.documentsDueCount} documents due`}</StatusBadge>

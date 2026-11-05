@@ -1,4 +1,10 @@
 import {
+  VENDOR_REGISTRATION_SOURCES,
+  VENDOR_TYPES,
+  VENDOR_VERIFICATION_STATUSES,
+  type VendorRegistrationSource,
+  type VendorType,
+  type VendorVerificationStatus,
   VENDOR_PAYOUT_KINDS,
   VENDOR_SPECIALTIES,
   VENDOR_STATUSES,
@@ -149,6 +155,17 @@ export class VendorResponse {
 
   @ApiProperty({ enum: VENDOR_STATUSES })
   status: VendorStatus;
+
+  /** Freelancer or staffing agency (T-846, D-294). */
+  @ApiProperty({ enum: VENDOR_TYPES })
+  vendorType: VendorType;
+
+  @ApiProperty({ enum: VENDOR_REGISTRATION_SOURCES })
+  registrationSource: VendorRegistrationSource;
+
+  /** Onboarding review stage (T-846, D-295); only `APPROVED` vendors may be given jobs. */
+  @ApiProperty({ enum: VENDOR_VERIFICATION_STATUSES })
+  verificationStatus: VendorVerificationStatus;
 
   /** The current suspension, or null unless `status` is `SUSPENDED` (T-854, D-168). */
   @ApiProperty({ type: VendorSuspensionSummary, nullable: true })

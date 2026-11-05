@@ -10,9 +10,11 @@ import {
   VENDOR_PAYOUT_KINDS,
   VENDOR_EDIT_STATUSES,
   VENDOR_SPECIALTIES,
+  VENDOR_TYPES,
   type VendorPayoutKind,
   type VendorEditStatus,
   type VendorSpecialty,
+  type VendorType,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
@@ -301,4 +303,10 @@ export class CreateVendorDto {
   @unlessUndefined
   @IsUUID('all', { message: 'Choose the manager for this vendor.' })
   ownerId?: string;
+
+  /** Freelancer or staffing agency (T-846, D-294); default agency. Fixed after the vendor is added. */
+  @ApiPropertyOptional({ enum: VENDOR_TYPES, default: 'AGENCY' })
+  @unlessUndefined
+  @IsIn(VENDOR_TYPES, { message: 'Choose freelancer or staffing agency.' })
+  vendorType?: VendorType;
 }

@@ -869,6 +869,33 @@ describe('Vendor payouts (e2e)', () => {
       };
     };
 
+    it('refuses to pay a vendor that is not approved, in every review stage, and pays once it is (T-846, D-295)', async () => {
+      const p = await joinedPayout('not approved');
+      for (const status of [
+        'PENDING_REVIEW',
+        'IN_VERIFICATION',
+        'REJECTED',
+      ] as const) {
+        await prisma.vendor.update({
+          where: { id: p.vendorId },
+          data: { verificationStatus: status },
+        });
+        const res = await pay(c.accounts, p.payoutId);
+        expect(res.status, status).toBe(409);
+        expect(res.body.message).toBe('This vendor has not been approved yet.');
+        // A part payment is a payment too.
+        expect(
+          (await pay(c.accounts, p.payoutId, { amountPaise: 1000 })).status,
+        ).toBe(409);
+      }
+      expect((await payoutsOf(p.joiningId))[0]?.status).toBe('DUE');
+      await prisma.vendor.update({
+        where: { id: p.vendorId },
+        data: { verificationStatus: 'APPROVED' },
+      });
+      await pay(c.accounts, p.payoutId).expect(200);
+    });
+
     it('marks a payout paid, which takes it off what is owed to the vendor, and logs who paid', async () => {
       const p = await joinedPayout('pays');
       expect(await owed(p.vendorId)).toEqual({ due: 4_998_000, paid: 0 });

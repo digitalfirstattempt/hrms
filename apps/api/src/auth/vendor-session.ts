@@ -1,3 +1,4 @@
+import type { VendorVerificationStatus } from '@fa/shared';
 import type { Request } from 'express';
 
 /**
@@ -13,6 +14,8 @@ export const VENDOR_SESSION_COOKIE = 'fa_vendor_session';
  */
 export const VENDOR_TOKEN_TYPE = 'vendor';
 
+// The review status is read with the vendor on every request, so an approval or a reopen applies at once (T-846, D-295).
+
 /** The signed-in vendor, loaded from the database on every portal request. */
 export type VendorSession = {
   /** The vendor's id: the only value a portal query is scoped by. */
@@ -24,6 +27,8 @@ export type VendorSession = {
   email: string;
   /** The staff member who manages the vendor; owns the candidates it submits. Never sent to the vendor. */
   ownerId: string;
+  /** The onboarding review (T-846, D-295): only `APPROVED` sees jobs or puts candidates forward. */
+  verificationStatus: VendorVerificationStatus;
 };
 
 export type VendorRequest = Request & { vendor: VendorSession };

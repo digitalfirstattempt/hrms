@@ -101,12 +101,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'PEOPLE',
     actor: ACTOR,
     action: `'Deployment ' || lower(replace("toStatus"::text, '_', ' '))`,
-    subject: through(
-      'employee_deployments',
-      'deploymentId',
-      'userId',
-      'users',
-    ),
+    subject: through('employee_deployments', 'deploymentId', 'userId', 'users'),
     detail: null,
   },
   {
@@ -413,6 +408,24 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: `'Vendor document ' || lower("kind"::text) || ': ' || (SELECT lower(d."kind"::text) FROM "vendor_documents" d WHERE d."id" = t."documentId")`,
     subject: through('vendor_documents', 'documentId', 'vendorId', 'vendors'),
     detail: '"note"',
+  },
+  {
+    key: 'vendor-identity',
+    table: 'vendor_identity_events',
+    area: 'ACCESS',
+    actor: '"actorId"',
+    action: `CASE "kind" WHEN 'REVEALED' THEN 'Vendor identity detail revealed' ELSE 'Vendor identity detail changed' END`,
+    subject: lookup('vendors', 'vendorId'),
+    detail: words('"field"'),
+  },
+  {
+    key: 'vendor-verification',
+    table: 'vendor_verification_events',
+    area: 'VENDORS',
+    actor: '"actorId"',
+    action: `'Vendor review: ' || lower(replace("kind"::text, '_', ' '))`,
+    subject: lookup('vendors', 'vendorId'),
+    detail: `concat_ws(': ', CASE WHEN "step" IS NULL THEN NULL ELSE ${words('"step"')} END, "reason")`,
   },
   {
     key: 'candidate-consent',

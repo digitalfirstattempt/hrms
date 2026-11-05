@@ -401,3 +401,93 @@ export function useBroadcastJobs(q: string, status: "OPEN" | "CLOSED") {
     placeholderData: keepPreviousData,
   });
 }
+
+export type VendorIdentity = components["schemas"]["VendorIdentityResponse"];
+export type UpdateVendorIdentityBody = components["schemas"]["UpdateVendorIdentityDto"];
+export type VendorVerification = components["schemas"]["VendorVerificationResponse"];
+
+/** The vendor's identity and bank details, masked (`GET /vendors/:id/identity`, T-846, D-294). */
+export function useVendorIdentity(id: string) {
+  return useQuery({
+    queryKey: [VENDORS, "identity", id],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/identity", { params: { path: { id } } })),
+  });
+}
+
+export function useUpdateVendorIdentity(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateVendorIdentityBody) => unwrap(api.PATCH("/vendors/{id}/identity", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/**
+ * One plain value (`POST /vendors/:id/identity/reveal`, logged by the API). A mutation with `gcTime: 0`: the value is never in
+ * the query cache, only in the component that shows it.
+ */
+export function useRevealVendorIdentity(id: string) {
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (field: components["schemas"]["RevealVendorIdentityDto"]["field"]) =>
+      unwrap(api.POST("/vendors/{id}/identity/reveal", { params: { path: { id } }, body: { field } })),
+  });
+}
+
+/** The onboarding review: stage and the three steps (`GET /vendors/:id/verification`, T-846, D-295). */
+export function useVendorVerification(id: string) {
+  return useQuery({
+    queryKey: [VENDORS, "verification", id],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/verification", { params: { path: { id } } })),
+  });
+}
+
+/** Shown at once in the review log. */
+const VERIFICATION_EVENTS_PAGE_SIZE = 10;
+
+export function useVendorVerificationEvents(id: string, page: number) {
+  return useQuery({
+    queryKey: [VENDORS, "verification-events", id, page],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/verification/events", { params: { path: { id }, query: { page, pageSize: VERIFICATION_EVENTS_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A review write refreshes the vendor, its list row and the review (every key starts with the slug). */
+function useRefreshVendors() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: [VENDORS] });
+}
+
+export function useDecideVendorStep(id: string) {
+  const refresh = useRefreshVendors();
+  return useMutation({
+    mutationFn: (body: components["schemas"]["DecideVendorStepDto"]) =>
+      unwrap(api.POST("/vendors/{id}/verification/steps", { params: { path: { id } }, body })),
+    onSuccess: refresh,
+  });
+}
+
+export function useApproveVendor(id: string) {
+  const refresh = useRefreshVendors();
+  return useMutation({
+    mutationFn: (note: string | null) => unwrap(api.POST("/vendors/{id}/verification/approve", { params: { path: { id } }, body: { note } })),
+    onSuccess: refresh,
+  });
+}
+
+export function useRejectVendor(id: string) {
+  const refresh = useRefreshVendors();
+  return useMutation({
+    mutationFn: (reason: string) => unwrap(api.POST("/vendors/{id}/verification/reject", { params: { path: { id } }, body: { reason } })),
+    onSuccess: refresh,
+  });
+}
+
+export function useReopenVendor(id: string) {
+  const refresh = useRefreshVendors();
+  return useMutation({
+    mutationFn: (reason: string) => unwrap(api.POST("/vendors/{id}/verification/reopen", { params: { path: { id } }, body: { reason } })),
+    onSuccess: refresh,
+  });
+}

@@ -279,3 +279,13 @@ export function useMarkBroadcastSeen() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: BROADCASTS }),
   });
 }
+
+export type PortalVerification = components["schemas"]["PortalVerificationResponse"];
+
+/** The signed-in vendor's own onboarding review (`GET /vendor-portal/verification`, T-846, D-296). */
+export function usePortalVerification() {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "verification"],
+    queryFn: () => unwrap(api.GET("/vendor-portal/verification")),
+  });
+}

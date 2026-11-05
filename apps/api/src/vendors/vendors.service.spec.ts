@@ -139,8 +139,15 @@ describe('VendorsService', () => {
     ensure: vi.fn().mockResolvedValue(undefined),
     flagChanged: vi.fn().mockResolvedValue(undefined),
   };
+  const vendorVerificationEvent = { create: vi.fn() };
   const queryRaw = vi.fn();
-  const tx = { vendor, vendorUser, vendorStatusChange, $queryRaw: queryRaw };
+  const tx = {
+    vendor,
+    vendorUser,
+    vendorStatusChange,
+    vendorVerificationEvent,
+    $queryRaw: queryRaw,
+  };
   const prisma = {
     vendor,
     vendorPayout,
@@ -378,6 +385,14 @@ describe('VendorsService', () => {
     expect(vendor.create.mock.calls[0][0].data).toMatchObject({
       ownerId: manager.id,
       createdById: manager.id,
+      registrationSource: 'STAFF',
+      verificationStatus: 'PENDING_REVIEW',
+    });
+    // The submission is logged in the same transaction (T-846, D-295).
+    expect(vendorVerificationEvent.create.mock.calls[0][0].data).toMatchObject({
+      kind: 'SUBMITTED',
+      toStatus: 'PENDING_REVIEW',
+      actorId: manager.id,
     });
   });
 
