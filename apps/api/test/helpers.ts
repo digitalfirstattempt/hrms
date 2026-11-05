@@ -262,3 +262,32 @@ export async function createPaymentRow(
   });
   return prisma.payment.create({ data: { ...data, receiptId: receipt.id } });
 }
+
+/**
+ * A `pay` helper for specs that settle vendor payouts through the API (T-850, D-316): a payout is paid only once
+ * approved, so each call first approves the payout straight in the database (as `approverId`), then sends the
+ * request. The result chains `.expect(status)` like a supertest request.
+ */
+export function payAfterApproval<T extends { status: number }>(
+  prisma: PrismaService,
+  approverId: string,
+  send: (cookie: string, id: string, body: object) => PromiseLike<T>,
+) {
+  return (cookie: string, id: string, body: object = {}) => {
+    const run = prisma.vendorPayout
+      .updateMany({
+        where: { id, status: 'DUE', approvedAt: null, heldAt: null },
+        data: { approvedAt: new Date(), approvedById: approverId },
+      })
+      .then(() => send(cookie, id, body));
+    return Object.assign(run, {
+      expect: async (status: number) => {
+        const res = await run;
+        if (res.status !== status) {
+          throw new Error(`expected ${status}, got ${res.status}`);
+        }
+        return res;
+      },
+    });
+  };
+}

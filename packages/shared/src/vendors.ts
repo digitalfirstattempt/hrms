@@ -80,8 +80,33 @@ export const VENDOR_PAYOUT_EVENT_KINDS = [
   "PART_PAID",
   "PART_REVERSED",
   "ADJUSTED",
+  "APPROVED",
+  "APPROVAL_REVOKED",
+  "HELD",
+  "RELEASED",
 ] as const;
 export type VendorPayoutEventKind = (typeof VENDOR_PAYOUT_EVENT_KINDS)[number];
+
+/**
+ * Where a payout stands in approval (T-850, F-117, D-315), worked out on read from the payout's status, its
+ * approval and hold columns and its due day: `PENDING` (due day not yet come), `ELIGIBLE` (due day come, waiting
+ * for approval), `APPROVED` (cleared to pay), `HELD` (a hold blocks payment), `PAID` and `CANCELLED`.
+ * `APPROVED` and `HELD` stay while a part payment leaves something owed.
+ */
+export const VENDOR_PAYOUT_APPROVAL_STATES = ["PENDING", "ELIGIBLE", "APPROVED", "HELD", "PAID", "CANCELLED"] as const;
+export type VendorPayoutApprovalState = (typeof VENDOR_PAYOUT_APPROVAL_STATES)[number];
+
+export const VENDOR_PAYOUT_APPROVAL_LABEL: Record<VendorPayoutApprovalState, string> = {
+  PENDING: "Pending",
+  ELIGIBLE: "Eligible",
+  APPROVED: "Approved",
+  HELD: "Held",
+  PAID: "Paid",
+  CANCELLED: "Cancelled",
+};
+
+/** Longest reason text on a hold or a revoked approval. */
+export const MAX_PAYOUT_APPROVAL_REASON = 500;
 
 /** Most days after joining a payout can fall due (ten years, like the replacement period); the database CHECK holds the same bound. */
 export const MAX_PAYOUT_DAYS = 3650;
@@ -102,6 +127,20 @@ export const VENDOR_PAYOUT_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const
 
 /** Roles that record, reverse and cancel vendor payouts (T-514, D-100): Owner and Accounts. */
 export const VENDOR_PAYOUT_WRITE_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
+
+/** Roles that approve a payout and release a hold (T-850, D-316): the Owner and a Manager (own vendors only). Accounts pays, so does not approve. */
+export const VENDOR_PAYOUT_APPROVE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+/** Roles that put a payout on hold or take its approval back (T-850, D-316): every role that reads payouts, so Accounts can stop a payment it doubts. */
+export const VENDOR_PAYOUT_HOLD_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
+
+export function canApproveVendorPayouts(role: Role): boolean {
+  return VENDOR_PAYOUT_APPROVE_ROLES.some((r) => r === role);
+}
+
+export function canHoldVendorPayouts(role: Role): boolean {
+  return VENDOR_PAYOUT_HOLD_ROLES.some((r) => r === role);
+}
 
 /**
  * The line the payout forecast prints (T-891, F-158, D-216): a forecast is an estimate over placements that

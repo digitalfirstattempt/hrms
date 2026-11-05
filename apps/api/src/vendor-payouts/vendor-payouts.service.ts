@@ -31,9 +31,19 @@ import type {
   VendorPayoutPage,
   VendorPayoutResponse,
 } from './dto/vendor-payout.response.js';
-import { commissionOf, eligibilityWhere } from './commission-engine.js';
+import {
+  approvalOf,
+  approvalWhere,
+  commissionOf,
+  eligibilityWhere,
+} from './commission-engine.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
-import { commissionTotals, payoutTotals } from './payout-totals.js';
+import {
+  approvalTotals,
+  commissionTotals,
+  payoutTotals,
+} from './payout-totals.js';
+import type { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
@@ -44,6 +54,9 @@ type LockedPayout = {
   amountPaise: number;
   adjustmentPaise: number;
   paidPaise: number;
+  dueOn: Date;
+  approvedAt: Date | null;
+  heldAt: Date | null;
 };
 
 /**
@@ -57,7 +70,7 @@ async function lockPayout(
   id: string,
 ): Promise<LockedPayout> {
   const rows = await tx.$queryRaw<LockedPayout[]>`
-    SELECT "status", "amountPaise", "adjustmentPaise", "paidPaise"
+    SELECT "status", "amountPaise", "adjustmentPaise", "paidPaise", "dueOn", "approvedAt", "heldAt"
     FROM "vendor_payouts" WHERE "id" = ${id} FOR UPDATE`;
   const row = rows[0];
   if (!row) throw new NotFoundException(NOT_FOUND);
@@ -124,6 +137,11 @@ function payoutSelect(caller: Caller) {
     vendorInvoiceNo: true,
     paidBy: { select: PERSON_SELECT },
     cancelledReason: true,
+    approvedAt: true,
+    approvedBy: { select: PERSON_SELECT },
+    heldAt: true,
+    heldBy: { select: PERSON_SELECT },
+    holdReason: true,
     createdAt: true,
   } satisfies Prisma.VendorPayoutSelect;
 }
@@ -133,7 +151,16 @@ type PayoutRow = Prisma.VendorPayoutGetPayload<{
 }>;
 
 function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
-  const { joining, dueOn, paidOn, createdAt, vendor, ...fields } = row;
+  const {
+    joining,
+    dueOn,
+    paidOn,
+    createdAt,
+    approvedAt,
+    heldAt,
+    vendor,
+    ...fields
+  } = row;
   const { replacementDays, ...vendorSummary } = vendor;
   const joiningDate = fromDbDate(joining.joiningDate);
   const dueDay = fromDbDate(dueOn);
@@ -165,6 +192,17 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     outstandingPaise:
       fields.status === 'CANCELLED' ? 0 : payoutOutstandingPaise(fields),
     ...commission,
+    approval: approvalOf(
+      {
+        status: fields.status,
+        dueOn: dueDay,
+        approved: approvedAt !== null,
+        held: heldAt !== null,
+      },
+      today,
+    ),
+    approvedAt: approvedAt?.toISOString() ?? null,
+    heldAt: heldAt?.toISOString() ?? null,
     createdAt: createdAt.toISOString(),
   };
 }
@@ -194,6 +232,9 @@ export class VendorPayoutsService {
     if (query.eligibility) {
       filters.push(eligibilityWhere(query.eligibility, today));
     }
+    if (query.approval) {
+      filters.push(approvalWhere(query.approval, today));
+    }
     if (query.status) filters.push({ status: query.status });
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
@@ -206,21 +247,23 @@ export class VendorPayoutsService {
       });
     }
     const where: Prisma.VendorPayoutWhereInput = { AND: filters };
-    const [rows, total, totals, commission] = await this.prisma.$transaction(
-      async (tx) =>
-        Promise.all([
-          tx.vendorPayout.findMany({
-            where,
-            select: payoutSelect(caller),
-            orderBy: [{ dueOn: 'desc' }, { id: 'asc' }],
-            ...pageArgs(query),
-          }),
-          tx.vendorPayout.count({ where }),
-          payoutTotals(tx, where),
-          commissionTotals(tx, where, today),
-        ]),
-      READ_TRANSACTION,
-    );
+    const [rows, total, totals, commission, approvals] =
+      await this.prisma.$transaction(
+        async (tx) =>
+          Promise.all([
+            tx.vendorPayout.findMany({
+              where,
+              select: payoutSelect(caller),
+              orderBy: [{ dueOn: 'desc' }, { id: 'asc' }],
+              ...pageArgs(query),
+            }),
+            tx.vendorPayout.count({ where }),
+            payoutTotals(tx, where),
+            commissionTotals(tx, where, today),
+            approvalTotals(tx, where, today),
+          ]),
+        READ_TRANSACTION,
+      );
     return {
       items: rows.map((row) => toResponse(row, today)),
       total,
@@ -228,6 +271,7 @@ export class VendorPayoutsService {
       pageSize: query.pageSize,
       totals,
       commission,
+      approvals,
     };
   }
 
@@ -278,6 +322,17 @@ export class VendorPayoutsService {
       if (locked.status !== 'DUE') throw new ConflictException(PAYOUT_CHANGED);
       // No money goes to a vendor whose review is not approved (T-846, D-295).
       await assertVendorApproved(tx, payout.vendorId);
+      // No payment without approval, and none on a hold (T-850, D-316).
+      if (locked.heldAt) {
+        throw new ConflictException(
+          'This payout is on hold. Release the hold before paying it.',
+        );
+      }
+      if (!locked.approvedAt) {
+        throw new ConflictException(
+          'This payout is not approved yet. Approve it before paying it.',
+        );
+      }
       const owed = payoutOutstandingPaise(locked);
       if (owed <= 0) {
         throw new BadRequestException('Nothing is owed on this payout.');
@@ -510,11 +565,25 @@ export class VendorPayoutsService {
         },
         select: { id: true },
       });
+      // What was approved is not what is owed any more, so the approval is taken back (T-850, D-316).
       await tx.vendorPayout.update({
         where: { id },
-        data: { adjustmentPaise },
+        data: { adjustmentPaise, approvedAt: null, approvedById: null },
         select: { id: true },
       });
+      if (locked.approvedAt) {
+        await tx.vendorPayoutEvent.create({
+          data: {
+            payoutId: id,
+            kind: 'APPROVAL_REVOKED',
+            fromStatus: 'DUE',
+            toStatus: 'DUE',
+            note: 'The amount owed changed by an adjustment.',
+            byId: caller.id,
+          },
+          select: { id: true },
+        });
+      }
       await tx.vendorPayoutEvent.create({
         data: {
           payoutId: id,
@@ -628,6 +697,130 @@ export class VendorPayoutsService {
       });
     });
     return this.findOne(caller, id, indiaDay(now));
+  }
+
+  /** Approves a payout whose due day has come for payment (T-850, F-117, D-315, D-316). */
+  approve(caller: Caller, id: string, now: Date = new Date()) {
+    return this.approvalStep(caller, id, 'APPROVED', null, now);
+  }
+
+  /** Takes an approval back, with a reason (T-850). */
+  revokeApproval(
+    caller: Caller,
+    id: string,
+    dto: PayoutApprovalReasonDto,
+    now: Date = new Date(),
+  ) {
+    return this.approvalStep(caller, id, 'APPROVAL_REVOKED', dto.reason, now);
+  }
+
+  /** Puts a payout on hold, with a reason; payment is refused until it is released and approved again (T-850). */
+  hold(
+    caller: Caller,
+    id: string,
+    dto: PayoutApprovalReasonDto,
+    now: Date = new Date(),
+  ) {
+    return this.approvalStep(caller, id, 'HELD', dto.reason, now);
+  }
+
+  /** Lifts a hold; the payout is then eligible or pending again, never approved (T-850). */
+  release(caller: Caller, id: string, now: Date = new Date()) {
+    return this.approvalStep(caller, id, 'RELEASED', null, now);
+  }
+
+  /**
+   * One approval step on a `DUE` payout (T-850, D-315): the payout row is locked, the rule for the step is checked on
+   * what is locked, the approval or hold columns change and one `vendor_payout_events` row records who, when and why,
+   * in one transaction. 404 outside the caller's scope, 409 for a paid or cancelled payout or a step the state does
+   * not allow (also when it moved a moment ago).
+   */
+  private async approvalStep(
+    caller: Caller,
+    id: string,
+    kind: 'APPROVED' | 'APPROVAL_REVOKED' | 'HELD' | 'RELEASED',
+    reason: string | null,
+    now: Date,
+  ): Promise<VendorPayoutResponse> {
+    const today = indiaDay(now);
+    const payout = await this.prisma.vendorPayout.findFirst({
+      where: { AND: [{ id }, vendorPayoutScope(caller)] },
+      select: { status: true },
+    });
+    if (!payout) throw new NotFoundException(NOT_FOUND);
+    if (payout.status !== 'DUE') {
+      throw new ConflictException(
+        payout.status === 'PAID'
+          ? 'This payout is paid, so it needs no approval.'
+          : 'This payout is cancelled, so it needs no approval.',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await lockPayout(tx, id);
+      if (locked.status !== 'DUE') throw new ConflictException(PAYOUT_CHANGED);
+      let data: Prisma.VendorPayoutUncheckedUpdateInput;
+      switch (kind) {
+        case 'APPROVED': {
+          if (locked.heldAt) {
+            throw new ConflictException(
+              'This payout is on hold. Release the hold first.',
+            );
+          }
+          if (locked.approvedAt) {
+            throw new ConflictException('This payout is already approved.');
+          }
+          const dueDay = fromDbDate(locked.dueOn) as string;
+          if (dueDay > today) {
+            throw new ConflictException(
+              `This payout falls due on ${sentenceDay(dueDay)}, so it can't be approved yet.`,
+            );
+          }
+          data = { approvedAt: now, approvedById: caller.id };
+          break;
+        }
+        case 'APPROVAL_REVOKED':
+          if (!locked.approvedAt) {
+            throw new ConflictException('This payout is not approved.');
+          }
+          data = { approvedAt: null, approvedById: null };
+          break;
+        case 'HELD':
+          if (locked.heldAt) {
+            throw new ConflictException('This payout is already on hold.');
+          }
+          data = {
+            approvedAt: null,
+            approvedById: null,
+            heldAt: now,
+            heldById: caller.id,
+            holdReason: reason,
+          };
+          break;
+        case 'RELEASED':
+          if (!locked.heldAt) {
+            throw new ConflictException('This payout is not on hold.');
+          }
+          data = { heldAt: null, heldById: null, holdReason: null };
+          break;
+      }
+      await tx.vendorPayout.update({
+        where: { id },
+        data,
+        select: { id: true },
+      });
+      await tx.vendorPayoutEvent.create({
+        data: {
+          payoutId: id,
+          kind,
+          fromStatus: 'DUE',
+          toStatus: 'DUE',
+          note: reason,
+          byId: caller.id,
+        },
+        select: { id: true },
+      });
+    });
+    return this.findOne(caller, id, today);
   }
 
   /** A payout in the caller's scope, or 404; the re-read after a write. */

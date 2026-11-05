@@ -1,7 +1,9 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromDbDate } from '../common/date-only.js';
 import { toDbDate } from '../common/date-only.js';
+import { approvalWhere } from './commission-engine.js';
 import type {
+  VendorPayoutApprovals,
   VendorPayoutCommission,
   VendorPayoutTotals,
 } from './dto/vendor-payout.response.js';
@@ -106,5 +108,35 @@ export async function commissionTotals(
     eligiblePaise: owedOf(eligible._sum),
     upcomingCount: upcoming._count._all,
     upcomingPaise: owedOf(upcoming._sum),
+  };
+}
+
+/**
+ * What the payouts `where` matches come to by approval state (T-850, D-315): count and still owed for each of
+ * pending, eligible, approved and held. Database sums over the same matches as the list.
+ */
+export async function approvalTotals(
+  db: Db,
+  where: Prisma.VendorPayoutWhereInput,
+  today: string,
+): Promise<VendorPayoutApprovals> {
+  const [pending, eligible, approved, held] = await Promise.all(
+    (['PENDING', 'ELIGIBLE', 'APPROVED', 'HELD'] as const).map((state) =>
+      db.vendorPayout.aggregate({
+        where: { AND: [where, approvalWhere(state, today)] },
+        _count: { _all: true },
+        _sum: { amountPaise: true, adjustmentPaise: true, paidPaise: true },
+      }),
+    ),
+  );
+  return {
+    pendingCount: pending._count._all,
+    pendingPaise: owedOf(pending._sum),
+    eligibleCount: eligible._count._all,
+    eligiblePaise: owedOf(eligible._sum),
+    approvedCount: approved._count._all,
+    approvedPaise: owedOf(approved._sum),
+    heldCount: held._count._all,
+    heldPaise: owedOf(held._sum),
   };
 }

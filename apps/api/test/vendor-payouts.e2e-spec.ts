@@ -9,6 +9,7 @@ import {
   PASSWORD,
   type TestUser,
   bootApp,
+  payAfterApproval,
   createDeepa,
   sessionFor,
   userIds,
@@ -846,12 +847,15 @@ describe('Vendor payouts (e2e)', () => {
       const [row] = await payoutsOf(p.joiningId);
       return { vendorId, ...p, payoutId: row!.id };
     }
+    // A payout is paid only once approved (T-850): the helper approves it first.
     const pay = (cookie: string, id: string, body: object = {}) =>
-      post(cookie, `/vendor-payouts/${id}/pay`, {
-        paidOn: today,
-        method: 'BANK_TRANSFER',
-        ...body,
-      });
+      payAfterApproval(prisma, boss.id, (c, i, b) =>
+        post(c, `/vendor-payouts/${i}/pay`, {
+          paidOn: today,
+          method: 'BANK_TRANSFER',
+          ...b,
+        }),
+      )(cookie, id, body);
     const reverse = (cookie: string, id: string, reason?: string) =>
       post(cookie, `/vendor-payouts/${id}/reverse`, { reason });
     const eventsOf = async (payoutId: string) =>
@@ -1379,10 +1383,9 @@ describe('Vendor payouts (e2e)', () => {
       });
       await move(c.boss, paid.submissionId, 'JOINED').expect(200);
       const [paidRow] = await payoutsOf(paid.joiningId);
-      await post(c.accounts, `/vendor-payouts/${paidRow!.id}/pay`, {
-        paidOn: today,
-        method: 'UPI',
-      }).expect(200);
+      await payAfterApproval(prisma, boss.id, (cookie, id, body) =>
+        post(cookie, `/vendor-payouts/${id}/pay`, body),
+      )(c.accounts, paidRow!.id, { paidOn: today, method: 'UPI' }).expect(200);
       await moveJoining(paid.joiningId, addDays(today, -30)).expect(200);
       const [paidAfter] = await payoutsOf(paid.joiningId);
       expect(paidAfter?.dueOn).toEqual(paidRow?.dueOn);

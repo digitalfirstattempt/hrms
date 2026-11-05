@@ -1,6 +1,8 @@
 import {
   VENDOR_COMMISSION_ELIGIBILITIES,
+  VENDOR_PAYOUT_APPROVAL_STATES,
   VENDOR_PAYOUT_STATUSES,
+  type VendorPayoutApprovalState,
   type VendorCommissionEligibility,
   type VendorPayoutStatus,
 } from '@fa/shared';
@@ -30,4 +32,12 @@ export class ListVendorPayoutsQuery extends PaginationQuery {
     message: 'Choose a valid eligibility.',
   })
   eligibility?: VendorCommissionEligibility;
+
+  /** Approval state today (T-850, F-117, D-315); combines with the other filters by AND. */
+  @ApiPropertyOptional({ enum: VENDOR_PAYOUT_APPROVAL_STATES })
+  @IsOptional()
+  @IsIn(VENDOR_PAYOUT_APPROVAL_STATES, {
+    message: 'Choose a valid approval state.',
+  })
+  approval?: VendorPayoutApprovalState;
 }

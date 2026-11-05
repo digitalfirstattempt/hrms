@@ -15,6 +15,8 @@ import {
   ApiOkResponse,
 } from '@nestjs/swagger';
 import {
+  VENDOR_PAYOUT_APPROVE_ROLES,
+  VENDOR_PAYOUT_HOLD_ROLES,
   VENDOR_PAYOUT_READ_ROLES,
   VENDOR_PAYOUT_WRITE_ROLES,
 } from '@fa/shared';
@@ -27,6 +29,7 @@ import { ListPayoutForecastQuery } from './dto/list-payout-forecast.query.js';
 import { PayoutForecastPage } from './dto/payout-forecast.response.js';
 import { ListVendorPayoutsQuery } from './dto/list-vendor-payouts.query.js';
 import { MarkPayoutPaidDto } from './dto/mark-payout-paid.dto.js';
+import { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 import { ReversePayoutDto } from './dto/reverse-payout.dto.js';
 import {
   VendorPayoutLedgerResponse,
@@ -78,6 +81,68 @@ export class VendorPayoutsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<VendorPayoutLedgerResponse> {
     return this.payouts.ledger(user, id);
+  }
+
+  /** Approves a payout whose due day has come for payment (T-850, F-117, D-315, D-316). */
+  @Post(':id/approve')
+  @Roles(...VENDOR_PAYOUT_APPROVE_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorPayoutResponse })
+  @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
+  @ApiConflictResponse({
+    description:
+      'Paid, cancelled, held, already approved or not yet past its due day.',
+  })
+  approve(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<VendorPayoutResponse> {
+    return this.payouts.approve(user, id);
+  }
+
+  @Post(':id/revoke-approval')
+  @Roles(...VENDOR_PAYOUT_HOLD_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorPayoutResponse })
+  @ApiBadRequestResponse({ description: 'No reason given.' })
+  @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
+  @ApiConflictResponse({ description: 'The payout is not approved.' })
+  revokeApproval(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: PayoutApprovalReasonDto,
+  ): Promise<VendorPayoutResponse> {
+    return this.payouts.revokeApproval(user, id, body);
+  }
+
+  @Post(':id/hold')
+  @Roles(...VENDOR_PAYOUT_HOLD_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorPayoutResponse })
+  @ApiBadRequestResponse({ description: 'No reason given.' })
+  @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
+  @ApiConflictResponse({
+    description: 'The payout is paid, cancelled or already on hold.',
+  })
+  hold(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: PayoutApprovalReasonDto,
+  ): Promise<VendorPayoutResponse> {
+    return this.payouts.hold(user, id, body);
+  }
+
+  @Post(':id/release')
+  @Roles(...VENDOR_PAYOUT_APPROVE_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorPayoutResponse })
+  @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
+  @ApiConflictResponse({ description: 'The payout is not on hold.' })
+  release(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<VendorPayoutResponse> {
+    return this.payouts.release(user, id);
   }
 
   @Post(':id/adjust')

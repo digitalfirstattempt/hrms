@@ -19851,6 +19851,22 @@
                 "CANCELLED"
               ]
             }
+          },
+          {
+            "name": "approval",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ELIGIBLE",
+                "APPROVED",
+                "HELD",
+                "PAID",
+                "CANCELLED"
+              ]
+            }
           }
         ],
         "responses": {
@@ -19958,6 +19974,176 @@
           },
           "404": {
             "description": "This vendor payout was not found."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/{id}/approve": {
+      "post": {
+        "operationId": "VendorPayoutsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "Paid, cancelled, held, already approved or not yet past its due day."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/{id}/revoke-approval": {
+      "post": {
+        "operationId": "VendorPayoutsController_revokeApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutApprovalReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "The payout is not approved."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/{id}/hold": {
+      "post": {
+        "operationId": "VendorPayoutsController_hold",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutApprovalReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "The payout is paid, cancelled or already on hold."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/{id}/release": {
+      "post": {
+        "operationId": "VendorPayoutsController_release",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "The payout is not on hold."
           }
         },
         "tags": [
@@ -44907,6 +45093,49 @@
             "nullable": true,
             "example": "2027-02-01"
           },
+          "approval": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ELIGIBLE",
+              "APPROVED",
+              "HELD",
+              "PAID",
+              "CANCELLED"
+            ]
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "approvedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "heldAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "heldBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "holdReason": {
+            "type": "string",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -44938,6 +45167,12 @@
           "invoice",
           "eligibility",
           "replacementEndsOn",
+          "approval",
+          "approvedAt",
+          "approvedBy",
+          "heldAt",
+          "heldBy",
+          "holdReason",
           "createdAt"
         ]
       },
@@ -44993,6 +45228,45 @@
           "upcomingPaise"
         ]
       },
+      "VendorPayoutApprovals": {
+        "type": "object",
+        "properties": {
+          "pendingCount": {
+            "type": "integer"
+          },
+          "pendingPaise": {
+            "type": "integer"
+          },
+          "eligibleCount": {
+            "type": "integer"
+          },
+          "eligiblePaise": {
+            "type": "integer"
+          },
+          "approvedCount": {
+            "type": "integer"
+          },
+          "approvedPaise": {
+            "type": "integer"
+          },
+          "heldCount": {
+            "type": "integer"
+          },
+          "heldPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pendingCount",
+          "pendingPaise",
+          "eligibleCount",
+          "eligiblePaise",
+          "approvedCount",
+          "approvedPaise",
+          "heldCount",
+          "heldPaise"
+        ]
+      },
       "VendorPayoutPage": {
         "type": "object",
         "properties": {
@@ -45016,6 +45290,9 @@
           },
           "commission": {
             "$ref": "#/components/schemas/VendorPayoutCommission"
+          },
+          "approvals": {
+            "$ref": "#/components/schemas/VendorPayoutApprovals"
           }
         },
         "required": [
@@ -45024,7 +45301,8 @@
           "page",
           "pageSize",
           "totals",
-          "commission"
+          "commission",
+          "approvals"
         ]
       },
       "PayoutForecastItem": {
@@ -45269,6 +45547,19 @@
         "required": [
           "payments",
           "adjustments"
+        ]
+      },
+      "PayoutApprovalReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Waiting for the client to confirm the candidate is still on the job.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "AdjustPayoutDto": {
