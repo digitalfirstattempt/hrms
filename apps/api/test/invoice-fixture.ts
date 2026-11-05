@@ -30,7 +30,8 @@ export function invoiceNumbering(invoiceDate: string | Date) {
  * April it begins in) and gets one new day of it per call, never going back. Years taken (two
  * files on one year share a counter and a latest date, and fail each other now and then, T-967):
  * 2012 receipts, 2013 invoices, 2014 payments. The invoices spec also raises on fixed dates in
- * 2003, 2007, 2008, 2011, 2015, 2016, 2018 and 2019: pick a year outside all of these.
+ * 2003, 2007, 2008, 2011, 2015, 2016, 2018 and 2019, and accounting-export writes invoice rows in
+ * 2005: pick a year outside all of these.
  */
 export function backdatedDays(startYear: number): () => string {
   let next = 0;

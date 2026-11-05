@@ -1776,8 +1776,9 @@ describe('Invoices (e2e)', () => {
   });
 
   // T-512 (D-097): the statutory number. Every test takes financial years in the past that no other
-  // file raises into, and the counter rows of those years are reset around the file, because
-  // deleting a test's invoices does not rewind a counter.
+  // file writes invoices into (accounting-export owns 2005, receipts 2012, payments 2014; see
+  // `backdatedDays`), and the counter rows of those years are reset around the file, because deleting
+  // a test's invoices does not rewind a counter.
   describe('invoice numbers (D-097)', () => {
     const OWN_YEARS = [
       '2003-04',
