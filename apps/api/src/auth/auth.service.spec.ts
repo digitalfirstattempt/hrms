@@ -23,6 +23,7 @@ import {
   verifyPassword,
 } from './password.js';
 import { OutsideShiftException } from './shift.js';
+import { MfaService, WrongMfaCodeError } from './mfa/mfa.service.js';
 
 const deepa = {
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
@@ -56,8 +57,22 @@ describe('AuthService', () => {
   let userSessionUpdateMany: ReturnType<typeof vi.fn>;
   let loginRecordCreate: ReturnType<typeof vi.fn>;
   const IP = '203.0.113.7';
-  const signIn = (email: string, password: string, ip: string) =>
+  let mfa: {
+    stepFor: ReturnType<typeof vi.fn>;
+    challenge: ReturnType<typeof vi.fn>;
+    userOfChallenge: ReturnType<typeof vi.fn>;
+    checkCode: ReturnType<typeof vi.fn>;
+    beginEnrolment: ReturnType<typeof vi.fn>;
+    confirmEnrolment: ReturnType<typeof vi.fn>;
+    throttleKey: (email: string) => string;
+  };
+  const signInOutcome = (email: string, password: string, ip: string) =>
     service.login(email, password, { ip, userAgent: 'Test/1.0' });
+  const signIn = async (email: string, password: string, ip: string) => {
+    const outcome = await signInOutcome(email, password, ip);
+    if (!('token' in outcome)) throw new Error('A challenge, not a session.');
+    return outcome;
+  };
   const userFromToken = async (
     token: string,
     options?: { allowOutsideShift?: boolean },
@@ -80,12 +95,22 @@ describe('AuthService', () => {
     } as unknown as PrismaService;
     throttle = new LoginThrottle(new Clock());
     autoCheckIn = vi.fn().mockResolvedValue(undefined);
+    mfa = {
+      stepFor: vi.fn().mockReturnValue('NONE'),
+      challenge: vi.fn().mockResolvedValue('chal'),
+      userOfChallenge: vi.fn().mockResolvedValue(deepa.id),
+      checkCode: vi.fn().mockResolvedValue('TOTP'),
+      beginEnrolment: vi.fn(),
+      confirmEnrolment: vi.fn(),
+      throttleKey: (email: string) => `mfa:${email}`,
+    };
     service = new AuthService(
       prisma,
       jwt,
       throttle,
       { autoCheckIn } as unknown as AttendanceService,
       new ConfigService({ JWT_EXPIRES_IN: '60' }),
+      mfa as unknown as MfaService,
     );
   });
 
@@ -155,6 +180,187 @@ describe('AuthService', () => {
       await expect(unknownEmail).rejects.toThrow(
         'Email or password is incorrect.',
       );
+    });
+  });
+
+  describe('second factor (T-866)', () => {
+    const client = { ip: IP, userAgent: 'Test/1.0' };
+    const loginRow = async () => ({
+      ...deepaRow,
+      passwordHash: await hashPassword('s3cret-pass'),
+      mfaEnabledAt: new Date(),
+    });
+
+    /** What `challengeUser` selects: the sign-in row and the factor, never the hash. */
+    const challengeRow = () => ({ ...deepaRow, mfaEnabledAt: new Date() });
+
+    it('answers a right password with a challenge, and no session, when a code is needed', async () => {
+      findFirst.mockResolvedValue(await loginRow());
+      mfa.stepFor.mockReturnValue('VERIFY');
+      await expect(
+        signInOutcome(deepa.email, 's3cret-pass', IP),
+      ).resolves.toEqual({
+        challenge: 'chal',
+        enrolmentRequired: false,
+      });
+      expect(userSessionCreate).not.toHaveBeenCalled();
+      expect(autoCheckIn).not.toHaveBeenCalled();
+      expect(loginRecordCreate).not.toHaveBeenCalled();
+    });
+
+    it('marks a challenge for a person who must enrol', async () => {
+      findFirst.mockResolvedValue({
+        ...(await loginRow()),
+        mfaEnabledAt: null,
+      });
+      mfa.stepFor.mockReturnValue('ENROL');
+      await expect(
+        signInOutcome(deepa.email, 's3cret-pass', IP),
+      ).resolves.toEqual({
+        challenge: 'chal',
+        enrolmentRequired: true,
+      });
+    });
+
+    it('does not ask a wrong password for a code', async () => {
+      findFirst.mockResolvedValue(await loginRow());
+      mfa.stepFor.mockReturnValue('VERIFY');
+      await expect(
+        signInOutcome(deepa.email, 'wrong-pass', IP),
+      ).rejects.toThrow('Email or password is incorrect.');
+      expect(mfa.challenge).not.toHaveBeenCalled();
+    });
+
+    it('finishes the sign-in on a right code: session, record, check-in, token without the factor', async () => {
+      findFirst.mockResolvedValue(challengeRow());
+      const { user, token } = await service.verifyMfa('chal', '123456', client);
+      expect(user).toEqual(deepa);
+      expect(mfa.checkCode).toHaveBeenCalledWith(
+        expect.objectContaining({ id: deepa.id }),
+        '123456',
+        IP,
+      );
+      expect(userSessionCreate).toHaveBeenCalledTimes(1);
+      expect(loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ result: 'SUCCESS', userId: deepa.id }),
+      });
+      expect(autoCheckIn).toHaveBeenCalled();
+      const claims = await jwt.verifyAsync<Record<string, unknown>>(token);
+      expect(Object.keys(claims).sort()).toEqual(['exp', 'iat', 'sid', 'sub']);
+    });
+
+    it('answers a wrong code with 401 and a WRONG_CODE record, and makes no session', async () => {
+      findFirst.mockResolvedValue(challengeRow());
+      mfa.checkCode.mockRejectedValue(new WrongMfaCodeError());
+      await expect(service.verifyMfa('chal', '000000', client)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ result: 'WRONG_CODE' }),
+      });
+      expect(userSessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('lets a throttle error through untouched', async () => {
+      findFirst.mockResolvedValue(challengeRow());
+      const locked = new TooManyLoginAttemptsException(60);
+      mfa.checkCode.mockRejectedValue(locked);
+      await expect(service.verifyMfa('chal', '000000', client)).rejects.toBe(
+        locked,
+      );
+      expect(loginRecordCreate).not.toHaveBeenCalled();
+    });
+
+    it('refuses a bad or expired challenge, an unknown user, and an account with no factor', async () => {
+      mfa.userOfChallenge.mockResolvedValueOnce(null);
+      await expect(service.verifyMfa('bad', '123456', client)).rejects.toThrow(
+        'Your sign-in expired. Please sign in again.',
+      );
+      mfa.userOfChallenge.mockResolvedValueOnce(deepa.id);
+      findFirst.mockResolvedValueOnce(null);
+      await expect(service.verifyMfa('chal', '123456', client)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      findFirst.mockResolvedValueOnce({
+        ...challengeRow(),
+        mfaEnabledAt: null,
+      });
+      await expect(service.verifyMfa('chal', '123456', client)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(mfa.checkCode).not.toHaveBeenCalled();
+    });
+
+    it('applies the shift window after the code, with an OUTSIDE_SHIFT record', async () => {
+      findFirst.mockResolvedValue({
+        ...challengeRow(),
+        role: 'MANAGER',
+        shiftStartMinute: 0,
+        shiftEndMinute: 1,
+      });
+      vi.useFakeTimers({ now: SIX_PM_IST, toFake: ['Date'] });
+      try {
+        await expect(
+          service.verifyMfa('chal', '123456', client),
+        ).rejects.toThrow(OutsideShiftException);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ result: 'OUTSIDE_SHIFT' }),
+      });
+      expect(userSessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('starts an enrolment for the challenge user', async () => {
+      findFirst.mockResolvedValue({
+        ...challengeRow(),
+        mfaEnabledAt: null,
+      });
+      mfa.beginEnrolment.mockResolvedValue({ secret: 'S', otpauthUrl: 'U' });
+      await expect(service.startMfaEnrolment('chal')).resolves.toEqual({
+        secret: 'S',
+        otpauthUrl: 'U',
+      });
+      expect(mfa.beginEnrolment).toHaveBeenCalledWith(
+        expect.objectContaining({ id: deepa.id, email: deepa.email }),
+      );
+    });
+
+    it('confirms an enrolment: recovery codes with the signed-in session', async () => {
+      findFirst.mockResolvedValue({
+        ...challengeRow(),
+        mfaEnabledAt: null,
+      });
+      mfa.confirmEnrolment.mockResolvedValue(['AAAAA-BBBBB']);
+      const result = await service.confirmMfaEnrolment(
+        'chal',
+        '123456',
+        client,
+      );
+      expect(result.recoveryCodes).toEqual(['AAAAA-BBBBB']);
+      expect(result.user).toEqual(deepa);
+      expect(userSessionCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts a wrong first code on the code throttle and records it', async () => {
+      findFirst.mockResolvedValue({
+        ...challengeRow(),
+        mfaEnabledAt: null,
+      });
+      mfa.confirmEnrolment.mockResolvedValue(null);
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i++) {
+        await expect(
+          service.confirmMfaEnrolment('chal', '000000', client),
+        ).rejects.toThrow('That code is not correct.');
+      }
+      await expect(
+        service.confirmMfaEnrolment('chal', '000000', client),
+      ).rejects.toThrow(TooManyLoginAttemptsException);
+      expect(loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ result: 'WRONG_CODE' }),
+      });
+      expect(userSessionCreate).not.toHaveBeenCalled();
     });
   });
 

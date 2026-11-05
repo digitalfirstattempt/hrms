@@ -353,6 +353,13 @@ model User {
   /// When the user last changed their own password (T-787, D-122). Null = never. A session token
   /// carries this as `ver` once set, so a change ends every earlier token. Never returned.
   passwordChangedAt      DateTime?
+  /// Authenticator (TOTP) secret, AES-256-GCM under the field key ring (T-866, D-315). Set at enrolment start;
+  /// the second factor counts only once `mfaEnabledAt` is set. Never selected outside the MFA service, never returned.
+  mfaSecretEnc           String?
+  /// When the person confirmed their first code. Null = no second factor (a secret alone is a pending enrolment).
+  mfaEnabledAt           DateTime?
+  /// The last 30-second step a code was accepted for, so one code cannot be used twice (D-315).
+  mfaLastStep            Int?
   role                   Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
   reportsToId            String?
@@ -389,6 +396,9 @@ model User {
   // Session and login security (T-867, D-174).
   sessions               UserSession[]           @relation("SessionUser")
   loginRecords           LoginRecord[]           @relation("LoginRecordUser")
+  mfaRecoveryCodes       MfaRecoveryCode[]       @relation("MfaRecoveryCodeUser")
+  mfaEvents              MfaEvent[]              @relation("MfaEventUser")
+  mfaEventsActed         MfaEvent[]              @relation("MfaEventActor")
   retentionPoliciesSet   RetentionPolicy[]       @relation("RetentionPolicyUpdatedBy")
   /// Broadcasts this person sent to vendors (T-890, D-300).
   vendorBroadcastsSent   VendorBroadcast[]       @relation("VendorBroadcastsSent")
@@ -2909,6 +2919,46 @@ enum LoginResult {
   SUCCESS
   WRONG_PASSWORD
   OUTSIDE_SHIFT
+  WRONG_CODE
+}
+
+/// What happened to a person's second factor (T-866, D-316).
+enum MfaEventKind {
+  ENROLLED
+  DISABLED
+  RESET
+  RECOVERY_CODE_USED
+  RECOVERY_CODES_RENEWED
+}
+
+/// One single-use recovery code (T-866, D-315). Only the argon2id hash is stored; the code is shown once.
+model MfaRecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation("MfaRecoveryCodeUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("mfa_recovery_codes")
+}
+
+/// Who turned a second factor on, off, reset it or used a recovery code, and when (T-866, D-316). No secret or code in a row.
+model MfaEvent {
+  id        String       @id @default(uuid())
+  userId    String
+  /// Who did it: the person, or the Owner for a reset. Null when the actor's row is gone.
+  actorId   String?
+  kind      MfaEventKind
+  createdAt DateTime     @default(now())
+
+  user  User  @relation("MfaEventUser", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("MfaEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("mfa_events")
 }
 
 /// One staff sign-in attempt (T-867, D-175): who, when, from where and whether it worked. Append only.

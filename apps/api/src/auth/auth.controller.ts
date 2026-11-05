@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -23,6 +24,7 @@ import { CurrentSessionId, CurrentUser } from './current-user.decorator.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { TooManyLoginAttemptsException } from './login-throttle.js';
+import { MfaChallengeResponse } from './mfa/dto/mfa.dto.js';
 import { SessionUser } from './dto/session-user.response.js';
 import { Public } from './public.decorator.js';
 import {
@@ -52,6 +54,11 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   @ApiOkResponse({ type: SessionUser })
+  @ApiAcceptedResponse({
+    type: MfaChallengeResponse,
+    description:
+      'The password is right but the account has (or must set up) two-step verification (T-866): no cookie is set; finish with `POST /auth/mfa/verify` or the `enrol` routes.',
+  })
   @ApiUnauthorizedResponse({ description: 'Email or password is incorrect.' })
   @ApiForbiddenResponse({ description: OUTSIDE_SHIFT_DOC })
   @ApiTooManyRequestsResponse({
@@ -62,7 +69,7 @@ export class AuthController {
     @Body() body: LoginDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<SessionUser> {
+  ): Promise<SessionUser | MfaChallengeResponse> {
     let session: Awaited<ReturnType<AuthService['login']>>;
     try {
       // `req.ip` follows `trust proxy` (TRUST_PROXY_HOPS, set in main.ts).
@@ -76,6 +83,10 @@ export class AuthController {
         res.setHeader('Retry-After', String(err.retryAfterSeconds));
       }
       throw err;
+    }
+    if (!('token' in session)) {
+      res.status(202);
+      return { mfaRequired: true, ...session };
     }
     const { user, token } = session;
     res.cookie(sessionCookieName(this.config, SESSION_COOKIE), token, {

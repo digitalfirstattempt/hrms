@@ -26,6 +26,16 @@
               }
             }
           },
+          "202": {
+            "description": "The password is right but the account has (or must set up) two-step verification (T-866): no cookie is set; finish with `POST /auth/mfa/verify` or the `enrol` routes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaChallengeResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Email or password is incorrect."
           },
@@ -118,6 +128,304 @@
         },
         "tags": [
           "Auth"
+        ]
+      }
+    },
+    "/auth/mfa/verify": {
+      "post": {
+        "operationId": "MfaController_verify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaVerifyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionUser"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The code is wrong, or the sign-in expired."
+          },
+          "429": {
+            "description": "Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "Mfa"
+        ]
+      }
+    },
+    "/auth/mfa/enrol/start": {
+      "post": {
+        "operationId": "MfaController_startEnrol",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaChallengeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSetupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The sign-in expired."
+          },
+          "409": {
+            "description": "Already enrolled."
+          }
+        },
+        "tags": [
+          "Mfa"
+        ]
+      }
+    },
+    "/auth/mfa/enrol/confirm": {
+      "post": {
+        "operationId": "MfaController_confirmEnrol",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaVerifyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrolResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The code is wrong, or the sign-in expired."
+          },
+          "409": {
+            "description": "Already enrolled."
+          },
+          "429": {
+            "description": "Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "Mfa"
+        ]
+      }
+    },
+    "/auth/mfa": {
+      "get": {
+        "operationId": "MfaController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Mfa"
+        ]
+      }
+    },
+    "/auth/mfa/setup": {
+      "post": {
+        "operationId": "MfaController_setup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSetupResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already turned on."
+          }
+        },
+        "tags": [
+          "Mfa"
+        ]
+      }
+    },
+    "/auth/mfa/enable": {
+      "post": {
+        "operationId": "MfaController_enable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaRecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Wrong code, or no setup started."
+          },
+          "409": {
+            "description": "Already turned on."
+          },
+          "429": {
+            "description": "Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "Mfa"
+        ]
+      }
+    },
+    "/auth/mfa/recovery-codes": {
+      "post": {
+        "operationId": "MfaController_renew",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaRecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Wrong code."
+          },
+          "429": {
+            "description": "Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "Mfa"
+        ]
+      }
+    },
+    "/auth/mfa/disable": {
+      "post": {
+        "operationId": "MfaController_disable",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaDisableDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "Wrong password or code."
+          },
+          "403": {
+            "description": "This role must keep it on."
+          },
+          "429": {
+            "description": "Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "Mfa"
+        ]
+      }
+    },
+    "/auth/mfa/{userId}/reset": {
+      "post": {
+        "operationId": "MfaController_reset",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The Owner cannot reset their own."
+          },
+          "404": {
+            "description": "No such person."
+          }
+        },
+        "tags": [
+          "Mfa"
         ]
       }
     },
@@ -261,7 +569,8 @@
               "enum": [
                 "SUCCESS",
                 "WRONG_PASSWORD",
-                "OUTSIDE_SHIFT"
+                "OUTSIDE_SHIFT",
+                "WRONG_CODE"
               ]
             }
           }
@@ -327,7 +636,8 @@
               "enum": [
                 "SUCCESS",
                 "WRONG_PASSWORD",
-                "OUTSIDE_SHIFT"
+                "OUTSIDE_SHIFT",
+                "WRONG_CODE"
               ]
             }
           }
@@ -23960,6 +24270,30 @@
           "reportsToId"
         ]
       },
+      "MfaChallengeResponse": {
+        "type": "object",
+        "properties": {
+          "mfaRequired": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "challenge": {
+            "type": "string",
+            "description": "Send it back with the code. Valid for 5 minutes."
+          },
+          "enrolmentRequired": {
+            "type": "boolean",
+            "description": "True when the person has no second factor yet and must set one up before signing in."
+          }
+        },
+        "required": [
+          "mfaRequired",
+          "challenge",
+          "enrolmentRequired"
+        ]
+      },
       "ChangePasswordDto": {
         "type": "object",
         "properties": {
@@ -23976,6 +24310,136 @@
         "required": [
           "currentPassword",
           "newPassword"
+        ]
+      },
+      "MfaVerifyDto": {
+        "type": "object",
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "The `challenge` from the 202 sign-in answer."
+          },
+          "code": {
+            "type": "string",
+            "example": "123456",
+            "description": "The 6-digit code from the authenticator app, or an unused recovery code."
+          }
+        },
+        "required": [
+          "challenge",
+          "code"
+        ]
+      },
+      "MfaChallengeDto": {
+        "type": "object",
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "The `challenge` from the 202 sign-in answer."
+          }
+        },
+        "required": [
+          "challenge"
+        ]
+      },
+      "MfaSetupResponse": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "The secret, base32, to type into an app."
+          },
+          "otpauthUrl": {
+            "type": "string",
+            "description": "The `otpauth://` link a QR code carries."
+          }
+        },
+        "required": [
+          "secret",
+          "otpauthUrl"
+        ]
+      },
+      "MfaEnrolResponse": {
+        "type": "object",
+        "properties": {
+          "recoveryCodes": {
+            "description": "Single-use codes, shown once. Only their hashes are kept.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "user": {
+            "$ref": "#/components/schemas/SessionUser"
+          }
+        },
+        "required": [
+          "recoveryCodes",
+          "user"
+        ]
+      },
+      "MfaStatusResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "True when this role must have two-step verification on."
+          },
+          "recoveryCodesLeft": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "required",
+          "recoveryCodesLeft"
+        ]
+      },
+      "MfaCodeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "123456"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "MfaRecoveryCodesResponse": {
+        "type": "object",
+        "properties": {
+          "recoveryCodes": {
+            "description": "Single-use codes, shown once. Only their hashes are kept.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "recoveryCodes"
+        ]
+      },
+      "MfaDisableDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "123456"
+          },
+          "password": {
+            "type": "string",
+            "format": "password"
+          }
+        },
+        "required": [
+          "code",
+          "password"
         ]
       },
       "DeviceSessionResponse": {
@@ -24066,7 +24530,8 @@
             "enum": [
               "SUCCESS",
               "WRONG_PASSWORD",
-              "OUTSIDE_SHIFT"
+              "OUTSIDE_SHIFT",
+              "WRONG_CODE"
             ]
           },
           "ip": {
