@@ -152,6 +152,15 @@ export class OnboardingPublicService {
     );
     try {
       await this.prisma.$transaction(async (tx) => {
+        // The invite first (the lock a revoke takes, as submit() does), then the submission.
+        await tx.$queryRaw`SELECT "id" FROM "client_onboarding_invites" WHERE "id" = ${link.id} FOR UPDATE`;
+        const fresh = await tx.clientOnboardingInvite.findUnique({
+          where: { id: link.id },
+          select: { revokedAt: true, expiresAt: true },
+        });
+        if (!fresh || fresh.revokedAt || fresh.expiresAt <= now) {
+          throw new NotFoundException(LINK_NOT_AVAILABLE);
+        }
         // Lock the submission so the count and the insert cannot both pass at the limit.
         await tx.$queryRaw`SELECT "id" FROM "client_onboarding_submissions" WHERE "id" = ${submissionId} FOR UPDATE`;
         const current = await tx.clientOnboardingSubmission.findUniqueOrThrow({

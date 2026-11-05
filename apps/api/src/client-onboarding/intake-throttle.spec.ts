@@ -8,6 +8,7 @@ import {
   INTAKE_UPLOADS_PER_IP,
   INTAKE_WINDOW_MS,
   IntakeThrottle,
+  intakeClientKey,
   TooManyIntakeRequestsException,
 } from './intake-throttle.js';
 import { IntakeThrottleGuard } from './intake-throttle.guard.js';
@@ -68,17 +69,67 @@ describe('IntakeThrottle', () => {
     ).toContain('5 minutes');
   });
 
-  it('forgets old windows and bounds its memory', () => {
+  it('counts an IPv6 client by its /64, and IPv4 (also mapped) as it is', () => {
+    expect(intakeClientKey('2001:db8:1:2:aaaa::1')).toBe(
+      intakeClientKey('2001:DB8:1:2:bbbb:cccc:dddd:eeee'),
+    );
+    expect(intakeClientKey('2001:db8:1:2::1')).not.toBe(
+      intakeClientKey('2001:db8:1:3::1'),
+    );
+    expect(intakeClientKey('::ffff:10.1.2.3')).toBe('10.1.2.3');
+    expect(intakeClientKey('10.1.2.3')).toBe('10.1.2.3');
+    expect(intakeClientKey('fe80::1%en0')).toBe(intakeClientKey('fe80::2'));
+    expect(intakeClientKey('::1')).toBe('0000:0000:0000:0000::/64');
+    for (const odd of ['', 'nope', '1::2::3', '1:2:3:4:5:6:7', 'g::1']) {
+      expect(intakeClientKey(odd)).toBe(odd);
+    }
+    const { throttle } = setup();
+    for (let i = 0; i < INTAKE_REQUESTS_PER_IP; i++) {
+      throttle.hit(`2001:db8:1:2::${i.toString(16)}`);
+    }
+    expect(() => throttle.hit('2001:db8:1:2:ffff::9')).toThrow(
+      TooManyIntakeRequestsException,
+    );
+    throttle.hit('2001:db8:1:3::1');
+  });
+
+  it('refuses new clients when full of live windows, keeping live counters', () => {
     const { throttle, advance } = setup();
-    for (let i = 0; i < INTAKE_MAX_KEYS + 50; i++) throttle.hit(`ip-${i}`);
-    expect(
-      (throttle as unknown as { windows: Map<string, unknown> }).windows.size,
-    ).toBeLessThanOrEqual(INTAKE_MAX_KEYS + 2);
+    const windows = (throttle as unknown as { windows: Map<string, unknown> })
+      .windows;
+    throttle.hit('victim');
+    for (let i = 1; i < INTAKE_MAX_KEYS; i++) throttle.hit(`ip-${i}`);
+    expect(windows.size).toBe(INTAKE_MAX_KEYS);
+    let error: unknown;
+    try {
+      throttle.hit('newcomer');
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(TooManyIntakeRequestsException);
+    expect((error as TooManyIntakeRequestsException).retryAfterSeconds).toBe(
+      INTAKE_WINDOW_MS / 1000,
+    );
+    expect(windows.size).toBe(INTAKE_MAX_KEYS);
+    // The victim's counter survived and still counts.
+    for (let i = 1; i < INTAKE_REQUESTS_PER_IP; i++) throttle.hit('victim');
+    expect(() => throttle.hit('victim')).toThrow(
+      TooManyIntakeRequestsException,
+    );
+    // Once the windows end, new clients are admitted again.
+    advance(INTAKE_WINDOW_MS);
+    throttle.hit('newcomer');
+    expect(windows.size).toBe(1);
+  });
+
+  it('forgets old windows of every kind', () => {
+    const { throttle, advance } = setup();
+    const windows = (throttle as unknown as { windows: Map<string, unknown> })
+      .windows;
+    throttle.hit('a', 'submit');
     advance(INTAKE_HOUR_MS + 1);
     throttle.hit('fresh');
-    expect(
-      (throttle as unknown as { windows: Map<string, unknown> }).windows.size,
-    ).toBe(1);
+    expect(windows.size).toBe(1);
   });
 });
 
