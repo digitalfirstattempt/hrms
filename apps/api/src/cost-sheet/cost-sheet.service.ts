@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { costSheetTotal, isManager } from '@fa/shared';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { costSheetTotal } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { monthEndOf, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -110,14 +110,25 @@ export class CostSheetService {
     };
   }
 
+  /** Owner and Accounts see every client, a Manager the ones they run; any other role is refused. */
+  private clientScope(caller: Caller): Prisma.Sql {
+    switch (caller.role) {
+      case 'BOSS':
+      case 'ACCOUNTS':
+        return Prisma.empty;
+      case 'MANAGER':
+        return Prisma.sql`AND c."managerId" = ${caller.id}`;
+      default:
+        throw new ForbiddenException('You do not have permission to do this.');
+    }
+  }
+
   /** The CTEs up to `grouped`: one row per client and site the caller may see. */
   private scoped(caller: Caller, query: ListCostSheetQuery): Prisma.Sql {
     const first = toDbDate(`${query.month}-01`);
     const last = toDbDate(monthEndOf(`${query.month}-01`));
     // Same rule as `deploymentClientScope`: Owner and Accounts all, a Manager the clients they run.
-    const scope = isManager(caller.role)
-      ? Prisma.sql`AND c."managerId" = ${caller.id}`
-      : Prisma.empty;
+    const scope = this.clientScope(caller);
     const client = query.clientId
       ? Prisma.sql`AND c."id" = ${query.clientId}`
       : Prisma.empty;
@@ -149,7 +160,7 @@ export class CostSheetService {
         WHERE p."month" = ${first}::date AND p."weekStart" IS NULL AND p."archivedAt" IS NULL
       ),
       grouped AS (
-        SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode", m."site",
+        SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode", MIN(btrim(m."site")) AS "site",
           COUNT(*)::int AS "headcount",
           COUNT(pay."userId")::int AS "payslipCount",
           COUNT(t."id")::int AS "approvedTimesheets",
@@ -163,7 +174,7 @@ export class CostSheetService {
         LEFT JOIN "deployment_timesheets" t
           ON t."deploymentId" = m."id" AND t."month" = ${first}::date AND t."status" = 'CLIENT_APPROVED'
         WHERE TRUE ${scope} ${client} ${search}
-        GROUP BY c."id", c."name", c."code", m."site"
+        GROUP BY c."id", c."name", c."code", lower(btrim(m."site"))
       )`;
   }
 }

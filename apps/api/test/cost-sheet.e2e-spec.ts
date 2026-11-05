@@ -254,6 +254,32 @@ describe('Monthly payroll cost sheet (e2e)', () => {
     });
   });
 
+  it('groups sites that differ only in case or spacing and keeps the totals', async () => {
+    const { manager, first, tl, boss } = await build();
+    const [e6, e7] = await Promise.all(
+      [0, 1].map(() => createDeepa('RECRUITER', tl.id)),
+    );
+    await deploy(first.id, e6.id, boss.id, 'pune ', '2032-01-01');
+    await deploy(first.id, e7.id, boss.id, ' PUNE', '2032-01-01');
+    const res = await (
+      await get(manager, `/payroll-cost-sheet?month=${MONTH}`)
+    ).expect(200);
+    expect(res.body.total).toBe(2);
+    expect(
+      res.body.items.map((r: { site: string }) => r.site.toLowerCase()),
+    ).toEqual(['nashik', 'pune']);
+    expect(res.body.items[1]).toMatchObject({
+      headcount: 4,
+      payslipCount: 2,
+      grossPaise: 5_000_000,
+      totalCostPaise: 5_710_000,
+    });
+    expect(res.body.totals).toMatchObject({
+      headcount: 5,
+      totalCostPaise: 5_710_000,
+    });
+  });
+
   it('puts a person on the deployment that covers most of the month', async () => {
     const { otherManager, second } = await build();
     const res = await (

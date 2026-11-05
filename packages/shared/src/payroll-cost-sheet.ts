@@ -1,4 +1,3 @@
-import { DEPLOYMENT_READ_ROLES } from "./deployments.js";
 import type { Role } from "./roles.js";
 
 /**
@@ -7,7 +6,7 @@ import type { Role } from "./roles.js";
  */
 
 /** Roles that read the sheet: the Owner, Managers (their clients) and Accounts. The API enforces it. */
-export const COST_SHEET_READ_ROLES = DEPLOYMENT_READ_ROLES;
+export const COST_SHEET_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
 
 export const canReadCostSheet = (role: Role) => (COST_SHEET_READ_ROLES as readonly Role[]).includes(role);
 
