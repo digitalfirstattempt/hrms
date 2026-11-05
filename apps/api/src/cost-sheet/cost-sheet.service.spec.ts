@@ -1,0 +1,93 @@
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { CostSheetService, likePattern } from './cost-sheet.service.js';
+import type { ListCostSheetQuery } from './dto/list-cost-sheet.query.js';
+
+const BOSS = { id: 'b', role: 'BOSS' as const, reportsToId: null };
+const MANAGER = { id: 'm', role: 'MANAGER' as const, reportsToId: 'b' };
+
+const query = (over: Partial<ListCostSheetQuery> = {}) =>
+  ({ month: '2026-10', page: 1, pageSize: 20, ...over }) as ListCostSheetQuery;
+
+function setup(totals: object, rows: object[]) {
+  const queryRaw = vi
+    .fn()
+    .mockResolvedValueOnce([totals])
+    .mockResolvedValueOnce(rows);
+  const prisma = {
+    $transaction: vi.fn((fn: (tx: unknown) => unknown) =>
+      fn({ $queryRaw: queryRaw }),
+    ),
+  } as unknown as PrismaService;
+  return { service: new CostSheetService(prisma), queryRaw };
+}
+
+const raw = {
+  headcount: 3n,
+  payslipCount: 2n,
+  approvedTimesheets: 1n,
+  grossPaise: 5_000_000n,
+  benefitsPaise: 50_000n,
+  adjustmentsPaise: -10_000n,
+  employerContributionsPaise: 600_000n,
+};
+
+describe('likePattern', () => {
+  it('escapes LIKE wildcards so they match themselves', () => {
+    expect(likePattern('50%_a\\b')).toBe('%50\\%\\_a\\\\b%');
+  });
+});
+
+describe('CostSheetService.list', () => {
+  it('turns database sums into numbers and adds the total cost', async () => {
+    const { service } = setup({ ...raw, groups: 1n }, [
+      {
+        ...raw,
+        clientId: 'c',
+        clientName: 'Deepa',
+        clientCode: 7,
+        site: 'Pune',
+      },
+    ]);
+    const page = await service.list(BOSS, query());
+    expect(page).toMatchObject({
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      month: '2026-10',
+    });
+    expect(page.items[0]).toMatchObject({
+      clientId: 'c',
+      clientCode: 7,
+      site: 'Pune',
+      headcount: 3,
+      adjustmentsPaise: -10_000,
+      totalCostPaise: 5_640_000,
+    });
+    expect(page.totals.totalCostPaise).toBe(5_640_000);
+  });
+
+  it('adds the Manager scope, the client and the search to the query', async () => {
+    const { service, queryRaw } = setup({ ...raw, groups: 0n }, []);
+    await service.list(
+      MANAGER,
+      query({ clientId: 'c1', q: 'pune', page: 2, pageSize: 5 }),
+    );
+    const sql = queryRaw.mock.calls[0][0] as { sql: string; values: unknown[] };
+    expect(sql.sql).toContain('"managerId" =');
+    expect(sql.sql).toContain('c."id" =');
+    expect(sql.sql).toContain('ILIKE');
+    expect(sql.values).toContain('m');
+    expect(sql.values).toContain('c1');
+    expect(sql.values).toContain('%pune%');
+    const paged = queryRaw.mock.calls[1][0] as { values: unknown[] };
+    expect(paged.values.slice(-2)).toEqual([5, 5]);
+  });
+
+  it('applies no scope to the Owner', async () => {
+    const { service, queryRaw } = setup({ ...raw, groups: 0n }, []);
+    await service.list(BOSS, query());
+    const sql = queryRaw.mock.calls[0][0] as { sql: string };
+    expect(sql.sql).not.toContain('"managerId"');
+    expect(sql.sql).not.toContain('ILIKE');
+  });
+});

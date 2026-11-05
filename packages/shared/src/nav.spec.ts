@@ -26,12 +26,12 @@ describe("navForRole", () => {
   const expected: Record<Role, string[]> = {
     BOSS: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads", "vendors",
-      "employees", "attendance", "timesheets", "tasks", "performance", "incentives", "invoices", "payments", "expenses", "payroll",
+      "employees", "attendance", "timesheets", "tasks", "performance", "incentives", "invoices", "payments", "expenses", "payroll", "cost-sheet",
       "announcements", "policies", "feedback", "chat", "reports", "audit", "ai",
     ],
     MANAGER: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads", "vendors",
-      "employees", "attendance", "timesheets", "tasks", "performance", "my-performance", "incentives", "my-payslips", "invoices", "payments", "expenses",
+      "employees", "attendance", "timesheets", "tasks", "performance", "my-performance", "incentives", "my-payslips", "invoices", "payments", "expenses", "cost-sheet",
       "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     TL: [
@@ -44,7 +44,7 @@ describe("navForRole", () => {
     ],
     ACCOUNTS: [
       "dashboard", "clients", "joinings", "vendors", "employees", "attendance", "timesheets", "incentives",
-      "invoices", "payments", "expenses", "payroll", "announcements", "policies", "chat", "reports",
+      "invoices", "payments", "expenses", "payroll", "cost-sheet", "announcements", "policies", "chat", "reports",
     ],
   };
 
