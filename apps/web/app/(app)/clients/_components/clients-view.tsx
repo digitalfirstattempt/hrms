@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner } from "@fa/shared";
+import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canManageClientOnboarding, findNavItem, isOwner } from "@fa/shared";
 import { Building2, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -18,6 +18,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ClientApprovalBadge } from "./client-approval-badge";
+import { ClientsViewSwitch } from "./clients-view-switch";
 import { ClientDetailSheet } from "./client-detail-sheet";
 import { ClientFormSheet } from "./client-form-sheet";
 import { ClientStatusBadge } from "./client-status-badge";
@@ -66,10 +67,15 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const filtered = Boolean(q || status || approvalStatus || serviceType || managerId);
-  const addButton = canWrite && (
-    <Button onClick={() => setEditing("new")}>
-      <Plus /> Add client
-    </Button>
+  const addButton = (canWrite || canManageClientOnboarding(me.role)) && (
+    <div className="flex max-w-full flex-wrap items-center gap-2">
+      {canManageClientOnboarding(me.role) && <ClientsViewSwitch current="list" />}
+      {canWrite && (
+        <Button onClick={() => setEditing("new")}>
+          <Plus /> Add client
+        </Button>
+      )}
+    </div>
   );
 
   return (
