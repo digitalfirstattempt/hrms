@@ -31,5 +31,6 @@ import { ClientsService } from './clients.service.js';
     ClientAgreementsService,
     FileStorageService,
   ],
+  exports: [ClientsService],
 })
 export class ClientsModule {}

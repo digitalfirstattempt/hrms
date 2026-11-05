@@ -150,6 +150,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `coalesce("reason", ${move('"fromStatus"', '"toStatus"')})`,
   },
   {
+    key: 'client-onboarding',
+    table: 'client_onboarding_events',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `CASE "kind" WHEN 'INVITED' THEN 'Onboarding link issued' WHEN 'REVOKED' THEN 'Onboarding link revoked' WHEN 'APPROVED' THEN 'Onboarding approved' ELSE 'Onboarding rejected' END`,
+    subject: `coalesce(${lookup('client_onboarding_submissions', 'submissionId', 'companyName')}, ${lookup('client_onboarding_invites', 'inviteId', 'companyHint')})`,
+    detail: `"reason"`,
+  },
+  {
     key: 'escalation',
     table: 'client_escalation_changes',
     area: 'CLIENTS',

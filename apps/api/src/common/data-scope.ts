@@ -870,6 +870,44 @@ export function vendorBroadcastScope(
 }
 
 /**
+ * Client onboarding links (T-830, D-315): the Owner sees all, a Manager the links they issued,
+ * everyone else none. The public intake never uses a scope: it reads one link by its token.
+ */
+export function clientOnboardingInviteScope(
+  user: Caller,
+): Prisma.ClientOnboardingInviteWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return {};
+    case 'MANAGER':
+      return { createdById: user.id };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Client onboarding submissions follow the link they came through (T-830, D-315). */
+export function clientOnboardingScope(
+  user: Caller,
+): Prisma.ClientOnboardingSubmissionWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'MANAGER':
+      return { invite: clientOnboardingInviteScope(user) };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
  * Whose attendance and leave a caller sees (T-402, D-033). Everyone sees their own. A TL also their
  * direct reports; a Manager the chain below them (their reports, Accounts included, and their
  * reports' reports); the Owner everyone. Who may approve leave is a separate rule:

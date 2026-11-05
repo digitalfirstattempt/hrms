@@ -23894,6 +23894,547 @@
           "Assistant"
         ]
       }
+    },
+    "/client-onboarding/invites": {
+      "post": {
+        "operationId": "ClientOnboardingController_createInvite",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOnboardingInviteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedOnboardingInviteResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ClientOnboarding"
+        ]
+      },
+      "get": {
+        "operationId": "ClientOnboardingController_listInvites",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "USED",
+                "EXPIRED",
+                "REVOKED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingInvitePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ClientOnboarding"
+        ]
+      }
+    },
+    "/client-onboarding/invites/{id}/revoke": {
+      "post": {
+        "operationId": "ClientOnboardingController_revokeInvite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingInviteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link not found or not yours."
+          },
+          "409": {
+            "description": "The link is already used or revoked."
+          }
+        },
+        "tags": [
+          "ClientOnboarding"
+        ]
+      }
+    },
+    "/client-onboarding/submissions": {
+      "get": {
+        "operationId": "ClientOnboardingController_listSubmissions",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingSubmissionPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ClientOnboarding"
+        ]
+      }
+    },
+    "/client-onboarding/submissions/{id}": {
+      "get": {
+        "operationId": "ClientOnboardingController_findSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingSubmissionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Submission not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientOnboarding"
+        ]
+      }
+    },
+    "/client-onboarding/submissions/{id}/documents/{documentId}": {
+      "get": {
+        "operationId": "ClientOnboardingController_download",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientOnboarding"
+        ]
+      }
+    },
+    "/client-onboarding/submissions/{id}/approve": {
+      "post": {
+        "operationId": "ClientOnboardingController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveOnboardingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingSubmissionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Submission not found or not yours."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "ClientOnboarding"
+        ]
+      }
+    },
+    "/client-onboarding/submissions/{id}/reject": {
+      "post": {
+        "operationId": "ClientOnboardingController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectOnboardingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingSubmissionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Submission not found or not yours."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "ClientOnboarding"
+        ]
+      }
+    },
+    "/client-onboarding/public/{token}": {
+      "get": {
+        "operationId": "OnboardingPublicController_link",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicOnboardingLinkResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "OnboardingPublic"
+        ]
+      },
+      "post": {
+        "operationId": "OnboardingPublicController_submit",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitOnboardingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicOnboardingReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid company details or contacts."
+          },
+          "404": {
+            "description": "The link is not valid."
+          },
+          "409": {
+            "description": "The details were already sent."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "OnboardingPublic"
+        ]
+      }
+    },
+    "/client-onboarding/public/{token}/documents": {
+      "post": {
+        "operationId": "OnboardingPublicController_upload",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GST_CERTIFICATE",
+                "PAN_CARD",
+                "INCORPORATION",
+                "ADDRESS_PROOF",
+                "AGREEMENT",
+                "OTHER"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, JPG or PNG, at most 2 MB. The kind goes in the query.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicOnboardingDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/JPG/PNG, larger than 2 MB, or too many documents."
+          },
+          "404": {
+            "description": "The link is not valid."
+          },
+          "409": {
+            "description": "The company details were not sent yet."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "OnboardingPublic"
+        ]
+      }
     }
   },
   "info": {
@@ -49388,6 +49929,575 @@
           "from",
           "to",
           "report"
+        ]
+      },
+      "CreateOnboardingInviteDto": {
+        "type": "object",
+        "properties": {
+          "companyHint": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who the link is for. The client sees it as a greeting.",
+            "example": "Deepa Textiles"
+          },
+          "days": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 60,
+            "description": "Days the link stays open. Default 14."
+          }
+        }
+      },
+      "OnboardingPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "CreatedOnboardingInviteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyHint": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "USED",
+              "EXPIRED",
+              "REVOKED"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/OnboardingPerson"
+          },
+          "submissionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "companyHint",
+          "state",
+          "expiresAt",
+          "createdAt",
+          "createdBy",
+          "submissionId",
+          "token"
+        ]
+      },
+      "OnboardingInviteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyHint": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "USED",
+              "EXPIRED",
+              "REVOKED"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/OnboardingPerson"
+          },
+          "submissionId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "companyHint",
+          "state",
+          "expiresAt",
+          "createdAt",
+          "createdBy",
+          "submissionId"
+        ]
+      },
+      "OnboardingInvitePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingInviteResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "OnboardingSubmissionSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "primaryContactName": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentCount": {
+            "type": "number"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "status",
+          "companyName",
+          "city",
+          "primaryContactName",
+          "documentCount",
+          "submittedAt"
+        ]
+      },
+      "OnboardingSubmissionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingSubmissionSummary"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "OnboardingContactResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "designation": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPrimary": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "designation",
+          "email",
+          "phone",
+          "isPrimary"
+        ]
+      },
+      "OnboardingDocumentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "GST_CERTIFICATE",
+              "PAN_CARD",
+              "INCORPORATION",
+              "ADDRESS_PROOF",
+              "AGREEMENT",
+              "OTHER"
+            ]
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedAt"
+        ]
+      },
+      "OnboardingSubmissionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "nullable": true
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingContactResponse"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingDocumentResponse"
+            }
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OnboardingPerson"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "status",
+          "companyName",
+          "industry",
+          "gstin",
+          "address",
+          "city",
+          "state",
+          "contacts",
+          "documents",
+          "submittedAt",
+          "decidedAt",
+          "decidedBy",
+          "rejectionReason",
+          "clientId"
+        ]
+      },
+      "ApproveOnboardingDto": {
+        "type": "object",
+        "properties": {
+          "managerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who runs the new client. Owner only: a Manager always runs it themselves."
+          }
+        }
+      },
+      "RejectOnboardingDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "PublicOnboardingLinkResponse": {
+        "type": "object",
+        "properties": {
+          "companyHint": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submitted": {
+            "type": "boolean"
+          },
+          "documentCount": {
+            "type": "number"
+          },
+          "maxDocuments": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "companyHint",
+          "expiresAt",
+          "submitted",
+          "documentCount",
+          "maxDocuments"
+        ]
+      },
+      "OnboardingContactDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "designation": {
+            "type": "string",
+            "nullable": true,
+            "example": "HR Manager"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+91 98765 43210"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "SubmitOnboardingDto": {
+        "type": "object",
+        "properties": {
+          "companyName": {
+            "type": "string",
+            "example": "Deepa Textiles Pvt Ltd"
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true,
+            "example": "BFSI"
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true,
+            "example": "27AAPFU0939F1ZV"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
+          },
+          "state": {
+            "type": "string",
+            "nullable": true,
+            "example": "Maharashtra"
+          },
+          "contacts": {
+            "description": "The first contact is the main one.",
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingContactDto"
+            }
+          }
+        },
+        "required": [
+          "companyName",
+          "contacts"
+        ]
+      },
+      "PublicOnboardingReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ]
+      },
+      "PublicOnboardingDocumentResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "GST_CERTIFICATE",
+              "PAN_CARD",
+              "INCORPORATION",
+              "ADDRESS_PROOF",
+              "AGREEMENT",
+              "OTHER"
+            ]
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "fileName",
+          "sizeBytes"
         ]
       }
     }

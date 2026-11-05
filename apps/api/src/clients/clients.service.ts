@@ -212,13 +212,21 @@ export class ClientsService {
     return this.respond(row);
   }
 
-  async create(caller: Caller, dto: CreateClientDto): Promise<ClientResponse> {
+  /**
+   * Adds a client. `db` is the caller's own transaction when the client is part of a bigger write
+   * (an approved onboarding submission, T-830); without it the client is written in its own.
+   */
+  async create(
+    caller: Caller,
+    dto: CreateClientDto,
+    db?: Prisma.TransactionClient,
+  ): Promise<ClientResponse> {
     const managerId = managerIdFor(caller, dto.managerId);
     await this.assertActiveManager(managerId);
     const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
     assertContractOrder(contractStartsOn, contractEndsOn);
     // The first change row (null -> manager and status) is written with the client (D-062).
-    const row = await this.prisma.$transaction(async (tx) => {
+    const write = async (tx: Prisma.TransactionClient) => {
       const created = await tx.client.create({
         data: {
           ...fields,
@@ -243,7 +251,8 @@ export class ClientsService {
       // The starting terms are the first snapshot (D-268).
       await recordSnapshot(tx, created.id, caller.id);
       return created;
-    });
+    };
+    const row = db ? await write(db) : await this.prisma.$transaction(write);
     return this.respond(row);
   }
 
