@@ -4,6 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { VENDOR_VERIFICATION_STEPS } from '@fa/shared';
+import type { PortalVerificationResponse } from '../vendors/dto/vendor-verification.response.js';
+import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
 import { MANAGEMENT_ROLES } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
@@ -240,6 +243,8 @@ export class VendorPortalService {
     await this.findOwn(vendor, id);
     const owner = await this.activeOwner(vendor);
     await this.prisma.$transaction(async (tx) => {
+      // Only an approved vendor may put candidates forward (T-846, D-295).
+      await assertVendorApproved(tx, vendor.id);
       // Visible to this vendor (assigned or published, D-210). An assigned job must also be inside
       // its manager's scope; a published one is open to every vendor whichever Manager owns it.
       // One sentence for every other case, so an id never reveals another vendor's job or a job's
@@ -287,6 +292,30 @@ export class VendorPortalService {
    * Archive and demotion are refused while the person owns a vendor (T-711), so this is the
    * backstop for data that predates that rule.
    */
+  /** The vendor's own review: stage and each step's result, nothing staff wrote (T-846, D-295). */
+  async verification(
+    vendor: VendorSession,
+  ): Promise<PortalVerificationResponse> {
+    const row = await this.prisma.vendor.findUniqueOrThrow({
+      where: { id: vendor.id },
+      select: {
+        vendorType: true,
+        verificationStatus: true,
+        verificationSteps: { select: { step: true, status: true } },
+      },
+    });
+    return {
+      vendorType: row.vendorType,
+      status: row.verificationStatus,
+      steps: VENDOR_VERIFICATION_STEPS.map((step) => ({
+        step,
+        status:
+          row.verificationSteps.find((s) => s.step === step)?.status ??
+          'PENDING',
+      })),
+    };
+  }
+
   private async activeOwner(vendor: VendorSession) {
     const owner = await this.prisma.user.findFirst({
       where: {

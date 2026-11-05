@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   ParseEnumPipe,
@@ -70,6 +71,23 @@ import { VendorRequirementsService } from './vendor-requirements.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorCapsResponse } from './dto/vendor-caps.response.js';
 import { VendorsService } from './vendors.service.js';
+import {
+  RevealVendorIdentityDto,
+  UpdateVendorIdentityDto,
+} from './dto/vendor-identity.dto.js';
+import {
+  ApproveVendorDto,
+  DecideVendorStepDto,
+  VendorVerificationReasonDto,
+} from './dto/vendor-verification.dto.js';
+import {
+  RevealedVendorIdentityResponse,
+  VendorIdentityResponse,
+  VendorVerificationEventPage,
+  VendorVerificationResponse,
+} from './dto/vendor-verification.response.js';
+import { VendorIdentityService } from './vendor-identity.service.js';
+import { VendorVerificationService } from './vendor-verification.service.js';
 
 /**
  * Vendors, the partner agencies (T-307, D-040), for staff. Roles match the Vendors `NavItem`:
@@ -85,6 +103,8 @@ export class VendorsController {
     private readonly agreements: VendorAgreementService,
     private readonly documents: VendorDocumentsService,
     private readonly sharedRequirements: VendorRequirementsService,
+    private readonly identity: VendorIdentityService,
+    private readonly verification: VendorVerificationService,
   ) {}
 
   @Get()
@@ -433,5 +453,136 @@ export class VendorsController {
     @Body() body: ResetVendorLoginDto,
   ): Promise<VendorResponse> {
     return this.vendors.resetLogin(user, id, body);
+  }
+
+  /**
+   * Identity, tax and bank details (T-846, D-294), masked. Owner, Manager and Accounts read; the secret values are
+   * only ever in `reveal`. Never cached.
+   */
+  @Get(':id/identity')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: VendorIdentityResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  readIdentity(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<VendorIdentityResponse> {
+    return this.identity.read(user, id);
+  }
+
+  @Patch(':id/identity')
+  @Roles('BOSS', 'MANAGER')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: VendorIdentityResponse })
+  @ApiBadRequestResponse({ description: 'A value is not in the right format.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  @ApiConflictResponse({ description: 'The review is decided: reopen it.' })
+  updateIdentity(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateVendorIdentityDto,
+  ): Promise<VendorIdentityResponse> {
+    return this.identity.update(user, id, dto);
+  }
+
+  /** One secret value in plain text; the reveal is logged. */
+  @Post(':id/identity/reveal')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: RevealedVendorIdentityResponse })
+  @ApiNotFoundResponse({
+    description: 'No such vendor, or nothing is stored for this field.',
+  })
+  revealIdentity(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RevealVendorIdentityDto,
+  ): Promise<RevealedVendorIdentityResponse> {
+    return this.identity.reveal(user, id, dto.field);
+  }
+
+  /** The onboarding review (T-846, D-295): stage and the three steps. */
+  @Get(':id/verification')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: VendorVerificationResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  readVerification(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<VendorVerificationResponse> {
+    return this.verification.read(user, id);
+  }
+
+  @Get(':id/verification/events')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: VendorVerificationEventPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  verificationEvents(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorVerificationEventPage> {
+    return this.verification.events(user, id, query);
+  }
+
+  @Post(':id/verification/steps')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorVerificationResponse })
+  @ApiBadRequestResponse({
+    description: 'A detail is missing, or a failure has no note.',
+  })
+  @ApiConflictResponse({ description: 'The review is decided: reopen it.' })
+  decideStep(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DecideVendorStepDto,
+  ): Promise<VendorVerificationResponse> {
+    return this.verification.decide(user, id, dto);
+  }
+
+  @Post(':id/verification/approve')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorVerificationResponse })
+  @ApiConflictResponse({
+    description: 'A step is not verified, or already decided.',
+  })
+  approveVendor(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApproveVendorDto,
+  ): Promise<VendorVerificationResponse> {
+    return this.verification.approve(user, id, dto.note ?? null);
+  }
+
+  @Post(':id/verification/reject')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorVerificationResponse })
+  @ApiConflictResponse({ description: 'Already decided.' })
+  rejectVendor(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VendorVerificationReasonDto,
+  ): Promise<VendorVerificationResponse> {
+    return this.verification.reject(user, id, dto);
+  }
+
+  @Post(':id/verification/reopen')
+  @Roles('BOSS', 'MANAGER')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorVerificationResponse })
+  @ApiConflictResponse({
+    description: 'The vendor is not approved or rejected.',
+  })
+  reopenVendor(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VendorVerificationReasonDto,
+  ): Promise<VendorVerificationResponse> {
+    return this.verification.reopen(user, id, dto);
   }
 }

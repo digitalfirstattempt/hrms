@@ -64,7 +64,9 @@ describe('VendorPortalService', () => {
   const user = { findFirst: vi.fn() };
   const requirement = { findFirst: vi.fn() };
   // The list runs an array of queries, `submit` an interactive transaction over `tx`.
-  const tx = { requirement, candidate };
+  // The vendor is approved unless a test says so (T-846, D-295).
+  const vendorRow = { findUnique: vi.fn() };
+  const tx = { requirement, candidate, vendor: vendorRow };
   const prisma = {
     candidate,
     user,
@@ -94,6 +96,8 @@ describe('VendorPortalService', () => {
     ])
       fn.mockReset();
     user.findFirst.mockResolvedValue({ id: vendor.ownerId, role: 'MANAGER' });
+    vendorRow.findUnique.mockReset();
+    vendorRow.findUnique.mockResolvedValue({ verificationStatus: 'APPROVED' });
     service = new VendorPortalService(prisma, candidates, submissions);
   });
 

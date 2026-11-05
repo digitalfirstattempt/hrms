@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_PAYOUT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_PREFERRED_CITIES, MAX_VENDOR_SOURCING_CAPACITY, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty } from "@fa/shared";
+import { MAX_PAYOUT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_PREFERRED_CITIES, MAX_VENDOR_SOURCING_CAPACITY, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, VENDOR_TYPES, VENDOR_TYPE_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty, type VendorType } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChoiceGroup } from "@/components/patterns/choice-group";
@@ -56,6 +56,8 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   // A suspended vendor's status changes only by "Reinstate" in the detail sheet (T-854, D-168): no field, nothing sent.
   const suspended = vendor?.status === "SUSPENDED";
   const [status, setStatus] = useState<VendorEditStatus>(vendor && vendor.status !== "SUSPENDED" ? vendor.status : "ACTIVE");
+  // Freelancer or agency (T-846, D-294): chosen when the vendor is added, fixed after.
+  const [vendorType, setVendorType] = useState<VendorType>(vendor?.vendorType ?? "AGENCY");
   // How the vendor is paid per placement; `null` = no terms, so no payout is raised (T-702, D-100).
   const [payoutKind, setPayoutKind] = useState<VendorPayoutKind | null>(vendor?.payoutKind ?? null);
   // What the vendor sources best (T-876, D-213); none ticked = not stated.
@@ -104,14 +106,28 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
       onSaved(saved);
     };
     if (vendor) update.mutate({ id: vendor.id, body }, { onSuccess });
-    else create.mutate(body, { onSuccess });
+    else create.mutate({ ...body, vendorType }, { onSuccess });
   };
 
   return (
     <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <p className="text-overline text-muted-foreground uppercase">Agency details</p>
-        <Field id="name" label="Agency name" required>
+        <Field id="vendorType" label="Vendor type" hint={vendor ? "Fixed once the vendor is added." : "Decides which identity and tax details are collected."}>
+          <Select value={vendorType} onValueChange={(v) => setVendorType(VENDOR_TYPES.find((t) => t === v) ?? "AGENCY")} disabled={vendor !== null}>
+            <SelectTrigger id="vendorType" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VENDOR_TYPES.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {VENDOR_TYPE_LABEL[t]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field id="name" label={vendorType === "FREELANCER" ? "Name" : "Agency name"} required>
           <Input id="name" name="name" required maxLength={160} defaultValue={vendor?.name} placeholder="Deepa Staffing Services" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">

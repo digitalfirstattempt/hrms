@@ -130,6 +130,69 @@ enum VendorSpecialty {
   SALES
 }
 
+/// Matches `VENDOR_TYPES` in @fa/shared (T-846, D-294): which onboarding path and tax fields a vendor follows.
+enum VendorType {
+  FREELANCER
+  AGENCY
+}
+
+/// Matches `VENDOR_REGISTRATION_SOURCES` in @fa/shared (T-846, D-294). Only STAFF is written until the public and shared links exist (T-874, T-875).
+enum VendorRegistrationSource {
+  STAFF
+  PUBLIC_LINK
+  SHARED_LINK
+}
+
+/// Matches `VENDOR_VERIFICATION_STATUSES` in @fa/shared (T-846, D-295).
+enum VendorVerificationStatus {
+  PENDING_REVIEW
+  IN_VERIFICATION
+  APPROVED
+  REJECTED
+}
+
+/// Matches `VENDOR_VERIFICATION_STEPS` in @fa/shared (T-846, D-295).
+enum VendorVerificationStepKind {
+  IDENTITY
+  TAX
+  BANK
+}
+
+/// Matches `VENDOR_STEP_STATUSES` in @fa/shared (T-846, D-295).
+enum VendorStepStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
+
+/// Matches `VENDOR_VERIFICATION_EVENT_KINDS` in @fa/shared (T-846, D-295).
+enum VendorVerificationEventKind {
+  SUBMITTED
+  STARTED
+  STEP_VERIFIED
+  STEP_FAILED
+  APPROVED
+  REJECTED
+  REOPENED
+}
+
+/// Matches `VENDOR_IDENTITY_FIELDS` in @fa/shared (T-846, D-294).
+enum VendorIdentityField {
+  AADHAAR
+  PAN
+  COMPANY_PAN
+  BANK_ACCOUNT
+  BANK_NAME
+  IFSC
+  ACCOUNT_HOLDER_NAME
+  AUTHORIZED_PERSON_NAME
+}
+
+enum VendorIdentityEventKind {
+  REVEALED
+  CHANGED
+}
+
 /// Matches `VENDOR_STATUSES` in @fa/shared (T-307, D-040).
 enum VendorStatus {
   ACTIVE
@@ -444,6 +507,10 @@ model User {
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
   verifiedVendorDocuments               VendorDocument[]                      @relation("VendorDocumentVerifiedBy")
   vendorDocumentEvents                  VendorDocumentEvent[]                 @relation("VendorDocumentEventBy")
+  vendorIdentitiesUpdated               VendorIdentity[]                      @relation("VendorIdentityUpdatedBy")
+  vendorIdentityEventsMade              VendorIdentityEvent[]                 @relation("VendorIdentityEventBy")
+  vendorVerificationStepsDecided        VendorVerificationStep[]              @relation("VendorVerificationStepBy")
+  vendorVerificationEventsMade          VendorVerificationEvent[]             @relation("VendorVerificationEventBy")
   vendorAssignmentsMade                 VendorRequirement[]                   @relation("VendorRequirementAssignedBy")
   vendorLoginsMade                      VendorUser[]                          @relation("VendorUserCreatedBy")
   convertedLeads                        Lead[]                                @relation("LeadConvertedBy")
@@ -3287,6 +3354,11 @@ model Vendor {
   agreementSizeBytes  Int?
   agreementUploadedAt DateTime?
   status              VendorStatus      @default(ACTIVE)
+  /// Freelancer or staffing agency (T-846, D-294): picks the identity and tax fields. Rows from before are agencies.
+  vendorType          VendorType        @default(AGENCY)
+  registrationSource  VendorRegistrationSource @default(STAFF)
+  /// Onboarding review (T-846, D-295). The column default is APPROVED (rows from before, seed, specs); only `VendorsService.create` writes PENDING_REVIEW.
+  verificationStatus  VendorVerificationStatus @default(APPROVED)
   /// The staff member who manages this vendor: an active Manager or the Owner. Manager data scope
   /// filters on it, and the candidates this vendor submits are owned by them.
   ownerId             String
@@ -3310,10 +3382,16 @@ model Vendor {
   documents     VendorDocument[]
   /// Its answers to jobs (T-879, D-258).
   jobResponses  VendorJobResponse[]
+  /// Encrypted identity and bank details (T-846, D-294).
+  identity           VendorIdentity?
+  identityEvents     VendorIdentityEvent[]
+  verificationSteps  VendorVerificationStep[]
+  verificationEvents VendorVerificationEvent[]
 
   @@index([ownerId])
   @@index([createdById])
   @@index([status])
+  @@index([verificationStatus])
   @@index([createdAt])
   @@map("vendors")
 }
@@ -3381,6 +3459,91 @@ enum VendorDocumentEventKind {
   VERIFIED
   CHANGED
   SCHEDULED
+}
+
+/// A vendor's identity, tax and bank details (T-846, D-294), one row per vendor. Aadhaar, PAN, company PAN and the bank
+/// account number are AES-256-GCM ciphers (the employee scheme, D-096, AAD `vendor_identities.<column>.<vendorId>`); the
+/// rest is plain text. Only `VendorIdentityService` reads or writes it. A freelancer's own Aadhaar and PAN, or an agency's
+/// authorized person's Aadhaar and PAN and the company PAN.
+model VendorIdentity {
+  id                   String   @id @default(uuid())
+  vendorId             String   @unique
+  aadhaarCipher        String?
+  panCipher            String?
+  companyPanCipher     String?
+  bankAccountCipher    String?
+  authorizedPersonName String?
+  bankName             String?
+  ifsc                 String?
+  accountHolderName    String?
+  updatedById          String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  vendor    Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  updatedBy User   @relation("VendorIdentityUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("vendor_identities")
+}
+
+/// Audit log of a vendor's identity details (T-846, D-294): one row per reveal and per changed field, never a value.
+model VendorIdentityEvent {
+  id        String                  @id @default(uuid())
+  vendorId  String
+  field     VendorIdentityField
+  kind      VendorIdentityEventKind
+  actorId   String
+  createdAt DateTime                @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  actor  User   @relation("VendorIdentityEventBy", fields: [actorId], references: [id])
+
+  @@index([vendorId, createdAt])
+  @@index([actorId])
+  @@map("vendor_identity_events")
+}
+
+/// Where one verification step of a vendor stands (T-846, D-295). A missing row is PENDING. Unique per vendor and step.
+model VendorVerificationStep {
+  id          String                     @id @default(uuid())
+  vendorId    String
+  step        VendorVerificationStepKind
+  status      VendorStepStatus
+  /// Required for FAILED, optional for VERIFIED; cleared when the step goes back to PENDING.
+  note        String?
+  decidedById String?
+  decidedAt   DateTime?
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+
+  vendor    Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  decidedBy User?  @relation("VendorVerificationStepBy", fields: [decidedById], references: [id])
+
+  @@unique([vendorId, step])
+  @@index([decidedById])
+  @@map("vendor_verification_steps")
+}
+
+/// Audit log of a vendor's onboarding review (T-846, D-295): the submission, each step decision and each move of the
+/// status, with who, when and why. Kept for good: the vendor is archived, never deleted.
+model VendorVerificationEvent {
+  id         String                       @id @default(uuid())
+  vendorId   String
+  kind       VendorVerificationEventKind
+  step       VendorVerificationStepKind?
+  fromStatus VendorVerificationStatus?
+  toStatus   VendorVerificationStatus?
+  reason     String?
+  actorId    String
+  createdAt  DateTime                     @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  actor  User   @relation("VendorVerificationEventBy", fields: [actorId], references: [id])
+
+  @@index([vendorId, createdAt])
+  @@index([actorId])
+  @@map("vendor_verification_events")
 }
 
 /// Audit log: one row per suspend or reinstate of a vendor (T-854, D-168): who, when, from, to, and why.

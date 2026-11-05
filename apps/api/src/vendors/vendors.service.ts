@@ -92,6 +92,9 @@ const VENDOR_SELECT = {
   agreementSizeBytes: true,
   agreementUploadedAt: true,
   status: true,
+  vendorType: true,
+  registrationSource: true,
+  verificationStatus: true,
   /** The latest suspension; shown only while the vendor is suspended (T-854). */
   statusChanges: {
     where: { toStatus: 'SUSPENDED' },
@@ -333,6 +336,9 @@ export class VendorsService {
     const today = indiaDay(new Date());
     const extra: Prisma.VendorWhereInput[] = [];
     if (query.specialty) extra.push({ specialties: { has: query.specialty } });
+    if (query.verification) {
+      extra.push({ verificationStatus: query.verification });
+    }
     if (query.reviewDue) {
       extra.push({ documents: { some: dueDocuments(today) } });
     }
@@ -384,8 +390,22 @@ export class VendorsService {
     assertPayoutTerms(mergePayoutTerms(NO_PAYOUT_TERMS, dto));
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.vendor.create({
-        data: { ...dto, ownerId, createdById: caller.id },
+        data: {
+          ...dto,
+          ownerId,
+          createdById: caller.id,
+          registrationSource: 'STAFF',
+          verificationStatus: 'PENDING_REVIEW',
+        },
         select: VENDOR_SELECT,
+      });
+      await tx.vendorVerificationEvent.create({
+        data: {
+          vendorId: created.id,
+          kind: 'SUBMITTED',
+          toStatus: 'PENDING_REVIEW',
+          actorId: caller.id,
+        },
       });
       await this.documents.ensure(tx, created.id);
       return created;

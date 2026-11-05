@@ -4420,6 +4420,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/{id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_readIdentity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["VendorsController_updateIdentity"];
+        trace?: never;
+    };
+    "/vendors/{id}/identity/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_revealIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_readVerification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/verification/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_verificationEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/verification/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_decideStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/verification/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_approveVendor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/verification/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_rejectVendor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/verification/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_reopenVendor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/submissions": {
         parameters: {
             query?: never;
@@ -4556,6 +4684,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["VendorPortalRequirementsController_jd"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalVerificationController_read"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10309,6 +10453,12 @@ export interface components {
             agreement: components["schemas"]["VendorAgreementResponse"] | null;
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+            /** @enum {string} */
+            vendorType: "FREELANCER" | "AGENCY";
+            /** @enum {string} */
+            registrationSource: "STAFF" | "PUBLIC_LINK" | "SHARED_LINK";
+            /** @enum {string} */
+            verificationStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
             suspension: components["schemas"]["VendorSuspensionSummary"] | null;
             owner: components["schemas"]["PersonSummary"];
             candidatesCount: number;
@@ -10418,6 +10568,11 @@ export interface components {
             status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
             ownerId?: string;
+            /**
+             * @default AGENCY
+             * @enum {string}
+             */
+            vendorType: "FREELANCER" | "AGENCY";
         };
         UpdateVendorDto: {
             /** @example Deepa Staffing Services */
@@ -10581,6 +10736,93 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        VendorIdentityResponse: {
+            aadhaar: string | null;
+            pan: string | null;
+            companyPan: string | null;
+            bankAccount: string | null;
+            authorizedPersonName: string | null;
+            bankName: string | null;
+            ifsc: string | null;
+            accountHolderName: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+        };
+        UpdateVendorIdentityDto: {
+            aadhaar?: string | null;
+            pan?: string | null;
+            companyPan?: string | null;
+            bankAccount?: string | null;
+            authorizedPersonName?: string | null;
+            bankName?: string | null;
+            ifsc?: string | null;
+            accountHolderName?: string | null;
+        };
+        RevealVendorIdentityDto: {
+            /** @enum {string} */
+            field: "AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT";
+        };
+        RevealedVendorIdentityResponse: {
+            /** @enum {string} */
+            field: "AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT";
+            value: string;
+        };
+        VendorVerificationStepResponse: {
+            /** @enum {string} */
+            step: "IDENTITY" | "TAX" | "BANK";
+            /** @enum {string} */
+            status: "PENDING" | "VERIFIED" | "FAILED";
+            note: string | null;
+            decidedBy: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            missing: ("AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT" | "BANK_NAME" | "IFSC" | "ACCOUNT_HOLDER_NAME" | "AUTHORIZED_PERSON_NAME")[];
+        };
+        VendorVerificationResponse: {
+            /** @enum {string} */
+            vendorType: "FREELANCER" | "AGENCY";
+            /** @enum {string} */
+            registrationSource: "STAFF" | "PUBLIC_LINK" | "SHARED_LINK";
+            /** @enum {string} */
+            status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
+            steps: components["schemas"]["VendorVerificationStepResponse"][];
+            canApprove: boolean;
+        };
+        VendorVerificationEventResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "SUBMITTED" | "STARTED" | "STEP_VERIFIED" | "STEP_FAILED" | "APPROVED" | "REJECTED" | "REOPENED";
+            /** @enum {string|null} */
+            step: "IDENTITY" | "TAX" | "BANK" | null;
+            /** @enum {string|null} */
+            fromStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | null;
+            /** @enum {string|null} */
+            toStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | null;
+            reason: string | null;
+            actor: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VendorVerificationEventPage: {
+            items: components["schemas"]["VendorVerificationEventResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        DecideVendorStepDto: {
+            /** @enum {string} */
+            step: "IDENTITY" | "TAX" | "BANK";
+            /** @enum {string} */
+            result: "VERIFIED" | "FAILED";
+            note?: string | null;
+        };
+        ApproveVendorDto: {
+            note?: string | null;
+        };
+        VendorVerificationReasonDto: {
+            reason: string;
+        };
         VendorRejection: {
             vendorFeedback: string;
         };
@@ -10665,6 +10907,19 @@ export interface components {
             /** @enum {string} */
             response: "ACCEPTED" | "INTERESTED" | "DECLINED";
             note?: string | null;
+        };
+        PortalVerificationStep: {
+            /** @enum {string} */
+            step: "IDENTITY" | "TAX" | "BANK";
+            /** @enum {string} */
+            status: "PENDING" | "VERIFIED" | "FAILED";
+        };
+        PortalVerificationResponse: {
+            /** @enum {string} */
+            vendorType: "FREELANCER" | "AGENCY";
+            /** @enum {string} */
+            status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
+            steps: components["schemas"]["PortalVerificationStep"][];
         };
         VendorPayoutVendor: {
             /** Format: uuid */
@@ -23117,6 +23372,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+                verification?: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
                 specialty?: "BFSI" | "BPO" | "IT" | "SALES";
                 reviewDue?: boolean;
                 ownerId?: string;
@@ -23183,6 +23439,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+                verification?: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
                 specialty?: "BFSI" | "BPO" | "IT" | "SALES";
                 reviewDue?: boolean;
                 ownerId?: string;
@@ -23904,6 +24161,308 @@ export interface operations {
             };
         };
     };
+    VendorsController_readIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorIdentityResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_updateIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVendorIdentityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorIdentityResponse"];
+                };
+            };
+            /** @description A value is not in the right format. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The review is decided: reopen it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_revealIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevealVendorIdentityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedVendorIdentityResponse"];
+                };
+            };
+            /** @description No such vendor, or nothing is stored for this field. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_readVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorVerificationResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_verificationEvents: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorVerificationEventPage"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_decideStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideVendorStepDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorVerificationResponse"];
+                };
+            };
+            /** @description A detail is missing, or a failure has no note. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The review is decided: reopen it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_approveVendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveVendorDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorVerificationResponse"];
+                };
+            };
+            /** @description A step is not verified, or already decided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_rejectVendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorVerificationReasonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorVerificationResponse"];
+                };
+            };
+            /** @description Already decided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_reopenVendor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorVerificationReasonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorVerificationResponse"];
+                };
+            };
+            /** @description The vendor is not approved or rejected. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorPortalController_list: {
         parameters: {
             query?: {
@@ -24283,6 +24842,32 @@ export interface operations {
             };
             /** @description Not found or not shared with you. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalVerificationController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalVerificationResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

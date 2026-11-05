@@ -1,8 +1,10 @@
 import {
   VENDOR_SPECIALTIES,
   VENDOR_STATUSES,
+  VENDOR_VERIFICATION_STATUSES,
   type VendorSpecialty,
   type VendorStatus,
+  type VendorVerificationStatus,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
@@ -29,6 +31,14 @@ export class ListVendorsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(VENDOR_STATUSES, { message: 'Choose a valid status.' })
   status?: VendorStatus;
+
+  /** Only vendors at this onboarding review stage (T-846, D-295); the performance page does not take it. */
+  @ApiPropertyOptional({ enum: VENDOR_VERIFICATION_STATUSES })
+  @IsOptional()
+  @IsIn(VENDOR_VERIFICATION_STATUSES, {
+    message: 'Choose a valid verification status.',
+  })
+  verification?: VendorVerificationStatus;
 
   /** Only vendors that list this specialty (T-876, D-213). */
   @ApiPropertyOptional({ enum: VENDOR_SPECIALTIES })
