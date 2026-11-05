@@ -52,6 +52,20 @@ export const VENDOR_PAYOUT_STATUS_LABEL: Record<VendorPayoutStatus, string> = {
 };
 
 /**
+ * Whether a vendor's commission can be paid today (T-849, F-116, D-297). Worked out on every read from the payout's
+ * status, owed amount and due day, never stored: `ELIGIBLE` means only that a `DUE` payout's due day has come: it does not look at the client invoice, payments or the replacement period (D-297).
+ */
+export const VENDOR_COMMISSION_ELIGIBILITIES = ["ELIGIBLE", "NOT_YET_DUE", "SETTLED", "CANCELLED"] as const;
+export type VendorCommissionEligibility = (typeof VENDOR_COMMISSION_ELIGIBILITIES)[number];
+
+export const VENDOR_COMMISSION_ELIGIBILITY_LABEL: Record<VendorCommissionEligibility, string> = {
+  ELIGIBLE: "Past due day",
+  NOT_YET_DUE: "Not yet due",
+  SETTLED: "Settled",
+  CANCELLED: "Cancelled",
+};
+
+/**
  * What a payout's audit row records (T-702, D-100). `DUE_MOVED` (T-764): the due day of a `DUE` payout followed a
  * moved joining date. T-852 (D-255): `PART_PAID` is a payment that leaves something owed, `PAID` the one that settles
  * it; `PART_REVERSED` reverses a payment and leaves others live (`REVERSED` puts the payout back to nothing paid);

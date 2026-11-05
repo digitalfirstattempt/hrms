@@ -10965,6 +10965,10 @@ export interface components {
             paidBy: components["schemas"]["PersonSummary"] | null;
             cancelledReason: string | null;
             invoice: components["schemas"]["VendorPayoutInvoice"] | null;
+            /** @enum {string} */
+            eligibility: "ELIGIBLE" | "NOT_YET_DUE" | "SETTLED" | "CANCELLED";
+            /** @example 2027-02-01 */
+            replacementEndsOn: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -10976,12 +10980,19 @@ export interface components {
             /** @example 2026-12-03 */
             nextDueOn: string | null;
         };
+        VendorPayoutCommission: {
+            eligibleCount: number;
+            eligiblePaise: number;
+            upcomingCount: number;
+            upcomingPaise: number;
+        };
         VendorPayoutPage: {
             items: components["schemas"]["VendorPayoutResponse"][];
             total: number;
             page: number;
             pageSize: number;
             totals: components["schemas"]["VendorPayoutTotals"];
+            commission: components["schemas"]["VendorPayoutCommission"];
         };
         PayoutForecastItem: {
             /** Format: uuid */
@@ -24831,6 +24842,7 @@ export interface operations {
                 q?: string;
                 vendorId?: string;
                 status?: "DUE" | "PAID" | "CANCELLED";
+                eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "SETTLED" | "CANCELLED";
             };
             header?: never;
             path?: never;

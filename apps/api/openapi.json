@@ -17652,6 +17652,20 @@
                 "CANCELLED"
               ]
             }
+          },
+          {
+            "name": "eligibility",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ELIGIBLE",
+                "NOT_YET_DUE",
+                "SETTLED",
+                "CANCELLED"
+              ]
+            }
           }
         ],
         "responses": {
@@ -40602,6 +40616,20 @@
               }
             ]
           },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "ELIGIBLE",
+              "NOT_YET_DUE",
+              "SETTLED",
+              "CANCELLED"
+            ]
+          },
+          "replacementEndsOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-02-01"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -40631,6 +40659,8 @@
           "paidBy",
           "cancelledReason",
           "invoice",
+          "eligibility",
+          "replacementEndsOn",
           "createdAt"
         ]
       },
@@ -40663,6 +40693,29 @@
           "nextDueOn"
         ]
       },
+      "VendorPayoutCommission": {
+        "type": "object",
+        "properties": {
+          "eligibleCount": {
+            "type": "integer"
+          },
+          "eligiblePaise": {
+            "type": "integer"
+          },
+          "upcomingCount": {
+            "type": "integer"
+          },
+          "upcomingPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "eligibleCount",
+          "eligiblePaise",
+          "upcomingCount",
+          "upcomingPaise"
+        ]
+      },
       "VendorPayoutPage": {
         "type": "object",
         "properties": {
@@ -40683,6 +40736,9 @@
           },
           "totals": {
             "$ref": "#/components/schemas/VendorPayoutTotals"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/VendorPayoutCommission"
           }
         },
         "required": [
@@ -40690,7 +40746,8 @@
           "total",
           "page",
           "pageSize",
-          "totals"
+          "totals",
+          "commission"
         ]
       },
       "PayoutForecastItem": {
