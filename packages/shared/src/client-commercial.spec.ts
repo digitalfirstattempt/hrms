@@ -106,6 +106,31 @@ describe("staffingFee", () => {
     expect(staffingFee(t, 0, { grossPaise: 0, employerContributionsPaise: 0 })?.totalPaise).toBe(0);
   });
 
+  it("prices no head as zero and refuses a bad head count, negative costs or an unsafe product", () => {
+    const perHead = { ...base, model: "PER_HEAD" as const, feePaise: 150000 };
+    expect(staffingFee(perHead, 0, costs)?.totalPaise).toBe(0);
+    expect(staffingFee(perHead, -1, costs)).toBeNull();
+    expect(staffingFee(perHead, 1.5, costs)).toBeNull();
+    expect(staffingFee(perHead, Number.NaN, costs)).toBeNull();
+    expect(staffingFee(perHead, 2 ** 53, costs)).toBeNull();
+    const markup = { ...base, model: "MARKUP" as const, feeBasisPoints: 800, feeBase: "GROSS_PAY" as const };
+    expect(staffingFee(markup, 1, { grossPaise: -1, employerContributionsPaise: 0 })).toBeNull();
+    expect(staffingFee(markup, 1, { grossPaise: 0, employerContributionsPaise: -1 })).toBeNull();
+    expect(staffingFee(markup, 1, { grossPaise: 2 ** 52, employerContributionsPaise: 0 })).toBeNull();
+  });
+
+  it("takes zero and the whole base at the edges of the percentage", () => {
+    for (const model of ["MARKUP", "COST_PLUS"] as const) {
+      const t = { ...base, model, feeBase: "EMPLOYER_COST" as const };
+      expect(staffingFee({ ...t, feeBasisPoints: 0 }, 2, costs)?.feePaise).toBe(0);
+      expect(staffingFee({ ...t, feeBasisPoints: 10000 }, 2, costs)?.feePaise).toBe(113000000);
+      expect(commercialTermsError({ ...t, feeBasisPoints: 0 })).toMatch(/percentage/);
+      expect(commercialTermsError({ ...t, feeBasisPoints: 1 })).toBeNull();
+      expect(commercialTermsError({ ...t, feeBasisPoints: 10000 })).toBeNull();
+      expect(commercialTermsError({ ...t, feeBasisPoints: 10001 })).toMatch(/percentage/);
+    }
+  });
+
   it("cannot price a placement model, and a placement quote ignores a staffing model", () => {
     expect(staffingFee({ ...base, feePaise: 1 }, 1, costs)).toBeNull();
     expect(staffingFee({ ...base, model: "MARKUP", feeBasisPoints: 800 }, 1, costs)).toBeNull();

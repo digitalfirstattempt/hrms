@@ -170,20 +170,25 @@ export interface StaffingFeeQuote {
  * not a staffing model or lack their rate or base. PER_HEAD is the rate times head count and
  * RETAINER the rate whatever the head count. MARKUP is a share of the chosen base and leaves the
  * costs to the payroll invoice. COST_PLUS is the same share as the margin and also passes the whole
- * employer cost through. Shares round to the nearest paisa. Minimum billing and effective dates are
+ * employer cost through. Shares round to the nearest paisa. A head count that is not a whole number
+ * of at least zero, a negative cost or a product too large for an exact integer gives null. Minimum billing and effective dates are
  * separate (T-895, T-896).
  */
 export function staffingFee(terms: CommercialTerms, headcount: number, costs: StaffingCosts): StaffingFeeQuote | null {
   const { model, feePaise, feeBasisPoints, feeBase } = terms;
   const employerCost = costs.grossPaise + costs.employerContributionsPaise;
+  if (!Number.isSafeInteger(headcount) || headcount < 0) return null;
+  if (!Number.isSafeInteger(employerCost) || costs.grossPaise < 0 || costs.employerContributionsPaise < 0) return null;
   if (model === "PER_HEAD" || model === "RETAINER") {
     if (feePaise === null) return null;
     const fee = model === "PER_HEAD" ? feePaise * headcount : feePaise;
+    if (!Number.isSafeInteger(fee)) return null;
     return { basePaise: 0, feePaise: fee, passThroughPaise: 0, totalPaise: fee };
   }
   if (model !== "MARKUP" && model !== "COST_PLUS") return null;
   if (feeBasisPoints === null || feeBase === null) return null;
   const basePaise = feeBase === "GROSS_PAY" ? costs.grossPaise : employerCost;
+  if (!Number.isSafeInteger(basePaise * feeBasisPoints)) return null;
   const fee = share(basePaise, feeBasisPoints);
   const passThroughPaise = model === "COST_PLUS" ? employerCost : 0;
   return { basePaise, feePaise: fee, passThroughPaise, totalPaise: fee + passThroughPaise };

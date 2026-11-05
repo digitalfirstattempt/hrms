@@ -119,6 +119,7 @@ function TryMonth({ clientId }: { clientId: string }) {
           <dd className="font-medium">{formatPaise(data.totalPaise)}</dd>
         </dl>
       )}
+      <p className="text-xs text-muted-foreground">Preview only. A whole head counts for the whole month and payslip cost is not split between clients.</p>
     </div>
   );
 }
