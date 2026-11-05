@@ -123,6 +123,11 @@ function MergeForm({ candidateId, name }: { candidateId: string; name: string })
                   ))}
                 </ul>
               )}
+              {preview.data.adoptsCustomFields > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  This record takes {preview.data.adoptsCustomFields} custom {preview.data.adoptsCustomFields === 1 ? "value" : "values"} it has none of; its own values stay.
+                </span>
+              )}
               {preview.data.adoptsVendor && <span className="text-xs text-muted-foreground">This record also takes the duplicate’s vendor.</span>}
               {blockers.map((b) => (
                 <ErrorNote key={b} tone="warning" variant="plain" size="xs">

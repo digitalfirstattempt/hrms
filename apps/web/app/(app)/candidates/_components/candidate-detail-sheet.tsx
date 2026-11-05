@@ -18,6 +18,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, vendorCode } from "@/lib/codes";
 import { saveBlob } from "@/lib/save-blob";
 import { formatDateTime } from "@/lib/datetime";
+import { useCandidateFields } from "@/lib/candidate-fields";
 import { formatExperience } from "@/lib/experience";
 import { formatFileSize } from "@/lib/file-size";
 import { formatPaise } from "@/lib/money";
@@ -27,6 +28,7 @@ import { CandidateHistory } from "./candidate-history";
 import { CandidateInterviews } from "./candidate-interviews";
 import { CandidateContacts } from "./candidate-contacts";
 import { CandidateMerge } from "./candidate-merge";
+import { customValueLabel } from "./custom-fields";
 import { CandidateNotes } from "./candidate-notes";
 import { CandidatePrivacy } from "./candidate-privacy";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
@@ -135,6 +137,7 @@ function WhatsAppAction({ phone }: { phone: string }) {
 function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string; onClose: () => void; onEdit: (candidate: Candidate) => void }) {
   const me = useCurrentUser();
   const { data: candidate, error } = useCandidate(candidateId);
+  const customFields = useCandidateFields();
   const archive = useArchiveCandidate();
   const download = useDownloadResume();
   const [confirming, setConfirming] = useState(false);
@@ -213,6 +216,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],
     ["Remark for the vendor", candidate.vendor && candidate.vendorRemark],
     ["Profile note", candidate.notes],
+    ...(customFields.data?.items ?? []).map((f): [string, React.ReactNode] => [f.label, customValueLabel(f, candidate.customFields[f.id])]),
     ["Added", formatDateTime(candidate.createdAt)],
   ];
 

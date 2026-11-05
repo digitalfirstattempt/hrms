@@ -4,6 +4,7 @@ import { canManageAppSettings } from "@fa/shared";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page-header";
 import { useCurrentUser } from "@/lib/session";
+import { CandidateFieldsSection } from "./candidate-fields-section";
 import { CompanySection } from "./company-section";
 import { ConfigurationSection } from "./configuration-section";
 import { DeductionOverridesSection } from "./deduction-overrides-section";
@@ -40,6 +41,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "leave", label: "Leave policy", node: <LeavePolicySection /> },
   { id: "shifts", label: "Shifts", node: <ShiftsSection /> },
   { id: "rejection-reasons", label: "Rejection reasons", node: <RejectionReasonsSection /> },
+  { id: "candidate-fields", label: "Candidate fields", node: <CandidateFieldsSection /> },
   { id: "earnings", label: "Payroll earnings", node: <EarningsSection /> },
   { id: "deductions", label: "Payroll deductions", node: <DeductionsSection /> },
   { id: "exceptions", label: "Deduction exceptions", node: <DeductionOverridesSection /> },
