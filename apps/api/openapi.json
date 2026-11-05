@@ -197,7 +197,10 @@
             "description": "The sign-in expired."
           },
           "409": {
-            "description": "Already enrolled."
+            "description": "Already enrolled, or a setup code was shown less than a minute ago."
+          },
+          "429": {
+            "description": "Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds."
           }
         },
         "tags": [
@@ -413,15 +416,28 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaResetDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": ""
           },
           "400": {
-            "description": "The Owner cannot reset their own."
+            "description": "The Owner cannot reset their own, or the Owner's code is missing or wrong."
           },
           "404": {
             "description": "No such person."
+          },
+          "429": {
+            "description": "Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds."
           }
         },
         "tags": [
@@ -25876,6 +25892,16 @@
           "code",
           "password"
         ]
+      },
+      "MfaResetDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "123456",
+            "description": "The Owner's own current 6-digit code or an unused recovery code. Required when the Owner has two-step verification on; ignored otherwise."
+          }
+        }
       },
       "DeviceSessionResponse": {
         "type": "object",

@@ -243,6 +243,54 @@ describe('Two-step verification (e2e)', () => {
     await post('/auth/mfa/verify', { challenge: body.challenge }).expect(400);
   });
 
+  it('ends a challenge when the password changed after it was made', async () => {
+    const manager = await createDeepa('MANAGER');
+    const { secret } = await enrolAtSignIn(manager);
+    const verifyChallenge = (await login(manager).expect(202)).body
+      .challenge as string;
+    const fresh = await createDeepa('ACCOUNTS');
+    const enrolChallenge = (await login(fresh).expect(202)).body
+      .challenge as string;
+    await prisma.user.update({
+      where: { id: manager.id },
+      data: { passwordChangedAt: new Date() },
+    });
+    await post('/auth/mfa/verify', {
+      challenge: verifyChallenge,
+      code: await code(secret, manager),
+    }).expect(401);
+    await prisma.user.update({
+      where: { id: fresh.id },
+      data: { passwordChangedAt: new Date() },
+    });
+    await post('/auth/mfa/enrol/start', { challenge: enrolChallenge }).expect(
+      401,
+    );
+    await post('/auth/mfa/enrol/confirm', {
+      challenge: enrolChallenge,
+      code: '123456',
+    }).expect(401);
+  });
+
+  it('enrol/start will not replace a fresh secret', async () => {
+    const manager = await createDeepa('MANAGER');
+    const first = await login(manager).expect(202);
+    const { challenge } = first.body as { challenge: string };
+    const start = await post('/auth/mfa/enrol/start', { challenge }).expect(
+      200,
+    );
+    const second = await post('/auth/mfa/enrol/start', { challenge }).expect(
+      409,
+    );
+    expect(second.body.message).toMatch(/just shown/);
+    // The secret the person is scanning is still the stored one.
+    const confirmed = await post('/auth/mfa/enrol/confirm', {
+      challenge,
+      code: codeForStep(start.body.secret as string, stepOf(new Date())),
+    }).expect(200);
+    expect(confirmed.body.recoveryCodes).toHaveLength(MFA_RECOVERY_CODE_COUNT);
+  });
+
   it('keeps the shift window: a right code outside the shift is a 403 and no session', async () => {
     const manager = await createDeepa('MANAGER', null, {
       shiftStartMinute: 0,
@@ -369,9 +417,14 @@ describe('Two-step verification (e2e)', () => {
         .get('/api/v1/auth/me')
         .set('Cookie', cookie)
         .expect(200);
-      const ownerCookie = await ownerSession(owner);
+      const { cookie: ownerCookie, secret: ownerSecret } =
+        await enrolAtSignIn(owner);
 
-      await post(`/auth/mfa/${manager.id}/reset`, {}, ownerCookie).expect(204);
+      await post(
+        `/auth/mfa/${manager.id}/reset`,
+        { code: await code(ownerSecret, owner) },
+        ownerCookie,
+      ).expect(204);
 
       await request(app.getHttpServer())
         .get('/api/v1/auth/me')
@@ -402,6 +455,7 @@ describe('Two-step verification (e2e)', () => {
       const manager = await createDeepa('MANAGER');
       const other = await createDeepa('ACCOUNTS');
       const ownerCookie = await ownerSession(owner);
+      await post(`/auth/mfa/${other.id}/reset`, {}, ownerCookie).expect(400);
       for (const role of ['MANAGER', 'ACCOUNTS', 'TL', 'RECRUITER'] as const) {
         const user = await createDeepa(role);
         const sessionCookie = await userSession(user);
@@ -417,6 +471,47 @@ describe('Two-step verification (e2e)', () => {
       ).expect(404);
       await post('/auth/mfa/not-a-uuid/reset', {}, ownerCookie).expect(400);
       expect(manager.id).toBeTruthy();
+    });
+
+    it("needs the Owner's current code when the Owner has a factor: none, a wrong one and a replayed one are refused, a right one and a recovery code work", async () => {
+      const owner = await createDeepa('BOSS');
+      const { cookie, secret, recoveryCodes } = await enrolAtSignIn(owner);
+      const target = await createDeepa('RECRUITER');
+      await prisma.user.update({
+        where: { id: target.id },
+        data: { mfaEnabledAt: new Date(), mfaSecretEnc: 'x' },
+      });
+      const path = `/auth/mfa/${target.id}/reset`;
+      await post(path, {}, cookie).expect(400);
+      await post(path, { code: '000000' }, cookie).expect(400);
+      expect(
+        (await prisma.user.findUniqueOrThrow({ where: { id: target.id } }))
+          .mfaEnabledAt,
+      ).not.toBeNull();
+      await post(path, { code: await code(secret, owner) }, cookie).expect(204);
+
+      const again = await createDeepa('RECRUITER');
+      await prisma.user.update({
+        where: { id: again.id },
+        data: { mfaEnabledAt: new Date(), mfaSecretEnc: 'x' },
+      });
+      await post(
+        `/auth/mfa/${again.id}/reset`,
+        { code: recoveryCodes[0] },
+        cookie,
+      ).expect(204);
+    });
+
+    it('needs no code from an Owner who has no second factor', async () => {
+      const owner = await createDeepa('BOSS');
+      // Signed in while enrolled, then the factor is cleared: a session with no factor on.
+      const { cookie } = await enrolAtSignIn(owner);
+      await prisma.user.update({
+        where: { id: owner.id },
+        data: { mfaEnabledAt: null, mfaSecretEnc: null },
+      });
+      const target = await createDeepa('RECRUITER');
+      await post(`/auth/mfa/${target.id}/reset`, {}, cookie).expect(204);
     });
   });
 

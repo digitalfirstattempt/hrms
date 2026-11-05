@@ -160,7 +160,7 @@ export class AuthService {
       const step = this.mfa.stepFor(user.role, mfaEnabledAt);
       if (step !== 'NONE') {
         return {
-          challenge: await this.mfa.challenge(user.id),
+          challenge: await this.mfa.challenge(user.id, passwordChangedAt),
           enrolmentRequired: step === 'ENROL',
         };
       }
@@ -221,10 +221,10 @@ export class AuthService {
   private async challengeUser(
     challenge: string,
   ): Promise<{ row: SignInRow; mfaEnabledAt: Date | null }> {
-    const userId = await this.mfa.userOfChallenge(challenge);
-    const found = userId
+    const named = await this.mfa.userOfChallenge(challenge);
+    const found = named
       ? await this.prisma.user.findFirst({
-          where: { id: userId, archivedAt: null },
+          where: { id: named.userId, archivedAt: null },
           select: {
             ...SESSION_USER_SELECT,
             ...SHIFT_SELECT,
@@ -233,7 +233,10 @@ export class AuthService {
           },
         })
       : null;
-    if (!found) throw new UnauthorizedException(EXPIRED_CHALLENGE);
+    // A password change since the challenge was made ends it, like a session token (T-787).
+    if (!found || named?.ver !== found.passwordChangedAt?.getTime()) {
+      throw new UnauthorizedException(EXPIRED_CHALLENGE);
+    }
     const { mfaEnabledAt, ...row } = found;
     return { row, mfaEnabledAt };
   }
@@ -266,9 +269,10 @@ export class AuthService {
   /** The secret and link a person who must enrol scans during sign-in (409 when already enrolled). */
   async startMfaEnrolment(
     challenge: string,
+    ip: string,
   ): Promise<{ secret: string; otpauthUrl: string }> {
     const { row } = await this.challengeUser(challenge);
-    return this.mfa.beginEnrolment(row);
+    return this.mfa.beginChallengeEnrolment(row, ip);
   }
 
   /** Confirms the first code of a required enrolment, turns the factor on and finishes the sign-in. */

@@ -7058,6 +7058,13 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        MfaResetDto: {
+            /**
+             * @description The Owner's own current 6-digit code or an unused recovery code. Required when the Owner has two-step verification on; ignored otherwise.
+             * @example 123456
+             */
+            code?: string;
+        };
         DeviceSessionResponse: {
             /** Format: uuid */
             id: string;
@@ -14553,8 +14560,15 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Already enrolled. */
+            /** @description Already enrolled, or a setup code was shown less than a minute ago. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14783,7 +14797,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaResetDto"];
+            };
+        };
         responses: {
             204: {
                 headers: {
@@ -14791,7 +14809,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The Owner cannot reset their own. */
+            /** @description The Owner cannot reset their own, or the Owner's code is missing or wrong. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14800,6 +14818,13 @@ export interface operations {
             };
             /** @description No such person. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many wrong codes for this email or IP. `Retry-After` gives the wait in seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
